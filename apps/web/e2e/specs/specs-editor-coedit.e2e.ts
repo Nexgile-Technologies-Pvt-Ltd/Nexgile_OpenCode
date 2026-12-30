@@ -334,7 +334,7 @@ test('an IME, emoji and right-to-left text reach the other person and the stored
   expect(await editorMarkdown(other, 'requirements')).toBe(await editorMarkdown(page, 'requirements'))
 })
 
-test('AC11: actions registered for the selection and the toolbar show where they belong; run gets the selected text; an id twice throws', async ({ page, browser, specsTeam }) => {
+test('AC11: actions registered for the selection and the toolbar show where they belong; run gets the selected text; an id twice throws', { tag: '@development' }, async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {})
   await openDocument(page, team, target, 'requirements')

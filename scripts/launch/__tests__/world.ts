@@ -405,7 +405,7 @@ function github(world: World, url: URL, headers: Headers): Response {
   m = /^actions\/runs\/(\d+)\/jobs$/.exec(path)
   if (m) {
     const found = world.runs.find((r) => r.id === Number(m![1]))
-    return found ? json(200, { total_count: found.jobs.length, jobs: found.jobs }) : json(404, { message: 'Not Found' })
+    return found ? json(200, { total_count: found.jobs.length, jobs: paged(found.jobs) }) : json(404, { message: 'Not Found' })
   }
   if (path === 'environments/production') return json(world.environment.status, world.environment.body)
   if (path === 'rules/branches/main') return json(world.rules.status, world.rules.body)

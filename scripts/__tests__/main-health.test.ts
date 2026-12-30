@@ -60,7 +60,10 @@ function fakeGitHub(options: { otherRuns?: Record<string, string>; jobs?: { name
         if (labels.has(decodeURIComponent(labelMatch[1]!))) return { name: labelMatch[1] } as T
         throw new Error('HTTP 404')
       }
-      if (/\/actions\/runs\/\d+\/jobs$/.test(url.pathname)) return { jobs: options.jobs ?? [] } as T
+      if (/\/actions\/runs\/\d+\/jobs$/.test(url.pathname)) {
+        const page = Number(url.searchParams.get('page'))
+        return { jobs: (options.jobs ?? []).slice((page - 1) * 100, page * 100) } as T
+      }
       const runs = url.pathname.match(/\/actions\/workflows\/([\w.-]+)\/runs$/)
       if (runs) {
         expect(url.searchParams.get('branch')).toBe('main')
@@ -138,6 +141,13 @@ describe('main (against a fake GitHub)', () => {
     expect(github.issues[0]!.comments.at(-1)).toContain('passes again')
     // The label is created once
     expect(github.writes.filter(w => w.endsWith('/labels'))).toHaveLength(1)
+  })
+
+  it('a failing job is listed also when it is not among the first hundred, which are one page', async () => {
+    const passed = Array.from({ length: 104 }, (_, i) => ({ name: `job ${i + 1}`, conclusion: 'success' }))
+    const github = fakeGitHub({ jobs: [...passed, { name: 'the last job', conclusion: 'failure' }] })
+    expect(await main(env(runEvent('Cloud CI', 'failure')), github.api)).toBe('open')
+    expect(github.issues[0]!.body).toContain('- the last job (failure)')
   })
 
   it('a real failed run lists its failing jobs and the commit', async () => {

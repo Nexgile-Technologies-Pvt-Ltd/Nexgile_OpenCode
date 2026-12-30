@@ -74,10 +74,10 @@ describe('test:platform runner', () => {
     const files = findIntegrationTests()
     // a file that was renamed or taken away leaves the list too
     expect(Object.keys(LONG_FILES).filter((file) => !files.includes(file))).toEqual([])
-    const parts = Array.from({ length: 8 }, (_, i) => shardOf(files, `${i + 1}/8`))
+    const parts = Array.from({ length: 16 }, (_, i) => shardOf(files, `${i + 1}/16`))
     for (const part of parts) expect(part).toEqual(files.filter((file) => part.includes(file)))
-    const longest = Object.entries(LONG_FILES).sort(([, a], [, b]) => b - a).slice(0, 8).map(([file]) => file)
-    expect(parts.map((part) => part.filter((file) => longest.includes(file)).length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    const longest = Object.entries(LONG_FILES).sort(([, a], [, b]) => b - a).slice(0, 16).map(([file]) => file)
+    expect(parts.map((part) => part.filter((file) => longest.includes(file)).length)).toEqual(Array(16).fill(1))
     // the other files take 14 seconds on average
     const minutes = parts.map((part) => part.reduce((sum, file) => sum + (LONG_FILES[file] ?? 14), 0) / 60)
     expect(Math.max(...minutes) - Math.min(...minutes)).toBeLessThan(1)

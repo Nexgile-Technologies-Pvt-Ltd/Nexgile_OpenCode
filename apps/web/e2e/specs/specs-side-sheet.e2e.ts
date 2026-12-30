@@ -529,7 +529,7 @@ test.describe('the side sheet', () => {
     await expect(closeButton(page)).toBeHidden()
   })
 
-  test('words that are not stored yet: closing asks once, whichever way; without them it never asks', async ({ browser, specsTeam }) => {
+  test('words that are not stored yet: closing asks once, whichever way; without them it never asks', { tag: '@development' }, async ({ browser, specsTeam }) => {
     test.setTimeout(180_000)
     const { team, list } = await shop(await specsTeam(browser, TEAM), 2)
     const { page } = team.people[EDDIE]!

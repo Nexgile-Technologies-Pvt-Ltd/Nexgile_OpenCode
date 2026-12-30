@@ -80,7 +80,7 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 `support/waits.ts` has `holds` and `steady` (see "Flake policy").
 `support/load.ts`'s `gotoReady(page, url, ready)` opens a page and loads it again (at most twice) when Chromium cut its
 requests short with `net::ERR_NETWORK_CHANGED`: each runner container's Docker networks come and go on the machine,
-and the stack jobs' development server sends the app as hundreds of modules. `support/workspace.ts`'s
+and a development server sends the app as hundreds of modules. `support/workspace.ts`'s
 `createSettledWorkspace(org, body)` makes a workspace that a test only needs to exist, and with runner containers
 returns once it runs (or failed), so its own networks are made before a page loads.
 `support/load.ts`'s `loadUntilShown(page, load, ready, { guard })` is for a load that is not a `goto` (a click that opens a lazily loaded
@@ -180,6 +180,7 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@phase4` | SPC-18's Phase 4 acceptance journey (`specs/phase4-journey.e2e.ts`, [docs/specs/phase-4-acceptance.md](../../../docs/specs/phase-4-acceptance.md)): needs runner containers (the runner image and `NEXGILE_DEV_RUNNERS=provider`) and skips without them, saying so; not nightly. Its own CI job waits for a workflow change (see that page). |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
 | `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, SPC-16's 500-spec project home and SPC-11's roadmap scroll, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, whose development server serves unbundled modules. Locally, run them against `cloud:dev --web=dist`. |
+| `@development` | Tests what only a development build has (the page of all pieces, the hook that adds actions to the editor). CI runs them on Vite's server in a job of their own, in the three browsers; the stack jobs run the built app and leave them out. |
 | `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 
 ## Flake policy
@@ -199,18 +200,20 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 
 ## Continuous integration
 
-`.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
-packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
-push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
-development-runner suite in the three browsers; `stack` runs once per browser and twelfth of the suite
-(`--project=<browser> --shard=<n>/12`, 36 jobs): `cloud:dev --detach`, the `@smoke` tests, then the rest without
-`@nightly`, `@quarantine` and `@security`. The suite has about 1,040 tests in each browser. On 24 December 2026 a quarter
-of it no longer fitted in 45 minutes in any of the three browsers (#1106); a twelfth takes up to about 51 in WebKit, the
-slowest, and a job has 60. Each job then scans its reports, traces and stack logs for the job's
+`.github/workflows/web-e2e.yml` is called by Cloud CI (`.github/workflows/cloud-ci.yml`, job `web-e2e`) on every pull request
+that touches the web app, the shared packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and
+on every push to `main` (OPS-03's deploy gate); by itself it runs only by hand (`gh workflow run "Web end-to-end" --ref <branch>`).
+On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the development-runner suite in the three browsers; `stack` runs once
+per browser and twenty-fourth of the suite (`--project=<browser> --shard=<n>/24`, 72 jobs): `cloud:dev --detach --web=dist`,
+so the built app that people get, the `@smoke` tests, then the rest without `@nightly`, `@quarantine`, `@security`, `@perf`,
+`@phase4` and `@development`; `development` runs the `@development` tests in the three browsers on `cloud:dev --detach`. The
+suite has about 2,800 tests in each browser. On 30 December 2026, on Vite's development server, eleven of the fourteen
+twelfths that ended were stopped at their 80 minutes. The same tests take 45 % less time on the built app, which a page loads
+in a few files and not in a thousand; a twenty-fourth takes about half an hour there, and a job has 90 minutes. Each job then scans its reports, traces and stack logs for the job's
 secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
 `web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
-job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/12`. On a pull request a newer push cancels the older run; on `main` a run is never
+job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/24`. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 

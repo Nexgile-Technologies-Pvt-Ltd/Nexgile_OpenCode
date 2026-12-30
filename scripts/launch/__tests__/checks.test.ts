@@ -81,6 +81,13 @@ const BREAKS: Break[] = [
     },
   },
   {
+    row: 'G02', what: 'a run on main whose end-to-end job after the hundredth failed', detail: /run 505: WEB-11 end-to-end .*failure/,
+    mutate: (w) => {
+      const passed = Array.from({ length: 100 }, (_, i) => ({ name: `web-e2e / Web end-to-end, stack (chromium ${i + 1}/101)`, conclusion: 'success' }))
+      mainPushes(w)[7]!.jobs = [{ name: 'stack', conclusion: 'success' }, ...passed, { name: 'web-e2e / Web end-to-end, stack (chromium 101/101)', conclusion: 'failure' }]
+    },
+  },
+  {
     row: 'G03', what: 'no drift run three nights ago', detail: new RegExp(`the drift check did not pass on ${dayAgo(3)}`),
     mutate: (w) => (w.runs = w.runs.filter((r) => !(r.workflow === 'cloud-drift.yml' && r.created_at.startsWith(dayAgo(3))))),
   },

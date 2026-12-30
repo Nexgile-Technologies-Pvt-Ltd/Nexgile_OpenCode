@@ -91,7 +91,7 @@ describe('cloud-ci.yml', () => {
     for (const folder of [...loaded, ...issueList]) {
       expect({ folder, covered: paths.some((f) => filterMatches(f, `${folder}/x.ts`)) }).toEqual({ folder, covered: true })
     }
-    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts', 'scripts/licenses/policy.json']) {
+    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, '.github/workflows/web-e2e.yml', 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts', 'scripts/licenses/policy.json']) {
       expect({ file, covered: paths.some((f) => filterMatches(f, file)) }).toEqual({ file, covered: true })
     }
     // No filter names a folder that does not exist (a renamed package would silently stop running CI).
@@ -104,13 +104,14 @@ describe('cloud-ci.yml', () => {
     expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner')
   })
 
-  test('stack: a job per eighth of the integration files, named for the launch gate', () => {
+  test('stack: a job per sixteenth of the integration files, named for the launch gate', () => {
     const { name, strategy } = workflow.jobs.stack!
-    expect(strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] } })
-    const names = [1, 2, 3, 4, 5, 6, 7, 8].map((shard) => name!.replace('${{ matrix.shard }}', String(shard)))
-    expect(names).toEqual(['stack (1/8)', 'stack (2/8)', 'stack (3/8)', 'stack (4/8)', 'stack (5/8)', 'stack (6/8)', 'stack (7/8)', 'stack (8/8)'])
+    const shards = Array.from({ length: 16 }, (_, i) => i + 1)
+    expect(strategy).toEqual({ 'fail-fast': false, matrix: { shard: shards } })
+    const names = shards.map((shard) => name!.replace('${{ matrix.shard }}', String(shard)))
+    expect(names).toEqual(shards.map((shard) => `stack (${shard}/16)`))
     expect(names.every((n) => STACK_JOB.test(n))).toBe(true)
-    // The eight upload next to each other
+    // The sixteen upload next to each other
     expect(step('stack', "Upload the stack's logs").with?.name).toBe('cloud-stack-logs-${{ matrix.shard }}')
   })
 
@@ -120,12 +121,12 @@ describe('cloud-ci.yml', () => {
     expect(order.map((n) => names.indexOf(n))).not.toContain(-1)
     expect(order.map((n) => names.indexOf(n))).toEqual([...order.map((n) => names.indexOf(n))].sort((a, b) => a - b))
     expect(step('stack', 'Start the local stack').run).toBe('bun run cloud:dev --detach')
-    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/8')
-    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 8 }}', run: 'bun run test:isolation' })
+    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/16')
+    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 16 }}', run: 'bun run test:isolation' })
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts['test:isolation']).toBe('bun scripts/run-isolation-tests.ts')
     const results = step('stack', 'Upload the isolation results')
-    expect(results.if).toBe('${{ always() && matrix.shard == 8 }}')
+    expect(results.if).toBe('${{ always() && matrix.shard == 16 }}')
     expect(results.with).toMatchObject({ path: 'infra/tests/isolation/results/', 'retention-days': 14 })
     expect(step('stack', 'Stop the stack').if).toBe('${{ always() }}')
     const logs = step('stack', "Upload the stack's logs")
@@ -137,7 +138,8 @@ describe('cloud-ci.yml', () => {
     expect(workflow.jobs['web-e2e']).toEqual({ uses: './.github/workflows/web-e2e.yml' })
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
     const called = yaml.load(calledText) as { on: Record<string, unknown>; permissions?: unknown; jobs: Record<string, Job> }
-    expect(Object.keys(called.on)).toContain('workflow_call')
+    // Only Cloud CI runs it for a pull request or a push: with triggers of its own each test ran twice for each commit
+    expect(Object.keys(called.on)).toEqual(['workflow_call', 'workflow_dispatch'])
     // A called workflow can only narrow the caller's permissions, and receives no secret but GITHUB_TOKEN unless
     // the caller passes it: if WEB-11's workflow ever needs more, this job must pass it.
     expect(called.permissions).toEqual({ contents: 'read' })
@@ -153,9 +155,9 @@ describe('cloud-ci.yml', () => {
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
     expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
     const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
-    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security', 'phase4'])
+    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'development', 'security', 'phase4'])
     // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
-    expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
+    expect([jobs['dev-runner']!.name, jobs.stack!.name, jobs.development!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
     expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
     const { strategy } = jobs.stack!
     expect(strategy?.['fail-fast']).toBe(false)
@@ -169,6 +171,14 @@ describe('cloud-ci.yml', () => {
       const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
       expect(run, name).toContain(`\${{ matrix.projects }} --shard=\${{ matrix.shard }}/${shards.length}`)
     }
+    // The stack jobs serve the built app; the pages that only a development build has run on Vite's server, in the same
+    // three browsers, and nothing else does
+    const runs = (job: string) => jobs[job]!.steps!.map((s) => s.run ?? '')
+    expect(runs('stack')).toContain('bun run cloud:dev --detach --web=dist')
+    expect(runs('development')).toContain('bun run cloud:dev --detach')
+    for (const run of runs('stack').filter((r) => r.includes('test:e2e:web'))) expect(run).toMatch(/--grep-invert "[^"]*@development\b/)
+    const development = runs('development').filter((r) => r.includes('test:e2e:web'))
+    expect(development).toEqual(['bun run test:e2e:web -- --project=chromium --project=firefox --project=webkit --grep @development --grep-invert "@nightly|@quarantine"'])
     const include = strategy?.matrix?.include ?? []
     expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
     const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)
@@ -201,7 +211,7 @@ describe('cloud-ci.yml', () => {
     expect(runOf('Load the AppArmor profile')).toBe('sudo infra/runner/security/load-apparmor.sh --require')
     expect(runOf('Start the local stack (runner containers)')).toBe('bun run cloud:dev --detach')
     expect(runOf('Phase 4 journey (@phase4)')).toBe('bun run test:e2e:web -- --project=chromium --grep @phase4')
-    expect(jobs.stack!.steps!.find((s) => s.name === 'Stack suite')?.run).toContain('@phase4" --pass-with-no-tests')
+    expect(jobs.stack!.steps!.find((s) => s.name === 'Stack suite')?.run).toContain('@phase4|@development" --pass-with-no-tests')
     const names = steps.map((s) => s.name ?? '')
     const build = names.indexOf('Build the runner image')
     expect(build).toBeGreaterThan(-1)

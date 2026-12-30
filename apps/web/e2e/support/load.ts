@@ -4,8 +4,8 @@
  * Chromium fails the requests in flight whenever a network on the machine is added or taken off
  * (`net::ERR_NETWORK_CHANGED`), and the e2e stack does that all the time: each runner container starts and stops
  * behind RUN-09's egress gateway with Docker networks of its own, in this test's organisation or in another worker's
- * (support/workspace.ts). The stack jobs serve the app from Vite's development server, which sends each module on its
- * own, so a first load is hundreds of requests, and one cut short leaves the app unstarted. The console guard allows
+ * (support/workspace.ts). Vite's development server, which a stack has by default, sends each module on its own, so a
+ * first load is hundreds of requests, and one cut short leaves the app unstarted. The console guard allows
  * the browser's note (support/guards.ts); `gotoReady` loads the page again when that is what happened.
  * `loadUntilShown` does the same for a load that is not a `goto` (a click that opens a lazily loaded page, a reload),
  * sooner, and lets the console guard through the lazily loaded module the cut left failed.

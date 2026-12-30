@@ -100,7 +100,7 @@ only (the frame-timed typing step measures the stack, not the browser).
 
 ## In CI
 
-CI is to run it in a `phase4` job of `.github/workflows/web-e2e.yml`, on every pull request the workflow runs for and
+CI is to run it in a `phase4` job of `.github/workflows/web-e2e.yml`, on every pull request Cloud CI runs for and
 on every push to `main`, beside the main suite (which then leaves `@phase4` out): the job builds the runner image from
 `cloud-runner.yml`'s build cache, loads the AppArmor profile, starts the stack with `NEXGILE_DEV_RUNNERS=provider`,
 runs `--grep @phase4` in Chromium, and uploads the step log, the Playwright report and traces and the stack logs as

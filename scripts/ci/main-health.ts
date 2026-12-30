@@ -125,7 +125,13 @@ export async function findOpenIssue(api: Api, repo: string): Promise<number | un
 }
 
 async function failingJobs(api: Api, repo: string, runId: number): Promise<string[]> {
-  const { jobs } = await api.get<{ jobs: Job[] }>(`/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100`)
+  // A run of Cloud CI has more than the 100 jobs of one page
+  const jobs: Job[] = []
+  for (let page = 1; page <= 10; page++) {
+    const answer = await api.get<{ jobs: Job[] }>(`/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`)
+    jobs.push(...answer.jobs)
+    if (answer.jobs.length < 100) break
+  }
   return jobs.filter(j => j.conclusion !== 'success' && j.conclusion !== 'skipped').map(j => `${j.name} (${j.conclusion ?? 'not finished'})`)
 }
 

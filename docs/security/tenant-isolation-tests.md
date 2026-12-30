@@ -27,7 +27,7 @@ with "start the stack: bun run cloud:dev" when `http://localhost:5180` does not 
 | `NEXGILE_ISOLATION_TARGET` | `local` | `local` or `staging` (refused until OPS-12 M3) |
 | `NEXGILE_ISOLATION_WEB_URL` | `http://localhost:${NEXGILE_DEV_WEB_PORT:-5180}` | the web origin of the local target |
 
-One suite file runs alone with `bun test ./infra/tests/isolation/storage.isolation.ts`. Cloud CI's `stack (8/8)` job runs
+One suite file runs alone with `bun test ./infra/tests/isolation/storage.isolation.ts`. Cloud CI's `stack (16/16)` job runs
 `bun run test:isolation` after `test:platform` and uploads the result file as the `isolation-results` artefact. The
 whole run takes well under its 10-minute budget: about 20 s in host mode, about 3 minutes with runners (the
 `cross-tenant` suite takes most of it).
@@ -49,7 +49,7 @@ NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 runs inside it (the agent's sandbox is `packages/shared`; RUN-16's `c0ecc5cd` is what lets sandboxed commands run in a
 Docker runner). The suites then start each organisation's isolation workspace and wait for it to run (up to 3 minutes
 on the first run), which takes one of the three runners the development plan allows each organisation, and the
-prompt-injection test runs a third workspace for Acme while it lasts. Cloud CI's `stack (8/8)` job runs in host mode, so
+prompt-injection test runs a third workspace for Acme while it lasts. Cloud CI's `stack (16/16)` job runs in host mode, so
 these cases skip there with "needs a running runner" until the job starts runners.
 
 The cases that run commands as the agent would (the `cross-tenant` and `prompt-injection` suites, and the store check

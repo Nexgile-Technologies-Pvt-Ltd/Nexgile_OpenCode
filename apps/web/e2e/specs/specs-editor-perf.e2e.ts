@@ -11,9 +11,8 @@
  *
  * The targets are for Chromium on the CI Linux runner, on the built app people get: the `@perf` tests check them, and
  * CI runs those in Chromium against `cloud:dev --web=dist` (the security job's built-app step, as WEB-18's audit
- * paging budget). They skip on a development server. The stack jobs serve the Vite development server's unbundled
- * modules and run two tests at once; there the same journeys run in every browser and log their numbers only (CI's
- * Chromium on the development server: AC8 p95 87 to 117 ms, AC16 3.6 to 4.9 s; on the built app here, 4 CPUs: 22 to
+ * paging budget). They skip on a development server. The stack jobs run two tests at once; there the same journeys
+ * run in every browser and log their numbers only (CI's Chromium, while those jobs had the development server: AC8 p95 87 to 117 ms, AC16 3.6 to 4.9 s; on the built app here, 4 CPUs: 22 to
  * 26 ms and 1.4 to 1.7 s when SPC-03 shipped; by 20 Dec, with more of the editor drawn per block, CI's runners measured
  * AC8 at 43 to 66 ms, and a 4-CPU cloud session 52 to 61 ms before the change below and 31 to 42 ms after it; CI then
  * measured 51 and 99 ms, and since remote carets wait while the person types (`CARET_TYPING`, presence.ts) and typing no

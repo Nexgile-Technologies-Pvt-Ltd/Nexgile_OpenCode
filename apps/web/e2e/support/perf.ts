@@ -29,7 +29,7 @@ export async function onDevelopmentServer(page: Page): Promise<boolean> {
 
 /**
  * Whether the budget of a `@speed` test counts in this run. Such a test also checks what the page does, so it runs with the
- * others: several at a time, and in CI on the development server. Its budget is the built app's, with the machine to
+ * others: several at a time. Its budget is the built app's, with the machine to
  * itself: CI's `@perf` step runs it once more like that, with one worker.
  */
 export async function budgetCounts(page: Page): Promise<boolean> {

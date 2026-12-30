@@ -1349,7 +1349,7 @@ with this stack's ports as defaults; the web address must be on `localhost`, the
 
 WEB-01's development-runner suite (`bun run test:e2e:web:dev-runner`) uses the same ports 9100,
 9101 and 5180: run `bun run cloud:down` first. CI (`.github/workflows/web-e2e.yml`) runs that
-suite, then `cloud:dev --detach` and this one, and uploads `infra/.data/logs/` with the reports.
+suite and, in jobs of its own, `cloud:dev --detach --web=dist` and this one, and uploads `infra/.data/logs/` with the reports.
 
 ## Troubleshooting
 
