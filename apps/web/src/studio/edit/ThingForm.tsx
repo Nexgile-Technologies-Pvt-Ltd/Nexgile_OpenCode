@@ -13,6 +13,7 @@ import { ChooseFrom } from '../ready/ChooseFrom'
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { CalculateRow } from './CalculateRow'
+import { WorkbenchRow } from './WorkbenchRow'
 import { WriteFilesRow } from './WriteFilesRow'
 import { WebRows } from './WebRow'
 import { webToolsOf } from './web-tools'
@@ -49,9 +50,11 @@ const TemplatePlaces = lazy(() => import('./TemplatePlaces').then(({ TemplatePla
 
 const NEXT_TO_LAST = ['description'] as const
 const CALCULATE: StepPath = ['calculate']
+const WORKBENCH: StepPath = ['workbench']
 const WRITE_FILES: StepPath = ['write_files']
 const WRITTEN = ['kinds', 'templates', 'language']
 const LIMITS = ['seconds', 'memory_mb'] as const
+const OF_WORKBENCH = ['image', 'network', 'keep'] as const
 const ENOUGH = ['least', 'below'] as const
 const ALIKE = ['expect', 'alike']
 const ALIKE_FIRST = ['person', 'cases'] as const
@@ -101,7 +104,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (done && own.length === 1 && own[0] === (part === 'skills' ? 'name' : 'id') && typeof value === 'string') onRenamed(value)
     return done !== null
   }
-  const agent = part === 'agents' && path.length === 0 ? (lookAt(files, file)?.value as { calculate?: Json; write_files?: Json; sources?: Json; skills?: Json; always_read?: Json } | null | undefined) : undefined
+  const agent = part === 'agents' && path.length === 0 ? (lookAt(files, file)?.value as { calculate?: Json; workbench?: Json; write_files?: Json; sources?: Json; skills?: Json; always_read?: Json } | null | undefined) : undefined
   const [calculates, writes] = [agent?.calculate, agent?.write_files]
   /** The step that this form is about, when it starts an agent. */
   const starts = part === 'workflows' && path.length > 0 && isStarting(field) ? (field.value as { agent?: Json; sources?: Json }) : undefined
@@ -112,12 +115,17 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const web = agent ? webToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
   const switched = new Set(web ? [...web.search.has, ...web.browse.has].map(({ index }) => index) : [])
-  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
+  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
     <CalculateRow value={calculates} disabled={isLocked} problem={problems.get('calculate') ?? null} onSet={(value) => void onSet(['calculate'], value, t('studio.edit.calculate'))}>
       <ThingForm editing={editing} file={file} path={CALCULATE} title={t('studio.edit.calculate')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={LIMITS} />
     </CalculateRow>
+  )
+  const workbenchRow = () => (
+    <WorkbenchRow value={agent?.workbench} disabled={isLocked} problem={problems.get('workbench') ?? null} onSet={(value) => void onSet(['workbench'], value, t('studio.edit.workbench'))}>
+      <ThingForm editing={editing} file={file} path={WORKBENCH} title={t('studio.edit.workbench')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={OF_WORKBENCH} />
+    </WorkbenchRow>
   )
   const writesRow = () => (
     <WriteFilesRow value={writes} disabled={isLocked} problem={problems.get('write_files') ?? null} onSet={(value) => void onSet(['write_files'], value, t('studio.edit.writes'))}>
@@ -169,7 +177,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (test) return place === 'expect' && groupsRow()
     if (!agent) return null
     if (place === 'skills') return knowsTexts && sourcesRow()
-    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
+    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
   const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && (at.at(-1) === 'template' || at.at(-1) === 'content')) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))

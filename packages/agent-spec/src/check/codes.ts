@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -44,6 +44,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
   plans: { title: 'Steps that plan their own work', about: 'An agent can write a plan, let several workers do it, and put the results together ([Plan, share out, put together](plans.md)). The plan is free, and what a worker may do is not.' },
   computers: { title: 'Steps on a computer', about: 'An agent can work on a computer of its own, with a browser that opens only the sites of the step ([A computer for an agent](computer.md)). What it sends, buys, deletes or accepts, a person has seen first.' },
+  workbenches: { title: 'Agents with a workbench', about: 'An agent can have a computer of its own with a shell, a folder and named packages, in a sealed box that reaches only what the package and the area both name ([A workbench for an agent](workbench.md)).' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
@@ -712,6 +713,31 @@ export const CODES = codes({
     group: 'computers', severity: 'warning',
     says: 'A step on a computer says who is asked before something is sent, and its agent may only read.',
     why: 'An agent with "mode: read" never sends anything, whoever would say yes. So the step does less than it seems to do.',
+  },
+  WORKBENCH_SITE_UNKNOWN: {
+    group: 'workbenches', severity: 'error',
+    says: 'A workbench would reach a site that its connection does not allow.',
+    why: 'Only what stands in both places is reached, so every command that needs the site would fail.',
+  },
+  WORKBENCH_CAN_SEND: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent that may only read has a workbench that reaches sites.',
+    why: 'A command can send something to a site as well as load from it, and nobody can see from outside which of the two it does. So such an agent does more than read.',
+  },
+  WORKBENCH_WITH_HELPERS: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent with helpers would work in a step of the kind "workbench".',
+    why: 'Such a step has one agent and one folder. Nobody would ever ask the helpers.',
+  },
+  WORKBENCH_TWICE: {
+    group: 'workbenches', severity: 'error',
+    says: 'A step and its agent both say what the workbench is like.',
+    why: 'Only one of them can hold, and whoever reads the other one would believe something that is not so.',
+  },
+  WORKBENCH_NOT_THERE: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent has a workbench, and works where there is none.',
+    why: 'A workbench belongs to one agent in one step of a case. Where several work side by side, or where people talk with the agent, its commands would be refused in every run.',
   },
   IMPROVES_AN_ACTION: {
     group: 'scores', severity: 'error',

@@ -28,6 +28,7 @@ const NEEDS_WORDS: Readonly<Record<NeedNow['kind'], string>> = {
   box: 'the service of the sealed boxes ("boxes" in the settings file)',
   browser_box: 'boxes with a browser from the service of the sealed boxes',
   computer_box: 'computers that stay open from the service of the sealed boxes',
+  workbench_box: 'workbenches with a shell from the service of the sealed boxes',
   studio: 'the connection of this Runtime with Studio ("studio" in the settings file)',
   mail: 'a server for emails ("mail" in the settings file)',
   office: 'the service that opens old Office files ("office" in the settings file)',

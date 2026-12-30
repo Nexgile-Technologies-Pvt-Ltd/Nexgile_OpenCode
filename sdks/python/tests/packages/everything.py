@@ -359,6 +359,19 @@ helper = agent(
         propose=proposals(["How the order is packed", "Who takes it at the door"], ask=False, model=small),
     ),
     calculate=calculate(seconds=60, memory_mb=512),
+    workbench=computing.workbench(
+        "java",
+        keep="7d",
+        network="pages",
+        sites=["files.shop.example.test"],
+        packages={"npm": ["prettier", "@shop/*"], "pypi": ["pandas", "numpy"], "maven": ["org.shop:*", "org.shop.tools:printer"]},
+        commands=50,
+        command_seconds=60,
+        processors=1,
+        memory_mb=512,
+        disk_mb=256,
+        ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+    ),
     sources=every_sentence(least="0.85", below="try_again", model=small),
     write_files=write_files(
         kinds=["docx", "csv", "picture"],
@@ -571,7 +584,16 @@ def everything(w: Steps) -> Mapping[str, Value]:
     w.keep_in_knowledge("files", rules, items=every.output, key=lambda c: f"file-{c.index}", file=filled.output.file, then="go_on")
     w.keep_in_knowledge("there", rules, key=f"order-{w.input.orderId}", look=True)
     out = w.keep_in_knowledge("out", rules, key=f"order-{w.input.orderId}", take_out=True)
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[out], when=True, on_failure="stop")
+    bench = w.workbench(
+        "bench", helper, {"orderId": "a"}, description="Then.", after=[out], when=True, goal="Repair the file.",
+        workbench=computing.workbench(
+            "node", keep="7d", network=pages, sites=["files.shop.example.test"],
+            packages={"npm": ["prettier", "@shop/*"], "pypi": ["pandas"], "maven": ["org.shop:*"]},
+            commands=50, command_seconds=60, processors=1, memory_mb=512, disk_mb=256, ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+        ),
+        budget=money("0.50", "EUR"), budget_tokens=100_000, timeout="10m", on_failure="stop",
+    )  # fmt: skip
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[bench], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")

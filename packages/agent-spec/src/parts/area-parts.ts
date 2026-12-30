@@ -251,6 +251,16 @@ export const AREA_PARTS = {
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'With made-up search services that refuse what the documents of the real ones refuse, and a real browser on sites of ours.', de: 'Mit nachgebauten Suchdiensten, die ablehnen, was die Dokumente der echten ablehnen, und einem echten Browser auf Seiten von uns.' } },
     guide: 'web',
   },
+  workbench: {
+    title: { en: 'Workbenches for agents', de: 'Werkbänke für Agenten' },
+    does: { en: 'An agent works at a shell of its own, with files and named packages. People watch each command, stop it and take the workbench over.', de: 'Ein Agent arbeitet an einer eigenen Kommandozeile, mit Dateien und genannten Paketen. Menschen sehen jeden Befehl, halten die Arbeit an und übernehmen die Werkbank.' },
+    under: ['sealed_box'],
+    beside: ['web', 'files', 'settings'],
+    needs: [{ kind: 'workbench_box', must: true, why: { en: 'for the commands of the agent', de: 'für die Befehle des Agenten' } }],
+    leaves: { to: 'places', what: { en: 'Commands can send what the agent has to the sites that the area allows for them, and the names of packages go to the registry that an administrator names. The model of the agent reads what the commands print.', de: 'Befehle können das, was der Agent hat, an die Seiten senden, die der Bereich dafür erlaubt, und die Namen von Paketen gehen an das Verzeichnis, das jemand mit der Rolle „Verwaltung“ nennt. Das Modell des Agenten liest, was die Befehle ausgeben.' } },
+    tried: { with: 'program', on: '2026-12-30', how: { en: 'With real boxes in containers and in a cluster, with more than 50 written ways out of them, and with a scripted model. No real model has worked on one yet.', de: 'Mit echten Boxen in Containern und in einem Cluster, mit mehr als 50 geschriebenen Wegen hinaus und mit einem Modell nach Drehbuch. Ein echtes Modell hat noch nicht daran gearbeitet.' } },
+    guide: 'workbench',
+  },
 } as const satisfies Readonly<Record<string, AreaPart>>
 
 export type AreaPartName = keyof typeof AREA_PARTS

@@ -274,6 +274,26 @@ timeout: 5m
 | `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is "calculate". The files of its input are inside, and charts and tables that a program writes become files of the case. |
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
+| `workbench` |  | fields | The agent has a computer of its own in every step of the kind "agent" that it does: a shell, a folder and named packages in a sealed box with a kernel of its own. The box begins with the first command. A step of the kind "workbench" says the same for one step only. |
+| `workbench.image` | yes | `general`, `python`, `node`, `java` | What is installed on it: "general" has a shell with the usual tools, git, unzip and jq. "python", "node" and "java" have the language and its tools beside them. |
+| `workbench.network` |  | fields | What it may reach. Without it, nothing: the box has no way out. |
+| `workbench.network.connection` | yes | text | A connection of the kind "web" in connections.yaml. The settings of the area say there what programs may reach, and from where packages come. |
+| `workbench.network.sites` |  | list: text | What the commands may reach by https, when the area allows it too: ["files.example.com"]. "*.example.com" is everything below it. A command can also send something there, so the agent needs "mode: act". |
+| `workbench.network.packages` |  | fields | What may be installed beside the image, by its name. What such a package needs itself comes with it. "*" is every package that the area allows. |
+| `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
+| `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
+| `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
+| `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
+| `workbench.processors` |  | whole number | 2 when nothing is written. |
+| `workbench.memory_mb` |  | whole number | The most memory of everything that runs on it together, in MB. 2048 when nothing is written. |
+| `workbench.disk_mb` |  | whole number | The most that its folder /work holds, in MB. 1024 when nothing is written. |
+| `workbench.keep` | yes | text | How long the folder /work stays with the case after the step: "14d". Until then people can open it there. After it, it is deleted. What the agent hands out stays with the case as every other file. |
+| `workbench.ask` |  | fields | Who says yes when the agent needs a package that is not named here, for this run only. The area has to allow it too. They can also take over the workbench. Without it, nobody is asked, and such a package is refused. |
+| `workbench.ask.to` | yes | text | Who is asked: "role:platform-team". |
+| `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
+| `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
 | `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
@@ -648,7 +668,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `computer`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `computer`, `workbench`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -674,20 +694,20 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
 
-For `classify`, `rank`, `improve`, `plan`, `computer`:
+For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -972,6 +992,35 @@ For `classify`, `rank`, `improve`, `plan`, `computer`:
 | `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
+| `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
+
+**`kind: workbench`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/, without helpers and without a "workbench" of its own. It works with its instructions, its model and its tools beside those of the workbench, and what its "output" says is the result. |
+| `goal` | yes | text | What has to be done: "Unpack the delivery, find the files that do not fit, repair them with a script, and hand out a table and the script." |
+| `workbench` | yes | fields | What its computer is like: what is installed, what it may reach, how much it may use, and how long its folder is kept. The files of the input lie in /work/given. |
+| `workbench.image` | yes | `general`, `python`, `node`, `java` | What is installed on it: "general" has a shell with the usual tools, git, unzip and jq. "python", "node" and "java" have the language and its tools beside them. |
+| `workbench.network` |  | fields | What it may reach. Without it, nothing: the box has no way out. |
+| `workbench.network.connection` | yes | text | A connection of the kind "web" in connections.yaml. The settings of the area say there what programs may reach, and from where packages come. |
+| `workbench.network.sites` |  | list: text | What the commands may reach by https, when the area allows it too: ["files.example.com"]. "*.example.com" is everything below it. A command can also send something there, so the agent needs "mode: act". |
+| `workbench.network.packages` |  | fields | What may be installed beside the image, by its name. What such a package needs itself comes with it. "*" is every package that the area allows. |
+| `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
+| `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
+| `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
+| `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
+| `workbench.processors` |  | whole number | 2 when nothing is written. |
+| `workbench.memory_mb` |  | whole number | The most memory of everything that runs on it together, in MB. 2048 when nothing is written. |
+| `workbench.disk_mb` |  | whole number | The most that its folder /work holds, in MB. 1024 when nothing is written. |
+| `workbench.keep` | yes | text | How long the folder /work stays with the case after the step: "14d". Until then people can open it there. After it, it is deleted. What the agent hands out stays with the case as every other file. |
+| `workbench.ask` |  | fields | Who says yes when the agent needs a package that is not named here, for this run only. The area has to allow it too. They can also take over the workbench. Without it, nobody is asked, and such a package is refused. |
+| `workbench.ask.to` | yes | text | Who is asked: "role:platform-team". |
+| `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
+| `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `budget` | yes | fields | What the calls of the model may cost. The work ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
 **`kind: remember`**
@@ -2531,6 +2580,9 @@ answers:
 | --- | --- | --- | --- |
 | `name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
 | `text` |  | text | Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it. |
+| `files` |  | list: fields | In place of a text, for an archive (`.zip`): the files that lie in it. An agent with a workbench unpacks it there. |
+| `files[].name` | yes | text | Its name in the archive, with the folders in which it lies: "prices/north.csv". |
+| `files[].text` |  | text | What stands in it. These signs are its bytes. Without this field the file is empty. |
 
 <!-- end -->
 

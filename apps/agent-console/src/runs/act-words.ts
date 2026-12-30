@@ -1,5 +1,5 @@
-/** What was done on the computer of an agent (SBX-4), in a few words. */
-import type { ComputerDoes } from '@nexgile/agent-runtime/contracts'
+/** What was done on the computer of an agent (SBX-4) or on its workbench (TOL-4), in a few words. */
+import type { ComputerDoes, WorkbenchDoes } from '@nexgile/agent-runtime/contracts'
 import type { TextKey } from '../i18n/index.ts'
 import type { Words } from './words.ts'
 
@@ -10,3 +10,6 @@ const SOME: Readonly<Record<ComputerDoes, TextKey>> = {
 }
 
 export const someAct = (act: ComputerDoes, words: Words): string => words.t(SOME[act])
+
+/** `run a command`, for the same places. */
+export const someWork = (act: WorkbenchDoes, words: Words): string => words.t(`runs.story.bench.${act}`)

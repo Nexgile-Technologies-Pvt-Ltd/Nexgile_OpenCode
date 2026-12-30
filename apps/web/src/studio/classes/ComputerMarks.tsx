@@ -1,4 +1,4 @@
-/** What the picture of a workflow says about a step that works on a computer (SBX-4): the page on which it is in the newest try, while the try runs too, with the ways to watch it and to stop it. */
+/** What the picture of a workflow says about a step that works on a computer (SBX-4) or on a workbench (TOL-4): what stands there in the newest try, while the try runs too, with the ways to watch it and to stop it. */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Square } from 'lucide-react'
@@ -15,6 +15,7 @@ import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import { firstRoundOf, newestTry } from '../reshape/last-values'
 import { ComputerBox } from '../try/Computer'
+import { WorkbenchBox } from '../try/Workbench'
 import { queryOf } from '../try/place'
 import { TryStore, type TrySnapshot } from '../try/try-store'
 import type { ScoredHere } from './ScoreMarks'
@@ -26,7 +27,7 @@ export function useComputerMarks({ client, projectId, workflow, picture, mayStop
   const { t } = useTranslation()
   const { slug, orgId } = useCurrentOrg()
   const isOn = useGap('sbx', orgId)
-  const wanted = isOn && workflow !== undefined && picture.steps.some(({ known }) => known === 'computer') ? workflow : null
+  const wanted = isOn && workflow !== undefined && picture.steps.some(({ known }) => known === 'computer' || known === 'workbench') ? workflow : null
   const read = useCallback((signal: AbortSignal) => newestTry(client, { orgId, projectId }, wanted!, signal, { alsoRunning: true }), [client, orgId, projectId, wanted])
   const { value: last } = useRead(wanted === null ? null : read)
   const tryId = last?.id ?? null
@@ -47,21 +48,22 @@ export function useComputerMarks({ client, projectId, workflow, picture, mayStop
     const steps = new Map<string, TryStep>()
     for (const step of seen?.steps ?? []) {
       const id = firstRoundOf(step.key)
-      if (id !== undefined && step.computer) steps.set(id, step)
+      if (id !== undefined && (step.computer || step.workbench)) steps.set(id, step)
     }
     return {
       wordOf: () => null,
       about: (step) => {
-        const done = step.known === 'computer' ? steps.get(step.id) : undefined
+        const done = step.known === 'computer' || step.known === 'workbench' ? steps.get(step.id) : undefined
         if (!done || !seen) return null
         const isRunning = seen.try.state === 'running'
         const watch = studioProjectPath(slug, projectId, 'try', queryOf({ open: seen.try.id }))
+        const Box = step.known === 'computer' ? ComputerBox : WorkbenchBox
         return (
           <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-last-computer={isRunning ? 'running' : 'over'}>
-            <ComputerBox step={done} title={step.title || step.id}>
+            <Box step={done} title={step.title || step.id}>
               {isRunning && <ShellLink href={watch} className={SECONDARY_BUTTON_CLASS} data-watch-computer="">{t('studio.computer.watch')}</ShellLink>}
               {isRunning && mayStop && <StopTry client={client} params={{ orgId, projectId, tryId: seen.try.id }} onDone={() => store?.now()} />}
-            </ComputerBox>
+            </Box>
             <p className="text-label-sm text-secondary">
               {t(isRunning ? 'studio.computer.since' : 'studio.classes.last.from', { time: formatDateTime(seen.try.startedAt) })}{' '}
               {!isRunning && <ShellLink href={watch} className={LINK}>{t('studio.reshape.openTry')}</ShellLink>}

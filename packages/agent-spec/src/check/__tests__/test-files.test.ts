@@ -49,6 +49,16 @@ describe('in the answer to a question', () => {
     expect(problems(answered('{ letter: { name: letter.pdf, content: Broken } }'))).toMatchObject([{ code: 'unknown_field', at: 'answers.0.value.letter.content' }])
   })
 
+  test('an archive with what lies in it, for an agent that unpacks it', () => {
+    const zip = (body: string) => problems(answered(`{ letter: ${body} }`))
+    expect(zip('{ name: delivery.zip, files: [{ name: prices/north.csv, text: "a;b" }, { name: prices/south.csv }] }')).toEqual([])
+    expect(zip('{ name: delivery.pdf, files: [{ name: a.csv, text: a }] }')).toMatchObject([{ at: 'answers.0.value.letter.files', message: expect.stringContaining('ends in ".zip"') }])
+    expect(zip('{ name: delivery.zip, text: Broken, files: [{ name: a.csv, text: a }] }')).toMatchObject([{ at: 'answers.0.value.letter.text', message: 'An archive has either files or a text. Take one of them out.' }])
+    expect(zip('{ name: delivery.zip, files: [] }')).toHaveLength(1)
+    for (const name of ['../a.csv', '/etc/a.csv', 'a//b.csv', './a.csv', 'a/..', 'a\\b.csv']) expect([name, zip(`{ name: delivery.zip, files: [{ name: '${name}', text: a }] }`)]).toMatchObject([name, [{ at: 'answers.0.value.letter.files.0.name' }]])
+    expect(zip('{ name: delivery.zip, files: [{ name: a.csv, text: a }, { name: a.csv, text: b }] }')).toMatchObject([{ at: 'answers.0.value.letter.files.1.name', message: 'Another file of the archive has this name.' }])
+  })
+
   test('a text of 100,000 characters, and one more', () => {
     const long = (length: number) => problems(answered(`{ letter: { name: letter.txt, text: ${'a'.repeat(length)} } }`))
     expect(long(PACKAGE_LIMITS.documentText)).toEqual([])

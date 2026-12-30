@@ -1,16 +1,24 @@
-/** The form for the web: who searches, which sites may be opened, and what never goes out (docs/agents/web.md). */
+/** The form for the web: who searches, which sites may be opened, from where packages come, and what never goes out (docs/agents/web.md, docs/agents/workbench.md). */
+import { useMemo } from 'react'
 import { ConnectionForm, type ConnectionFormProps } from '../../http-services/pages/ConnectionForm.tsx'
 import type { Draft } from '../../http-services/form.ts'
 import { PERSONAL } from '../../pages/kinds.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Choices } from '../../ui/PageField.tsx'
-import { hiddenOf, hiding, webAllowsMore } from '../web-form.ts'
+import { hiddenOf, hiding, lacksSites, webAllowsMore, webForm } from '../web-form.ts'
 
 const HIDEABLE = [...PERSONAL, 'secret'] as const
 
-export const WebForm = (props: Omit<ConnectionFormProps, 'kind' | 'words' | 'looser' | 'more'>) => (
-  <ConnectionForm {...props} kind="web" looser={(before, now) => (webAllowsMore(before, now) ? 'connect.web.second' : null)} more={(draft, set) => <NeverSent draft={draft} set={set} />} />
-)
+export function WebForm({ form: described, ...props }: Omit<ConnectionFormProps, 'kind' | 'words' | 'looser' | 'more' | 'lacks'>) {
+  const { t } = useTexts()
+  const form = useMemo(() => webForm(described), [described])
+  return (
+    <ConnectionForm
+      {...props} form={form} kind="web" looser={(before, now) => (webAllowsMore(before, now) ? 'connect.web.second' : null)} more={(draft, set) => <NeverSent draft={draft} set={set} />}
+      lacks={(draft) => new Map(lacksSites(draft) ? [['sites', t('connect.problem.missing')]] : [])}
+    />
+  )
+}
 
 function NeverSent({ draft, set }: { draft: Draft; set(next: Draft): void }) {
   const { t } = useTexts()

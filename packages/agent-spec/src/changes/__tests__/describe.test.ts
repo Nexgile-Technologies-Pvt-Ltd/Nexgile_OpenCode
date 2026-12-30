@@ -496,3 +496,35 @@ describe('what agents may ask about', () => {
     expect(between(sales, renamed).changes.map(line)).toEqual(['neutral object renamed'])
   })
 })
+
+describe('a workbench', () => {
+  const delivery = example('v1/data-delivery')
+  const FLOW = 'workflows/check-delivery.yaml'
+  const changes = (from: string, to: string) => between(delivery, edited(FLOW, [[from, to]], delivery)).changes.map(line)
+  test('more that it reaches is riskier, and more time or memory is not', () => {
+    expect(changes('pypi: [charset-normalizer]', 'pypi: [charset-normalizer, pandas]')).toEqual(['riskier workbench.packages.pypi added repair'])
+    expect(changes('packages: { pypi: [charset-normalizer] }', 'packages: { pypi: [charset-normalizer], npm: ["*"] }')).toEqual(['riskier workbench.packages.npm added repair'])
+    expect(changes('connection: computers\n', 'connection: computers\n        sites: [files.example.test]\n')).toEqual(['riskier workbench.network.sites added repair'])
+    expect(changes('memory_mb: 2048', 'memory_mb: 4096')).toEqual(['neutral workbench.memory_mb changed repair'])
+    expect(changes('keep: 14d', 'keep: 30d')).toEqual(['riskier workbench.keep changed repair'])
+    // left out, it is the usual number
+    expect(changes('      commands: 200\n', '')).toEqual([])
+    expect(changes('      command_seconds: 300\n', '')).toEqual(['neutral workbench.command_seconds changed repair'])
+  })
+  test('without the question nobody can allow a package any more', () => {
+    expect(changes('      ask: { to: role:data-team, deadline: 4h, stand_in: role:data-head }\n', '')).toEqual(['safer workbench.ask removed repair'])
+  })
+})
+
+test('a computer that may open one more site, or press one more button without a question, is riskier', () => {
+  const portal = example('v1/supplier-portal')
+  const changes = (from: string, to: string) => between(portal, edited('workflows/prices.yaml', [[from, to]], portal)).changes.map(line)
+  expect(changes('sites: [portal.example.test]', 'sites: [portal.example.test, "*.portal.example.test"]')).toEqual(['riskier step.browser.sites added fetch'])
+  expect(changes('without_asking: [Search]', 'without_asking: [Search, Show more]')).toEqual(['riskier step.browser.without_asking added fetch'])
+  expect(changes('      without_asking: [Search]\n', '')).toEqual(['safer step.browser.without_asking removed fetch'])
+  expect(changes('      sign_in: vault\n', '')).toEqual(['safer step.browser.sign_in removed fetch'])
+  // what needs no question belongs to a question
+  const quiet = edited('workflows/prices.yaml', [['      without_asking: [Search]\n', '']], portal)
+  const alone = edited('workflows/prices.yaml', [['    ask: { to: role:purchasing, deadline: 4h, stand_in: role:purchasing-head }\n', '']], quiet)
+  expect(between(quiet, alone).changes.map(line)).toEqual(['safer step.ask removed fetch'])
+})

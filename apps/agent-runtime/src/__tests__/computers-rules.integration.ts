@@ -393,6 +393,30 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect((await runs.get(run)).state).toBe('canceled')
       await until('its box is closed', async () => desk.computers.count() === 0)
     }, 120_000)
+
+    test('canceled when its browser is only on its way: nothing of it stays', async () => {
+      const { open } = desk.computers
+      const { promise: canceled, resolve: isCanceled } = Promise.withResolvers<void>()
+      const made: Array<Promise<unknown>> = []
+      desk.computers.open = async (asked, signal) => {
+        made.push(open.call(desk.computers, asked))
+        await canceled
+        signal!.throwIfAborted()
+        return open.call(desk.computers, asked, signal)
+      }
+      try {
+        const run = await begin([], walk())
+        await until('its browser is on its way', () => desk.computers.count() === 1)
+        expect((await call(program, olga, 'POST', '/api/v1/areas/finance/stops', { covers: 'run', id: run, form: 'end', reason: 'Not needed any more' })).status).toBeLessThan(300)
+        await until('it is over', async () => (await runs.computer(run)).state === 'over')
+        isCanceled()
+        await Promise.all(made)
+        await until('its box is closed', () => desk.computers.count() === 0, 10_000)
+      } finally {
+        isCanceled()
+        desk.computers.open = open
+      }
+    }, 120_000)
   })
 
   describe('who and where', () => {

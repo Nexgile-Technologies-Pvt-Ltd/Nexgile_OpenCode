@@ -166,6 +166,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       skills,
       ...(agent.memory && { memory: memoryOf(pkg, agent, agent.memory, about) }),
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
+      ...(agent.workbench && { workbench: agent.workbench }),
       ...(agent.write_files && {
         writes: {
           kinds: (agent.write_files.kinds ?? []).filter((kind) => kind !== PICTURE_KIND),

@@ -21,6 +21,7 @@ const WORK: Readonly<Partial<Record<AreaFeature, readonly WorkOfParts[]>>> = {
   knowledge_facts: ['basesWithFacts'],
   outside_index: ['basesOutside'],
   programs: ['webhooks'],
+  workbench: ['workbenches'],
 }
 
 /** `looserRules`: settings of the Console that are stricter than what holds without the part. `parts`: others that stand on it. `releases`: packages that use it, by name. `runs`: of these packages, not over yet. A setting of the Console has its own name, and all of them together are `settings`. */
@@ -108,6 +109,7 @@ const WORDS: Partial<Record<StopKind, [one: string, more: string]>> = {
   talks: ['conversation is open in a chat program', 'conversations are open in chat programs'],
   tasksOfOthers: ['task of another agent is not over', 'tasks of other agents are not over'],
   webhooks: ['address is called when a run is over', 'addresses are called when a run is over'],
+  workbenches: ['workbench is at work', 'workbenches are at work'],
 }
 
 /** For whoever asks without the Console, and for the record: `2 conversations are open.` */

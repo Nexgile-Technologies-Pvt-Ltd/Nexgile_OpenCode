@@ -10,7 +10,7 @@
 
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
@@ -451,6 +451,30 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'computer.taken': { 1: z.strictObject({ type: z.literal('computer.taken'), v: v1, step: name, person: name, for: z.enum(['own', 'sign_in', 'code']) }) },
   'computer.given_back': { 1: z.strictObject({ type: z.literal('computer.given_back'), v: v1, step: name, person: name, because: z.enum(['person', 'quiet', 'over']) }) },
   'computer.ended': { 1: z.strictObject({ type: z.literal('computer.ended'), v: v1, step: name, acts: count, times: count }) },
+  'workbench.opened': {
+    1: z.strictObject({
+      type: z.literal('workbench.opened'), v: v1, step: name, times: count, image: z.enum(BENCH_IMAGES), sites: hosts, never: hosts,
+      packages: z.array(z.strictObject({ from: z.enum(PACKAGE_KINDS), host: name, only: z.array(name).max(1_000).nullable() })).max(3), entries: count, ms: milliseconds,
+    }),
+  },
+  'workbench.did': {
+    1: z.strictObject({
+      type: z.literal('workbench.did'), v: v1, step: name, number: count, act: z.enum(WORKBENCH_DOES),
+      on: personal(z.string().max(1_100_000).nullable()), with: personal(z.string().max(1_100_000).nullable()), folder: personal(words.nullable()),
+      end: z.enum(WORKBENCH_ENDS), code: z.int().nullable(), says: personal(words.nullable()), output: personal(z.string().max(200_000).nullable()), outputBytes: count, receipt: name.nullable(),
+      reached: hosts, refused: personal(z.array(z.strictObject({ what: name, why: words })).max(1_000)), loaded: count, files: z.array(name).max(100), approvalId: name.nullable(), entries: count, bytes: count, ms: milliseconds,
+    }),
+  },
+  'workbench.loaded': {
+    1: z.strictObject({
+      type: z.literal('workbench.loaded'), v: v1, step: name, number: count,
+      packages: z.array(z.strictObject({ from: z.enum(PACKAGE_KINDS), name, version: name, digest: name, bytes: count, because: z.enum(['listed', 'needed', 'open']) })).min(1).max(1_000),
+    }),
+  },
+  'workbench.taken': { 1: z.strictObject({ type: z.literal('workbench.taken'), v: v1, step: name, person: name }) },
+  'workbench.given_back': { 1: z.strictObject({ type: z.literal('workbench.given_back'), v: v1, step: name, person: name, because: z.enum(['person', 'quiet', 'over']) }) },
+  'workbench.ended': { 1: z.strictObject({ type: z.literal('workbench.ended'), v: v1, step: name, acts: count, times: count, entries: count, bytes: count, keptUntil: time.nullable() }) },
+  'workbench.folder_deleted': { 1: z.strictObject({ type: z.literal('workbench.folder_deleted'), v: v1, step: name }) },
   'model.called': {
     1: z.strictObject({ type: z.literal('model.called'), v: v1, ...modelCalled }),
     2: z.strictObject({

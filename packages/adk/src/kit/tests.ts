@@ -39,6 +39,8 @@ type Fixed = string | number | boolean | null | readonly Fixed[] | { readonly [n
 export interface GivenFile {
   readonly name: string
   readonly text?: string
+  /** In place of a text, what lies in an archive (`.zip`): each with its name and its folders, `prices/north.csv`. Without a text, a file is empty. */
+  readonly files?: ReadonlyArray<{ readonly name: string; readonly text?: string }>
 }
 /** A fixed value for a field of this kind. A workflow, a rule or an action only hands a file on, so any number of one is enough for them. */
 type GivenOf<What> = What extends { file: true } ? GivenFile | string : What extends { kind: 'list'; of: infer Item extends FieldSpec } ? readonly GivenOf<HoldsOf<Item>>[] : FixedOf<What>

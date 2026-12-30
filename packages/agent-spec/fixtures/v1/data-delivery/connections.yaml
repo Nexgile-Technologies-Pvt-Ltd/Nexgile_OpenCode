@@ -1,0 +1,7 @@
+# Names only. The settings of the area say what programs may reach by it, and from where packages come.
+connections:
+  computers:
+    kind: web
+    sites: [files.example.test]
+    title: What a workbench may reach
+    access: itself

@@ -7,6 +7,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
 import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -39,7 +40,7 @@ const KEEP_EVENT_ARRIVALS_MS = 30 * DAY
 /** What workflows have kept, after its end. */
 const KEEP_KEPT_MS = DAY
 
-export function cleaning({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }): Part {
+export function cleaning({ settings, store, workbenches, clock, log }: { settings: Settings; store: Store; workbenches: Pick<StoredWorkbenches, 'cleanUp'>; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loop = Promise.resolve()
 
@@ -65,9 +66,13 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
       eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
     }
     let observations = 0
+    let folders = 0
     // also of the closed areas: what they have read has an end too
-    for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) observations += await deleteOldObservations({ store, clock }, id)
-    return { ...done, troubles, eventNames, memories, kept, refusals, observations }
+    for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) {
+      observations += await deleteOldObservations({ store, clock }, id)
+      folders += await workbenches.cleanUp(id)
+    }
+    return { ...done, troubles, eventNames, memories, kept, refusals, observations, folders }
   }
 
   const run = async (): Promise<void> => {

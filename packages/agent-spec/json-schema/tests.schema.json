@@ -270,6 +270,33 @@
                           "minLength": 1,
                           "maxLength": 100000,
                           "description": "Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it."
+                        },
+                        "files": {
+                          "minItems": 1,
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "Its name in the archive, with the folders in which it lies: \"prices/north.csv\"."
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100000,
+                                "description": "What stands in it. These signs are its bytes. Without this field the file is empty."
+                              }
+                            },
+                            "required": [
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "In place of a text, for an archive (`.zip`): the files that lie in it. An agent with a workbench unpacks it there."
                         }
                       },
                       "required": [

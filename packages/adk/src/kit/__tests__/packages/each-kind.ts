@@ -116,6 +116,7 @@ export const eachKind = workflow(
     w.improve('best', sorter, with_, { score: { judges: [clear] }, goodFrom: '1', atOnce: 1, max: 2, budget: { money: money('0.50', 'EUR') }, onFailure: { steps: (f) => f.end('best-failed'), then: 'continue' } })
     w.plan('shared', sorter, with_, { goal: 'Every note is sorted.', atOnce: 2, max: 4, budget: { money: money('0.50', 'EUR') }, onFailure: { steps: (f) => f.end('shared-failed'), then: 'continue' } })
     w.computer('desk', sorter, with_, { goal: 'Look at the page.', browser: { connection: 'pages', sites: ['notes.example.test'], signIn: 'vault' }, budget: { money: money('0.50', 'EUR') }, timeout: '5m', onFailure: { steps: (f) => f.end('desk-failed'), then: 'continue' } })
+    w.workbench('repaired', sorter, with_, { goal: 'Repair the note.', workbench: { image: 'general', keep: '1d' }, budget: { money: money('0.50', 'EUR') }, timeout: '5m', onFailure: { steps: (f) => f.end('repaired-failed'), then: 'continue' } })
     w.remember('how-many', done, { look: true, onFailure: 'continue' })
     w.remember('one-more', done, { add: 1, onFailure: { steps: (f) => f.end('one-more-failed'), then: 'continue' } })
     w.keepInKnowledge('kept', { connection: 'solved', key: `ticket-${w.input.ticketId}`, text: 'It works again.', onFailure: { steps: (f) => f.end('kept-failed'), then: 'continue' } })

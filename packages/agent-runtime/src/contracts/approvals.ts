@@ -1,3 +1,4 @@
+import type { PackageKind } from './benches.ts'
 import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
@@ -102,6 +103,8 @@ export interface ApprovalRequest {
   shows?: ShownBefore
   /** An agent wants to press this on a page (SBX-4). `picture`: the page with a mark at what will be pressed; null when nobody may see it. */
   computer?: { step: string; picture: ComputerPicture | null }
+  /** An agent wants to load this on its workbench (TOL-4). It is not on the list of the package, and a yes holds for this run. `why`: in the words of the agent. */
+  workbench?: { step: string; from: PackageKind; name: string; why: string }
   /** Files that leave with it, and hold something that a rule of the area hides or asks about, or that nobody could read (FIL-5). `askedBy` is `content-check` then, unless there is another reason too. */
   inFiles?: FoundInFile[]
   /** The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package asks too. */

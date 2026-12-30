@@ -941,7 +941,7 @@ describe('the settings that the Runtime gets', () => {
     const settings = read(runtimeSettings(ports, 'a-client', null, ['files', 'sealed_box'], true))
     expect(settings.boxes).toMatchObject({ address: 'http://127.0.0.1:4155', key: 'k'.repeat(64) })
     expect(settings.areas.map((area) => area.features)).toEqual([['files', 'sealed_box'], []])
-    const service = (hasGvisor: boolean) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor, hasBrowser: true }), { folder, env: {}, file: 'boxes.yaml' })
+    const service = (hasGvisor: boolean) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor, hasBrowser: true, benches: [] }), { folder, env: {}, file: 'boxes.yaml' })
     expect(service(true)).toMatchObject({ listen: { host: '127.0.0.1', port: 4155 }, key: 'k'.repeat(64), image: BOX_IMAGE, maker: { kind: 'docker', gvisor: 'runsc' }, unreachable: [{ what: 'the Runtime', port: 4150 }, { what: 'the database', port: 5443 }] })
     expect(service(false).maker).toMatchObject({ gvisor: null })
     // a browser is there for the web alone
@@ -950,7 +950,7 @@ describe('the settings that the Runtime gets', () => {
 
   test('with the web and the image of the browser the boxes open pages of the made-up web, by the same way as the Runtime', () => {
     writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
-    const docker = { address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true }
+    const docker = { address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true, benches: [] }
     const service = (hasBrowser: boolean) => parseBoxesSettings(boxesSettings({ ...ports, web: 4258 }, { ...docker, hasBrowser }, ['web']), { folder, env: {}, file: 'boxes.yaml' })
     const { browser, network } = service(true)
     expect(browser).toMatchObject({ image: BROWSER_IMAGE, most: 2 })
@@ -964,7 +964,7 @@ describe('the settings that the Runtime gets', () => {
 
   test('with computers too, an agent works at the portal of the made-up supplier, whose password comes from the command', () => {
     writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
-    const docker = { address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true }
+    const docker = { address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true, benches: [] }
     const service = (features: string[], hasBrowser = true) => parseBoxesSettings(boxesSettings(ports, { ...docker, hasBrowser }, features), { folder, env: {}, file: 'boxes.yaml' })
     expect(service(['web', 'computers']).computers).toMatchObject({ most: 2 })
     expect([service(['web']).computers, service(['computers']).computers, service(['web', 'computers'], false).computers]).toEqual([null, null, null])
@@ -974,11 +974,26 @@ describe('the settings that the Runtime gets', () => {
     for (const [features, boxes] of [[['computers', 'web'], true], [['web'], 'with a browser']] as const) expect(read(runtimeSettings(ports, 'a-client', null, features, boxes)).areas[0]!.connections.map(({ name }) => name)).not.toContain('portal')
   })
 
+  test('with workbenches too, the example that repairs a delivery finds its images and its connection, and only with gVisor', () => {
+    writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
+    const service = (features: string[], benches = ['general', 'python'], hasGvisor = true) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor, hasBrowser: false, benches }, features), { folder, env: {}, file: 'boxes.yaml' })
+    const { workbenches, network, browser } = service(['web', 'workbench'])
+    expect(workbenches).toMatchObject({ most: 4, images: { general: 'nexgile/agent-workbench-general:dev', python: 'nexgile/agent-workbench-python:dev' } })
+    expect(network.otherProxies).toEqual(service(['web']).network.otherProxies.length === 0 ? [{ hosts: ['.example.test'], proxy: expect.any(String) }] : [])
+    expect(browser).toBeNull()
+    expect([service(['web']), service(['workbench']), service(['web', 'workbench'], []), service(['web', 'workbench'], ['python'], false)].map((one) => one.workbenches)).toEqual([null, null, null, null])
+    const areasOf = (features: string[], boxes: boolean) => read(runtimeSettings(ports, 'a-client', null, features, boxes)).areas[0]!
+    const finance = areasOf(['files', 'web', 'workbench'], true)
+    expect(finance.connections.find(({ name }) => name === 'computers')).toMatchObject({ kind: 'web', forTests: true, settings: { programs: true, sites: ['files.example.test'], packages: { pypi: { only: ['charset-normalizer'] } } } })
+    expect(finance.roles).toMatchObject({ 'data-team': { people: ['owner@acme.test'] }, 'data-head': { people: ['admin@acme.test'] } })
+    for (const [features, boxes] of [[['web', 'workbench'], false], [['web'], true]] as const) expect(areasOf([...features], boxes).connections.map(({ name }) => name)).not.toContain('computers')
+  })
+
   test('--boxes says what this machine lacks, with the next step', () => {
     const docker = (answers: Array<{ ok: boolean; says: string }>, env = {}, platform: NodeJS.Platform = 'linux') => dockerForBoxes(env, () => answers.shift()!, platform)
     const works = { ok: true, says: '{"runc":{},"runsc":{}}' }
-    expect(docker([works, { ok: true, says: 'sha256:1' }, { ok: true, says: 'sha256:2' }])).toEqual({ address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true })
-    expect(docker([{ ok: true, says: '{"runc":{}}' }, { ok: true, says: 'sha256:1' }, { ok: false, says: 'No such image' }], { DOCKER_HOST: 'unix:///run/user/1000/docker.sock' })).toEqual({ address: 'unix:///run/user/1000/docker.sock', hasGvisor: false, hasBrowser: false })
+    expect(docker([works, { ok: true, says: 'sha256:1' }, { ok: true, says: 'sha256:2' }, { ok: true, says: 'sha256:3' }, { ok: true, says: 'sha256:4' }, { ok: false, says: 'No such image' }, { ok: false, says: 'No such image' }])).toEqual({ address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true, benches: ['general', 'python'] })
+    expect(docker([{ ok: true, says: '{"runc":{}}' }, { ok: true, says: 'sha256:1' }, { ok: false, says: 'No such image' }, { ok: false, says: 'No such image' }, { ok: false, says: 'No such image' }, { ok: false, says: 'No such image' }, { ok: false, says: 'No such image' }], { DOCKER_HOST: 'unix:///run/user/1000/docker.sock' })).toEqual({ address: 'unix:///run/user/1000/docker.sock', hasGvisor: false, hasBrowser: false, benches: [] })
     expect(docker([{ ok: false, says: 'Cannot connect to the Docker daemon' }])).toEqual({ problem: expect.stringMatching(/Start Docker.*Cannot connect/) })
     expect(docker([works, { ok: false, says: 'No such image' }])).toEqual({ problem: expect.stringContaining('docker build -f infra/agent-runtime/box/Dockerfile') })
     expect(docker([], {}, 'win32')).toEqual({ problem: expect.stringContaining('WSL') })
@@ -1255,7 +1270,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
         const owner = await signIn(ports, 'owner@acme.test')
-        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead', 'it-lead', 'purchasing', 'shipping-lead'] }] } })
+        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'data-team', 'employee', 'finance-lead', 'it-lead', 'purchasing', 'shipping-lead'] }] } })
         expect((await owner('/api/v1/areas/finance')).status).toBe(200)
         // Somebody of the other area: their own area and nothing of this one
         const other = await signIn(ports, 'viewer@globex.test')

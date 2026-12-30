@@ -45,6 +45,7 @@ exports[`words for people every choice has one, except for words that are the sa
   "kind: text",
   "kind: tool",
   "kind: wait",
+  "kind: workbench",
   "kind: workflow",
   "kind: write-file",
   "kind: xml",

@@ -204,14 +204,18 @@ export class StoredComputers {
     const at = { ...scope, step }
     const before = await store.inArea(scope.areaId, (tx) => getComputer(tx, scope.runId, step), 'computers.end')
     if (before === null || before.endedAt !== null) return
-    if (before.times > 0) await computers?.close(idOf(at, before.rules!))
-    await this.change(at, async (tx, row) => {
+    // also one that is only on its way yet
+    const close = async ({ rules }: Pick<ComputerRow, 'rules'>) => void (rules !== null && (await computers?.close(idOf(at, rules))))
+    await close(before)
+    const over = await this.change(at, async (tx, row) => {
       if (row.endedAt !== null) return
       if (row.takenBy !== null) await this.gives(tx, scope, row, 'over')
       await this.write(tx, scope, `computer.ended:${step}:${row.acts}:${row.times}`, { kind: 'system' }, { type: 'computer.ended', v: 1, step, acts: row.acts, times: row.times })
       waits(row, clock.now())
       Object.assign(row, { endedAt: clock.now(), approvalId: null, questionId: null, questionFor: null, ...(!keeps && { saved: null }) })
     })
+    // somebody can have asked for it a moment ago, and from now on nobody does
+    if (before.times === 0) await close(over)
   }
 
   /** The files that came to the case with this step, or that its agent wrote. `keys`: under which it worked. */
@@ -604,7 +608,13 @@ export class StoredComputers {
     const digest = digestOf(new TextEncoder().encode(canonicalJson(restore?.isOlder ? { ...rules, restore: restore.id } : rules)))
     const id = idOf(at, digest)
     if (row.rules !== null && row.rules !== digest) await computers.close(idOf(at, row.rules))
-    const opened = await computers.open({ id, of: { areaId: at.areaId, connection: work.browser.connection }, ...rules, saved: opened_(at, 'saved', caseKey, row.saved) }, signal)
+    // written down before it is there: whoever ends the step meanwhile knows what to close
+    if (row.rules !== digest) await this.change(at, (_tx, held) => void (held.rules = digest))
+    const opened = await computers.open({ id, of: { areaId: at.areaId, connection: work.browser.connection }, ...rules, saved: opened_(at, 'saved', caseKey, row.saved) }, signal).catch(async (error: unknown) => {
+      const now = await store.inArea(scope.areaId, (tx) => getComputer(tx, at.runId, at.step), 'computers.row').catch(() => null)
+      if (now !== null && now.endedAt !== null) await computers.close(id)
+      throw error
+    })
     if (opened.kind === 'refused') {
       const why = opened.code === 'busy' ? 'busy' : opened.code === 'no_box' ? 'away' : null
       if (why === null) return { is: 'failed', code: 'no_computer', message: opened.message }

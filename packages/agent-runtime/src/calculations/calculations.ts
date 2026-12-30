@@ -14,6 +14,8 @@ import { type Made, type MadeBy, MadeFiles } from './made-files.ts'
 
 /** The tool behind an answer of a program, as an observation names it. */
 export const CALCULATE = { kind: 'code', id: 'calculate' } as const
+/** What a command on a workbench printed is the work of a program too (TOL-4): no system has said it. */
+export const ON_WORKBENCH = { kind: 'code', id: 'workbench' } as const
 /** What a person reads at everything that a program of an agent has given. */
 export const CALCULATED = 'Calculated by code of the agent'
 /** What programs of a step write for each other, of one program. More of it is not kept. */
@@ -146,7 +148,7 @@ export class StoredCalculations implements Calculations {
   /** The same program with the same files, beside the run: neither the run nor its record changes. */
   async again({ scope, workflowId, agentId, receipt, limits }: AgainCall, signal: AbortSignal): Promise<RunAgain> {
     const [kept] = await this.deps.observations.answers(scope, [receipt])
-    if (!kept || kept.tool.kind !== 'code') return { kind: 'gone' }
+    if (!kept || kept.tool.kind !== 'code' || kept.tool.id !== CALCULATE.id) return { kind: 'gone' }
     const before = kept.output as unknown as CalculationAnswer
     let files: BoxFile[]
     try {

@@ -21,7 +21,7 @@ export const GROUP_OF_PART = {
 
 /** The same for the kinds of steps. */
 const GROUP_OF_STEP: Partial<Record<StepKind, NewPartsGroup>> = {
-  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
+  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', workbench: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
 }
 
 /** The groups of new parts that are on for the person. */
@@ -36,7 +36,7 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
-    always_read: 'lib', calculate: 'sbx', chat: 'cht', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', write_files: 'fil',
+    always_read: 'lib', calculate: 'sbx', chat: 'cht', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
   workflows: { kept: 'mem', open_to: 'flw', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },

@@ -32,6 +32,8 @@ export interface StopKeeperOptions {
   clock: Clock
   /** Ends an open run with everything that belongs to it. */
   cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string }): Promise<boolean>
+  /** Somebody has stopped something in this area: the boxes of its workbenches end which do nothing now. Left out: there are none. */
+  rest?(areaId: string): Promise<unknown>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Between two rounds. A stop that this program has set is carried out at once. */
   pauseMs?: number
@@ -78,6 +80,7 @@ export class StopKeeper {
       // What goes wrong in one area does not stop the others
       try {
         done.ended += await this.end(areaId, signal)
+        await this.options.rest?.(areaId)
         done.told += await this.tell(areaId, signal)
         done.reminded += await this.remind(areaId, remindBefore)
       } catch (error) {

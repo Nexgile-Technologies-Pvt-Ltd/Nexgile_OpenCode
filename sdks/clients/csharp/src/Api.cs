@@ -60,6 +60,10 @@ internal static class Api
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
         runs.computer_picture GET /api/v1/areas/{area}/runs/{run}/computers/pictures/{digest}
+        runs.workbenches GET /api/v1/areas/{area}/runs/{run}/workbenches
+        runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
+        runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
+        runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
         troubles.list GET /api/v1/areas/{area}/troubles
         stops.list GET /api/v1/areas/{area}/stops
         stops.set POST /api/v1/areas/{area}/stops
@@ -260,7 +264,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web</summary>
+    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
 }
 

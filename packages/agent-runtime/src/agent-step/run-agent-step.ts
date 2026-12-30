@@ -18,11 +18,11 @@ import {
 } from '@earendil-works/pi-agent-core'
 import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
-import { fitData } from '@nexgile/agent-spec/schema'
+import { fitData, type Workbench } from '@nexgile/agent-spec/schema'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
-import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts'
+import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
@@ -38,7 +38,7 @@ import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
 import { levelIn, type LevelNote, levelRequest, type MovedWhy, ruleFor } from './level.ts'
-import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, placeOf, readEvent, textOfFile } from './input-files.ts'
+import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
@@ -47,7 +47,7 @@ import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, wit
 import { FILE, fileTool, openFile } from './file-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
-import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
+import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { ofDocuments, ofFile, ofInput, ofMemory, ofPackage, ofPerson, partsOf, type ReadThing } from './read-here.ts'
@@ -65,6 +65,9 @@ import type { AskModel } from '../claims/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { READ_SHEET, READ_TOOL, readSheet, SHOW_SHEET, showSheet, showTool } from './sheet-step.ts'
+import { WorkbenchGone, workbenchTools } from '../workbenches/tools.ts'
+import { benchRules } from '../workbenches/words.ts'
+import { workOnBench } from '../workbenches/work.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, OwnTool, StepEnds, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
@@ -228,6 +231,10 @@ class AgentStep {
   private hasTriedAgain = false
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
   private escaped: { error: unknown } | null = null
+  /** It has called a tool of its workbench, so there can be a box. */
+  private usedBench = false
+  /** Of the tool that runs one program for itself. */
+  private calculateName: string | null = null
 
   private counted = { messages: 0, tokens: 0 }
   private modelCalls = 0
@@ -327,7 +334,15 @@ class AgentStep {
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
     const calculates = agent.calculate && this.freeName('calculate', '-with-code')
     if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
-    for (const tool of request.own ?? []) this.offer(this.ownTool(tool))
+    this.calculateName = calculates ?? null
+    const { workbench } = agent
+    // a package can have a tool of the same name: then this one gets another, and its rules speak of the old one
+    const renamed: WrittenName[] = []
+    for (const tool of [...(request.own ?? []), ...(workbench ? this.benchTools(workbench) : [])]) {
+      const offered = this.ownTool(tool)
+      if (offered.name !== tool.name) renamed.push({ written: tool.name, name: offered.name })
+      this.offer(offered)
+    }
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
     const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0) ? this.offerWriting(agent.writes) : undefined
     const beside = agent.sheets && chat?.sheets ? this.offerSheets(chat.sheets, agent.sheets) : undefined
@@ -338,7 +353,7 @@ class AgentStep {
     const opened = agent.skills.filter(({ isAlwaysRead, files }) => !isAlwaysRead || files.length > 0)
     if (opened.length > 0) this.offer(this.skillTool(skillTool, opened, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, writtenNames: [...agent.writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -355,7 +370,7 @@ class AgentStep {
   }
 
   async run(): Promise<AgentStepResult> {
-    const serverPrompts = await this.readPrompts()
+    const serverPrompts = (await this.hasNoBench()) ? null : await this.readPrompts()
     const files = serverPrompts && (await this.readFiles())
     const older = files && (await this.hearOlder())
     if (files) this.read = files.texts
@@ -369,7 +384,11 @@ class AgentStep {
       await this.findLevel()
       await this.work()
     }
-    if (this.escaped) throw this.escaped.error
+    if (this.escaped?.error instanceof WorkbenchGone) {
+      const { code, says } = this.escaped.error
+      this.ending = { kind: 'failed', code, message: says, attemptId: null }
+    } else if (this.escaped) throw this.escaped.error
+    if (this.usedBench) await this.services.ctx.step(`${this.request.key}@bench-end`, async () => (await this.services.workbenches!.end(this.request.scope, this.benchKey), null), RECORD_OPTIONS)
     if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
     if (this.ending.kind === 'done') await this.passOn(this.ending.output)
     return {
@@ -489,6 +508,8 @@ class AgentStep {
         `${key}/file-${index + 1}`,
         async (_attempt, signal): Promise<Json> => {
           const kept = await files.read(scope, file.id, signal)
+          const packed = this.request.onBench || this.request.agent.workbench ? onBench(file, kept) : null
+          if (packed) return packed as unknown as Json
           if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
           const found = textOfFile(file, kept, mostOf(kept, free))
           const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
@@ -1039,10 +1060,51 @@ class AgentStep {
     }
   }
 
+  // --- A computer of its own (TOL-4) ---
+
+  /** A second attempt goes on in the folder of the first one. */
+  private get benchKey(): string {
+    return this.request.key.replace(/\/attempt-\d+/g, '')
+  }
+
+  /** Before a model is asked: an agent that cannot do its work costs nothing. */
+  private async hasNoBench(): Promise<boolean> {
+    const { agent: { workbench }, scope, key } = this.request
+    if (!workbench) return false
+    const { ctx, workbenches } = this.services
+    const why = (await ctx.step(`${key}@bench`, async () => (workbenches ? await workbenches.whyNot(scope, workbench) : 'This Runtime has no workbenches for agents.'), RECORD_OPTIONS)) as string | null
+    if (why === null) return false
+    this.ending = { kind: 'failed', code: 'no_workbench', message: why, attemptId: null }
+    return true
+  }
+
+  /** The box begins with the first call of one of them. */
+  private benchTools(bench: Workbench): OwnTool[] {
+    const { ctx, workbenches } = this.services
+    if (!workbenches) return []
+    const { agent, files, forPerson, scope, stepTitle, until, workflowId } = this.request
+    const work = workOnBench({ stepId: this.benchKey.split('/')[0]!, workflowId, agentId: agent.id, bench, given: files.map(({ id }) => id) })
+    const nothing = async (): Promise<void> => undefined
+    const tools = workbenchTools({
+      ctx, desk: workbenches, scope, step: this.benchKey, actor: this.actor, of: bench, until: until ?? null, waits: nothing, works: nothing,
+      begins: { title: stepTitle ?? agent.title ?? agent.id, mostMs: agent.limits.activeMs, mostUsd: agent.limits.costUsd, work, forPerson },
+    })
+    return tools.map((tool) => ({
+      ...tool,
+      call: (key, input) => {
+        this.usedBench = true
+        // nobody can see from outside whether a command has sent something, so the step is not done again as one that did nothing
+        const sender = `${scope.runId}/${this.benchKey}`
+        if (bench.network?.sites && ['run', 'start_in_background'].includes(tool.name) && !this.receipts.includes(sender)) this.receipts.push(sender)
+        return tool.call(key, input)
+      },
+    }))
+  }
+
   /** What a page says is a source like what a system answers. */
-  private ownTool({ name, title, description, input, call }: OwnTool): Omit<Offered, 'check'> {
+  private ownTool({ name, title, description, input, gives = 'read', call }: OwnTool): Omit<Offered, 'check'> {
     return {
-      ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives: 'read',
+      ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives, ...(gives === 'calculation' && { calculates: true as const }),
       call: async (key, given) => {
         const outcome = await call(key, given)
         if (outcome.kind === 'unknown') return outcome
@@ -1412,7 +1474,7 @@ class AgentStep {
   private signsFor(name: string, { documents, receipt }: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): string {
     const tool = this.tools.get(name)
     if (!this.sources || !receipt) return ''
-    if (tool?.calculates) return `\nWhat this program gave is ${signOf(this.sources.add({ title: CALCULATED, tool: `${CALCULATE.kind}:${CALCULATE.id}`, receipt }))}.`
+    if (tool?.calculates) return `\nWhat this program gave is ${signOf(this.sources.add({ title: CALCULATED, tool: `${CALCULATE.kind}:${name === this.calculateName ? CALCULATE.id : ON_WORKBENCH.id}`, receipt }))}.`
     if (tool?.ref?.kind !== 'read') return ''
     const read = { tool: `read:${tool.ref.id}`, receipt }
     if (!documents || !tool.documents) return `\nThis answer is ${signOf(this.sources.add({ title: titleOfRead(tool.title ?? tool.ref.id, input), ...read }))}.`

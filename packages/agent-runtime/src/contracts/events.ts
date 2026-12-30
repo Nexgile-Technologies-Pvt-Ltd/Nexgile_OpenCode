@@ -2,6 +2,7 @@ import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } 
 import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { BenchImage, PackageKind } from './benches.ts'
 import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
@@ -62,6 +63,13 @@ export type RunEvent =
   | ComputerTaken
   | ComputerGivenBack
   | ComputerEnded
+  | WorkbenchOpened
+  | WorkbenchDid
+  | WorkbenchLoaded
+  | WorkbenchTaken
+  | WorkbenchGivenBack
+  | WorkbenchEnded
+  | WorkbenchFolderDeleted
   | ModelCalled
   | ModelThought
   | ModelLevelSaid
@@ -878,6 +886,117 @@ interface ComputerEnded {
   times: number
 }
 
+/** A box with a shell began for a workbench (TOL-4). `times`: 1 is the first one, and each later one has the folder as it was after the last command. */
+interface WorkbenchOpened {
+  type: 'workbench.opened'
+  v: 1
+  step: string
+  times: number
+  image: BenchImage
+  sites: string[]
+  /** Out of `sites`, these are left alone. */
+  never: string[]
+  /** From where packages come, and which ones by name. `only`: null is every one that the area allows. */
+  packages: Array<{ from: PackageKind; host: string; only: string[] | null }>
+  /** So many files and folders of before were put into it. */
+  entries: number
+  /** Until it was ready. */
+  ms: number
+}
+
+export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package'] as const
+export type WorkbenchDoes = (typeof WORKBENCH_DOES)[number]
+/**
+ * `failed`: a command that ended with another code than 0 or was ended by a limit, or something that could not be done. `runs`: it goes on in the background. `stopped`: somebody ended it.
+ * `refused`: a rule, a limit of the step or a person did not let it be done. `gone`: the box ended in the middle of it. `asks`: a person has to say yes first.
+ */
+export const WORKBENCH_ENDS = ['done', 'failed', 'runs', 'stopped', 'refused', 'gone', 'asks'] as const
+export type WorkbenchEnd = (typeof WORKBENCH_ENDS)[number]
+
+/** One act on a workbench, by the agent or by a person who has taken over (`actor`). */
+interface WorkbenchDid {
+  type: 'workbench.did'
+  v: 1
+  step: string
+  /** Counts the acts of the step from 1 on. */
+  number: number
+  act: WorkbenchDoes
+  /** The command, a path, what is looked for, or the name of a package. Words that the area hides have their sign. */
+  on: string | null
+  /** The text that was written, or the new text of a change. */
+  with: string | null
+  /** Where the command began. */
+  folder: string | null
+  end: WorkbenchEnd
+  /** With which code the command ended. */
+  code: number | null
+  /** What ended it, why it was not done, or what is left to know about it. */
+  says: string | null
+  /** What it printed or found, as the agent read it: its beginning and its end. Null: the rules of the area do not let it in. */
+  output: string | null
+  /** So many bytes there were in all. */
+  outputBytes: number
+  /** Under which observation the output is kept, because what a later action takes from it is the work of a program. */
+  receipt: string | null
+  /** Hosts that it reached, and what it wanted and did not get. */
+  reached: string[]
+  refused: Array<{ what: string; why: string }>
+  /** How many packages came. `workbench.loaded` names them. */
+  loaded: number
+  /** The numbers of the files of the case that it made or took. */
+  files: string[]
+  approvalId: string | null
+  /** The folder afterwards. */
+  entries: number
+  bytes: number
+  ms: number
+}
+
+/** Packages that a command brought in, from the place that the area names. `because`: it stands on the list, another one needs it, or there is no list. */
+interface WorkbenchLoaded {
+  type: 'workbench.loaded'
+  v: 1
+  step: string
+  /** The act that brought them. */
+  number: number
+  packages: Array<{ from: PackageKind; name: string; version: string; digest: string; bytes: number; because: 'listed' | 'needed' | 'open' }>
+}
+
+/** A person works on it in place of the agent, who waits. */
+interface WorkbenchTaken {
+  type: 'workbench.taken'
+  v: 1
+  step: string
+  person: string
+}
+
+/** `quiet`: the person did nothing for a while, so the agent goes on. */
+interface WorkbenchGivenBack {
+  type: 'workbench.given_back'
+  v: 1
+  step: string
+  person: string
+  because: 'person' | 'quiet' | 'over'
+}
+
+/** The step is over, and its box is gone. `keptUntil`: so long its folder stays with the case. Null: nothing was in it. */
+interface WorkbenchEnded {
+  type: 'workbench.ended'
+  v: 1
+  step: string
+  acts: number
+  times: number
+  entries: number
+  bytes: number
+  keptUntil: Time | null
+}
+/** The time of its folder is over, and nobody can open it any more. */
+interface WorkbenchFolderDeleted {
+  type: 'workbench.folder_deleted'
+  v: 1
+  step: string
+}
+
 type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3 | ModelCalled4 | ModelCalled5
 
 interface ModelCalled1 {
@@ -1482,6 +1601,13 @@ export const RUN_EVENTS = {
   'computer.taken': [1],
   'computer.given_back': [1],
   'computer.ended': [1],
+  'workbench.opened': [1],
+  'workbench.did': [1],
+  'workbench.loaded': [1],
+  'workbench.taken': [1],
+  'workbench.given_back': [1],
+  'workbench.ended': [1],
+  'workbench.folder_deleted': [1],
   'model.called': [1, 2, 3, 4, 5],
   'model.thought': [1],
   'model.level': [1],

@@ -10,7 +10,7 @@ import type { WorkflowRun } from './workflow-run.ts'
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */
 export const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known', 'not_sourced',
+  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known', 'no_workbench', 'data_deleted', 'not_sourced',
 ])
 
 /**

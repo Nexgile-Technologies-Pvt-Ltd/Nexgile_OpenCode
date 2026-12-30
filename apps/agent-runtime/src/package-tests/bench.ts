@@ -6,7 +6,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { fillKept } from '@nexgile/agent-runtime/kept-values'
-import type { ModelClient } from '@nexgile/agent-runtime/contracts'
+import type { Benches, JsonObject, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
@@ -199,6 +199,11 @@ async function areasLeftIn({ database: { ownerUrl } }: Settings): Promise<string
   return areas.flatMap(({ id, isAtWork }) => (isAtWork ? [id] : []))
 }
 
+/** The boxes of the area do the work, as a script of the package is tested in them. What a command sends to a site would be done outside, so none is reached. */
+const reachingNothing = (benches: Benches): Benches => ({
+  open: (call, signal) => benches.open({ ...call, sites: [] }, signal), ask: (...asked) => benches.ask(...asked), net: (...asked) => benches.net(...asked), close: (id) => benches.close(id),
+})
+
 export class ProgramBench implements Bench {
   /** The models of the area, for whoever judges or plays beside the agents. A request names no area. */
   readonly asked: Pick<ModelClient, 'call'> = {
@@ -282,13 +287,20 @@ export class ProgramBench implements Bench {
       const { kind, sites } = pkg.connections!.connections[connection]!
       if (kind === 'web') {
         const pages = read(connection, 'pages', TestPagesSchema)
-        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites })]
+        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites, programs: this.forPrograms(connection) })]
       }
       const nothing = kind === 'sftp' ? { files: [] } : []
       const holds = read<TestDocument[] | { documents?: TestDocument[]; files?: TestStoredFile[] }>(connection, kind === 'sftp' ? 'files' : 'documents', startSchemaOf(kind, start[connection] ?? nothing) as Parameters<typeof readPart<TestDocument[] | { documents?: TestDocument[]; files?: TestStoredFile[] }>>[0], nothing)
       return [connection, () => this.documents.shelf({ areaId, connection, kind: kind as 'sftp' | 'sharepoint', ...(Array.isArray(holds) ? { documents: holds } : holds), sites: sitesOf(connection), now })]
     })
     return new Map(shelves.map(([connection, open]) => [connection, open()]))
+  }
+
+  /** What a workbench gets in a test: the packages come from where the area has them, and nothing says how somebody signs in there. Null: the area has no workbenches. */
+  private forPrograms(connection: string): { packages?: JsonObject } | null {
+    if (!this.area.features.includes('workbench')) return null
+    const given = this.area.connections.find(({ name }) => name === connection)?.settings.packages as Record<string, JsonObject> | undefined
+    return given ? { packages: Object.fromEntries(Object.entries(given).map(([from, { login: _, ...mirror }]) => [from, mirror])) } : {}
   }
 
   /** The first model of a role here. Null: the area has none. */
@@ -512,7 +524,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
     return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }

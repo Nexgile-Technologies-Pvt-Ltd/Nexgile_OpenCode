@@ -1,0 +1,7 @@
+# Work that is not one program but an hour at a computer. An agent gets a workbench for it: a shell and a folder in a sealed box, and a few named packages.
+format: nexgile.agents/v1
+name: data-delivery
+version: "1.0.0"
+title: Check a delivery of files
+description: Unpacks a delivery of many files, finds those that do not fit, repairs them with a script, and hands out a table and the script. A second agent counts again.
+owner: role:data-team

@@ -27,8 +27,9 @@ import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } fr
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
-import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
+import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
+import { type Workbench, WorkbenchSchema } from './workbench.ts'
 import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 export interface Retry {
@@ -288,6 +289,18 @@ export interface ComputerStep extends Failing {
   /** Without the time it waits for a person. */
   timeout: string
 }
+/** Lets an agent work on a workbench: a computer of its own with a shell, a folder and named packages, in a sealed box. */
+export interface WorkbenchStep extends Failing {
+  kind: 'workbench'
+  agent: string
+  /** What has to be done. A fixed text: what comes from outside stands in `with`. */
+  goal: string
+  with?: StepInput
+  workbench: Workbench
+  budget: StepBudget
+  /** Without the time it waits for a person. */
+  timeout: string
+}
 /** The ways in which a step `remember` works with a value that the workflow keeps. */
 export const REMEMBER_WAYS = ['set', 'add', 'put', 'look', 'forget'] as const
 export type RememberWay = (typeof REMEMBER_WAYS)[number]
@@ -355,7 +368,7 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
-  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | RememberStep | KeepStep | WorkflowStep | EndStep
+  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | WorkbenchStep | RememberStep | KeepStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -444,11 +457,6 @@ const DataResultSchema: z.ZodType<DataResult> = z
     { error: 'A result is an expression, { value, schema } for something whose shape has to be said, { each, fields } for a list whose items get new fields, or { rows_of, columns } for the rows of a file.' },
   )
   .meta({ id: 'DataResult' })
-
-const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx: z.core.$RefinementCtx<unknown>) => {
-  const [deadline, giveUp] = [durationMs(value.deadline), value.give_up === undefined ? null : durationMs(value.give_up)]
-  if (deadline !== null && giveUp !== null && giveUp <= deadline) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}).`, path: ['give_up'] })
-}
 
 /** The words of a form in another language name fields and choices that the form has. */
 const wordsOfTheForm = ({ form, mail }: { form: readonly FormField[]; mail?: AskMail }, ctx: z.core.$RefinementCtx<unknown>) => {
@@ -807,6 +815,18 @@ const STEP_SCHEMAS = [
       if (value.browser.sign_in === 'person' && !value.ask) ctx.addIssue({ code: 'custom', message: 'A person signs in here. Say in "ask" who it is.', path: ['browser', 'sign_in'] })
       if (value.browser.without_asking && !value.ask) ctx.addIssue({ code: 'custom', message: 'Without "ask", nothing is sent at all. Say in "ask" who is asked about everything else, or take this out.', path: ['browser', 'without_asking'] })
     }),
+  z.strictObject({
+    ...head('workbench'),
+    agent: IdSchema.describe('A file in agents/, without helpers and without a "workbench" of its own. It works with its instructions, its model and its tools beside those of the workbench, and what its "output" says is the result.'),
+    goal: text({ max: PACKAGE_LIMITS.goal })
+      .refine((goal) => !goal.includes('${'), 'The goal is a fixed text. Give what is different in each case in "with": the agent reads it there.')
+      .describe('What has to be done: "Unpack the delivery, find the files that do not fit, repair them with a script, and hand out a table and the script."'),
+    with: withSchema,
+    workbench: WorkbenchSchema.describe('What its computer is like: what is installed, what it may reach, how much it may use, and how long its folder is kept. The files of the input lie in /work/given.'),
+    budget: stepBudget('What the calls of the model may cost. The work ends before the call that would pass it.'),
+    timeout: DurationSchema.describe('The longest time of the work, without the time it waits for a person.'),
+    on_failure,
+  }),
   z
     .strictObject({
       ...head('remember'),
@@ -1135,7 +1155,7 @@ export function listsInside(step: Step): { steps: Step[]; path: StepPath }[] {
 export const ownWorkflowOf = (step: Step): string | null => (step.kind === 'workflow' && step.package === undefined ? step.workflow : null)
 
 /** The agent that works in this step, or null. */
-export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer' ? step.agent : null)
+export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer' || step.kind === 'workbench' ? step.agent : null)
 
 /** Goes through every step of a workflow, those inside others too, in the order of the file. `list` is the list in which the step stands. */
 export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visit: (step: Step, path: StepPath, list: Step[]) => void): void {

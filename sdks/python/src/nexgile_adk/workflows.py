@@ -14,7 +14,7 @@ from typing import ClassVar, Literal, NamedTuple, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.agents import Agent, AnswerSources, Calculate, sources_of
-from nexgile_adk.computing import Asked, Browser
+from nexgile_adk.computing import Asked, Browser, Workbench
 from nexgile_adk.content import Kind
 from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
 from nexgile_adk.entries import Action, Read, Rule
@@ -884,6 +884,47 @@ class Steps:
             self._add(
                 id, "computer", title, description, after, when, agent=self._used.id(agent), goal=goal, with_=input, browser=browser.value,
                 files=files, commands=None if commands is None else commands.value, ask=None if ask is None else ask.value,
+                budget=written(money=money_fields(budget), tokens=budget_tokens), timeout=duration_text(timeout), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def workbench(
+        self,
+        id: str,
+        agent: Agent | str,
+        input: Input | None = None,
+        *,
+        goal: str,
+        workbench: Workbench,
+        budget: Money,
+        timeout: Duration,
+        budget_tokens: int | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Lets an agent work at a computer of its own with a shell: it runs commands, writes files, installs packages and hands out what is finished.
+
+        ::
+
+            repaired = w.workbench("repaired", clerk, {"delivery": w.input.delivery}, goal="Repair the files that do not fit with a script.",
+                workbench=computing.workbench("python", keep="14d", network=computers, packages={"pypi": ["pandas"]}),
+                budget=money("2.00", "EUR"), timeout="30m")
+
+        It is a sealed box that reaches only what `computing.workbench` names and what the area allows. People watch each command, stop it and take
+        the workbench over. The files of the input lie in ``/work/given``. The step gives ``result``, the answer of the agent, and ``files``, what it
+        has handed out.
+        """
+        if not isinstance(workbench, Workbench):
+            raise WrongPackage(f'`workbench` of the step "{id}" says what the computer is like: computing.workbench("python", keep="14d").')
+        for part in workbench.uses:
+            self._used.id(part)
+        return Step(
+            self,
+            self._add(
+                id, "workbench", title, description, after, when, agent=self._used.id(agent), goal=goal, with_=input, workbench=workbench.value,
                 budget=written(money=money_fields(budget), tokens=budget_tokens), timeout=duration_text(timeout), on_failure=on_failure,
             ),
         )  # fmt: skip

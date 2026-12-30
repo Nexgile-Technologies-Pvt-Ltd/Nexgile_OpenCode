@@ -26,6 +26,8 @@ const COUNTS = {
   basesOutside: (tx) => sqlOf(tx)<Counted>`select count(distinct base_id)::int as count from outside_indexes where area_id = ${tx.area} and state in ('begins', 'fills', 'ready')`,
   /** Computers on which an agent, or a person in its place, works now. */
   computers: (tx) => sqlOf(tx)<Counted>`select count(*)::int as count from computers where area_id = ${tx.area} and ended_at is null`,
+  /** Workbenches on which an agent, or a person in its place, works now. */
+  workbenches: (tx) => sqlOf(tx)<Counted>`select count(*)::int as count from workbenches where area_id = ${tx.area} and ended_at is null`,
   /** People outside who were asked and have not answered yet. */
   askedOutside: (tx) => sqlOf(tx)<Counted>`select count(*)::int as count from outside_people where area_id = ${tx.area} and state = 'asked'`,
   /** Tasks of agents of other platforms that are not over. */

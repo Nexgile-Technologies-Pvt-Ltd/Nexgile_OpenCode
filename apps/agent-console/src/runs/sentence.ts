@@ -11,7 +11,7 @@ import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { answerInWords, titleOfQuestion } from '../inbox/own-question.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
-import { someAct } from './act-words.ts'
+import { someAct, someWork } from './act-words.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
@@ -45,6 +45,8 @@ export interface Asked {
   repeats?: RunEvent | null
   /** What an agent wanted to press on its computer, for the request of an approval. */
   pressOf?(requestKey: string): string | null | undefined
+  /** Whether the request is for a package that an agent wants on its workbench. */
+  isPackage?(requestKey: string): boolean
   /** The title of a job in the plan of a step. */
   titleOfJob?(planKey: string, job: string): string | undefined
   /** What a file of the run is called. */
@@ -81,7 +83,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
   /** The tool that a request was about. An event can come without the request, when only a part of the record is there. */
   const toolOf = (requestKey: string): string => {
     const request = asked.action(requestKey)
-    return request ? words.tool(request.tool) : words.t(asked.pressOf?.(requestKey) === undefined ? 'runs.anAction' : 'runs.aPress')
+    return request ? words.tool(request.tool) : words.t(asked.isPackage?.(requestKey) ? 'runs.aPackage' : asked.pressOf?.(requestKey) === undefined ? 'runs.anAction' : 'runs.aPress')
   }
   const isRead = (requestKey: string): boolean => asked.action(requestKey)?.tool.kind === 'read'
   /** A run can have thirty files, and an event about one of them has only its number. */
@@ -332,6 +334,30 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', sentence(COMPUTER_BACK[event.because], { who: words.person(event.person), step: words.step(event.step) }))
     case 'computer.ended':
       return say('plain', sentence('runs.story.computerEnded', { step: words.step(event.step), count: event.acts }))
+    case 'workbench.opened':
+      return say('plain', sentence(event.times === 1 ? 'runs.story.workbenchOpened' : 'runs.story.workbenchAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites.length > 0 ? event.sites : null),
+        fact('runs.fact.packages', event.packages.length > 0 ? event.packages.map(({ from, host, only }) => `${from} (${host})${only === null ? '' : `: ${only.join(', ')}`}`) : null))
+    case 'workbench.did': {
+      const { act, on, with: text, folder, end, code, says, output, reached, refused, files } = event
+      const who = 'id' in actor ? (actor.kind === 'agent' ? words.agent(actor.id) : words.person(actor.id)) : ''
+      const isCommand = act === 'run' || act === 'start'
+      return say(WORK_TONES[end], sentence(act === 'ask_for_package' && end === 'done' ? 'runs.story.workbenchMay' : WORK_ENDS[end], { who, what: someWork(act, words), step: words.step(event.step) }),
+        // the command and its output may say something of the case: beside the sentence
+        written(fact(isCommand ? 'runs.fact.command' : 'runs.fact.actedOn', on), isCommand ? on : null), fact('runs.fact.folder', isCommand ? folder : null), fact('runs.fact.endCode', code === 0 ? null : code), fact('runs.fact.noticed', says),
+        written(fact(act === 'ask_for_package' ? 'runs.fact.reason' : 'runs.fact.text', text), act === 'ask_for_package' ? null : text), written(fact('runs.fact.printed', output || null), output),
+        fact('runs.fact.reached', reached.length > 0 ? reached : null), fact('runs.fact.refused', refused.length > 0 ? refused.map(({ what, why }) => `${what}: ${why}`) : null),
+        fact('runs.fact.files', files.length > 0 ? files.map((file) => asked.nameOfFile?.(file) ?? file) : null))
+    }
+    case 'workbench.loaded':
+      return say('plain', sentence('runs.story.workbenchLoaded', { step: words.step(event.step), count: event.packages.length }), fact('runs.fact.packages', event.packages.map(({ from, name, version }) => `${name} ${version} (${from})`)))
+    case 'workbench.taken':
+      return say('plain', sentence('runs.story.workbenchTaken', { who: words.person(event.person), step: words.step(event.step) }))
+    case 'workbench.given_back':
+      return say('plain', sentence(WORKBENCH_BACK[event.because], { who: words.person(event.person), step: words.step(event.step) }))
+    case 'workbench.ended':
+      return say('plain', sentence('runs.story.workbenchEnded', { step: words.step(event.step), count: event.acts }), fact('runs.fact.keptUntil', event.keptUntil === null ? null : words.times.moment(event.keptUntil)))
+    case 'workbench.folder_deleted':
+      return say('plain', sentence('runs.story.workbenchDeleted', { step: words.step(event.step) }))
     case 'answer.scored': {
       const { number, round, most, judges } = event
       const score = words.number(event.score)
@@ -507,6 +533,12 @@ const judgesFact = (judges: Extract<RunEvent, { type: 'answer.scored' }>['judges
   judges.length < 2 ? null : named(words, 'runs.fact.judges', judges.map(({ judge, result, most, reason }) => ({ name: judge, value: words.t('runs.value.judged', { result: words.number(String(result)), most: words.number(String(most)), reason }) })))
 
 const COMPUTER_TAKEN: Record<EventOf<'computer.taken'>['for'], TextKey> = { own: 'runs.story.computerTaken', sign_in: 'runs.story.computerTaken.signIn', code: 'runs.story.computerTaken.code' }
+const WORKBENCH_BACK: Record<EventOf<'workbench.given_back'>['because'], TextKey> = { person: 'runs.story.workbenchBack', quiet: 'runs.story.workbenchBack.quiet', over: 'runs.story.workbenchBack.over' }
+const WORK_ENDS: Record<EventOf<'workbench.did'>['end'], TextKey> = {
+  done: 'runs.story.workbenchDid', failed: 'runs.story.workbenchFailed', runs: 'runs.story.workbenchRuns', stopped: 'runs.story.workbenchStopped', refused: 'runs.story.workbenchRefused', gone: 'runs.story.workbenchGone', asks: 'runs.story.workbenchAsks',
+}
+/** A command that fails is a part of the work: the agent reads why, and goes on. */
+const WORK_TONES: Record<EventOf<'workbench.did'>['end'], Tone> = { done: 'plain', failed: 'plain', runs: 'plain', stopped: 'plain', refused: 'bad', gone: 'bad', asks: 'waiting' }
 const COMPUTER_BACK: Record<EventOf<'computer.given_back'>['because'], TextKey> = { person: 'runs.story.computerBack', quiet: 'runs.story.computerBack.quiet', over: 'runs.story.computerBack.over' }
 
 /** Why nobody works on a plan any more. */

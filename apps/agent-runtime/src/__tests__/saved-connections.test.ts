@@ -317,6 +317,24 @@ describe('the other kinds', () => {
     expect(said(web({ sites: ['*.corp.example.com'], inside: ['*.corp.example.com'] }, {}), '    connectionHosts: [wiki.corp.example.com]\n', WEB)).toEqual(['settings.inside.0: is a whole part of your network, and only the settings file can open one'])
   })
 
+  test('for the commands of an agent with a workbench: only with that switch, and a mirror of the company only where the settings file names its host', () => {
+    const [WEB, BENCH] = [`${ON}, web`, `${ON}, sealed_box, web, workbench`]
+    const web = (settings: { [name: string]: Json }, more: object = {}): Json => ({ kind: 'web', settings: { sites: ['customs.example.com'], ...settings }, ...more })
+    const npm = (more: object = {}): Json => web({ packages: { npm: { address: 'https://registry.example.com/npm', ...more } } })
+    for (const [value, field] of [[web({ programs: true }), 'programs'], [npm(), 'packages']] as const) {
+      expect(said(value, '', WEB)).toEqual([expect.stringMatching(new RegExp(`^settings\\.${field}: is for agents with a workbench, which are off in this area`))])
+      expect(said(value, '', BENCH)).toEqual([])
+    }
+    // the password of the mirror is a secret of its own, and stands in no field
+    const signsIn = npm({ login: { name: 'robot' } }) as { [name: string]: Json }
+    expect(said(signsIn, '', BENCH)).toEqual([expect.stringMatching(/^secrets\.packages\.npm: is missing|packages\.npm/)])
+    expect(said({ ...signsIn, secrets: { 'packages.npm': 'stored' } }, '', BENCH)).toEqual([])
+    expect(said({ ...signsIn, secrets: { 'packages.npm': { env: 'HOME' } } }, '', BENCH)).toEqual([expect.stringMatching(/is "stored"/)])
+    const inside = web({ packages: { npm: { address: 'https://10.0.0.1/npm' } } })
+    expect(said(inside, '', BENCH)).toEqual([expect.stringMatching(/^settings\.packages\.npm\.address: leads into the network/)])
+    expect(said(inside, '    connectionHosts: [10.0.0.1]\n', BENCH)).toEqual([])
+  })
+
   test('a server for files: only with its own switch, to a machine out of the network, and another machine or more files need a second administrator', () => {
     const KEY = `SHA256:${'A'.repeat(43)}`
     const settings = { host: 'files.example.com', user: 'agents', host_key: KEY, folder: '/claims' }
@@ -385,6 +403,33 @@ describe('another way needs a second administrator', () => {
 
   test('what is allowed, what is passed on, the version and another client do not', () => {
     expect(looser(mcp({ sign_in: oauth({ scope: 'read', client_id: 'two' }), allow: { tools: ['a'] }, pass_on: ['x-acme-tenant'], protocol: '2026-07-28', tls: 'verify' }, { secret: 'stored' }))).toEqual([])
+  })
+})
+
+describe('more for the commands of an agent needs a second administrator', () => {
+  const BENCH = 'connections, sealed_box, web, workbench'
+  const PYPI = { address: 'https://pypi.example.com/simple', only: ['pandas'] }
+  const read = (settings: { [name: string]: Json }): ConnectionSettings => {
+    const reading = kind('', BENCH).read('finance', { kind: 'web', settings: { sites: ['customs.example.com'], ...settings } }, 'tools')
+    if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+    return reading.value
+  }
+  const looser = (from: { [name: string]: Json }, to: { [name: string]: Json }): string[] => kind('', BENCH).looser!(read(from), read(to)).map(({ path, message }) => `${path.join('.')}: ${message}`)
+
+  test('that they reach the sites, that packages come, from another place, more of them, from another host', () => {
+    expect(looser({}, { programs: true })).toEqual(['settings.programs: is new: commands of an agent could reach the sites, too'])
+    expect(looser({}, { packages: { pypi: PYPI } })).toEqual(['settings.packages.pypi: is new: agents could install packages from there'])
+    const from = { packages: { pypi: PYPI } }
+    const to = (more: object) => looser(from, { packages: { pypi: { ...PYPI, ...more } } })
+    expect(to({ address: 'https://other.example.com/simple' })).toEqual(['settings.packages.pypi: has another address: the packages would come from there'])
+    expect(to({ only: ['pandas', 'numpy'] })).toEqual(['settings.packages.pypi: has more in it: numpy'])
+    expect(looser(from, { packages: { pypi: { address: PYPI.address } } })).toEqual(['settings.packages.pypi: has no list of names any more: every package could be installed'])
+    expect(to({ hosts: ['files.example.com'] })).toEqual(['settings.packages.pypi: has more in it: files could come from files.example.com'])
+  })
+
+  test('less of it does not', () => {
+    expect(looser({ programs: true, packages: { pypi: PYPI, npm: { address: 'https://npm.example.com' } } }, { packages: { pypi: PYPI } })).toEqual([])
+    expect(looser({ packages: { pypi: { address: PYPI.address } } }, { packages: { pypi: PYPI } })).toEqual([])
   })
 })
 

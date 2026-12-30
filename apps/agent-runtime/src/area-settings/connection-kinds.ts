@@ -7,7 +7,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { addressOf, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
-import { type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
+import { filesOfMirror, type Mirror, type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { isOfSites } from '@nexgile/agent-spec/schema'
 import { GRAPH_HOST, siteOf } from '@nexgile/agent-runtime/connectors/document-systems'
@@ -174,7 +174,7 @@ const placeOfSearch = ({ search, url }: JsonObject): string => (typeof url === '
 
 /** A site more is one that nobody of the area has looked at, and with a rule less, more leaves the area. */
 function webAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
-  const [before, after] = [from, to].map(({ sites, never = [], inside = [], forms = [], hide = USUALLY_HIDDEN, browser = false, sign_ins = {} }) => ({ sites, never, inside, forms, hide, browser, sign_ins }) as WebRules) as [WebRules, WebRules]
+  const [before, after] = [from, to].map(({ sites, never = [], inside = [], forms = [], hide = USUALLY_HIDDEN, browser = false, sign_ins = {}, programs = false, packages = {} }) => ({ sites, never, inside, forms, hide, browser, sign_ins, programs, packages }) as unknown as WebRules) as [WebRules, WebRules]
   const lost = (now: readonly string[], then: readonly string[]) => then.filter((one) => !now.includes(one))
   const more = (['sites', 'inside', 'forms'] as const).flatMap((field) => {
     const added = after[field].filter((one) => !isOfSites(one.replace(/^\*\./, '_.'), before[field]) && !before[field].includes(one))
@@ -188,6 +188,20 @@ function webAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
     ...(told.length > 0 ? [{ path: ['settings', 'hide'], message: `has less in it: a search could say ${told.join(', ')}` }] : []),
     ...(after.browser && !before.browser ? [{ path: ['settings', 'browser'], message: 'is new: pages would be opened in a browser, too' }] : []),
     ...(accounts.length > 0 ? [{ path: ['settings', 'sign_ins'], message: `has more in it: an agent could sign in as ${named(accounts)}` }] : []),
+    ...(after.programs && !before.programs ? [{ path: ['settings', 'programs'], message: 'is new: commands of an agent could reach the sites, too' }] : []),
+    ...Object.entries(after.packages).flatMap(([kind, mirror]) => mirrorAllowsMore(before.packages[kind], mirror).map((message) => ({ path: ['settings', 'packages', kind], message }))),
+  ]
+}
+/** A package brings a program of somebody else, and another place could give another one for the same name. */
+function mirrorAllowsMore(before: Mirror | undefined, after: Mirror): string[] {
+  if (!before) return ['is new: agents could install packages from there']
+  const added = after.only && before.only ? after.only.filter((one) => !before.only!.includes(one)) : []
+  const hosts = filesOfMirror(after).filter((one) => !filesOfMirror(before).includes(one))
+  return [
+    ...(before.address === after.address ? [] : ['has another address: the packages would come from there']),
+    ...(before.only && !after.only ? ['has no list of names any more: every package could be installed'] : added.length > 0 ? [`has more in it: ${named(added)}`] : []),
+    ...(hosts.length > 0 && before.address === after.address ? [`has more in it: files could come from ${named(hosts)}`] : []),
+    ...(after.login && after.login.name !== before.login?.name ? [`has another account: ${after.login.name}`] : []),
   ]
 }
 const named = (all: readonly string[]): string => `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`
@@ -199,6 +213,8 @@ interface WebRules {
   hide: string[]
   browser: boolean
   sign_ins: Record<string, { name: string }>
+  programs: boolean
+  packages: Record<string, Mirror>
 }
 
 /** Whether a folder is the other one, or lies below it. One without "/" in front begins where the account begins, and nobody here knows where that is. */
@@ -289,7 +305,10 @@ const KINDS = {
   web: {
     switch: 'web',
     // the sites are no address for a secret: whoever opens one of them says nothing there
-    addresses: (settings) => (settings.search === undefined ? [] : [{ path: ['settings', settings.url === undefined ? 'search' : 'url'], address: placeOfSearch(settings) }]),
+    addresses: (settings) => [
+      ...(settings.search === undefined ? [] : [{ path: ['settings', settings.url === undefined ? 'search' : 'url'], address: placeOfSearch(settings) }]),
+      ...Object.entries((settings.packages ?? {}) as unknown as Record<string, Mirror>).map(([kind, { address }]) => ({ path: ['settings', 'packages', kind, 'address'], address })),
+    ],
     way: (settings) => [[['settings', 'search'], settings.search ?? null], [['settings', 'url'], settings.search === undefined ? null : placeOfSearch(settings)], [['settings', 'tls'], settings.tls ?? 'verify']],
     inside: ({ inside = [] }) => (inside as string[]).map((host, at) => ({ path: ['settings', 'inside', String(at)], host })),
     allowsMore: webAllowsMore,

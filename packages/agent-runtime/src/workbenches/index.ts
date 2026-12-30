@@ -1,0 +1,7 @@
+/** The workbenches on which agents work (TOL-4, docs/agents/workbench.md). The step itself is in `../interpreter/workbenches.ts`, the box in `../box`. */
+export {
+  type BeginsBench, type BenchWatcher, type FolderEntryNow, QUIET_ON_BENCH_MS, type RunningNow, StoredWorkbenches, WORKBENCH_REFUSALS, type WorkbenchesOptions, type WorkbenchNow, type WorkbenchRefusal
+} from './desk.ts'
+export { WorkbenchGone, workbenchTools } from './tools.ts'
+export { benchRules, benchSignal, WORKBENCH_TOOLS } from './words.ts'
+export { workOnBench, type WorkOnBench } from './work.ts'

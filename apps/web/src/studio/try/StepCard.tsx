@@ -24,6 +24,7 @@ import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
 import { CodeRuns } from './CodeRuns'
 import { ComputerBox, computerLine } from './Computer'
+import { WorkbenchBox, workbenchLine } from './Workbench'
 import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
@@ -74,6 +75,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
   if (step.plan) return planLine(t, step.plan)
   if (step.computer) return computerLine(t, step.computer)
+  if (step.workbench) return workbenchLine(t, step.workbench)
   const scored = step.state === 'skipped' ? null : scoreLine(t, step, name.step)
   if (scored !== null) return scored
   return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
@@ -165,6 +167,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       <CodeRuns runs={step.code ?? []} />
       <PlanBox step={step} />
       <ComputerBox step={step} title={t('studio.canvas.kind.computer')} />
+      <WorkbenchBox step={step} title={t('studio.workbench.title')} />
       <Answers answers={answers} fields={fields.output} />
       {hasScores(step)
         ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />

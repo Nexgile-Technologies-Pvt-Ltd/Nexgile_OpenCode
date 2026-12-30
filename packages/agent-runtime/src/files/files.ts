@@ -7,6 +7,7 @@
  * - Loss of the line: the bytes that came through stay, and the sender goes on behind them.
  */
 import { mediaTypeOf, type TestFile } from '@nexgile/agent-spec/schema'
+import { zipSync } from 'fflate'
 import { AtOnce } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { orLater } from '../engine/outage.ts'
@@ -342,9 +343,14 @@ async function tellOfVirus(tx: AreaTx, clock: Pick<Clock, 'now'>, { id, by, scan
   await addAreaEvent(tx, clock, { type: 'file.refused', v: 1, actor: actorOf(by), details: { file: id, why: 'virus', digest, found: finding, lookedBy } })
 }
 
-/** What the area keeps of a file that somebody made up. An empty file is none, so one in which nobody can read anything has a sentence that says so. */
-export const bytesTold = ({ text }: TestFile): { bytes: Uint8Array; told: ToldFile } =>
-  text === undefined ? { bytes: new TextEncoder().encode('Somebody made this file up. Nobody can read a text in it.'), told: 'nothing' } : { bytes: new TextEncoder().encode(text), told: 'text' }
+/**
+ * What the area keeps of a file that somebody made up. An empty file is none, so one in which nobody can read anything has a sentence that says so.
+ * An archive is a real one, and is read like one that somebody has handed in.
+ */
+export const bytesTold = ({ text, files }: TestFile): { bytes: Uint8Array; told: ToldFile | null } =>
+  files !== undefined ? { bytes: zipSync(Object.fromEntries(files.map((one) => [one.name, new TextEncoder().encode(one.text)])), { mtime: OLD }), told: null } : text === undefined ? { bytes: new TextEncoder().encode('Somebody made this file up. Nobody can read a text in it.'), told: 'nothing' } : { bytes: new TextEncoder().encode(text), told: 'text' }
+/** The same archive has the same bytes, whenever it is made. */
+const OLD = new Date(2000, 0, 1)
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes
 }

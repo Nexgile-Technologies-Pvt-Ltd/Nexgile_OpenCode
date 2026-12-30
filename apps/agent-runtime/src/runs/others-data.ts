@@ -137,6 +137,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'plan.ended':
     // what an agent fills in at a site, and what stands there, is about what was said
     case 'computer.acted':
+    // the same for the files and the commands on its workbench
+    case 'workbench.did':
       return true
     // how many words, and none of them
     case 'file.read':
@@ -167,6 +169,12 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'computer.taken':
     case 'computer.given_back':
     case 'computer.ended':
+    case 'workbench.opened':
+    case 'workbench.loaded':
+    case 'workbench.taken':
+    case 'workbench.given_back':
+    case 'workbench.ended':
+    case 'workbench.folder_deleted':
       return false
     // whoever adds a kind of event decides here whether it says something of what was said
     default:
@@ -246,6 +254,8 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'knowledge.kept':
         // what an agent has read goes into the forms of a site, and stands on its pages then
         case 'computer.acted':
+        // and into the files of its workbench
+        case 'workbench.did':
           return isAll(number) || (number > begun && !free.has(event.step))
         // a plan is written after its agent has seen what the workers have read, and does not say on what it rests
         case 'plan.made':

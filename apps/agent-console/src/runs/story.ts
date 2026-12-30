@@ -109,6 +109,11 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
       return event.times > 1
     case 'computer.acted':
       return event.end !== 'done' || event.asks !== null || event.act === 'sign_in'
+    // the page about its workbench has every command. Here stands what came in from outside, what went out, and what was not allowed
+    case 'workbench.opened':
+      return event.times > 1
+    case 'workbench.did':
+      return event.end === 'refused' || event.end === 'asks' || event.end === 'gone' || event.act === 'hand_out' || event.act === 'ask_for_package'
     case 'approval.said':
       // the word that ends an approval is told by `approval.decided`, which comes next
       return event.moreNeeded > 0

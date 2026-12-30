@@ -81,7 +81,7 @@ export interface ApiRoutes {
           alerts?: boolean
           studio?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
       }>
       version: string
       development: boolean
@@ -466,7 +466,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -633,6 +633,26 @@ export interface ApiRoutes {
             most?: number
             longest?: number
             usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+              }>
+            }>
           }>
         }>
         account: Array<{
@@ -653,6 +673,26 @@ export interface ApiRoutes {
             most?: number
             longest?: number
             usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+              }>
+            }>
           }>
         }>
         signIn: Array<{
@@ -678,6 +718,26 @@ export interface ApiRoutes {
               most?: number
               longest?: number
               usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+                fields?: Array<{
+                  name: string
+                  type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                  isRequired: boolean
+                  choices?: Array<string>
+                  least?: number
+                  most?: number
+                  longest?: number
+                  usual?: string | number
+                }>
+              }>
             }>
           }>
         }>
@@ -1060,6 +1120,10 @@ export interface ApiRoutes {
         path: Array<string | number>
         name: string
         text?: string
+        files?: Array<{
+          name: string
+          text?: string
+        }>
       }>
     }
     answer: {
@@ -1433,6 +1497,26 @@ export interface ApiRoutes {
               most?: number
               longest?: number
               usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+                fields?: Array<{
+                  name: string
+                  type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                  isRequired: boolean
+                  choices?: Array<string>
+                  least?: number
+                  most?: number
+                  longest?: number
+                  usual?: string | number
+                }>
+              }>
             }>
           }>
           account: Array<{
@@ -1453,6 +1537,26 @@ export interface ApiRoutes {
               most?: number
               longest?: number
               usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+                fields?: Array<{
+                  name: string
+                  type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                  isRequired: boolean
+                  choices?: Array<string>
+                  least?: number
+                  most?: number
+                  longest?: number
+                  usual?: string | number
+                }>
+              }>
             }>
           }>
           signIn: Array<{
@@ -1478,6 +1582,26 @@ export interface ApiRoutes {
                 most?: number
                 longest?: number
                 usual?: string | number
+                fields?: Array<{
+                  name: string
+                  type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                  isRequired: boolean
+                  choices?: Array<string>
+                  least?: number
+                  most?: number
+                  longest?: number
+                  usual?: string | number
+                  fields?: Array<{
+                    name: string
+                    type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                    isRequired: boolean
+                    choices?: Array<string>
+                    least?: number
+                    most?: number
+                    longest?: number
+                    usual?: string | number
+                  }>
+                }>
               }>
             }>
           }>
@@ -4947,6 +5071,200 @@ export interface ApiRoutes {
       } | null
     }
   }
+  /** The workbenches on which the agents of a run work: what is at work on each one now, how long it has worked and what it has cost, what it may reach, and who works on it. For whoever sees the values of the run, and for whoever may take a workbench over. */
+  'runs.workbenches': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      workbenches: Array<{
+        step: string
+        title: string
+        image: "general" | "python" | "node" | "java"
+        state: "works" | "asks" | "taken" | "waits" | "over"
+        sites: Array<string>
+        packages: Array<{
+          from: "npm" | "pypi" | "maven"
+          names: Array<string>
+        }>
+        allowed: Array<{
+          from: "npm" | "pypi" | "maven"
+          name: string
+        }>
+        refused: number
+        times: number
+        acts: number
+        commands: number
+        mostCommands: number
+        activeMs: number
+        mostMs: number
+        costUsd: string
+        mostUsd: string | null
+        processors: number
+        memory: number | null
+        memoryMb: number
+        bytes: number
+        entries: number
+        diskMb: number
+        startedAt: string
+        endedAt: string | null
+        keepUntil: string | null
+        keepMs: number
+        isFolderGone: boolean
+        takenBy: {
+          id: string
+          name: string | null
+        } | null
+        mayTake: boolean
+        approval: string | null
+        running: Array<{
+          number: number | null
+          command: string
+          folder: string | null
+          by: {
+            id: string
+            name: string | null
+          } | null
+          isInBackground: boolean
+          since: string
+          output: string
+          outputBytes: number
+        }>
+        files: Array<{
+          id: string
+          name: string
+          size: number
+        }>
+      }>
+    }
+  }
+  /** What was done on a workbench of the run, the newest first: each command with the end of its output, what it reached and loaded and what was refused, and each file that was read or written. For whoever may watch the workbench. */
+  'runs.workbench_acts': {
+    params: {
+      area: string
+      run: string
+    }
+    query: {
+      step: string
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      acts: Array<{
+        number: number
+        act: number
+        at: string
+        by: {
+          id: string
+          name: string | null
+        } | null
+        does: "run" | "start" | "look_at" | "stop" | "read" | "write" | "change" | "list" | "find" | "bring_in" | "hand_out" | "ask_for_package"
+        on: string | null
+        folder: string | null
+        end: "done" | "failed" | "runs" | "stopped" | "refused" | "gone" | "asks"
+        code: number | null
+        says: string | null
+        output: string | null
+        outputBytes: number
+        reached: Array<string>
+        refused: Array<{
+          what: string
+          why: string
+        }>
+        packages: Array<{
+          from: "npm" | "pypi" | "maven"
+          name: string
+          version: string
+          because: "listed" | "needed" | "open"
+        }>
+        files: Array<string>
+        approval: string | null
+        ms: number
+        isLeftOut: boolean
+      }>
+      hasMore: boolean
+    }
+  }
+  /** What lies in the folder of a workbench, as it was after the last command. Until the time is over that the package names, also after the step. For whoever may watch the workbench. */
+  'runs.workbench_folder': {
+    params: {
+      area: string
+      run: string
+    }
+    query: {
+      step: string
+    }
+    body: undefined
+    answer: {
+      entries: Array<{
+        path: string
+        kind: "file" | "folder" | "link"
+        size: number | null
+        changedAt: string | null
+        to: string | null
+      }>
+      isCut: boolean
+    }
+  }
+  /** One file of that folder. What the rules of the area hide stands in it as a sign, and a file that they let nobody have is refused. */
+  'runs.workbench_file': {
+    params: {
+      area: string
+      run: string
+    }
+    query: {
+      step: string
+      path: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** The caller works on the workbench with their own hands, and its agent waits after the command that is at work now. For the people whom the package names in "ask", and for operators. To take over twice is no error. Whoever does nothing for 30 minutes gives it back. */
+  'runs.take_workbench': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+    }
+    answer: null
+  }
+  /** The agent goes on in the folder as the caller has left it. A command of the caller that is still at work is ended. To give it back twice is no error. */
+  'runs.give_workbench_back': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+    }
+    answer: null
+  }
+  /** A command of the person who has taken the workbench over, or the end of the one that is at work. It has the same limits and the same way out as those of the agent. The answer comes after a second at most, and `runs.workbenches` shows how the command goes on. */
+  'runs.use_workbench': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+      act: {
+        do: "run"
+        command: string
+      } | {
+        do: "stop"
+      }
+    }
+    answer: null
+  }
   /** Says something to the planner of a step that plans its own work. No other worker begins, the ones at work go on, and then the planner reads it and looks at its plan once more. The name and the words stand in the record of the run. With the header Idempotency-Key the same request twice is written once. */
   'runs.tell_plan': {
     params: {
@@ -8235,6 +8553,26 @@ export interface ApiRoutes {
             most?: number
             longest?: number
             usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+              }>
+            }>
           }>
         }>
         signIn: Array<{
@@ -8258,6 +8596,26 @@ export interface ApiRoutes {
               most?: number
               longest?: number
               usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+                fields?: Array<{
+                  name: string
+                  type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                  isRequired: boolean
+                  choices?: Array<string>
+                  least?: number
+                  most?: number
+                  longest?: number
+                  usual?: string | number
+                }>
+              }>
             }>
           }>
           parts: Array<{
@@ -12278,13 +12636,13 @@ export interface ApiRoutes {
     answer: {
       timeZone: string
       parts: Array<{
-        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         state: "on" | "off" | "waits"
         from: "file" | "page" | "nobody"
         fixed: "in_file" | "locked" | null
-        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         needs: Array<{
-          kind: "model" | "box" | "browser_box" | "computer_box" | "studio" | "mail" | "office"
+          kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office"
           must: boolean
           roles: Array<string>
           isThere: boolean
@@ -12328,7 +12686,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       parts: Array<{
-        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         on: boolean
         replaces: number | null
       }>
@@ -12350,7 +12708,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
-      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
       before?: number
       limit?: number
     }
@@ -12378,7 +12736,7 @@ export interface ApiRoutes {
   'new_parts.stops': {
     params: {
       area: string
-      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
     }
     query: undefined
     body: undefined
@@ -19064,6 +19422,12 @@ export interface ApiRoutes {
           covered: number
         } | null
       } | null
+      workbench: {
+        step: string
+        from: string
+        name: string
+        why: string
+      } | null
       takenBack: {
         person: string | null
         at: string
@@ -19473,6 +19837,12 @@ export interface ApiRoutes {
             covered: number
           } | null
         } | null
+        workbench: {
+          step: string
+          from: string
+          name: string
+          why: string
+        } | null
         takenBack: {
           person: string | null
           at: string
@@ -19857,6 +20227,12 @@ export interface ApiRoutes {
             covered: number
           } | null
         } | null
+        workbench: {
+          step: string
+          from: string
+          name: string
+          why: string
+        } | null
         takenBack: {
           person: string | null
           at: string
@@ -20238,6 +20614,12 @@ export interface ApiRoutes {
             } | null
             covered: number
           } | null
+        } | null
+        workbench: {
+          step: string
+          from: string
+          name: string
+          why: string
         } | null
         takenBack: {
           person: string | null
@@ -22144,6 +22526,13 @@ runs.computer_picture GET ~/runs/{run}/computers/pictures/{digest} *
 runs.take_computer POST ~/runs/{run}/computers/take *
 runs.give_computer_back POST ~/runs/{run}/computers/give-back *
 runs.use_computer POST ~/runs/{run}/computers/hand *
+runs.workbenches GET ~/runs/{run}/workbenches *
+runs.workbench_acts GET ~/runs/{run}/workbenches/acts *
+runs.workbench_folder GET ~/runs/{run}/workbenches/folder *
+runs.workbench_file GET ~/runs/{run}/workbenches/folder/file *
+runs.take_workbench POST ~/runs/{run}/workbenches/take *
+runs.give_workbench_back POST ~/runs/{run}/workbenches/give-back *
+runs.use_workbench POST ~/runs/{run}/workbenches/hand *
 runs.tell_plan POST ~/runs/{run}/plan/words operator
 runs.stop_worker POST ~/runs/{run}/plan/stop-worker operator
 runs.repeat_look GET ~/runs/{run}/repeat operator

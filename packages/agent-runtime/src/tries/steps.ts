@@ -8,7 +8,7 @@ import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
 import { shownBefore, type ShownBeforeView } from '@nexgile/agent-spec/shown-before'
-import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue, type TryWorkbench } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Clock, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
@@ -17,7 +17,7 @@ import { personIn, roleOfPlayed, whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
-import { type AreaTx, costOfOthers, getFile, getQuestionFile, getRun, type Kept, listComputers, listSteps, stateOfComputer, type RunRow, type StepRow, type Store } from '../store/index.ts'
+import { type AreaTx, costOfOthers, getFile, getQuestionFile, getRun, type Kept, listComputers, listSteps, listWorkbenches, stateOfComputer, stateOfWorkbench, type RunRow, type StepRow, type Store } from '../store/index.ts'
 import { type AnswerLook, AnswerOfTry } from './answer.ts'
 
 export interface StepsOptions {
@@ -48,6 +48,7 @@ interface Told {
   answers: TryAnswer[]
   plan: ToldPlan | null
   computer: ToldComputer | null
+  workbench: ToldWorkbench | null
   proposed: TryProposed | null
   sentences: TrySentences | null
   models: TryStep['models']
@@ -58,11 +59,14 @@ interface Told {
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, computer: null, proposed: null, sentences: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, computer: null, workbench: null, proposed: null, sentences: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
 
 /** What the events say of the computer of a step. How long it has worked and whether it waits stands in its row. */
 type ToldComputer = Pick<TryComputer, 'acts' | 'page' | 'act'> & { files: Map<string, string> }
 type RowOfComputer = Pick<TryComputer, 'state' | 'workedMs' | 'since'>
+/** And of its workbench. */
+type ToldWorkbench = Pick<TryWorkbench, 'acts'> & { files: Map<string, string> }
+type RowOfWorkbench = Omit<TryWorkbench, 'acts' | 'files'>
 
 /** An agent that another one asked, or that works on one job of a plan. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
@@ -86,6 +90,7 @@ export class TrySteps {
   private readonly given = new Map<string, string>()
   private readonly inner = new Map<string, TrySteps>()
   private readonly computers = new Map<string, RowOfComputer>()
+  private readonly workbenches = new Map<string, RowOfWorkbench>()
   /** The names of files, by their number. Null: it is none. */
   private readonly files = new Map<string, string | null>()
   private readonly defined: ReadonlyMap<string, Step>
@@ -120,6 +125,7 @@ export class TrySteps {
     }
     await this.lookAtAsks(touched)
     await this.lookAtComputers(touched)
+    await this.lookAtWorkbenches(touched)
 
     const last = new Map<string, StepRow>()
     for (const row of rows) if ((last.get(row.key)?.attempt ?? 0) < row.attempt) last.set(row.key, row)
@@ -255,11 +261,21 @@ export class TrySteps {
         if (computer) Object.assign(computer, actOf(event), { acts: computer.acts + 1, page: pageOf(event) ?? computer.page })
         return
       }
+      case 'workbench.opened':
+        about(event.step).workbench ??= { acts: [], files: new Map() }
+        return
+      case 'workbench.did': {
+        const told = (about(event.step).workbench ??= { acts: [], files: new Map() })
+        told.acts = [...told.acts, onBench(event)].slice(-MOST_ACTS)
+        return
+      }
       case 'file.came':
       case 'file.written':
       case 'file.made': {
         const step = event.type === 'file.came' ? stepOfField(event.field) : event.step
-        if (step !== null) about(step).computer?.files.set(event.file, event.name.slice(0, 300))
+        if (step === null) return
+        const { computer, workbench } = about(step)
+        for (const its of [computer, workbench]) its?.files.set(event.file, event.name.slice(0, 300))
         return
       }
       case 'step.finished': {
@@ -410,6 +426,17 @@ export class TrySteps {
     }
   }
 
+  private async lookAtWorkbenches(touched: Set<string>): Promise<void> {
+    if (![...this.told.values()].some(({ workbench }) => workbench !== null)) return
+    const { areaId, runId } = this.of
+    for (const row of await this.options.store.inArea(areaId, (tx) => listWorkbenches(tx, runId), 'tries.workbenches')) {
+      const now: RowOfWorkbench = { state: stateOfWorkbench(row), workedMs: Math.round(row.activeMs), since: row.workingSince?.toISOString() ?? null, commands: row.commands, most: row.mostCommands }
+      if (Bun.deepEquals(this.workbenches.get(row.step), now)) continue
+      this.workbenches.set(row.step, now)
+      touched.add(row.step)
+    }
+  }
+
   // --- One step ---------------------------------------------------------------------------------------------------------------------------
 
   private async view(row: StepRow, key: string, answer: AnswerLook | null | undefined): Promise<TryStep> {
@@ -422,12 +449,14 @@ export class TrySteps {
     const output = !answer && (row.state === 'done' || row.state === 'failed') ? await this.value(row.output) : null
     const heard = toldOf(told)
     const computer = told?.computer && this.computers.get(row.key)
+    const workbench = told?.workbench && this.workbenches.get(row.key)
     const files = await this.namesIn([input, output, ...(told ? [...told.tools.values()].flatMap((tool) => [tool.input, tool.output]) : [])])
     return {
       key, id: row.step, kind: row.kind, state, startedAt: state === 'taken_over' || state === 'pinned' || state === 'skipped' ? null : row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null,
       input, output, ...(files && { files }),
       problem: row.error && said(row.error), costUsd: row.costUsd, ...heard,
       ...(computer && told?.computer && { computer: { ...computer, acts: told.computer.acts, page: told.computer.page, act: told.computer.act, files: [...told.computer.files.values()].slice(-L.perStep).map((name) => ({ name })) } }),
+      ...(workbench && told?.workbench && { workbench: { ...workbench, acts: told.workbench.acts, files: [...told.workbench.files.values()].slice(-L.perStep).map((name) => ({ name })) } }),
       ...(answer && { talk: answer.talk, tools: heard.tools.map((tool) => ({ ...tool, ...(answer.ms.has(tool.key) && { ms: answer.ms.get(tool.key)! }), ...(answer.receipts.has(tool.key) && { receipt: answer.receipts.get(tool.key)! }) })) }),
       waits: row.state !== 'waiting' || step?.kind !== 'wait' ? null : step.event === undefined ? { for: 'time' } : { for: 'event', event: step.event, brings: (step.output ?? NOTHING) as unknown as Record<string, unknown> },
     }
@@ -472,6 +501,11 @@ function pageOf({ page, on }: Acted): TryComputer['page'] {
   const lines = page.text.split('\n').map((line) => line.trim()).filter((line) => line !== '' && line !== on && line !== page.title)
   return { site: (URL.parse(page.address)?.hostname ?? page.address).slice(0, 300), address: page.address.slice(0, L.text), title: page.title.slice(0, 300), lines: lines.slice(-MOST_LINES).map((line) => line.slice(0, 300)) }
 }
+/** A person who tries a draft looks at the last commands, and the record has all of them. */
+const MOST_ACTS = 5
+const onBench = ({ act, on, end, code, output }: Extract<RunEvent, { type: 'workbench.did' }>): TryWorkbench['acts'][number] => ({
+  does: act, on: on && on.slice(0, 300), end, code, lines: (output ?? '').split('\n').map((line) => line.trimEnd()).filter((line) => line !== '').slice(-MOST_LINES).map((line) => line.slice(0, 300)),
+})
 /** The step on whose computer a site gave a file, `fieldOfComputer`. Null: it came in another way. */
 const stepOfField = (field: string): string | null => (field.startsWith(FIELD_OF_COMPUTER) ? field.slice(FIELD_OF_COMPUTER.length) : null)
 

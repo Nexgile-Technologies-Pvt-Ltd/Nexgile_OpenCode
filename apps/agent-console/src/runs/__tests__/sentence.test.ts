@@ -1,7 +1,7 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
 import { howToAnswer } from '@nexgile/agent-spec/a2a'
-import type { Actor, BoxLimit, CodeRefusal, ComputerDoes, ComputerEnd, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
+import type { Actor, BoxLimit, CodeRefusal, ComputerDoes, ComputerEnd, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType, WorkbenchDoes, WorkbenchEnd } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { indexRun } from '../run-index.ts'
 import { sentenceOf } from '../sentence.ts'
@@ -15,6 +15,7 @@ type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>[
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
   'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
+  'workbench.opened v1': true, 'workbench.did v1': true, 'workbench.loaded v1': true, 'workbench.taken v1': true, 'workbench.given_back v1': true, 'workbench.ended v1': true, 'workbench.folder_deleted v1': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
@@ -88,6 +89,12 @@ const shot = { digest: 'c'.repeat(64), bytes: 40_000, width: 1280, height: 800, 
 const acted = (more: object): RunEvent => ({
   type: 'computer.acted', v: 1, step: 'read-letter', number: 1, act: 'press', on: 'Order for Ada Example', with: null, why: 'Ada Example wants it.', end: 'done', says: null, asks: null, approvalId: null,
   page: { address: 'https://portal.example.test/ada', title: 'Ada Example', text: 'Ada Example' }, before: null, picture: shot, refused: [], file: null, ms: 800, ...more,
+}) as RunEvent
+const BENCH_DOES = all<WorkbenchDoes>({ run: true, start: true, look_at: true, stop: true, read: true, write: true, change: true, list: true, find: true, bring_in: true, hand_out: true, ask_for_package: true })
+const BENCH_ENDS = all<WorkbenchEnd>({ done: true, failed: true, runs: true, stopped: true, refused: true, gone: true, asks: true })
+const worked = (more: object): RunEvent => ({
+  type: 'workbench.did', v: 1, step: 'read-letter', number: 1, act: 'run', on: 'grep "Ada Example" letters.csv', with: null, folder: '/work/letters', end: 'done', code: 0, says: null, output: 'Ada Example;Exampletown', outputBytes: 23,
+  receipt: 'obs-1', reached: [], refused: [], loaded: 0, files: [], approvalId: null, entries: 4, bytes: 900, ms: 210, ...more,
 }) as RunEvent
 const planned = (more: object): RunEvent => ({
   type: 'plan.made', v: 1, step: 'offer', version: 1, why: 'Ada Example wants it quickly.', enough: false, missing: [],
@@ -178,6 +185,21 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...(['own', 'sign_in', 'code'] as const).map((why): RunEvent => ({ type: 'computer.taken', v: 1, step: 'read-letter', person: 'person-2', for: why })),
   ...(['person', 'quiet', 'over'] as const).map((because): RunEvent => ({ type: 'computer.given_back', v: 1, step: 'read-letter', person: 'person-2', because })),
   ...[1, 12].map((acts): RunEvent => ({ type: 'computer.ended', v: 1, step: 'read-letter', acts, times: 1 })),
+  ...[1, 2].map((times): RunEvent => ({
+    type: 'workbench.opened', v: 1, step: 'read-letter', times, image: 'python', sites: times === 1 ? [] : ['files.example.test'], never: [],
+    packages: times === 1 ? [] : [{ from: 'pypi', host: 'pypi.example.test', only: ['pandas', 'numpy'] }, { from: 'npm', host: 'npm.example.test', only: null }], entries: 3, ms: 2100,
+  })),
+  ...BENCH_DOES.map((act): [Actor, RunEvent] => [letterReader, worked({ act, ...(act !== 'run' && act !== 'start' && { on: 'letters/ada-example.txt', folder: null, code: null }), ...((act === 'write' || act === 'ask_for_package') && { with: 'Ada Example wants it.' }) })]),
+  ...BENCH_ENDS.map((end): [Actor, RunEvent] => [letterReader, worked({ end, code: end === 'failed' ? 1 : null, says: 'Ada Example says no.', reached: ['files.example.test'], refused: [{ what: 'ada.example.test', why: 'It is not on the list.' }], files: ['file-7', 'file-9'] })]),
+  [person, worked({ output: null })],
+  ...[1, 2].map((count): RunEvent => ({
+    type: 'workbench.loaded', v: 1, step: 'read-letter', number: 2,
+    packages: [{ from: 'pypi', name: 'pandas', version: '2.3.0', digest: 'd'.repeat(64), bytes: 9_000, because: 'listed' }, { from: 'pypi', name: 'numpy', version: '2.1.0', digest: 'e'.repeat(64), bytes: 9_000, because: 'needed' }].slice(0, count) as never,
+  })),
+  { type: 'workbench.taken', v: 1, step: 'read-letter', person: 'person-2' },
+  ...(['person', 'quiet', 'over'] as const).map((because): RunEvent => ({ type: 'workbench.given_back', v: 1, step: 'read-letter', person: 'person-2', because })),
+  ...[1, 12].map((acts): RunEvent => ({ type: 'workbench.ended', v: 1, step: 'read-letter', acts, times: 1, entries: acts === 1 ? 0 : 4, bytes: 900, keptUntil: acts === 1 ? null : '2026-12-20T09:00:00.000Z' })),
+  { type: 'workbench.folder_deleted', v: 1, step: 'read-letter' },
   [{ kind: 'agent', id: 'letter-reader' }, { type: 'code.kept', v: 1, step: 'read-letter', requestKey: 'program-1', receipt: 'obs-1' }],
   ...[[245, 0, 0], [12_450, 3, 2], [0, 0, 1], [0, 0, 0]].map(([words, unsure, unread]): RunEvent => ({ type: 'file.read', v: 1, file: 'file-1', pages: words === 0 ? 0 : 1, words: words!, unsure: unsure!, unread: unread! })),
   { type: 'file.read', v: 2, file: 'file-1', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }, { what: 'formulas', count: 30 }], noticed: [{ code: 'hidden_sheets', count: 1 }, { code: 'pictures', count: 2 }], recognised: null },
@@ -342,6 +364,7 @@ function emptied(event: RunEvent): RunEvent {
   const isPersonal = (field: string) => (field in EMPTY && !(event.type === 'approval.said' && field === 'answer') && event.type !== 'file.read') || (event.type === 'plan.made' && field === 'why') || ((event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.made' || event.type === 'file.written' || event.type === 'file.deleted') && field === 'name') || (event.type === 'case.given_out' && ['digest', 'file'].includes(field))
   const fields = Object.entries(event).map(([field, value]) => [field, isPersonal(field) ? (Array.isArray(value) ? [] : field in EMPTY ? EMPTY[field] : '') : value])
   if (event.type === 'computer.acted') return { ...event, on: null, with: null, why: null, says: null, page: null, file: null }
+  if (event.type === 'workbench.did') return { ...event, on: null, with: null, folder: null, says: null, output: null, refused: [] }
   // since their second version, of a problem too
   const problem = event.v === 2 && 'problem' in event && event.problem ? { problem: { code: event.problem.code, by: event.problem.by, message: '' } } : {}
   const drawn = event.type === 'file.written' && event.v === 2 && event.drawn ? { drawn: { ...event.drawn, words: null } } : {}

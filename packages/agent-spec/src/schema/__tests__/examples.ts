@@ -163,6 +163,14 @@ export const everyStep: Step[] = [
     files: true, commands: { seconds: 60, memory_mb: 256 }, ask: { to: 'role:finance-lead', deadline: '4h', stand_in: 'role:finance-head', give_up: '6h' },
     budget: { money: { amount: '1.00', currency: 'EUR' }, tokens: 100_000 }, timeout: '15m', on_failure: 'stop',
   },
+  {
+    kind: 'workbench', id: 'repair', title: 'Repair the files', agent: 'writer', goal: 'Find the files that do not fit and repair them.', with: { letter: '${steps.find.output.text}' },
+    workbench: {
+      image: 'node', network: { connection: 'computers', sites: ['files.example.com', '*.cdn.example.com'], packages: { npm: ['typescript', '@acme/*'], pypi: ['pandas', 'uvicorn[standard]'], maven: ['org.apache.commons:commons-lang3', 'org.example:*'] } },
+      commands: 100, command_seconds: 300, processors: 2, memory_mb: 1024, disk_mb: 512, keep: '14d', ask: { to: 'role:finance-lead', deadline: '4h', stand_in: 'role:finance-head', give_up: '6h' },
+    },
+    budget: { money: { amount: '1.00', currency: 'EUR' }, tokens: 100_000 }, timeout: '30m', on_failure: 'stop',
+  },
   { kind: 'remember', id: 'keep-last', title: 'Keep how far this run came', name: 'last-letter', key: '${input.orderId}', set: { number: '${steps.invoice.output.amount}' }, only_if: '${kept.last-letter}', on_failure: 'stop' },
   { kind: 'remember', id: 'count', title: 'Count', name: 'count', add: 1 },
   { kind: 'remember', id: 'known', title: 'Was it here before?', name: 'seen', put: '${input.invoiceId}' },

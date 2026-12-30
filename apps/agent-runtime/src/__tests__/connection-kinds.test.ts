@@ -1,8 +1,10 @@
 /** What a connection means for whoever may save one on a page: where it leads, and what a second administrator has to agree to. */
 import { describe, expect, test } from 'bun:test'
+import { formsOfArea } from '@nexgile/agent-runtime/connectors'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { allowsMore, identityOf, kindOfPages, otherWay } from '../area-settings/connection-kinds.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
+import { ConnectionForms } from '../routes/connections.ts'
 
 const CARD = 'https://freight.partner.test/.well-known/agent-card.json'
 const agent = (settings: JsonObject = {}, kind: ConnectionSettings['kind'] = 'a2a'): ConnectionSettings => ({ name: 'freight', kind, settings: { url: CARD, sign_in: 'none', ...settings }, secret: null, forTests: false })
@@ -163,4 +165,15 @@ describe('a document system from which sources of knowledge bases read', () => {
     expect(allowsMore(sharepoint({ sites: [SITE, 'https://fabrikam.sharepoint.com'] }), sharepoint({ sites: [`${SITE}/Documents/`] }))).toEqual([])
     expect(allowsMore(wiki(), wiki())).toEqual([])
   })
+})
+
+test('the answer about the forms leaves out no field, however deep it lies', () => {
+  const all = formsOfArea({ hasFiles: true, hasBrowser: true, hasKnowledge: true, hasComputers: true, hasWorkbench: true })
+  expect(ConnectionForms.parse(all) as unknown).toEqual(all)
+  const web = all.forms.find(({ kind }) => kind === 'web')!
+  const at = (fields: typeof web.fields, [name, ...rest]: string[]): unknown => {
+    const one = fields.find((field) => field.name === name)
+    return rest.length === 0 ? one : at(one!.fields!, rest)
+  }
+  expect(at(web.fields, ['packages', 'pypi', 'login', 'name'])).toMatchObject({ type: 'text', isRequired: true })
 })

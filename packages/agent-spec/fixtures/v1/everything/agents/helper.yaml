@@ -18,6 +18,7 @@ memory:
   keep: 90d
   propose: { kinds: [How the order is packed, Who takes it at the door], ask: false, model: small }
 calculate: { seconds: 60, memory_mb: 512 }
+workbench: { image: java, network: { connection: pages, sites: [files.shop.example.test], packages: { npm: [prettier, "@shop/*"], pypi: [pandas, numpy], maven: ["org.shop:*", "org.shop.tools:printer"] } }, commands: 50, command_seconds: 60, processors: 1, memory_mb: 512, disk_mb: 256, keep: 7d, ask: { to: role:shop-lead, deadline: 2h, stand_in: role:shop-head, give_up: 3h } }
 write_files:
   kinds: [docx, csv, picture]
   templates:

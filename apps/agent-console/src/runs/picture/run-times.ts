@@ -110,7 +110,8 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
         if (!index.isAnswered(event.questionId)) step.waitsFor = event.role
         break
       case 'computer.taken':
-        // a person worked on the computer of the agent for a while
+      case 'workbench.taken':
+        // a person worked on the computer or the workbench of the agent for a while
         step.asksPerson = true
         break
     }

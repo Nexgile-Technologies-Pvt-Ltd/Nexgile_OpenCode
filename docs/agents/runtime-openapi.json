@@ -485,7 +485,8 @@
                                 "signs",
                                 "tours",
                                 "usage",
-                                "web"
+                                "web",
+                                "workbench"
                               ]
                             }
                           }
@@ -3751,7 +3752,8 @@
                           "signs",
                           "tours",
                           "usage",
-                          "web"
+                          "web",
+                          "workbench"
                         ]
                       }
                     }
@@ -4953,6 +4955,116 @@
                                           "string",
                                           "number"
                                         ]
+                                      },
+                                      "fields": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text",
+                                                "number",
+                                                "choice",
+                                                "long_text",
+                                                "yes",
+                                                "list",
+                                                "words",
+                                                "group",
+                                                "entries"
+                                              ]
+                                            },
+                                            "isRequired": {
+                                              "type": "boolean"
+                                            },
+                                            "choices": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "least": {
+                                              "type": "number"
+                                            },
+                                            "most": {
+                                              "type": "number"
+                                            },
+                                            "longest": {
+                                              "type": "number"
+                                            },
+                                            "usual": {
+                                              "type": [
+                                                "string",
+                                                "number"
+                                              ]
+                                            },
+                                            "fields": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "text",
+                                                      "number",
+                                                      "choice",
+                                                      "long_text",
+                                                      "yes",
+                                                      "list",
+                                                      "words",
+                                                      "group",
+                                                      "entries"
+                                                    ]
+                                                  },
+                                                  "isRequired": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "choices": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "least": {
+                                                    "type": "number"
+                                                  },
+                                                  "most": {
+                                                    "type": "number"
+                                                  },
+                                                  "longest": {
+                                                    "type": "number"
+                                                  },
+                                                  "usual": {
+                                                    "type": [
+                                                      "string",
+                                                      "number"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "name",
+                                                  "type",
+                                                  "isRequired"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "type",
+                                            "isRequired"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       }
                                     },
                                     "required": [
@@ -5063,6 +5175,116 @@
                                           "string",
                                           "number"
                                         ]
+                                      },
+                                      "fields": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text",
+                                                "number",
+                                                "choice",
+                                                "long_text",
+                                                "yes",
+                                                "list",
+                                                "words",
+                                                "group",
+                                                "entries"
+                                              ]
+                                            },
+                                            "isRequired": {
+                                              "type": "boolean"
+                                            },
+                                            "choices": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "least": {
+                                              "type": "number"
+                                            },
+                                            "most": {
+                                              "type": "number"
+                                            },
+                                            "longest": {
+                                              "type": "number"
+                                            },
+                                            "usual": {
+                                              "type": [
+                                                "string",
+                                                "number"
+                                              ]
+                                            },
+                                            "fields": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "text",
+                                                      "number",
+                                                      "choice",
+                                                      "long_text",
+                                                      "yes",
+                                                      "list",
+                                                      "words",
+                                                      "group",
+                                                      "entries"
+                                                    ]
+                                                  },
+                                                  "isRequired": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "choices": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "least": {
+                                                    "type": "number"
+                                                  },
+                                                  "most": {
+                                                    "type": "number"
+                                                  },
+                                                  "longest": {
+                                                    "type": "number"
+                                                  },
+                                                  "usual": {
+                                                    "type": [
+                                                      "string",
+                                                      "number"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "name",
+                                                  "type",
+                                                  "isRequired"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "type",
+                                            "isRequired"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       }
                                     },
                                     "required": [
@@ -5190,6 +5412,116 @@
                                                 "string",
                                                 "number"
                                               ]
+                                            },
+                                            "fields": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "text",
+                                                      "number",
+                                                      "choice",
+                                                      "long_text",
+                                                      "yes",
+                                                      "list",
+                                                      "words",
+                                                      "group",
+                                                      "entries"
+                                                    ]
+                                                  },
+                                                  "isRequired": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "choices": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "least": {
+                                                    "type": "number"
+                                                  },
+                                                  "most": {
+                                                    "type": "number"
+                                                  },
+                                                  "longest": {
+                                                    "type": "number"
+                                                  },
+                                                  "usual": {
+                                                    "type": [
+                                                      "string",
+                                                      "number"
+                                                    ]
+                                                  },
+                                                  "fields": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "name": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "text",
+                                                            "number",
+                                                            "choice",
+                                                            "long_text",
+                                                            "yes",
+                                                            "list",
+                                                            "words",
+                                                            "group",
+                                                            "entries"
+                                                          ]
+                                                        },
+                                                        "isRequired": {
+                                                          "type": "boolean"
+                                                        },
+                                                        "choices": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "least": {
+                                                          "type": "number"
+                                                        },
+                                                        "most": {
+                                                          "type": "number"
+                                                        },
+                                                        "longest": {
+                                                          "type": "number"
+                                                        },
+                                                        "usual": {
+                                                          "type": [
+                                                            "string",
+                                                            "number"
+                                                          ]
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "name",
+                                                        "type",
+                                                        "isRequired"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "name",
+                                                  "type",
+                                                  "isRequired"
+                                                ],
+                                                "additionalProperties": false
+                                              }
                                             }
                                           },
                                           "required": [
@@ -8429,6 +8761,28 @@
                         "text": {
                           "type": "string",
                           "maxLength": 100000
+                        },
+                        "files": {
+                          "minItems": 1,
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 100000
+                              }
+                            },
+                            "required": [
+                              "name"
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -11524,6 +11878,116 @@
                                               "string",
                                               "number"
                                             ]
+                                          },
+                                          "fields": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "text",
+                                                    "number",
+                                                    "choice",
+                                                    "long_text",
+                                                    "yes",
+                                                    "list",
+                                                    "words",
+                                                    "group",
+                                                    "entries"
+                                                  ]
+                                                },
+                                                "isRequired": {
+                                                  "type": "boolean"
+                                                },
+                                                "choices": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "least": {
+                                                  "type": "number"
+                                                },
+                                                "most": {
+                                                  "type": "number"
+                                                },
+                                                "longest": {
+                                                  "type": "number"
+                                                },
+                                                "usual": {
+                                                  "type": [
+                                                    "string",
+                                                    "number"
+                                                  ]
+                                                },
+                                                "fields": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "name": {
+                                                        "type": "string"
+                                                      },
+                                                      "type": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "text",
+                                                          "number",
+                                                          "choice",
+                                                          "long_text",
+                                                          "yes",
+                                                          "list",
+                                                          "words",
+                                                          "group",
+                                                          "entries"
+                                                        ]
+                                                      },
+                                                      "isRequired": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "choices": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "least": {
+                                                        "type": "number"
+                                                      },
+                                                      "most": {
+                                                        "type": "number"
+                                                      },
+                                                      "longest": {
+                                                        "type": "number"
+                                                      },
+                                                      "usual": {
+                                                        "type": [
+                                                          "string",
+                                                          "number"
+                                                        ]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "name",
+                                                      "type",
+                                                      "isRequired"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "name",
+                                                "type",
+                                                "isRequired"
+                                              ],
+                                              "additionalProperties": false
+                                            }
                                           }
                                         },
                                         "required": [
@@ -11634,6 +12098,116 @@
                                               "string",
                                               "number"
                                             ]
+                                          },
+                                          "fields": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "text",
+                                                    "number",
+                                                    "choice",
+                                                    "long_text",
+                                                    "yes",
+                                                    "list",
+                                                    "words",
+                                                    "group",
+                                                    "entries"
+                                                  ]
+                                                },
+                                                "isRequired": {
+                                                  "type": "boolean"
+                                                },
+                                                "choices": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "least": {
+                                                  "type": "number"
+                                                },
+                                                "most": {
+                                                  "type": "number"
+                                                },
+                                                "longest": {
+                                                  "type": "number"
+                                                },
+                                                "usual": {
+                                                  "type": [
+                                                    "string",
+                                                    "number"
+                                                  ]
+                                                },
+                                                "fields": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "name": {
+                                                        "type": "string"
+                                                      },
+                                                      "type": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "text",
+                                                          "number",
+                                                          "choice",
+                                                          "long_text",
+                                                          "yes",
+                                                          "list",
+                                                          "words",
+                                                          "group",
+                                                          "entries"
+                                                        ]
+                                                      },
+                                                      "isRequired": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "choices": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "least": {
+                                                        "type": "number"
+                                                      },
+                                                      "most": {
+                                                        "type": "number"
+                                                      },
+                                                      "longest": {
+                                                        "type": "number"
+                                                      },
+                                                      "usual": {
+                                                        "type": [
+                                                          "string",
+                                                          "number"
+                                                        ]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "name",
+                                                      "type",
+                                                      "isRequired"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "name",
+                                                "type",
+                                                "isRequired"
+                                              ],
+                                              "additionalProperties": false
+                                            }
                                           }
                                         },
                                         "required": [
@@ -11761,6 +12335,116 @@
                                                     "string",
                                                     "number"
                                                   ]
+                                                },
+                                                "fields": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "name": {
+                                                        "type": "string"
+                                                      },
+                                                      "type": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "text",
+                                                          "number",
+                                                          "choice",
+                                                          "long_text",
+                                                          "yes",
+                                                          "list",
+                                                          "words",
+                                                          "group",
+                                                          "entries"
+                                                        ]
+                                                      },
+                                                      "isRequired": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "choices": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "least": {
+                                                        "type": "number"
+                                                      },
+                                                      "most": {
+                                                        "type": "number"
+                                                      },
+                                                      "longest": {
+                                                        "type": "number"
+                                                      },
+                                                      "usual": {
+                                                        "type": [
+                                                          "string",
+                                                          "number"
+                                                        ]
+                                                      },
+                                                      "fields": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "name": {
+                                                              "type": "string"
+                                                            },
+                                                            "type": {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "text",
+                                                                "number",
+                                                                "choice",
+                                                                "long_text",
+                                                                "yes",
+                                                                "list",
+                                                                "words",
+                                                                "group",
+                                                                "entries"
+                                                              ]
+                                                            },
+                                                            "isRequired": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "choices": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "least": {
+                                                              "type": "number"
+                                                            },
+                                                            "most": {
+                                                              "type": "number"
+                                                            },
+                                                            "longest": {
+                                                              "type": "number"
+                                                            },
+                                                            "usual": {
+                                                              "type": [
+                                                                "string",
+                                                                "number"
+                                                              ]
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "name",
+                                                            "type",
+                                                            "isRequired"
+                                                          ],
+                                                          "additionalProperties": false
+                                                        }
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "name",
+                                                      "type",
+                                                      "isRequired"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -40600,6 +41284,1718 @@
         "x-feature": "computers"
       }
     },
+    "/api/v1/areas/{area}/runs/{run}/workbenches": {
+      "get": {
+        "operationId": "runs.workbenches",
+        "summary": "The workbenches on which the agents of a run work: what is at work on each one now, how long it has worked and what it has cost, what it may reach, and who works on it. For whoever sees the values of the run, and for whoever may take a workbench over.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"workbench\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workbenches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "image": {
+                            "type": "string",
+                            "enum": [
+                              "general",
+                              "python",
+                              "node",
+                              "java"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "works",
+                              "asks",
+                              "taken",
+                              "waits",
+                              "over"
+                            ]
+                          },
+                          "sites": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "packages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "enum": [
+                                    "npm",
+                                    "pypi",
+                                    "maven"
+                                  ]
+                                },
+                                "names": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "names"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "allowed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "enum": [
+                                    "npm",
+                                    "pypi",
+                                    "maven"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "refused": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "times": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "acts": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "commands": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "mostCommands": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "activeMs": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "mostMs": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "costUsd": {
+                            "type": "string"
+                          },
+                          "mostUsd": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "processors": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "memory": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "memoryMb": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "entries": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "diskMb": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "startedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "endedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "keepUntil": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "keepMs": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "isFolderGone": {
+                            "type": "boolean"
+                          },
+                          "takenBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mayTake": {
+                            "type": "boolean"
+                          },
+                          "approval": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "running": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "number": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "command": {
+                                  "type": "string"
+                                },
+                                "folder": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "name"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "isInBackground": {
+                                  "type": "boolean"
+                                },
+                                "since": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "output": {
+                                  "type": "string"
+                                },
+                                "outputBytes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "number",
+                                "command",
+                                "folder",
+                                "by",
+                                "isInBackground",
+                                "since",
+                                "output",
+                                "outputBytes"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "files": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "size": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "size"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "title",
+                          "image",
+                          "state",
+                          "sites",
+                          "packages",
+                          "allowed",
+                          "refused",
+                          "times",
+                          "acts",
+                          "commands",
+                          "mostCommands",
+                          "activeMs",
+                          "mostMs",
+                          "costUsd",
+                          "mostUsd",
+                          "processors",
+                          "memory",
+                          "memoryMb",
+                          "bytes",
+                          "entries",
+                          "diskMb",
+                          "startedAt",
+                          "endedAt",
+                          "keepUntil",
+                          "keepMs",
+                          "isFolderGone",
+                          "takenBy",
+                          "mayTake",
+                          "approval",
+                          "running",
+                          "files"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "workbenches"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "workbench"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/workbenches/acts": {
+      "get": {
+        "operationId": "runs.workbench_acts",
+        "summary": "What was done on a workbench of the run, the newest first: each command with the end of its output, what it reached and loaded and what was refused, and each file that was read or written. For whoever may watch the workbench.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"workbench\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "description": "Only what stands before this event of the run: the number of the last act of the page before."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "acts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "number": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "act": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "by": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "does": {
+                            "type": "string",
+                            "enum": [
+                              "run",
+                              "start",
+                              "look_at",
+                              "stop",
+                              "read",
+                              "write",
+                              "change",
+                              "list",
+                              "find",
+                              "bring_in",
+                              "hand_out",
+                              "ask_for_package"
+                            ]
+                          },
+                          "on": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "folder": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "end": {
+                            "type": "string",
+                            "enum": [
+                              "done",
+                              "failed",
+                              "runs",
+                              "stopped",
+                              "refused",
+                              "gone",
+                              "asks"
+                            ]
+                          },
+                          "code": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "says": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "output": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "outputBytes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "reached": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "refused": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string"
+                                },
+                                "why": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "why"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "packages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "enum": [
+                                    "npm",
+                                    "pypi",
+                                    "maven"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "enum": [
+                                    "listed",
+                                    "needed",
+                                    "open"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "name",
+                                "version",
+                                "because"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "files": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                            }
+                          },
+                          "approval": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "ms": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "isLeftOut": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "act",
+                          "at",
+                          "by",
+                          "does",
+                          "on",
+                          "folder",
+                          "end",
+                          "code",
+                          "says",
+                          "output",
+                          "outputBytes",
+                          "reached",
+                          "refused",
+                          "packages",
+                          "files",
+                          "approval",
+                          "ms",
+                          "isLeftOut"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "acts",
+                    "hasMore"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "workbench"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/workbenches/folder": {
+      "get": {
+        "operationId": "runs.workbench_folder",
+        "summary": "What lies in the folder of a workbench, as it was after the last command. Until the time is over that the package names, also after the step. For whoever may watch the workbench.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"workbench\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "file",
+                              "folder",
+                              "link"
+                            ]
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "to": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "kind",
+                          "size",
+                          "changedAt",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "isCut": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "isCut"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "workbench"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/workbenches/folder/file": {
+      "get": {
+        "operationId": "runs.workbench_file",
+        "summary": "One file of that folder. What the rules of the area hide stands in it as a sign, and a file that they let nobody have is refused.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"workbench\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes of the file as `application/octet-stream`, to be saved under its name"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "workbench"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/workbenches/take": {
+      "post": {
+        "operationId": "runs.take_workbench",
+        "summary": "The caller works on the workbench with their own hands, and its agent waits after the command that is at work now. For the people whom the package names in \"ask\", and for operators. To take over twice is no error. Whoever does nothing for 30 minutes gives it back.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"workbench\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "workbench"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/workbenches/give-back": {
+      "post": {
+        "operationId": "runs.give_workbench_back",
+        "summary": "The agent goes on in the folder as the caller has left it. A command of the caller that is still at work is ended. To give it back twice is no error.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"workbench\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "workbench"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/workbenches/hand": {
+      "post": {
+        "operationId": "runs.use_workbench",
+        "summary": "A command of the person who has taken the workbench over, or the end of the one that is at work. It has the same limits and the same way out as those of the agent. The answer comes after a second at most, and `runs.workbenches` shows how the command goes on.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"workbench\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "act": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "run"
+                          },
+                          "command": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 20000
+                          }
+                        },
+                        "required": [
+                          "do",
+                          "command"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "stop"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "step",
+                  "act"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "workbench"
+      }
+    },
     "/api/v1/areas/{area}/runs/{run}/plan/words": {
       "post": {
         "operationId": "runs.tell_plan",
@@ -66202,6 +68598,116 @@
                                           "string",
                                           "number"
                                         ]
+                                      },
+                                      "fields": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text",
+                                                "number",
+                                                "choice",
+                                                "long_text",
+                                                "yes",
+                                                "list",
+                                                "words",
+                                                "group",
+                                                "entries"
+                                              ]
+                                            },
+                                            "isRequired": {
+                                              "type": "boolean"
+                                            },
+                                            "choices": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "least": {
+                                              "type": "number"
+                                            },
+                                            "most": {
+                                              "type": "number"
+                                            },
+                                            "longest": {
+                                              "type": "number"
+                                            },
+                                            "usual": {
+                                              "type": [
+                                                "string",
+                                                "number"
+                                              ]
+                                            },
+                                            "fields": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "text",
+                                                      "number",
+                                                      "choice",
+                                                      "long_text",
+                                                      "yes",
+                                                      "list",
+                                                      "words",
+                                                      "group",
+                                                      "entries"
+                                                    ]
+                                                  },
+                                                  "isRequired": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "choices": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "least": {
+                                                    "type": "number"
+                                                  },
+                                                  "most": {
+                                                    "type": "number"
+                                                  },
+                                                  "longest": {
+                                                    "type": "number"
+                                                  },
+                                                  "usual": {
+                                                    "type": [
+                                                      "string",
+                                                      "number"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "name",
+                                                  "type",
+                                                  "isRequired"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "type",
+                                            "isRequired"
+                                          ],
+                                          "additionalProperties": false
+                                        }
                                       }
                                     },
                                     "required": [
@@ -66332,6 +68838,116 @@
                                                 "string",
                                                 "number"
                                               ]
+                                            },
+                                            "fields": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "text",
+                                                      "number",
+                                                      "choice",
+                                                      "long_text",
+                                                      "yes",
+                                                      "list",
+                                                      "words",
+                                                      "group",
+                                                      "entries"
+                                                    ]
+                                                  },
+                                                  "isRequired": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "choices": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "least": {
+                                                    "type": "number"
+                                                  },
+                                                  "most": {
+                                                    "type": "number"
+                                                  },
+                                                  "longest": {
+                                                    "type": "number"
+                                                  },
+                                                  "usual": {
+                                                    "type": [
+                                                      "string",
+                                                      "number"
+                                                    ]
+                                                  },
+                                                  "fields": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "name": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "text",
+                                                            "number",
+                                                            "choice",
+                                                            "long_text",
+                                                            "yes",
+                                                            "list",
+                                                            "words",
+                                                            "group",
+                                                            "entries"
+                                                          ]
+                                                        },
+                                                        "isRequired": {
+                                                          "type": "boolean"
+                                                        },
+                                                        "choices": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "least": {
+                                                          "type": "number"
+                                                        },
+                                                        "most": {
+                                                          "type": "number"
+                                                        },
+                                                        "longest": {
+                                                          "type": "number"
+                                                        },
+                                                        "usual": {
+                                                          "type": [
+                                                            "string",
+                                                            "number"
+                                                          ]
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "name",
+                                                        "type",
+                                                        "isRequired"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "name",
+                                                  "type",
+                                                  "isRequired"
+                                                ],
+                                                "additionalProperties": false
+                                              }
                                             }
                                           },
                                           "required": [
@@ -97968,7 +100584,8 @@
                               "signs",
                               "tours",
                               "usage",
-                              "web"
+                              "web",
+                              "workbench"
                             ]
                           },
                           "state": {
@@ -98036,7 +100653,8 @@
                                 "signs",
                                 "tours",
                                 "usage",
-                                "web"
+                                "web",
+                                "workbench"
                               ]
                             }
                           },
@@ -98052,6 +100670,7 @@
                                     "box",
                                     "browser_box",
                                     "computer_box",
+                                    "workbench_box",
                                     "studio",
                                     "mail",
                                     "office"
@@ -98347,7 +100966,7 @@
                 "properties": {
                   "parts": {
                     "minItems": 1,
-                    "maxItems": 31,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -98385,7 +101004,8 @@
                             "signs",
                             "tours",
                             "usage",
-                            "web"
+                            "web",
+                            "workbench"
                           ]
                         },
                         "on": {
@@ -98649,7 +101269,8 @@
                 "signs",
                 "tours",
                 "usage",
-                "web"
+                "web",
+                "workbench"
               ]
             }
           },
@@ -98906,7 +101527,8 @@
                 "signs",
                 "tours",
                 "usage",
-                "web"
+                "web",
+                "workbench"
               ]
             }
           }
@@ -119665,7 +122287,7 @@
       "get": {
         "operationId": "runs.files",
         "summary": "The files of the case to which a run belongs: those with which it began, those that people gave with an answer, and those that agents have made. Only those that the caller may open.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" or \"workbench\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -120194,7 +122816,8 @@
         ],
         "x-feature": [
           "files",
-          "sealed_box"
+          "sealed_box",
+          "workbench"
         ]
       }
     },
@@ -120202,7 +122825,7 @@
       "get": {
         "operationId": "files.pages",
         "summary": "The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at; and how many pages the file has. For whoever may open the file.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" or \"workbench\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -120399,7 +123022,8 @@
         ],
         "x-feature": [
           "files",
-          "sealed_box"
+          "sealed_box",
+          "workbench"
         ]
       }
     },
@@ -120659,7 +123283,7 @@
       "get": {
         "operationId": "files.page_picture",
         "summary": "One page of a photo, a scan or a PDF as a picture. It is drawn anew: nothing of the file goes along but what is to be seen.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" or \"workbench\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -120790,7 +123414,8 @@
         ],
         "x-feature": [
           "files",
-          "sealed_box"
+          "sealed_box",
+          "workbench"
         ]
       }
     },
@@ -120798,7 +123423,7 @@
       "get": {
         "operationId": "files.table",
         "summary": "The first rows of a workbook or of a table that is written as text, as they are shown to somebody who opens the file. For whoever may open the file.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" switched on; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" or \"sealed_box\" or \"workbench\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -120974,7 +123599,8 @@
         ],
         "x-feature": [
           "files",
-          "sealed_box"
+          "sealed_box",
+          "workbench"
         ]
       }
     },
@@ -150663,6 +153289,37 @@
                         }
                       ]
                     },
+                    "workbench": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "step": {
+                              "type": "string"
+                            },
+                            "from": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "why": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "step",
+                            "from",
+                            "name",
+                            "why"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "takenBack": {
                       "anyOf": [
                         {
@@ -151689,6 +154346,7 @@
                     "isCalculated",
                     "inFiles",
                     "computer",
+                    "workbench",
                     "takenBack",
                     "because",
                     "ownAllowed",
@@ -153520,6 +156178,37 @@
                             }
                           ]
                         },
+                        "workbench": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "step": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "why": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "step",
+                                "from",
+                                "name",
+                                "why"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "takenBack": {
                           "anyOf": [
                             {
@@ -154546,6 +157235,7 @@
                         "isCalculated",
                         "inFiles",
                         "computer",
+                        "workbench",
                         "takenBack",
                         "because",
                         "ownAllowed",
@@ -156176,6 +158866,37 @@
                             }
                           ]
                         },
+                        "workbench": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "step": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "why": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "step",
+                                "from",
+                                "name",
+                                "why"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "takenBack": {
                           "anyOf": [
                             {
@@ -157202,6 +159923,7 @@
                         "isCalculated",
                         "inFiles",
                         "computer",
+                        "workbench",
                         "takenBack",
                         "because",
                         "ownAllowed",
@@ -158813,6 +161535,37 @@
                             }
                           ]
                         },
+                        "workbench": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "step": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "why": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "step",
+                                "from",
+                                "name",
+                                "why"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "takenBack": {
                           "anyOf": [
                             {
@@ -159839,6 +162592,7 @@
                         "isCalculated",
                         "inFiles",
                         "computer",
+                        "workbench",
                         "takenBack",
                         "because",
                         "ownAllowed",

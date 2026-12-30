@@ -249,6 +249,7 @@ It needs two lines in the settings: the area is there for tests, and so is the c
 areas:
   try-out:
     forTests: true
+    features: [connections]
     connections:
       code: { kind: app, settings: { app: github, sign_in: key }, secret: { env: GITHUB_TEST_KEY }, test: true }
 ```

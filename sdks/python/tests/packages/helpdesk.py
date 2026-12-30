@@ -250,7 +250,10 @@ package = agent_package(
                 testing.said("What are the rules when a customer sends something back?", has=["30 days"], sources=[find_rules]),
                 testing.said(
                     "Here is the note of the customer.",
-                    files=[{"name": "note.txt", "text": "The chair of the invoice INV-1 is damaged. I sent it back."}],
+                    files=[
+                        {"name": "note.txt", "text": "The chair of the invoice INV-1 is damaged. I sent it back."},
+                        {"name": "letters.zip", "files": [{"name": "first.txt", "text": "Your parcel has left the shop."}]},
+                    ],
                 ),
                 testing.said(
                     "Please refund it.",

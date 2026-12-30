@@ -154,7 +154,7 @@ export function lookForOthers(files: PackageFiles, pkg: AgentPackage, people: re
   for (const [file, bytes] of inOffice) lookIntoTexts(new Map([[file, new TextDecoder().decode(bytes)]]), (code, of, _line, text) => stop(code, of, null, text), (code, of, _line, text) => note(code, of, null, text))
 
   for (const { package: name, file } of otherCalls(pkg)) stop('other_project', file, null, name)
-  for (const agent of Object.values(pkg.agents)) if (agent.calculate !== undefined) stop('program', `agents/${agent.id}.yaml`, null, agent.title)
+  for (const agent of Object.values(pkg.agents)) if (agent.calculate !== undefined || agent.workbench !== undefined) stop('program', `agents/${agent.id}.yaml`, null, agent.title)
   for (const skill of Object.values(pkg.skills)) if (skill.license !== undefined && skill.license.trim() !== licence) stop('licence', `skills/${skill.name}/SKILL.md`, null, shown(skill.license))
   lookAtTests(pkg, stop, note)
   whatItDoes(pkg, note)

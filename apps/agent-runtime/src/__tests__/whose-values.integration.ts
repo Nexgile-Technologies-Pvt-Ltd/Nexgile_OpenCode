@@ -6,6 +6,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { startWorker, type RunningWorker } from '@nexgile/adk/worker'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { hasOwnBenches, type OwnBenches, ownBenches } from '@nexgile/agent-runtime/box/testing'
 import { hasOpenssl } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
@@ -27,6 +28,7 @@ let values: MadeUpValues
 let worker: RunningWorker
 let microsoft: MadeUpMicrosoft
 let boxes: Awaited<ReturnType<typeof answeringBoxes>>
+let benches: OwnBenches | undefined
 let doorKey: string
 type Name = 'mia' | 'otto' | 'nora' | 'olga' | 'max' | 'lea' | 'rita' | 'ada' | 'key of an operator' | 'key of an auditor' | 'key of a builder'
 const who = {} as Record<Name, TestCaller>
@@ -36,12 +38,13 @@ beforeAll(async () => {
   microsoft = await openMicrosoft()
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
+  if (hasOwnBenches) benches = ownBenches()
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'files', 'knowledge', 'memory', 'sealed_box', 'web')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'files', 'knowledge', 'memory', 'sealed_box', 'web', 'workbench')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
-      portal: { kind: web, settings: { sites: [${PORTAL}], forms: [${PORTAL}], browser: true } }
+      portal: { kind: web, settings: { sites: [${PORTAL}], forms: [${PORTAL}], browser: true, programs: true, packages: { pypi: { address: "https://pypi.example.test" } } } }
 ${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
     roles:
       administrator: { people: [owner@acme.test] }
@@ -54,7 +57,7 @@ ${microsoft.network}${boxes.settings}`)
   // the proxy is a setting of the whole process, and this file has one of its own
   Object.assign(t.env, boxes.env)
   Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours' })
-  program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), computers: values.computers, env: process.env as Record<string, string> })
+  program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), computers: values.computers, benches: benches?.keeper ?? null, env: process.env as Record<string, string> })
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
   await call(program, admin, 'PUT', `${AREA}/box`, { isOn: true, reason: 'For the scripts.' })
   // everybody who may search there reads what the workflows bring
@@ -88,6 +91,7 @@ afterAll(async () => {
   await values?.stop()
   await microsoft?.close()
   await boxes?.stop()
+  await benches?.stop()
 })
 
 const get = (name: Name, path: string) => call(program, who[name], 'GET', `${AREA}${path}`)
@@ -207,7 +211,7 @@ const PAGE = /^\/pages \.pages\.(title|address|note)$|^\/pages\/answers \.answer
 const SHELVED = /^\/runs\/[^/ ]+ \.knowledge\.documents\.title$|^\/knowledge-bases\/shelf\/documents?(\?\S*)? .*\.(title|fields\.from)$/
 /** Whoever looks at a decision again sees on what it rests, and nothing else of the run. */
 const DECISION = /^\/runs\/[^/ ]+\/decision(\/page)? /
-const COMPUTER = /^\/runs\/[^/ ]+\/computers /
+const COMPUTER = /^\/runs\/[^/ ]+\/(computers|workbenches[^ ]*) /
 /** Lea decides, so she reads on what it rests, on the page and in the files of the case. `asked`: the role that this question is for, when it is the page of one. */
 function mayRead(name: Name, mark: string, place: string, asked: string | null): boolean {
   if (AUDITORS.has(name)) return true
@@ -218,7 +222,7 @@ function mayRead(name: Name, mark: string, place: string, asked: string | null):
   if (name === 'rita') return DECISION.test(place)
   // an administrator
   if (name === 'max' && SHELVED.test(place)) return cls !== 'own'
-  // whoever is asked before an agent sends something may take its computer over, so she watches it
+  // whoever is asked before an agent sends something may take its computer or its workbench over, so she watches it
   if (name === 'lea' && COMPUTER.test(place)) return true
   if (!OPERATORS.has(name) && !(name === 'lea' && /^\/(approvals|files)\//.test(place))) return false
   return cls !== 'own' || CALLED_WITH.test(place) || (asked?.startsWith('role:') === true && /^\S+ \.(text|title)\b/.test(place))
@@ -244,6 +248,7 @@ async function look(name: Name, path: string, asked: string | null = null, metho
 async function lookAt(run: string): Promise<void> {
   const { body } = await get('ada', `/runs/${run}/events`)
   const [approvals, actions, unknown, questions, made, programs] = [new Set<string>(), new Set<string>(), new Set<string>(), new Map<string, string>(), new Map<string, { number: number; isFirst: boolean }>(), new Set<number>()]
+  const benchesIn = [...new Set((body.events as Array<{ event: { type: string; step: string } }>).flatMap(({ event }) => (event.type === 'workbench.opened' ? [event.step] : [])))]
   for (const { event, number, actor } of body.events) {
     if ((event.type === 'file.made' || event.type === 'file.written') && !made.has(event.file)) made.set(event.file, { number, isFirst: event.isNew !== false })
     if (event.type === 'code.ended' && actor.kind === 'agent') programs.add(number)
@@ -255,7 +260,7 @@ async function lookAt(run: string): Promise<void> {
     if (event.type === 'sources.compared') compared.set(event.result, (compared.get(event.result) ?? new Set()).add(`${run} ${event.step}`))
   }
   for (const name of Object.keys(who) as Name[]) {
-    for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page', '/files', '/computers']) await look(name, `/runs/${run}${part}`)
+    for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page', '/files', '/computers', '/workbenches', ...benchesIn.flatMap((step) => ['acts?', 'folder?', 'folder/file?path=notes.txt&'].map((path) => `/workbenches/${path}step=${encodeURIComponent(step)}`))]) await look(name, `/runs/${run}${part}`)
     for (const id of approvals) for (const part of ['', '/now', '/steps', '/alike']) await look(name, `/approvals/${id}${part}`)
     for (const [id, role] of questions) await look(name, `/questions/${id}`, role)
     for (const id of actions) await look(name, `/actions/${id}`)
@@ -327,6 +332,7 @@ test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () =
   const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…', '/pages', '/pages/answers'].map((page) => `ada ${page}`)
   const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'nora /runs/…/events', 'nora /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
   expect([...everywhere, ...inPlaces].filter((page) => !read.has(page))).toEqual([])
+  if (hasOwnBenches) for (const part of ['acts', 'folder?', 'folder/file']) for (const name of ['ada', 'olga', 'lea']) expect({ name, part, isRead: [...read].some((page) => page.startsWith(`${name} /runs/…/workbenches/${part}`)) }).toEqual({ name, part, isRead: true })
   expect([...sentences]).toEqual(expect.arrayContaining(['held', 'none']))
   expect([...compared.keys()]).toEqual(expect.arrayContaining(['conflict', 'decided']))
   expect([...found].map(([key, example]) => `${key} (${example})`)).toEqual([])

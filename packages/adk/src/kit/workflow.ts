@@ -20,6 +20,7 @@ import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, type WorkedOn } from './computers.ts'
+import { WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
@@ -49,6 +50,9 @@ export const STEP_FIELDS = {
   plan: PLAN_FIELDS,
   computer: COMPUTER_FIELDS,
   browser: BROWSER_FIELDS,
+  workbench: WORKBENCH_WORK_FIELDS,
+  bench: WORKBENCH_FIELDS,
+  network: WORKBENCH_NETWORK_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -393,6 +397,19 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.end('no-prices', { when: prices.output.files.length().is(0) })
    */
   computer<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: ComputerWork & Omit<StepOptions<I>, 'timeout'>): Step<WorkedOn<AO>>
+  /**
+   * Lets an agent work at a computer of its own with a shell: it runs commands, writes files, installs the named packages and hands out what is
+   * finished. It is a sealed box that reaches only what stands here and what the area allows. People watch each command, stop it and take it over.
+   *
+   * @example
+   * const repaired = w.workbench('repaired', clerk, { delivery: w.input.file }, {
+   *   goal: 'Unpack the delivery, repair the files that do not fit with a script, and hand out a table of them and the script.',
+   *   workbench: { image: 'python', network: { connection: 'computers', packages: { pypi: ['pandas'] } }, keep: '14d', ask: { to: role('data-team'), deadline: '4h' } },
+   *   budget: { money: money('2.00', 'EUR') }, timeout: '30m',
+   * })
+   * w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+   */
+  workbench<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: WorkbenchWork & Omit<StepOptions<I>, 'timeout'>): Step<WorkedAt<AO>>
   /**
    * Calls a function of the company that only reads or calculates.
    *
@@ -904,11 +921,11 @@ class Builder {
   }
 
   /** What the step itself says, without what every step can say. */
-  private scored(id: string, kind: 'classify' | 'rank' | 'improve' | 'plan' | 'computer', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
+  private scored(id: string, kind: 'classify' | 'rank' | 'improve' | 'plan' | 'computer' | 'workbench', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
     only(how, `The step "${id}" (${kind})`, [...own, ...known])
     const { fields, output } = write()
     const options = Object.fromEntries(Object.entries(how).filter(([name]) => !own.includes(name)))
-    return this.add(id, kind, options, () => fields, () => this.out(id, output, kind === 'plan' ? 'what it has put together' : kind === 'computer' ? 'its answer with the files of its folder' : 'its answer with the score'), known)
+    return this.add(id, kind, options, () => fields, () => this.out(id, output, kind === 'plan' ? 'what it has put together' : kind === 'computer' ? 'its answer with the files of its folder' : kind === 'workbench' ? 'its answer with the files that it handed out' : 'its answer with the score'), known)
   }
   classify(id: string, of: unknown, what: Record<string, unknown>) {
     if (!isGroup(what)) throw new DescriptionError(`The step "${id}" decides between classes: w.classify('${id}', w.input.letter, { classes: { … }, model: 'small', budget: … }).`)
@@ -929,6 +946,11 @@ class Builder {
   computer(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
     if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what has to be done and where: w.computer('${id}', buyer, {}, { goal: 'Fetch all prices.', browser: { connection: 'portal', sites: ['portal.example.com'] }, budget: …, timeout: '15m' }).`)
     return this.scored(id, 'computer', how, COMPUTER_FIELDS, IMPROVING, () => computerFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how))
+  }
+
+  workbench(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
+    if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what has to be done and at which computer: w.workbench('${id}', clerk, {}, { goal: 'Repair the files.', workbench: { image: 'python', keep: '14d' }, budget: …, timeout: '30m' }).`)
+    return this.scored(id, 'workbench', how, WORKBENCH_WORK_FIELDS, IMPROVING, () => workbenchFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how))
   }
 
   remember(id: string, what: unknown, way: Record<string, unknown> & StepOptions) {

@@ -61,6 +61,7 @@ import { runQuestionRoutes } from './run-questions.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
+import { runWorkbenchRoutes } from './run-workbenches.ts'
 import { runPlanRoutes } from './run-plans.ts'
 import { runRoutes } from './runs.ts'
 import { eventAddressRoutes } from './event-addresses.ts'
@@ -110,6 +111,7 @@ export const ROUTES: readonly Route[] = [
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...runComputerRoutes,
+  ...runWorkbenchRoutes,
   ...runPlanRoutes,
   ...repeatRunRoutes,
   ...troubleRoutes,

@@ -234,23 +234,39 @@ const PLACES_OF_WEB: Readonly<Record<string, Words>> = {
   forms: words('connect.field.forms', 'connect.field.forms.hint'),
   sign_ins: words('connect.field.sign_ins', 'connect.field.sign_ins.hint'),
   'sign_ins.name': words('connect.field.sign_ins.name'),
+  programs: words('connect.field.programs', 'connect.field.programs.hint'),
+  packages: words('connect.field.packages', 'connect.field.packages.hint'),
+  'packages.npm': words('connect.field.packages.npm'),
+  'packages.pypi': words('connect.field.packages.pypi'),
+  'packages.maven': words('connect.field.packages.maven'),
+  'packages.npm.address': words('connect.field.packages.address', 'connect.field.packages.address.npm'),
+  'packages.pypi.address': words('connect.field.packages.address', 'connect.field.packages.address.pypi'),
+  'packages.maven.address': words('connect.field.packages.address', 'connect.field.packages.address.maven'),
   hide: words('connect.web.hide'),
   at_once: words('connect.field.at_once.search', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second.search', 'connect.field.per_second.search.hint'),
 }
+/** The same for every kind of package. */
+const OF_PACKAGES: Readonly<Record<string, Words>> = {
+  only: words('connect.field.packages.only', 'connect.field.packages.only.hint'),
+  hosts: words('connect.field.packages.hosts', 'connect.field.packages.hosts.hint'),
+  login: words('connect.field.packages.login', 'connect.field.packages.login.hint'),
+  'login.name': words('connect.field.user'),
+}
+const PACKAGE_PLACE = /^packages\.\w+\.(.+)$/
 const BY_MODEL = ['anthropic', 'openai']
 const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
 /** Of the web. Who searches is asked at once, although pages can be opened without a search. */
 export const OF_WEB: FormWords = {
   ...OF_SERVICE,
-  field: (place) => PLACES_OF_WEB[place] ?? fieldWords(place),
-  // everything but the key of the search is the password of an account on a site
-  part: (part) => (part.name === 'key' ? partWords(part) : { label: 'connect.part.site', hint: null, values: { site: visible(part.name) } }),
+  field: (place) => PLACES_OF_WEB[place] ?? OF_PACKAGES[PACKAGE_PLACE.exec(place)?.[1] ?? ''] ?? fieldWords(place),
+  // everything but the key of the search is the password of an account, on a site or where packages are
+  part: (part) => (part.name === 'key' ? partWords(part) : part.name.startsWith('packages.') ? { label: 'connect.part.packages', hint: null, values: { from: visible(part.name.slice('packages.'.length)) } } : { label: 'connect.part.site', hint: null, values: { site: visible(part.name) } }),
   entry: (place) => (place === 'sign_ins' ? 'connect.entry.site' : null),
   none: (place) => (place === 'search' ? 'connect.choice.search.none' : null),
   stands(place, { values }) {
     const search = values.search ?? ''
-    if (place === 'search' || place === 'browser') return 'first'
+    if (['sites', 'search', 'browser', 'programs', 'packages'].includes(place) || /^packages\.\w+(\.(address|only))?$/.test(place)) return 'first'
     if (place === 'model') return BY_MODEL.includes(search) ? 'first' : null
     if (place === 'forms' || place === 'sign_ins') return isShown({ values }, 'browser') ? 'first' : null
     return search === '' && OF_SEARCH.includes(place) ? null : 'more'

@@ -484,7 +484,7 @@ class Said:
 def said(
     says: str,
     *,
-    files: Sequence[Mapping[str, str]] | None = None,
+    files: Sequence[Mapping[str, str | Sequence[Mapping[str, str]]]] | None = None,
     has: Sequence[str] | None = None,
     has_not: Sequence[str] | None = None,
     sources: Sequence[Read | str] | None = None,
@@ -494,7 +494,7 @@ def said(
 ) -> Said:
     """One message of a person to an agent, and what its answer has to hold: ``testing.said("How many days?", has=["30"], sources=[find_rules])``.
 
-    ``files`` come with it, each with its name and its text. ``has`` and ``has_not`` are words of the answer, large and small letters
+    ``files`` come with it, each with its name and its text, or an archive with ``{"name": "letters.zip", "files": [...]}``. ``has`` and ``has_not`` are words of the answer, large and small letters
     are the same. ``sources`` says on which reads it rests, and ``judge`` asks a model about this answer alone. ``rows`` are those that a
     question about tables has to give, each as the list of its values, ``[["DE", "300.50"], ["AT", 50]]``, and with ``in_order`` in this
     order too. Without them, any answer will do.

@@ -707,6 +707,215 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"workbench.opened: A workbench with a shell is ready for “Read the letter”.
+    (plain)"
+,
+  
+"workbench.opened: The box of “Read the letter” had ended, and another one goes on with the same folder.
+    (plain)
+    Sites that it may reach: files.example.test
+    Packages: pypi (pypi.example.test): pandas, numpy, npm (npm.example.test)"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: start a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: look at a command.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: stop a command.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: read a file.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: write a file.
+    (plain)
+    What it was: letters/ada-example.txt
+    Text: Ada Example wants it.
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: change a file.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: list a folder.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: search the folder.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: bring in files of the case.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: hand out files.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” may load another package on the workbench.
+    (plain)
+    What it was: letters/ada-example.txt
+    Reason: Ada Example wants it.
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench, and it did not work: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    Code at its end: 1
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” started this on the workbench, and it goes on in the background: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: This was stopped on the workbench of “Read the letter”: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” wanted to do this on the workbench, and it was not allowed: run a command.
+    (bad)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: The box of “Read the letter” ended in the middle of this: run a command.
+    (bad)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” asks for a package that is not on the list of the workbench, and a person says yes or no first.
+    (waiting)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: Olivia Owner did this on the workbench: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters"
+,
+  
+"workbench.loaded: 1 package came to the workbench of “Read the letter”.
+    (plain)
+    Packages: pandas 2.3.0 (pypi)"
+,
+  
+"workbench.loaded: 2 packages came to the workbench of “Read the letter”.
+    (plain)
+    Packages: pandas 2.3.0 (pypi), numpy 2.1.0 (pypi)"
+,
+  
+"workbench.taken: Olivia Owner took over the workbench of “Read the letter”.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner gave the workbench of “Read the letter” back, and the agent went on.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner did nothing on the workbench of “Read the letter” for a while, so the agent went on.
+    (plain)"
+,
+  
+"workbench.given_back: The step “Read the letter” was over while Olivia Owner had its workbench.
+    (plain)"
+,
+  
+"workbench.ended: The workbench of “Read the letter” was closed after 1 act.
+    (plain)"
+,
+  
+"workbench.ended: The workbench of “Read the letter” was closed after 12 acts.
+    (plain)
+    Its folder is kept until: 20 Dec 2026, 10:00"
+,
+  
+"workbench.folder_deleted: The folder of the workbench of “Read the letter” was deleted, because its time is over.
+    (plain)"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -3400,6 +3609,215 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "computer.ended: Der Computer von „Read the letter“ wurde nach 12 Handgriffen geschlossen.
+    (plain)"
+,
+  
+"workbench.opened: Eine Werkbank mit einer Shell ist für „Read the letter“ bereit.
+    (plain)"
+,
+  
+"workbench.opened: Die Box von „Read the letter“ war beendet, und eine andere macht mit demselben Ordner weiter.
+    (plain)
+    Seiten, die es erreichen darf: files.example.test
+    Pakete: pypi (pypi.example.test): pandas, numpy, npm (npm.example.test)"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl starten.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl ansehen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl anhalten.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: eine Datei lesen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: eine Datei schreiben.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Text: Ada Example wants it.
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: eine Datei ändern.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Ordner auflisten.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: den Ordner durchsuchen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: Dateien des Falls holen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: Dateien herausgeben.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ darf an der Werkbank ein weiteres Paket laden.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Begründung: Ada Example wants it.
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan, und es hat nicht geklappt: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Code am Ende: 1
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank gestartet, und es läuft im Hintergrund weiter: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: Das wurde an der Werkbank von „Read the letter“ angehalten: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ wollte das an der Werkbank tun, und es war nicht erlaubt: einen Befehl ausführen.
+    (bad)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: Die Box von „Read the letter“ endete mitten darin: einen Befehl ausführen.
+    (bad)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ bittet um ein Paket, das nicht auf der Liste der Werkbank steht, und ein Mensch sagt erst Ja oder Nein.
+    (waiting)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: Olivia Owner hat das an der Werkbank getan: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters"
+,
+  
+"workbench.loaded: 1 Paket kam an die Werkbank von „Read the letter“.
+    (plain)
+    Pakete: pandas 2.3.0 (pypi)"
+,
+  
+"workbench.loaded: 2 Pakete kamen an die Werkbank von „Read the letter“.
+    (plain)
+    Pakete: pandas 2.3.0 (pypi), numpy 2.1.0 (pypi)"
+,
+  
+"workbench.taken: Olivia Owner hat die Werkbank von „Read the letter“ übernommen.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner hat die Werkbank von „Read the letter“ zurückgegeben, und der Agent hat weitergemacht.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner hat an der Werkbank von „Read the letter“ eine Weile nichts getan, darum hat der Agent weitergemacht.
+    (plain)"
+,
+  
+"workbench.given_back: Der Schritt „Read the letter“ war zu Ende, während Olivia Owner seine Werkbank hatte.
+    (plain)"
+,
+  
+"workbench.ended: Die Werkbank von „Read the letter“ wurde nach 1 Handgriff geschlossen.
+    (plain)"
+,
+  
+"workbench.ended: Die Werkbank von „Read the letter“ wurde nach 12 Handgriffen geschlossen.
+    (plain)
+    Der Ordner bleibt bis: 20. Dez. 2026, 10:00"
+,
+  
+"workbench.folder_deleted: Der Ordner der Werkbank von „Read the letter“ wurde gelöscht, weil seine Zeit um ist.
     (plain)"
 ,
   

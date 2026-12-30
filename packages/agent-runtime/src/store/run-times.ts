@@ -30,7 +30,7 @@ const MOST_TIMED_EVENTS = 50_000
 /** The events that say when something began and when it was over. */
 const TYPES = [
   'step.started', 'step.finished', 'rule.decided', 'model.called', 'model.thought', 'action.asked', 'action.done', 'action.refused', 'action.failed', 'action.unknown', 'code.asked', 'code.ended',
-  'computer.acted', 'computer.taken', 'computer.given_back', 'approval.asked', 'approval.decided', 'question.asked', 'question.answered', 'run.stopped', 'run.continued',
+  'computer.acted', 'computer.taken', 'computer.given_back', 'workbench.did', 'workbench.taken', 'workbench.given_back', 'approval.asked', 'approval.decided', 'question.asked', 'question.answered', 'run.stopped', 'run.continued',
 ]
 
 export interface TimesOfRecord {

@@ -9,8 +9,8 @@ import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 
 const words = (text: string): string[] => text.trim().split(/\s+/)
 const AFTER_A_RESTORE = {
-  /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first: on a website, an operator looks. */
-  'is looked for': words('action_attempts limit_counters limit_reservations recovery_questions asked_back computers'),
+  /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first: on a website, and for what a command has sent, an operator looks. */
+  'is looked for': words('action_attempts limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
   /** It goes to somebody outside this program, and nothing of it does before the area is open. */
   'waits until the area is open': words('webhook_calls alert_messages outside_mails'),
   /** It was answered or taken back since, and nobody can say how. */
@@ -29,7 +29,7 @@ const AFTER_A_RESTORE = {
     knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_sources knowledge_readings knowledge_source_pages
     knowledge_source_nodes knowledge_fact_readings knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents proof_days
     a2a_tasks a2a_contexts a2a_call_backs a2a_refusals alert_rounds alert_looks connection_tests connection_looks tool_looks source_looks workers worker_offers try_worlds model_states
-    model_tests run_facts_left run_sums_left package_uses chat_agents turns`),
+    model_tests run_facts_left run_sums_left package_uses chat_agents turns workbench_parts`),
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */
   'is older': words(`
     areas people person_tours area_roles access_keys area_settings area_setting_proposals releases active_releases connections secrets identities identity_connections person_access

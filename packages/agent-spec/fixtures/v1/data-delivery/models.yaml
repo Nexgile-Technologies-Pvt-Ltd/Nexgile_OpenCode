@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Works with a shell. It reads what a command prints and decides what comes next.

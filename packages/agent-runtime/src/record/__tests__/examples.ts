@@ -82,6 +82,18 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'computer.given_back', v: 1, step: 'fetch', person: 'person-4', because: 'person' },
   { type: 'computer.ended', v: 1, step: 'fetch', acts: 12, times: 1 },
   {
+    type: 'workbench.opened', v: 1, step: 'repair', times: 2, image: 'python', sites: ['files.acme.test'], never: [], packages: [{ from: 'pypi', host: 'pypi.acme.test', only: ['pandas'] }], entries: 305, ms: 640,
+  },
+  {
+    type: 'workbench.did', v: 1, step: 'repair', number: 5, act: 'run', on: 'python3 repair.py "Ada Example"', with: null, folder: '/work/Ada Example', end: 'failed', code: 1, says: 'Command 4 ended with code 1', output: 'Ada Example has no price', outputBytes: 25, receipt: 'observation-4',
+    reached: ['files.acme.test'], refused: [{ what: 'elsewhere.example', why: 'This site is not on the list.' }], loaded: 1, files: [], approvalId: null, entries: 306, bytes: 48_000, ms: 820,
+  },
+  { type: 'workbench.loaded', v: 1, step: 'repair', number: 5, packages: [{ from: 'pypi', name: 'pandas', version: '3.0.1', digest: 'e'.repeat(64), bytes: 11_000_000, because: 'listed' }] },
+  { type: 'workbench.taken', v: 1, step: 'repair', person: 'person-4' },
+  { type: 'workbench.given_back', v: 1, step: 'repair', person: 'person-4', because: 'quiet' },
+  { type: 'workbench.ended', v: 1, step: 'repair', acts: 9, times: 2, entries: 306, bytes: 48_000, keptUntil: '2027-01-18T08:00:00Z' },
+  { type: 'workbench.folder_deleted', v: 1, step: 'repair' },
+  {
     type: 'sources.compared', v: 1, step: 'decide', result: 'decided', person: 'person-4',
     sources: [
       { key: 'handbook:file/library/1', version: '3.0', title: 'Returns of Ada Example', address: 'https://acme.test/returns', changedAt: '2027-01-02T08:00:00Z', owner: 'finance-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } },

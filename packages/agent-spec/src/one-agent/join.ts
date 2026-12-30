@@ -14,7 +14,7 @@ export interface Share {
 const once = <T>(lists: ReadonlyArray<readonly T[] | undefined>): T[] => [...new Set(lists.flatMap((list) => list ?? []))]
 
 /** `more`: tools that no agent has, because a step of the workflow used them. `first`: the agent that does the work of all, when its input stays as it is. */
-export function toolsOf(agents: readonly Agent[], more: readonly string[], first?: Agent): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'always_read' | 'calculate' | 'write_files'> {
+export function toolsOf(agents: readonly Agent[], more: readonly string[], first?: Agent): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'always_read' | 'calculate' | 'workbench' | 'write_files'> {
   // the values of a prompt come from the input of its own agent, which this one does not have. So it reads the prompt with a tool
   const tools = once([...agents.map((agent) => agent.tools), more, ...agents.map(promptReadsOf)])
   const knows = once(agents.map((agent) => agent.knows))
@@ -24,7 +24,7 @@ export function toolsOf(agents: readonly Agent[], more: readonly string[], first
   if (tools.length > PACKAGE_LIMITS.tools) throw new Impossible('too_many_tools', `Together they use ${tools.length} tools, and one agent has at most ${PACKAGE_LIMITS.tools}.`)
   if (always.length > PACKAGE_LIMITS.alwaysRead) throw new Impossible('too_long', `Together they always read ${always.length} texts, and one agent at most ${PACKAGE_LIMITS.alwaysRead}.`)
   if (knows.length > PACKAGE_LIMITS.tools) throw new Impossible('too_long', `Together they are told about ${knows.length} entries of the business map, and one agent about at most ${PACKAGE_LIMITS.tools}.`)
-  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...(always.length > 0 && { always_read: always }), ...calculatesOf(agents), ...writesOf(agents, first) }
+  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...(always.length > 0 && { always_read: always }), ...calculatesOf(agents), ...worksOn(agents), ...writesOf(agents, first) }
 }
 /** One of them calculates with code, so this one does, with the largest limits. Without a limit for the memory, that of the server holds. */
 function calculatesOf(agents: readonly Agent[]): Pick<Agent, 'calculate'> {
@@ -32,6 +32,13 @@ function calculatesOf(agents: readonly Agent[]): Pick<Agent, 'calculate'> {
   if (all.length === 0) return {}
   const memory = all.flatMap(({ memory_mb }) => memory_mb ?? [])
   return { calculate: { seconds: Math.max(...all.map(({ seconds }) => seconds)), ...(memory.length === all.length && { memory_mb: Math.max(...memory) }) } }
+}
+
+/** Two of them can have one only when it is the same: nobody can say of two what one workbench would be like. */
+function worksOn(agents: readonly Agent[]): Pick<Agent, 'workbench'> {
+  const all = agents.flatMap(({ workbench }) => workbench ?? [])
+  if (new Set(all.map((one) => JSON.stringify(one))).size > 1) throw new Impossible('computer', 'More than one of them has a workbench, and they are not alike.')
+  return all.length === 0 ? {} : { workbench: all[0]! }
 }
 
 /** All files that one of them writes. A template that is filled from the input of its own agent cannot be: another one has another input. */
