@@ -37,7 +37,7 @@ interface Page {
   createdBy?: By
   lastModifiedBy?: By
   lastModifiedDateTime?: string
-  publishingState?: { level?: string; versionId?: string }
+  publishingState?: { level?: string; versionId?: string; checkedOutBy?: By }
   canvasLayout?: Layout
 }
 const TYPE = '#microsoft.graph.sitePage'
@@ -314,9 +314,14 @@ const changePage: AppFunction = async (parts) => {
   await sayOthers(parts, site.id, page)
   return { ...shown(now), before: before! }
 }
+/** Whoever edits a page has it checked out, and the page says who that is. */
+async function busy(parts: FunctionParts, site: string, page: string, then: string): Promise<BadInput> {
+  const { publishingState: { level, checkedOutBy } = {} } = (await got(parts, PAGE, { values: { site, page }, query: { $select: FACTS } })) as unknown as Page
+  return new BadInput(`${(level === 'checkout' ? nameOfWho(checkedOutBy) : null) ?? 'Somebody'} is working on this page at the moment, ${then}`)
+}
 async function written(parts: FunctionParts, site: string, page: string, change: JsonObject): Promise<Page> {
   const { status, value } = await sent(parts, 'PATCH', PAGE, { values: { site, page }, body: { '@odata.type': TYPE, ...change }, how: { takes: [423] } })
-  if (status === 423) throw new BadInput('Somebody is working on this page at the moment, and nobody else can change it as long. Try it again later.')
+  if (status === 423) throw await busy(parts, site, page, 'and nobody else can change it as long. Try it again later.')
   const now = value as unknown as Page | undefined
   return isText(now?.id) && isText(now.eTag) ? now : ((await got(parts, PAGE, { values: { site, page }, query: { $select: FACTS } })) as unknown as Page)
 }
@@ -361,7 +366,7 @@ const publishPage: AppFunction = async (parts) => {
   }
   if (known === null) await writeDown({ begun: true })
   const { status } = await sent(parts, 'POST', `${PAGE}/publish`, { values, how: { mayRepeat: true, takes: [423] } })
-  if (status === 423) throw new BadInput('Somebody is working on this page at the moment. It can be published when they are done.')
+  if (status === 423) throw await busy(parts, site.id, page.id, 'and it can be published when they are done.')
   const now = (await got(parts, PAGE, { values, query: { $select: FACTS } })) as unknown as Page
   if (!isPublished(now)) parts.note('This site has a person look at each page first. It is shown to everybody after their yes.')
   await sayOthers(parts, site.id, page)
@@ -395,7 +400,7 @@ const deletePage: AppFunction = async (parts) => {
     await writeDown({ page: { id: page.id, name: page.name ?? '', title: page.title ?? '' } })
   }
   const { status } = await sent(parts, 'DELETE', `${PAGES}/{page}`, { values: { site: site.id, page: page.id }, how: { mayRepeat: true, takes: [404, 423] } })
-  if (status === 423) throw new BadInput('Somebody is working on this page at the moment, so it is not deleted.')
+  if (status === 423) throw await busy(parts, site.id, page.id, 'so it is not deleted.')
   // under this name it lies in the bin of the site
   return { title: page.title ?? '', name: page.name ?? '', thrown: page.name ?? '' }
 }

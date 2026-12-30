@@ -39,17 +39,14 @@ const APART = MINUTE
 const USUAL_QUIET = 2
 const quietIn = ({ quiet }: JsonObject): number => Number(quiet ?? USUAL_QUIET) * MINUTE
 
-const tokenIn = (link: string | null | undefined): string => {
-  const token = link === undefined || link === null ? null : new URL(link).searchParams.get('token')
-  if (!isText(token ?? undefined)) throw new TypeError('Graph did not say where the changes go on.')
-  return token!
-}
+const tokenIn = (link: string | null | undefined): string | null => (isText(link) && URL.canParse(link) ? new URL(link).searchParams.get('token') : null) || null
 interface Asked { path: string; values: JsonObject; query?: Record<string, string> }
 async function changesAfter<One extends Changed>(parts: Asks, { path, values, query = {} }: Asked, token: string, hasRoom: (count: number) => boolean): Promise<{ all: Map<string, One>; token: string; isEnd: boolean }> {
   const all = new Map<string, One>()
-  let at = token
+  /** Null: from the first one on. */
+  let at: string | null = token
   for (let page = 0; page < MOST_PAGES && hasRoom(all.size); page++) {
-    const { status, value, headerOf } = await parts.ask({ method: 'GET', path, query: { ...query, token: '${input.token}', $top: String(PAGE) } }, { ...values, token: at }, { takes: [410] })
+    const { status, value, headerOf } = await parts.ask({ method: 'GET', path, query: { ...query, ...(at !== null && { token: '${input.token}' }), $top: String(PAGE) } }, { ...values, ...(at !== null && { token: at }) }, { takes: [410] })
     if (status === 410) {
       // it says where the whole list begins
       at = tokenIn(headerOf('location'))
@@ -60,9 +57,11 @@ async function changesAfter<One extends Changed>(parts: Asks, { path, values, qu
     // the last word about something counts
     for (const one of its) all.set(one.id, one)
     at = tokenIn(end ?? next)
+    if (at === null) throw new TypeError('Graph did not say where the changes go on.')
     if (end !== undefined) return { all, token: at, isEnd: true }
   }
-  return { all, token: at, isEnd: false }
+  // the whole list begins again, and this look did not come to its first page
+  return { all, token: at ?? token, isEnd: false }
 }
 
 interface Look<One extends Changed> {

@@ -1,5 +1,5 @@
 /** The ready connection for an office suite at its made-up copy, with a clock that a test moves, files of a case, and what an action has written down. */
-import { afterAll, beforeAll, beforeEach } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect } from 'bun:test'
 import { createHash } from 'node:crypto'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { attemptOf } from '@nexgile/agent-connectors/testing'
@@ -9,6 +9,9 @@ import { type AppConnector, type AppConnectorOptions, createAppConnector } from 
 
 /** A Monday. In the next night but five the clocks of Europe go forward. */
 export const START = new Date('2027-03-22T09:00:00Z')
+
+/** A question that goes as a POST. */
+const ONLY_ASKS = /(?:create|close)Session$|\/search\/query$|clientPeoplePicker/
 
 type More = Partial<ToolCall> & { known?: JsonObject | null }
 type Done = Extract<ToolOutcome, { kind: 'done' }> & { written: JsonObject | null }
@@ -53,10 +56,11 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
     connector = await connected()
   }
   beforeEach(fresh)
-  const connect = (sign_in: Json, secretOf: () => string, scope: string | null = null): AppConnector => {
+  /** `tokenFor`: the token of the same account for another interface of the vendor. */
+  const connect = (sign_in: Json, secretOf: () => string, scope: string | null = null, tokenFor?: (scope: string) => Promise<string>): AppConnector => {
     signedIn = sign_in
     return createAppConnector({
-      ...code, apps: { [app.id]: app }, now: () => time, fetch: sent, eventsOf: async () => events, connectionOf: async () => ({ settings: { app: app.id, sign_in, made_up: apps.url, ...settings }, secret: secretOf(), scope }),
+      ...code, apps: { [app.id]: app }, now: () => time, fetch: sent, eventsOf: async () => events, connectionOf: async () => ({ settings: { app: app.id, sign_in, made_up: apps.url, ...settings }, secret: secretOf(), scope, ...(tokenFor && { tokenFor }) }),
     })
   }
 
@@ -156,6 +160,24 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
       onTheWay = (_, send) => send()
       await meanwhile()
       return connector.write({ ...call, memory: { ...call.memory!, known: written() } })
+    },
+    /** Refused with these words, before anything was changed over there. */
+    async refused(action: string, input: JsonObject, words: string | RegExp, code = 'bad_input', more: More = {}): Promise<void> {
+      const before = asked.length
+      const outcome = await world.ask(action, input, more)
+      expect({ action, ...outcome }).toMatchObject({ action, code })
+      expect((outcome as { message: string }).message).toMatch(words)
+      expect(asked.slice(before).filter((one) => !one.startsWith('GET ') && !ONLY_ASKS.test(one))).toEqual([])
+    },
+    /** What somebody sees who has to say yes first. */
+    async shown(action: string, input: JsonObject): Promise<any> {
+      world.later(2_000)
+      return ((await connector.shows!(callOf(action, input).call)) as any).output
+    },
+    /** With the yes of a person to what is there now. */
+    async agreed(action: string, input: JsonObject): Promise<any> {
+      const agreed = await world.shown(action, input)
+      return (await world.done(action, input, { agreed } as never)).output
     },
     /** What an action gives. */
     out: async (action: string, input: JsonObject = {}, more: More = {}): Promise<any> => (await world.done(action, input, more)).output,

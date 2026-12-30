@@ -11,9 +11,9 @@
  *
  * "Limited access" is no right: SharePoint gives it by itself to whoever may open something further below.
  */
-import { BadInput, KeptClosed } from '../../calls/fill.ts'
+import { BadInput, KeptClosed, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { type Asks, got, isAddress } from '../asking.ts'
+import { type Asks, got, isAddress, refusalIn } from '../asking.ts'
 import { isSameText, isText } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore, ShownRight } from '../shown.ts'
@@ -213,6 +213,13 @@ function shownChange({ thing, now, after }: Change): ShownBefore {
   return { parts: [{ title: thing.name }], rights: [...rows.filter(isOther), ...rows.filter((one) => !isOther(one))], facts: [{ kind: 'stands_in', value: thing.link }] }
 }
 
+/** Who gets a right that no program gives: one for everybody, or that of an owner. */
+const beyond = (before: readonly Holder[], after: readonly Holder[]): Holder[] => after.filter(({ principal, kind, levels }) => {
+  const had = mayWith(before.find((one) => one.principal === principal)?.levels ?? [])
+  const may = mayWith(levels)
+  return may !== had && (kind === 'everybody' ? had !== 'own' && !(had === 'change' && may === 'read') : may === 'own')
+})
+
 // ── The changes ───────────────────────────────────────────────────────────────────────
 
 const ofItsOwn = ({ thing: { name }, now: { isInherited } }: Pick<Change, 'thing' | 'now'>): void => {
@@ -231,7 +238,9 @@ async function toInherit(parts: Reads): Promise<Change> {
   if (now.isInherited) return { thing, now, after: now.holders, steps: { add: [], remove: [] }, note: 'It had the rights of what is above it already, so nothing was changed.' }
   const other = await above()
   if (other === null) throw new BadInput(`Nothing is above "${thing.name}" whose rights it could have.`)
-  return { thing, now, after: await holdersOf(parts, other), steps: { inherits: true, add: [], remove: [] } }
+  const after = await holdersOf(parts, other)
+  const gone = beyond(after, now.holders).map(({ name }) => `"${name}"`)
+  return { thing, now, after, steps: { inherits: true, add: [], remove: [] }, ...(gone.length > 0 && { note: `Only a person can give ${gone.join(' and ')} back what they had here.` }) }
 }
 
 const PICKER = '/_api/SP.UI.ApplicationPages.ClientPeoplePickerWebServiceInterface.clientPeoplePickerResolveUser'
@@ -354,7 +363,11 @@ async function toPutBack(parts: Reads): Promise<Change> {
     const its = after.get(principal)
     if (its) after.set(principal, { ...its, levels: its.levels.filter((one) => one.Id !== id) })
   }
-  return { thing, now, after: [...after.values()].filter(({ levels: left }) => left.length > 0), steps }
+  const then = [...after.values()].filter(({ levels: left }) => left.length > 0)
+  // "before" comes from whoever asks, so it opens nothing that the other actions here do not open
+  const closed = beyond(now.holders, then)[0]
+  if (closed) throw new KeptClosed(closed.kind === 'everybody' ? 'Only a person opens something to everybody.' : `Only a person makes somebody an owner, and "${closed.name}" was one here.`)
+  return { thing, now, after: then, steps }
 }
 /** Somebody by the number in the site, who has no right on this at the moment. */
 async function memberWith(parts: Asks, { place }: Thing, principal: number): Promise<Omit<Holder, 'levels'>> {
@@ -366,13 +379,19 @@ async function memberWith(parts: Asks, { place }: Thing, principal: number): Pro
   return { principal, name: member.Title ?? '', mail: mailOf(member), kind: kindOf(member), members: (member.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })) }
 }
 
+const NO_OWNER = 'The account of the connection may not see or change who may open this. That takes "Full Control" of the site, which its owners have.'
+/** SharePoint only says "Access denied", also to an account that has every right which the connection can have. */
+const asOwner = async <Made>(work: Promise<Made>): Promise<Made> => work.catch((error: unknown) => {
+  throw refusalIn(error) === 'not_allowed' ? new NotAllowed(NO_OWNER) : error
+})
 const shows = (plan: (parts: Reads) => Promise<Change>): Show => async (parts) => {
   // begun already, so there is no "before" to show any more
   if (parts.known !== null) return { parts: [] }
-  return shownChange(await plan(parts))
+  return shownChange(await asOwner(plan(parts)))
 }
+const changes = (plan: (parts: FunctionParts) => Promise<Change>): AppFunction => (parts) => asOwner(changedBy(parts, () => plan(parts))())
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'read-who-may-open': whoMayOpen, 'end-inherited-rights': (parts) => changedBy(parts, () => toEnd(parts))(), 'inherit-rights-again': (parts) => changedBy(parts, () => toInherit(parts))(),
-  'give-right': (parts) => changedBy(parts, async () => met(parts, await toGive(parts)))(), 'take-right-away': (parts) => changedBy(parts, () => toTake(parts))(), 'put-rights-back': (parts) => changedBy(parts, () => toPutBack(parts))(),
+  'read-who-may-open': (parts) => asOwner(whoMayOpen(parts)), 'end-inherited-rights': changes(toEnd), 'inherit-rights-again': changes(toInherit),
+  'give-right': changes(async (parts) => met(parts, await toGive(parts))), 'take-right-away': changes(toTake), 'put-rights-back': changes(toPutBack),
 }
 export const SHOW: Readonly<Record<string, Show>> = { 'rights-of-its-own': shows(toEnd), 'rights-from-above': shows(toInherit), 'right-given': shows(toGive), 'right-taken': shows(toTake), 'rights-put-back': shows(toPutBack) }

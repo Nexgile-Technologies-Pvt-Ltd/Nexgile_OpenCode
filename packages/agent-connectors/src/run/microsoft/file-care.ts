@@ -12,7 +12,7 @@ import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownVersion } from '../shown.ts'
 import { listed, timeOf } from './common.ts'
-import { type By, byNumber, type DriveItem, FAIL, folderIn, inside, isOurs, itemAt, itemIn, kindOf, MOST, nameIn, nameOfWho, roomFor, shown, taken, versionOf, whyLocked } from './files.ts'
+import { type By, byNumber, changed, type DriveItem, FAIL, folderIn, inside, isOurs, itemAt, itemIn, kindOf, MOST, nameIn, nameOfWho, roomFor, shown, taken, versionOf, whyLocked, wordsOf } from './files.ts'
 import { atSite, isAtHome, listedAt, pathOfSite } from './sharepoint.ts'
 import { siteAt } from './sites.ts'
 
@@ -40,8 +40,7 @@ const checkOut: AppFunction = async (parts) => {
   }
   if (known === null) await writeDown({ begun: true })
   const place = byNumber(input, item.id)
-  const { status } = await sent(parts, 'POST', `${place.path}/checkout`, { values: place.values, how: { mayRepeat: true, takes: [423] } })
-  if (status === 423) throw await whyLocked(parts, input, item)
+  await changed(parts, input, item, () => sent(parts, 'POST', `${place.path}/checkout`, { values: place.values, how: { mayRepeat: true, takes: [423] } }))
   return shown(item, input)
 }
 const notOut = (name: string): BadInput => new BadInput(`Nobody has "${name}" checked out, so there is nothing to check in. "check-out-file" does that first.`)
@@ -64,9 +63,13 @@ const checkIn: AppFunction = async (parts) => {
     const place = byNumber(input, item.id)
     // without a kind it is whatever the library does by itself: https://learn.microsoft.com/en-us/graph/api/driveitem-checkin
     const body = { comment: String(input.comment ?? ''), ...(input.isDraft !== true && { checkInAs: 'published' }) }
-    const { status } = await sent(parts, 'POST', `${place.path}/checkin`, { values: place.values, body, how: HELD })
-    if (status === 423) throw await whyLocked(parts, input, item)
-    if (status === 400) throw notOut(item.name)
+    const { status, value } = await changed(parts, input, item, () => sent(parts, 'POST', `${place.path}/checkin`, { values: place.values, body, how: HELD }))
+    if (status === 400) {
+      const its = await itemAt(parts, place, FACTS)
+      // somebody else has checked it in or taken the check-out away, or the library wants a column filled in first
+      if (its !== null && isOut(its)) throw new BadInput(`SharePoint did not take the check-in of "${item.name}": ${wordsOf(value) || 'it does not say why'}`)
+      throw notOut(item.name)
+    }
   }
   const now = (await itemAt(parts, byNumber(input, item.id), FACTS)) ?? item
   if (input.isDraft === true) parts.note('It is checked in as a draft. Whoever only reads in this library sees the last version that was no draft.')
@@ -79,8 +82,7 @@ const undoCheckOut: AppFunction = async (parts) => {
   if (!isDone) {
     if (known === null) await writeDown({ begun: true })
     const place = byNumber(input, item.id)
-    const { status } = await sent(parts, 'POST', `${place.path}/discardCheckout`, { values: place.values, how: HELD })
-    if (status === 423) throw await whyLocked(parts, input, item)
+    await changed(parts, input, item, () => sent(parts, 'POST', `${place.path}/discardCheckout`, { values: place.values, how: HELD }))
   }
   return shown((await itemAt(parts, byNumber(input, item.id), FACTS)) ?? item, input)
 }
@@ -164,8 +166,7 @@ const goBack: AppFunction = async (parts) => {
   if (version === newest) throw new BadInput(`Version ${version} is the one that "${item.name}" has now.`)
   versionOf(parts, item)
   if (known === null) await writeDown({ newest })
-  const { status } = await sent(parts, 'POST', `${place.path}/versions/{version}/restoreVersion`, { values: { ...place.values, version }, how: { takes: [423] } })
-  if (status === 423) throw await whyLocked(parts, input, item)
+  await changed(parts, input, item, () => sent(parts, 'POST', `${place.path}/versions/{version}/restoreVersion`, { values: { ...place.values, version }, how: { takes: [423] } }))
   return answer((await all())[0]!.id, newest)
 }
 const shownBack: Show = async (parts) => {
@@ -201,9 +202,8 @@ const moveFile: AppFunction = async (parts) => {
   if (known === null) await writeDown({ file: item.id, folder: folder.id, from })
   const place = byNumber(input, item.id)
   // within one drive: https://learn.microsoft.com/en-us/graph/api/driveitem-move
-  const { status, value } = await sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { id: folder.id } }, how: { mayRepeat: true, takes: [409, 423], ifVersion: version } })
+  const { status, value } = await changed(parts, input, item, () => sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { id: folder.id } }, how: { mayRepeat: true, takes: [409, 423], ifVersion: version } }))
   if (status === 409) throw taken(item.name)
-  if (status === 423) throw await whyLocked(parts, input, item)
   return answer(value as unknown as DriveItem)
 }
 
@@ -228,9 +228,8 @@ const renameFile: AppFunction = async (parts) => {
   }
   if (known === null) await writeDown({ file: item.id, before })
   const place = byNumber(input, item.id)
-  const { status, value } = await sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { name }, how: { mayRepeat: true, takes: [409, 423], ifVersion: version } })
+  const { status, value } = await changed(parts, input, item, () => sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { name }, how: { mayRepeat: true, takes: [409, 423], ifVersion: version } }))
   if (status === 409) throw taken(name)
-  if (status === 423) throw await whyLocked(parts, input, item)
   return { ...shown(value as unknown as DriveItem, input), before }
 }
 

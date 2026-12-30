@@ -327,30 +327,57 @@ async function uploaded(parts: FunctionParts, place: Place, content: FileToPut, 
   if (!isText(uploadUrl)) throw new TypeError('Graph did not say where the file goes.')
   return sentInParts(parts, 'files', uploadUrl, content, how)
 }
-/**
- * Why nobody can change it now: somebody has checked it out, the company keeps it as it is, or somebody has it open. Graph says 423 to all of them.
- * https://learn.microsoft.com/en-us/graph/api/driveitem-get-retentionlabel
- */
-export async function whyLocked(parts: Asks & Pick<FunctionParts, 'isProgram' | 'me'>, input: JsonObject, { id, name }: Pick<DriveItem, 'id' | 'name'>): Promise<BadInput> {
+/** The label with which the company keeps a file as it is: https://learn.microsoft.com/en-us/graph/api/driveitem-get-retentionlabel */
+async function keptBy(parts: Asks, input: JsonObject, { id, name }: Named): Promise<BadInput | null> {
   const place = byNumber(input, id)
-  const its = await itemAt(parts, place, 'id,name,publication')
+  const { status, value } = await parts.ask({ method: 'GET', path: `${place.path}/retentionLabel` }, place.values, { takes: [400, 403, 404, 501] })
+  const label = status === 200 ? (value as unknown as { name?: string; retentionSettings?: { isContentUpdateAllowed?: boolean; isDeleteAllowed?: boolean } } | undefined) : undefined
+  if (!isText(label?.name) || (label.retentionSettings?.isContentUpdateAllowed !== false && label.retentionSettings?.isDeleteAllowed !== false)) return null
+  return new BadInput(`The company keeps "${name}" as it is, with the label "${label.name}". Nobody can change it as long as it has this label.`)
+}
+type Named = Pick<DriveItem, 'id' | 'name'>
+type Asker = Asks & Pick<FunctionParts, 'isProgram' | 'me'>
+/** Why nobody can change it now: somebody has it checked out, the library asks for a check-out, the company keeps it as it is, or somebody has it open. Graph says 423 to all of them. */
+export async function whyLocked(parts: Asker, input: JsonObject, item: Named, answer?: Json): Promise<BadInput> {
+  const { id, name } = item
+  const its = await itemAt(parts, byNumber(input, id), 'id,name,publication')
   if (its?.publication?.level === 'checkout') {
     const by = its.publication.checkedOutBy
     if (await isOurs(parts, by)) return new BadInput(`This account has "${name}" checked out. Check it in first with "check-in-file".`)
     return new BadInput(`${nameOfWho(by) ?? 'Somebody'} has "${name}" checked out, and nobody else can change it as long. Ask them to check it in.`)
   }
-  const { status, value } = await parts.ask({ method: 'GET', path: `${place.path}/retentionLabel` }, place.values, { takes: [400, 403, 404, 501] })
-  const label = status === 200 ? (value as unknown as { name?: string; retentionSettings?: { isContentUpdateAllowed?: boolean; isDeleteAllowed?: boolean } } | undefined) : undefined
-  if (isText(label?.name) && (label.retentionSettings?.isContentUpdateAllowed === false || label.retentionSettings?.isDeleteAllowed === false)) return new BadInput(`The company keeps "${name}" as it is, with the label "${label.name}". Nobody can change it as long as it has this label.`)
+  const kept = await keptBy(parts, input, item)
+  if (kept) return kept
+  // no field says it, only these words of SharePoint: https://support.microsoft.com/en-us/office/set-up-a-library-to-require-check-out-of-files-0c73792b-f727-4e19-a1f9-3173899e695b
+  if (/not checked out|first check out/i.test(wordsOf(answer))) return new BadInput(`This library asks that "${name}" is checked out before somebody changes it. Do that with "check-out-file", then the change, then "check-in-file".`)
   return new BadInput(`Somebody has "${name}" open, and nobody else can change it as long. Try it again later.`)
+}
+export const wordsOf = (answer: Json | undefined): string => String((answer as { error?: { message?: Json } } | null | undefined)?.error?.message ?? '')
+/** A change of a file, which says in words why it is refused when something holds the file. */
+export async function changed(parts: Asker, input: JsonObject, item: Named, change: () => Promise<AskedAnswer>): Promise<AskedAnswer> {
+  const answer = await change().catch(async (error: unknown) => {
+    // Microsoft does not write which status a label gives
+    throw (refusalIn(error) === 'not_allowed' ? await keptBy(parts, input, item) : null) ?? error
+  })
+  if (answer.status === 423) throw await whyLocked(parts, input, item, answer.value)
+  return answer
 }
 
 /** Puts a new file where the input says it: `folder`, `library`, `sameName`. `contentOf` is only asked when it is not there from the try before. */
 export async function placed(parts: FunctionParts, wanted: string, contentOf: () => FileToPut | Promise<FileToPut>): Promise<JsonObject> {
   const { input } = parts
   const { folder, name, made } = await roomFor(parts, wanted)
-  if (made !== null) return shown(made, input)
-  return shown(madeOf(await uploaded(parts, inside(input, folder, name), await contentOf()), name), input)
+  const item = made ?? madeOf(await uploaded(parts, inside(input, folder, name), await contentOf()), name)
+  if (isLibrary(input)) await letSee(parts, item)
+  return shown(item, input)
+}
+/** In a library that asks for a check-out, a new file is checked out to whoever puts it there, and nobody else sees it before it is checked in. */
+async function letSee(parts: FunctionParts, { id, name }: DriveItem): Promise<void> {
+  const place = byNumber(parts.input, id)
+  const its = await itemAt(parts, place, 'id,name,publication')
+  if (its?.publication?.level !== 'checkout' || !(await isOurs(parts, its.publication.checkedOutBy))) return
+  const { status, value } = await sent(parts, 'POST', `${place.path}/checkin`, { values: place.values, body: { comment: '', checkInAs: 'published' }, how: { mayRepeat: true, takes: [400, 423] } })
+  if (status === 400 || status === 423) parts.note(`"${name}" lies there, but it is still checked out to this account, and nobody else sees it. SharePoint did not take the check-in: ${wordsOf(value) || 'it does not say why'}`)
 }
 const putFile: AppFunction = async (parts) => {
   const content = parts.file(parts.input.content)
@@ -375,9 +402,7 @@ const replaceFile: AppFunction = async (parts) => {
   }
   const version = versionOf(parts, item)
   if (known === null) await writeDown({ version })
-  const answer = await uploaded(parts, byNumber(input, item.id), content, version)
-  if (answer.status === 423) throw await whyLocked(parts, input, item)
-  const now = madeOf(answer, item.name)
+  const now = madeOf(await changed(parts, input, item, () => uploaded(parts, byNumber(input, item.id), content, version)), item.name)
   return { ...shown(now, input), version: now.eTag ?? null }
 }
 
@@ -395,8 +420,7 @@ const deleteFile: AppFunction = async (parts) => {
   const version = versionOf(parts, item!)
   if (known === null) await writeDown({ file: id, name })
   const place = byNumber(input, id)
-  const { status } = await sent(parts, 'DELETE', place.path, { values: place.values, how: { mayRepeat: true, takes: [404, 423], ifVersion: version } })
-  if (status === 423) throw await whyLocked(parts, input, { id, name })
+  await changed(parts, input, { id, name }, () => sent(parts, 'DELETE', place.path, { values: place.values, how: { mayRepeat: true, takes: [404, 423], ifVersion: version } }))
   return { name }
 }
 
