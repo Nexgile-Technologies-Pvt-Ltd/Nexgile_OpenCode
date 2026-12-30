@@ -35,7 +35,8 @@ const studio = new MadeUpStudio(systemClock)
 let server: ReturnType<MadeUpStudio['serve']>
 beforeAll(async () => {
   server = studio.serve()
-  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace('https://studio.example.com', server.url) + MODELS)
+  // `connectionHosts` names the made-up host: no test asks the internet whether a name is there
+  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace('https://studio.example.com', server.url).replace(/^( {2}sales:\n)/m, '$1    connectionHosts: [models.example.org]\n') + MODELS)
   Object.assign(t.env, { MODEL_KEY: 'made-up', CHECK_SECRET: Buffer.alloc(32, 9).toString('base64') })
   settings = t.settings()
   await (await t.start({ parts: () => [] }, settings)).stop()

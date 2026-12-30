@@ -374,7 +374,8 @@ describe('each setting of a page', () => {
   let w: World
   beforeAll(async () => {
     w = await worldOf((text) =>
-      lines()(text)
+      // named here, so that no test asks the internet whether a name is there
+      lines('connectionHosts: [shop.example.com, more.example.com]')(text)
         .replace('features: [settings]', `features: [${AREA_FEATURES.join(', ')}]`)
         .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
         .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
