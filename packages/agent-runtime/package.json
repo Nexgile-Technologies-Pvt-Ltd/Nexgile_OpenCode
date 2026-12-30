@@ -33,7 +33,7 @@
     "@nexgile/redaction": "workspace:*",
     "@nexgile/text-recognition": "workspace:*",
     "@nexgile/text-vectors": "workspace:*",
-    "fflate": "0.8.4",
+    "fflate": "0.8.2",
     "htmlparser2": "12.0.0",
     "jose": "^6.3.1",
     "marked": "17.0.6",

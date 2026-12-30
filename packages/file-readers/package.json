@@ -20,7 +20,7 @@
     "@xmldom/xmldom": "0.8.15",
     "cfb": "1.2.2",
     "chardet": "2.2.3",
-    "fflate": "0.8.4",
+    "fflate": "0.8.2",
     "mammoth": "1.12.3",
     "pdf-parse-tt-message-gone": "1.1.2",
     "postal-mime": "4.3.0",

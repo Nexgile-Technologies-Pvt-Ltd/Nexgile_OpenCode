@@ -67,7 +67,7 @@
     "electron-log": "^5.4.4",
     "electron-updater": "^6.8.11",
     "emojibase-data": "18.0.0",
-    "fflate": "^0.8.4",
+    "fflate": "^0.8.2",
     "heic-convert": "^2.1.0",
     "i18next-browser-languagedetector": "^8.3.2",
     "jotai-family": "^1.1.0",
