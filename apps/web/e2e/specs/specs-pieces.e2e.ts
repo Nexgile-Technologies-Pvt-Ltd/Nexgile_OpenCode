@@ -30,7 +30,7 @@ async function picture(page: Page, name: string, testInfo: TestInfo) {
   await testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' })
 }
 
-test('all pieces can be read in both themes, also in the colours of a contrast theme', async ({ page }, testInfo) => {
+test('all pieces can be read in both themes, also in the colours of a contrast theme', async ({ page, browserName }, testInfo) => {
   await open(page)
   await expectNoSeriousViolations(page)
   await picture(page, 'pieces.png', testInfo)
@@ -39,8 +39,8 @@ test('all pieces can be read in both themes, also in the colours of a contrast t
   await page.locator('main').evaluate((main) => { main.style.filter = '' })
 
   await page.emulateMedia({ forcedColors: 'active' })
-  // Safari has no such theme
-  if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches))) return
+  // Safari has no contrast theme: its engine answers the question of the style sheet in a test, and changes no colour
+  if (browserName === 'webkit' || !(await page.evaluate(() => matchMedia('(forced-colors: active)').matches))) return
   // Such a theme draws no background: the edge of a chip is its border then
   const chips = '[data-kind], [data-count], [data-code-read-kind]'
   const edges = await page.locator(chips).evaluateAll(chips => chips.map(chip => getComputedStyle(chip)).filter(style => style.borderTopWidth === '1px' && !/^rgba.*, 0\)$/.test(style.borderTopColor)).length)
