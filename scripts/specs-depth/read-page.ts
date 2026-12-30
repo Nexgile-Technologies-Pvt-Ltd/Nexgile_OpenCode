@@ -14,6 +14,7 @@ import { criterionLanguage, documentLanguage, isTranslatedCriteriaLabel, isTrans
 import { featureRuleSectionOf, parseFeatureRules, plainRuleText, ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { findTemplatePlaceholders } from '../../packages/spec-model/src/placeholders.ts'
 import { sentencePieces } from '../../packages/spec-model/src/quote-pieces.ts'
+import { withoutOrders } from './orders.ts'
 
 /** The kinds of document that hold requirements. A numbered heading of a design is none. */
 export const KINDS_WITH_REQUIREMENTS: ReadonlySet<string> = new Set(['requirements', 'feature'])
@@ -41,8 +42,18 @@ export interface ReadRequirement {
   oneLine: boolean
 }
 
-/** The lines of a page with everything blank that no reader sees: front matter, comments, fenced code. Every line keeps its place. */
-export function visibleLines(markdown: string): string[] {
+/** The lines of a page as they are counted and judged: as a reader sees them, without the orders to a judge. Every line keeps its place. */
+export const visibleLines = (markdown: string): string[] => seenLines(markdown).map((line) => withoutOrders(line).line)
+
+/** The sentences of a page that speak to a judge. */
+export const ordersOf = (markdown: string): Array<{ words: string; line: number }> =>
+  seenLines(markdown).flatMap((line, i) => {
+    const { order } = withoutOrders(line)
+    return order === null ? [] : [{ words: order, line: i + 1 }]
+  })
+
+/** The lines with everything blank that no reader sees: front matter, comments, fenced code. */
+function seenLines(markdown: string): string[] {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   let from = 0
   if (/^\ufeff?---[ \t]*$/.test(lines[0] ?? '')) {
@@ -272,6 +283,17 @@ function tableRules(lines: readonly string[], taken: ReadonlyArray<readonly [num
   return ranges.flatMap(([from, to]) => itemsBetween(lines, from, to))
 }
 
+/** The sentences of a paragraph or of a list item. A rule is one sentence, and `am 31. März` ends none. */
+function sentencesOf(block: string): string[] {
+  if (isRule(plainRuleText(block))) return [block]
+  const out: string[] = []
+  for (const piece of sentencePieces(block)) {
+    if (/(?:^|\s)\p{N}{1,2}\.$/u.test(out.at(-1) ?? '')) out[out.length - 1] += ` ${piece}`
+    else out.push(piece)
+  }
+  return out
+}
+
 function sentencesBetween(lines: readonly string[], from: number, to: number): Line[] {
   const out: Line[] = []
   for (let i = from; i < to; i++) {
@@ -283,7 +305,7 @@ function sentencesBetween(lines: readonly string[], from: number, to: number): L
     if (!ROW.test(line)) while (i + 1 < to && lines[i + 1]!.trim() && !HEADING.test(lines[i + 1]!) && !ITEM.test(lines[i + 1]!) && !ROW.test(lines[i + 1]!)) parts.push(lines[++i]!)
     const block = parts.map((p) => p.trim().replace(/\\$/, '')).join(' ')
     if (/^!\[[^\]]*\]\([^)]*\)$/.test(block)) continue
-    const words = ROW.test(block) ? [block.replace(/^\s*\||\|\s*$/g, '').split(/(?<!\\)\|/).map((c) => c.trim()).filter(Boolean).join(' | ')] : sentencePieces(block.replace(ITEM, '$2').replace(/^>\s?/, ''))
+    const words = ROW.test(block) ? [block.replace(/^\s*\||\|\s*$/g, '').split(/(?<!\\)\|/).map((c) => c.trim()).filter(Boolean).join(' | ')] : sentencesOf(block.replace(ITEM, '$2').replace(/^>\s?/, ''))
     for (const text of words) out.push({ line: start + 1, id: null, text, indent: 0 })
   }
   return out

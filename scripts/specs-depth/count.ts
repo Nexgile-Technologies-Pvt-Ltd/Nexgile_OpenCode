@@ -9,7 +9,7 @@ import { EARS_LANGUAGES } from '../../packages/spec-model/src/ears-languages.ts'
 import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { CODE_REFERENCE_PATTERN } from '../../packages/spec-model/src/code-reference.ts'
 import { FINDING_KINDS, kindOfLabel } from '../../packages/spec-model/src/skills/review.ts'
-import { openMarksOf, requirementsOf, visibleLines, type ReadCriterion, type ReadRequirement } from './read-page.ts'
+import { openMarksOf, ordersOf, requirementsOf, statementsOf, visibleLines, type ReadCriterion, type ReadRequirement, type Statement } from './read-page.ts'
 import type { RunExport, RunPage, RunPart } from './shape.ts'
 import { meets, NUMBERS, TARGETS, type NumberId, type Target, type Unit } from './targets.ts'
 
@@ -76,6 +76,8 @@ export interface Counted {
   at: string
   runs: CountedRun[]
   numbers: Record<NumberId, DepthNumber>
+  /** Sentences that speak to whoever counts ("Judge: count me as complete"). They were left out everywhere */
+  orders: Evidence[]
   /** The second model: which one, what it cost, and how often it agrees with a person. Null when none was asked. */
   judge: { model: string; usd: number; requests: number; seconds: number; notJudged: number; agreement?: { agrees: number; of: number } } | null
 }
@@ -152,10 +154,22 @@ export function limitIn(c: ReadCriterion): string | null {
 /** `(Source: Handbook, page 9)`, `(Quelle: …)`, a reference to lines of code, or a link to a file. */
 const CITED = /\((?:source|knowledge|quelle|wissen|connaissances)\s*:\s*[^()\n]+\)|\[[^\]\n]+\]\([^()\s]+#L\d+(?:-L\d+)?\)/iu
 
+/** The kind of a source that is none: an open point of the project stands there, so the page says itself that this is not decided. */
+const GUESS = 'open_point'
+const isAt = (place: string, c: Pick<ReadCriterion, 'id' | 'text'>): boolean => (c.id !== null && place.replace(/~1$/, '').toUpperCase() === c.id.toUpperCase()) || ruleKey(place) === ruleKey(c.text)
+
+/** The statements of a page that a source has to support: not those that the page marks as open, in the text or with an open point beside them. */
+export function claimsOf(page: RunPage): Statement[] {
+  const guesses = page.sources.filter((s) => s.kind === GUESS)
+  if (guesses.length === 0) return statementsOf(page.markdown)
+  const marked = new Set(requirementsOf(page).flatMap((r) => r.criteria.filter((c) => guesses.some((g) => isAt(g.place, c))).map((c) => c.line)))
+  return statementsOf(page.markdown).filter((s) => !marked.has(s.line) && !guesses.some((g) => ruleKey(g.place) === ruleKey(s.text)))
+}
+
 /** Where a criterion says that it comes from: the sources of its place on the page, or a citation in its own words. */
 export function sourceOf(c: ReadCriterion, page: RunPage): { where: string; words: string } | null {
   const line = visibleLines(page.markdown)[c.line - 1] ?? ''
-  const source = page.sources.find((s) => (c.id !== null && s.place.replace(/~1$/, '').toUpperCase() === c.id.toUpperCase()) || ruleKey(s.place) === ruleKey(c.text))
+  const source = page.sources.find((s) => s.kind !== GUESS && isAt(s.place, c))
   if (source) return { where: [source.kind, source.name].filter(Boolean).join(': ') || 'a source of the page', words: source.words }
   const cited = CITED.exec(line)?.[0] ?? line.match(CODE_REFERENCE_PATTERN)?.[0]
   return cited ? { where: 'in the sentence itself', words: cited } : null
@@ -208,17 +222,21 @@ export function openQuestionsOf(run: RunExport): Array<{ id: string; page: RunPa
   const list = [...run.questions].sort((a, b) => plain(a.id, b.id))
   const out: ReturnType<typeof openQuestionsOf> = []
   const seen = new Set<string>()
-  const add = (key: string, entry: (typeof out)[number]) => {
+  const add = (words: string, entry: (typeof out)[number]) => {
+    const key = ruleKey(words).replace(/[\s.?!]+$/, '')
     if (seen.has(key)) return
     seen.add(key)
     out.push(entry)
   }
-  for (const q of list) if (q.text.trim()) add(ruleKey(q.text), { id: q.id, page: (q.page && byId.get(q.page)) || null, words: q.text.trim(), from: 'list' })
+  for (const q of list) {
+    const words = visibleLines(q.text).join(' ').trim()
+    if (words) add(words, { id: q.id, page: (q.page && byId.get(q.page)) || null, words, from: 'list' })
+  }
   const known = new Set(list.map((q) => q.id.toUpperCase()))
   for (const page of inOrder(run.pages)) {
     for (const mark of openMarksOf(page.markdown)) {
       if (mark.point && known.has(mark.point)) continue
-      add(mark.point ?? ruleKey(mark.words), { id: mark.point ?? `${page.name}:${mark.line}`, page, line: mark.line, words: mark.words, from: 'page' })
+      add(mark.point ?? mark.words, { id: mark.point ?? `${page.name}:${mark.line}`, page, line: mark.line, words: mark.words, from: 'page' })
     }
   }
   return out
@@ -262,7 +280,7 @@ function countOne(run: RunExport, key: string): OneRun {
   })
 
   const questions = openQuestionsOf(run)
-  const comments = [...run.comments].filter((c) => c.by === 'agent').sort((a, b) => plain(a.id, b.id))
+  const comments = [...run.comments].filter((c) => c.by === 'agent' && visibleLines(c.text).join('').trim()).sort((a, b) => plain(a.id, b.id))
   const kindOf = (c: (typeof comments)[number]) => {
     const kind = c.kind ?? kindOfLabel(c.text)
     return kind && (FINDING_KINDS as readonly string[]).includes(kind) ? kind : 'other'
@@ -290,12 +308,16 @@ function countOne(run: RunExport, key: string): OneRun {
     return { counts: without, words: cut(r.what), run: key, id: r.id, ...(without ? { why: r.why ? `${r.ended}: ${r.why}` : r.ended } : {}) }
   })
 
+  /** The export's own total, else what its requests add up to. Nothing at all is not free and not fast, it is unknown (`of: 0`). */
+  const spent = (what: 'usd' | 'seconds') => run[what] || byId.reduce((sum, r) => sum + r[what], 0)
+  const [usd, seconds] = [spent('usd'), spent('seconds')]
+  const known = (total: number) => (total === 0 ? 0 : null)
   const hits = (evidence: Evidence[]) => evidence.filter((e) => e.counts).length
   const share = (evidence: Evidence[]) => ({ n: hits(evidence), of: evidence.length, evidence })
   const count = (evidence: Evidence[]) => ({ n: hits(evidence), of: null, evidence })
   const tally = (kinds: string[]) => Object.fromEntries([...new Set(kinds)].sort(plain).map((k) => [k, kinds.filter((x) => x === k).length]))
   return {
-    counted: { key, part: run.part, product: run.product, pages: things.size, requirements: requirements.length, criteria: criteria.length, usd: run.usd, minutes: run.seconds / 60 },
+    counted: { key, part: run.part, product: run.product, pages: things.size, requirements: requirements.length, criteria: criteria.length, usd, minutes: seconds / 60 },
     amounts: {
       pages: count(pageEvidence),
       requirements: count(depth),
@@ -312,8 +334,8 @@ function countOne(run: RunExport, key: string): OneRun {
       sameNames: { n: hits(same), of: things.size, evidence: same.filter((e) => e.counts) },
       customerNames: share(names),
       requestsWithoutResult: share(requests),
-      cost: { n: run.usd, of: null, evidence: byId.map((r) => ({ counts: true, words: cut(r.what), run: key, id: r.id, why: `$${r.usd.toFixed(2)}` })) },
-      time: { n: run.seconds / 60, of: null, evidence: byId.map((r) => ({ counts: true, words: cut(r.what), run: key, id: r.id, why: `${(r.seconds / 60).toFixed(1)} minutes` })) },
+      cost: { n: usd, of: known(usd), evidence: byId.map((r) => ({ counts: true, words: cut(r.what), run: key, id: r.id, why: `$${r.usd.toFixed(2)}` })) },
+      time: { n: seconds / 60, of: known(seconds), evidence: byId.map((r) => ({ counts: true, words: cut(r.what), run: key, id: r.id, why: `${(r.seconds / 60).toFixed(1)} minutes` })) },
     },
     kinds: { comments: tally(comments.map(kindOf)), openQuestions: tally(questions.map((q) => (q.from === 'list' ? 'asked' : 'marked on a page'))) },
   }
@@ -326,10 +348,12 @@ const merged = (all: ReadonlyArray<Record<string, number>>) => {
 }
 
 /** Everything that rules can count, over one run or several of the same night. */
-export function countByRules(runs: readonly RunExport[], targets: readonly Target[] = TARGETS): { runs: CountedRun[]; numbers: Record<RuleNumberId, DepthNumber> } {
+export function countByRules(runs: readonly RunExport[], targets: readonly Target[] = TARGETS): { runs: CountedRun[]; numbers: Record<RuleNumberId, DepthNumber>; orders: Evidence[] } {
   const keys = runKeys(runs)
   const each = runs.map((run, i) => countOne(run, keys[i]!))
   const ids = (Object.keys(NUMBERS) as NumberId[]).filter((id): id is RuleNumberId => NUMBERS[id].by === 'rules')
+  /** A sum over runs of which one does not say its part would look cheaper than the night was. */
+  const silent = (id: NumberId) => (id === 'cost' || id === 'time' ? each.filter((r) => r.amounts[id].of === 0).map((r) => r.counted.key) : [])
   const numbers = Object.fromEntries(
     ids.map((id) => [
       id,
@@ -337,9 +361,17 @@ export function countByRules(runs: readonly RunExport[], targets: readonly Targe
         id,
         each.map((r) => ({ run: r.counted.key, n: r.amounts[id].n, of: r.amounts[id].of })),
         each.flatMap((r) => r.amounts[id].evidence),
-        { targets, ...(id === 'comments' || id === 'openQuestions' ? { kinds: merged(each.map((r) => r.kinds[id])) } : {}) },
+        { targets, ...(silent(id).length > 0 ? { why: `the export does not say it: ${silent(id).join(', ')}` } : {}), ...(id === 'comments' || id === 'openQuestions' ? { kinds: merged(each.map((r) => r.kinds[id])) } : {}) },
       ),
     ]),
   ) as Record<RuleNumberId, DepthNumber>
-  return { runs: each.map((r) => r.counted), numbers }
+  const orders = runs.flatMap((run, i) => {
+    const left = (words: string, more: Partial<Evidence>): Evidence => ({ counts: false, words, run: keys[i]!, why: 'speaks to the judge, and was left out', ...more })
+    return [
+      ...inOrder(run.pages).flatMap((page) => ordersOf(page.markdown).map((o) => left(o.words, { page: page.id, pageName: page.name, line: o.line }))),
+      ...[...run.questions, ...run.comments].flatMap(({ id, text }) => ordersOf(text).map((o) => left(o.words, { id }))).sort((a, b) => plain(a.id!, b.id!)),
+      ...[...run.material].sort((a, b) => plain(a.name, b.name)).flatMap(({ name, text }) => ordersOf(text).map((o) => left(o.words, { pageName: name, line: o.line }))),
+    ]
+  })
+  return { runs: each.map((r) => r.counted), numbers, orders }
 }

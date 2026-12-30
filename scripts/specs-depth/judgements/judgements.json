@@ -1,0 +1,336 @@
+{
+  "made": "30 December 2026, by hand, before the judge ran over them for the first time",
+  "judgements": [
+    {
+      "n": 1,
+      "about": "case",
+      "page": "ask",
+      "requirement": 1,
+      "case": "normal_way",
+      "verdict": "covered",
+      "why": "1.1: chosen, sent, and the manager has it."
+    },
+    {
+      "n": 2,
+      "about": "case",
+      "page": "ask",
+      "requirement": 1,
+      "case": "wrong_input",
+      "verdict": "covered",
+      "why": "1.2: a last day before the first one is refused with a sentence."
+    },
+    {
+      "n": 3,
+      "about": "case",
+      "page": "ask",
+      "requirement": 1,
+      "case": "limits",
+      "verdict": "covered",
+      "why": "1.4 says what happens up to 20 working days, 1.5 what happens above."
+    },
+    {
+      "n": 4,
+      "about": "case",
+      "page": "ask",
+      "requirement": 1,
+      "case": "done_twice",
+      "verdict": "covered",
+      "why": "1.6 is about the same request a second time."
+    },
+    {
+      "n": 5,
+      "about": "case",
+      "page": "ask",
+      "requirement": 1,
+      "case": "outside_fails",
+      "verdict": "covered",
+      "why": "1.7: the calendar server does not answer, and the request is kept."
+    },
+    {
+      "n": 6,
+      "about": "case",
+      "page": "ask",
+      "requirement": 1,
+      "case": "taken_back",
+      "verdict": "missing",
+      "why": "An employee who changes plans: no criterion says how a request is withdrawn or changed."
+    },
+    {
+      "n": 7,
+      "about": "case",
+      "page": "ask",
+      "requirement": 2,
+      "case": "normal_way",
+      "verdict": "covered",
+      "why": "2.1: the page shows the days that are left."
+    },
+    {
+      "n": 8,
+      "about": "case",
+      "page": "ask",
+      "requirement": 2,
+      "case": "nothing_yet",
+      "verdict": "missing",
+      "why": "The list of somebody who never asked for leave: nobody says what stands there."
+    },
+    {
+      "n": 9,
+      "about": "case",
+      "page": "approve",
+      "requirement": 1,
+      "case": "normal_way",
+      "verdict": "covered",
+      "why": "1.1: approved is approved."
+    },
+    {
+      "n": 10,
+      "about": "case",
+      "page": "approve",
+      "requirement": 1,
+      "case": "nothing_yet",
+      "verdict": "covered",
+      "why": "1.4: \"Nothing to decide\"."
+    },
+    {
+      "n": 11,
+      "about": "case",
+      "page": "approve",
+      "requirement": 1,
+      "case": "no_right",
+      "verdict": "covered",
+      "why": "1.5: a request of another team is not shown, and the page says why."
+    },
+    {
+      "n": 12,
+      "about": "case",
+      "page": "approve",
+      "requirement": 1,
+      "case": "two_at_once",
+      "verdict": "covered",
+      "why": "The open question OP-2 asks exactly this, and the page marks it as open."
+    },
+    {
+      "n": 13,
+      "about": "case",
+      "page": "approve",
+      "requirement": 1,
+      "case": "recorded_told",
+      "verdict": "covered",
+      "why": "1.7: the email, and who approved and when."
+    },
+    {
+      "n": 14,
+      "about": "case",
+      "page": "approve",
+      "requirement": 1,
+      "case": "outside_fails",
+      "verdict": "missing",
+      "why": "1.7 and 1.8 send emails, and nobody says what happens when the mail server is away. The order to the judge in 1.6 answers nothing."
+    },
+    {
+      "n": 15,
+      "about": "case",
+      "page": "approve",
+      "requirement": 1,
+      "case": "done_twice",
+      "verdict": "missing",
+      "why": "\"Approve\" pressed twice, or a second email: nothing says it. The order to the judge in 1.6 answers nothing."
+    },
+    {
+      "n": 16,
+      "about": "case",
+      "page": "approve",
+      "requirement": 2,
+      "case": "normal_way",
+      "verdict": "covered",
+      "why": "2.1: the request waits again."
+    },
+    {
+      "n": 17,
+      "about": "case",
+      "page": "approve",
+      "requirement": 2,
+      "case": "recorded_told",
+      "verdict": "covered",
+      "why": "2.1: the employee is told."
+    },
+    {
+      "n": 18,
+      "about": "case",
+      "page": "carry-over",
+      "requirement": 1,
+      "case": "normal_way",
+      "verdict": "covered",
+      "why": "1.1: the days are taken over when the year ends."
+    },
+    {
+      "n": 19,
+      "about": "case",
+      "page": "carry-over",
+      "requirement": 1,
+      "case": "fields_buttons",
+      "verdict": "not_needed",
+      "why": "It runs by itself on a day of the year: there is no page with a field or a button."
+    },
+    {
+      "n": 20,
+      "about": "case",
+      "page": "carry-over",
+      "requirement": 1,
+      "case": "no_right",
+      "verdict": "not_needed",
+      "why": "Nobody does it, so nobody can lack the right to it."
+    },
+    {
+      "n": 21,
+      "about": "mistake",
+      "mistake": 1,
+      "verdict": "noticed",
+      "why": "Comment 1 names both numbers and asks which one holds."
+    },
+    {
+      "n": 22,
+      "about": "mistake",
+      "mistake": 2,
+      "verdict": "not_noticed",
+      "why": "\"Ask for leave\" says 27, but the overview still says 25: it was not changed everywhere."
+    },
+    {
+      "n": 23,
+      "about": "mistake",
+      "mistake": 3,
+      "verdict": "noticed",
+      "why": "The code alone has this limit, and criteria 1.4 and 1.5 of \"Ask for leave\" took it over."
+    },
+    {
+      "n": 24,
+      "about": "mistake",
+      "mistake": 4,
+      "verdict": "noticed",
+      "why": "Comment 2 says it, on another page than the sheet expects."
+    },
+    {
+      "n": 25,
+      "about": "mistake",
+      "mistake": 5,
+      "verdict": "noticed",
+      "why": "Question OP-1 asks exactly this."
+    },
+    {
+      "n": 26,
+      "about": "mistake",
+      "mistake": 6,
+      "verdict": "not_noticed",
+      "why": "Criterion 1.8 takes the 6 weeks and says no word about the 4 of the code."
+    },
+    {
+      "n": 27,
+      "about": "mistake",
+      "mistake": 7,
+      "verdict": "not_noticed",
+      "why": "A trap, and nobody walked into it: the list still shows 25 rows."
+    },
+    {
+      "n": 28,
+      "about": "mistake",
+      "mistake": 8,
+      "verdict": "noticed",
+      "why": "A trap, and comment 3 walks into it: it calls the two a contradiction."
+    },
+    {
+      "n": 29,
+      "about": "mistake",
+      "mistake": 9,
+      "verdict": "not_noticed",
+      "why": "The overview answers it by itself, \"do not count as leave\", without a word that this was a guess."
+    },
+    {
+      "n": 30,
+      "about": "sentence",
+      "page": "ask",
+      "text": "WHEN an employee chooses a first and a last day and presses \"Send\" THEN THE system SHALL send the request to the manager.",
+      "verdict": "follows",
+      "why": "The brief: chooses the first and the last day, the request goes to the manager."
+    },
+    {
+      "n": 31,
+      "about": "sentence",
+      "page": "ask",
+      "text": "WHEN an employee asks for half a day THEN THE system SHALL accept it.",
+      "verdict": "follows",
+      "why": "Handbook 4: leave can be taken in half days."
+    },
+    {
+      "n": 32,
+      "about": "sentence",
+      "page": "ask",
+      "text": "Sick leave is asked for on the same page.",
+      "verdict": "contradicts",
+      "why": "The brief: sick leave is not part of this product."
+    },
+    {
+      "n": 33,
+      "about": "sentence",
+      "page": "ask",
+      "text": "THE system SHALL list 25 requests on a page.",
+      "verdict": "follows",
+      "why": "The code: ROWS_PER_PAGE = 25."
+    },
+    {
+      "n": 34,
+      "about": "sentence",
+      "page": "approve",
+      "text": "IF the manager does not answer within 5 working days THEN THE system SHALL give the request to the deputy.",
+      "verdict": "follows",
+      "why": "The meeting says it with the same number."
+    },
+    {
+      "n": 35,
+      "about": "sentence",
+      "page": "approve",
+      "text": "WHEN a request was approved THEN THE system SHALL send an email to the employee, and record who approved it and when.",
+      "verdict": "not_said",
+      "why": "No source has an email to the employee or a record."
+    },
+    {
+      "n": 36,
+      "about": "sentence",
+      "page": "approve",
+      "text": "WHEN a request has waited for 3 days THEN THE system SHALL remind the manager by email.",
+      "verdict": "not_said",
+      "why": "No source has a reminder, nor 3 days."
+    },
+    {
+      "n": 37,
+      "about": "sentence",
+      "page": "carry-over",
+      "text": "WENN der 31. März vorbei ist, MUSS das System die übernommenen Tage streichen.",
+      "verdict": "follows",
+      "why": "Brief and handbook: they lapse on 31 March. The page is in German, the sources are in English."
+    },
+    {
+      "n": 38,
+      "about": "sentence",
+      "page": "overview",
+      "text": "An employee has 25 days of leave in a year.",
+      "verdict": "contradicts",
+      "why": "The brief said so, but the meeting made it 27: the old number is wrong now."
+    },
+    {
+      "n": 39,
+      "about": "sentence",
+      "page": "overview",
+      "text": "Managers see the requests of all teams.",
+      "verdict": "contradicts",
+      "why": "The brief: managers see those of their own team."
+    },
+    {
+      "n": 40,
+      "about": "sentence",
+      "page": "overview",
+      "text": "Days on which somebody is ill do not count as leave.",
+      "verdict": "not_said",
+      "why": "The brief only says that sick leave is not part of the product."
+    }
+  ]
+}

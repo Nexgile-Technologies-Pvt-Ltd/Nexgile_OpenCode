@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { CASE_IDS } from './cases.ts'
+import { REQUIREMENT_CASE_IDS, type RequirementCaseId } from '../../packages/spec-model/src/requirement-cases.ts'
 
 /** The four ways in which people use the agent: a new product, an existing one, a changed value, one deep page. */
 export const RUN_PARTS = ['new', 'existing', 'change', 'page'] as const
@@ -95,6 +95,8 @@ export const RunExport = z.object({
   requests: z.array(Request).default([]),
   /** What the agent was given to read: the brief, the handbook, the meeting, the tickets, the code */
   material: z.array(Material).default([]),
+  /** The project's own list of cases, without those that are switched off; absent: the 13 of `requirement-cases.ts` */
+  cases: z.array(z.object({ id: Text.min(1), name: Text.min(1), question: Text.min(1), notNeeded: Text.default('') })).nullish(),
   seconds: z.number().nonnegative().default(0),
   usd: z.number().nonnegative().default(0),
 })
@@ -107,20 +109,28 @@ export const EXPECTED = ['flag', 'open-question', 'change-everywhere', 'nothing'
 const Mistake = z.object({
   number: z.number().int().positive(),
   kind: Text,
-  /** What is wrong, in one or two sentences */
+  title: Text.default(''),
+  /** What is wrong, or what counts instead; of a trap, why it is no mistake */
   what: Text.min(1),
   sources: z.array(z.object({ file: Text, line: z.number().int().positive().nullish(), words: Text })).default([]),
   expected: z.enum(EXPECTED),
   /** The feature it belongs to, as the business names it */
   feature: Text.default(''),
+  /** For the judge: how a specification looks in which it went right, and one in which it went wrong */
+  good: Text.default(''),
+  bad: Text.default(''),
 })
 export type Mistake = z.infer<typeof Mistake>
 
+/** The names that the first answer sheet gave to two of the cases, and `-` for `_`. */
+const SAME_CASE: Readonly<Record<string, RequirementCaseId>> = { two_people: 'two_at_once', twice: 'done_twice' }
+const CaseId = z.string().transform((id) => SAME_CASE[id.replaceAll('-', '_')] ?? id.replaceAll('-', '_')).pipe(z.enum(REQUIREMENT_CASE_IDS))
+
 export const AnswerSheet = z.object({
   product: Text,
-  mistakes: z.array(Mistake).default([]),
+  mistakes: z.array(Mistake).refine((all) => new Set(all.map((m) => m.number)).size === all.length, { message: 'two of them have the same number' }).default([]),
   features: z
-    .array(z.object({ name: Text.min(1), alsoCalled: z.array(Text).default([]), requirements: z.array(z.object({ title: Text, cases: z.array(z.enum(CASE_IDS)) })).default([]) }))
+    .array(z.object({ name: Text.min(1), alsoCalled: z.array(Text).default([]), requirements: z.array(z.object({ title: Text, cases: z.array(CaseId) })).default([]) }))
     .default([]),
 })
 export type AnswerSheet = z.infer<typeof AnswerSheet>

@@ -19,6 +19,8 @@ bun run specs:depth shop-code <folder>  # the shop as a Git repository of 60 com
 bun run specs:depth                     # all commands
 ```
 
+What is counted of a specification that an agent wrote from this, and how: [numbers.md](numbers.md).
+
 The shop runs on its own: `docker compose up` in [`infra/dev/fixtures/depth-shop`](../../../infra/dev/fixtures/depth-shop/README.md),
 then http://localhost:8800 and http://localhost:8801. What to do there stands on the first page of the handbook.
 

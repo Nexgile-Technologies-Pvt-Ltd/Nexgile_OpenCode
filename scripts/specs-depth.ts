@@ -1,11 +1,13 @@
 #!/usr/bin/env bun
 /**
  * How deep the specifications of the agent are, on two made-up products with planted mistakes:
- * `bun run specs:depth <command>`. Guide: docs/test-scenarios/depth/README.md. Helpers live in scripts/specs-depth/.
+ * `bun run specs:depth <command>`. Guides: docs/test-scenarios/depth/README.md for the products, numbers.md beside it for
+ * what is counted. Helpers live in scripts/specs-depth/.
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ANSWERS_FILE, isTrap, problemsOf, readAnswers, withLinesOfToday, writeAnswers } from './specs-depth/answers.ts'
+import { COUNT_COMMANDS, COUNT_HELP, parseArguments, UsageError } from './specs-depth/command.ts'
 import { makeFiles } from './specs-depth/material/files.ts'
 import { buildShopRepository } from './specs-depth/material/shop-repository.ts'
 
@@ -14,9 +16,9 @@ export const HELP = `Usage: bun run specs:depth <command>
   check               opens every place of the answer sheet and compares the words
   lines               writes the lines of today into the answer sheet, after an edit of the material
   make-files          makes limits.xlsx and sketch.png again, from limits.json and sketch.html
-  shop-code <folder>  the shop's repository with its 60 commits, in a new folder`
+  shop-code <folder>  the shop's repository with its 60 commits, in a new folder
 
-class UsageError extends Error {}
+${COUNT_HELP}`
 
 function check(): number {
   const answers = readAnswers()
@@ -29,7 +31,9 @@ function check(): number {
   return problems.length === 0 ? 0 : 1
 }
 
-async function main([command, ...words]: string[]): Promise<number> {
+async function run([command, ...words]: readonly string[]): Promise<number> {
+  const counts = command !== undefined && Object.hasOwn(COUNT_COMMANDS, command) ? COUNT_COMMANDS[command] : undefined
+  if (counts) return counts(parseArguments(words))
   switch (command) {
     case 'check':
       return check()
@@ -57,10 +61,12 @@ async function main([command, ...words]: string[]): Promise<number> {
   }
 }
 
-if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2)).catch((error: unknown) => {
+/** Runs one command and gives its exit code: 2 for a command that nobody can run. */
+export const main = (argv: readonly string[]): Promise<number> =>
+  run(argv).catch((error: unknown) => {
     console.error(`specs:depth: ${error instanceof Error ? error.message : String(error)}`)
     if (error instanceof UsageError) console.error(`\n${HELP}`)
     return error instanceof UsageError ? 2 : 1
   })
-}
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2))
