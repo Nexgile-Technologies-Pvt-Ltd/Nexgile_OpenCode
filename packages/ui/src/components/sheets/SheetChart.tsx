@@ -56,11 +56,14 @@ export function SheetChart({ title, data, chart, words, height: wanted }: SheetC
   return (
     <div className="flex min-w-0 flex-col gap-2" data-sheet-chart={chart.form}>
       {drawing && drawing.way !== 'round' && (drawing.lines.length > 1 || drawing.lines[0]!.unit !== null) && (
-        <ul role="list" aria-label={words.say('legend')} className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm text-secondary">
-          {drawing.lines.map((line) => (
-            <li key={line.title} className="flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className={`size-2.5 shrink-0 rounded-sm ${DOTS[line.colour]}`} /><span dir="auto" className="min-w-0 wrap-anywhere">{headed(line, words)}</span></li>
-          ))}
-        </ul>
+        <div className="flex min-w-0 items-start gap-x-4 text-label-sm text-secondary">
+          <ul role="list" aria-label={words.say('legend')} className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+            {drawing.lines.map((line) => (
+              <li key={line.title} className="flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className={`size-2.5 shrink-0 rounded-sm ${DOTS[line.colour]}`} /><span dir="auto" className="min-w-0 wrap-anywhere">{drawing.unit === null ? headed(line, words) : nameOf(line.title, words)}</span></li>
+            ))}
+          </ul>
+          {drawing.unit !== null && <p dir="auto" className="max-w-32 shrink-0 text-end wrap-anywhere" data-sheet-unit="">{words.text(drawing.unit)}</p>}
+        </div>
       )}
       <div
         ref={ref}

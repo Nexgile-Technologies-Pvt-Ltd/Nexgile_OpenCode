@@ -40,13 +40,13 @@ export function SheetContents({ host, title, version, content, view, onView, onC
         <>
           <SheetChart title={title} data={content.data} chart={content.chart} words={words} height={isLarge ? 420 : 260} />
           <Sources data={content.data} host={host} />
-          <SheetTable title={title} data={content.data} view={view} onView={onView} words={words} onCell={onCell} room={isLarge ? 'max-h-[50dvh]' : 'max-h-80'} say={host.say} />
+          <SheetTable title={title} data={content.data} view={view} onView={onView} words={words} onCell={onCell} room={isLarge ? 'max-h-[50dvh]' : 'max-h-80'} few={12} say={host.say} />
         </>
       )
     case 'table':
       return (
         <>
-          <SheetTable title={title} data={content.data} view={view} onView={onView} words={words} onCell={onCell} room={isLarge ? 'max-h-[70dvh]' : 'max-h-[60dvh]'} say={host.say} />
+          <SheetTable title={title} data={content.data} view={view} onView={onView} words={words} onCell={onCell} room={isLarge ? 'max-h-[70dvh]' : 'max-h-[60dvh]'} few={5} say={host.say} />
           <Sources data={content.data} host={host} />
         </>
       )

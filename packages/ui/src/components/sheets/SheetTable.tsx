@@ -27,10 +27,12 @@ export interface SheetTableProps {
   onCell: ((line: number, column: number, is: string) => SheetSentence | null) | null
   /** So much of the window it may take, as a class. */
   room: string
+  /** Up to here the lines are seen at once, and nobody searches in them. */
+  few: number
   say(sentence: string): void
 }
 
-export function SheetTable({ title, data, view, onView, words, onCell, room, say }: SheetTableProps) {
+export function SheetTable({ title, data, view, onView, words, onCell, room, few, say }: SheetTableProps) {
   const id = useId()
   const { rows, byHand } = useMemo(() => linesOf(data), [data])
   const lines = useMemo(() => viewOf(data, view), [data, view])
@@ -92,7 +94,7 @@ export function SheetTable({ title, data, view, onView, words, onCell, room, say
   const hand = lines.length > 0 ? byHand.get(`${lines[at.line]}:${at.column}`) : undefined
   return (
     <div className="flex min-w-0 flex-col gap-2" data-sheet-table={lines.length}>
-      <Filters data={data} view={view} onView={onView} words={words} shown={lines.length} say={say} />
+      <Filters data={data} view={view} onView={onView} words={words} shown={lines.length} few={few} say={say} />
       {lines.length === 0 ? (
         <p className="rounded-md bg-sunken px-3 py-2 text-label text-secondary">{words.say('noLine')}</p>
       ) : (
@@ -220,7 +222,7 @@ function Sums({ sums, words, data }: { sums: readonly ColumnSummary[]; words: Sh
 type ColumnFilterOf = { has?: string | undefined; from?: string | undefined; to?: string | undefined; is?: string[] | undefined }
 
 /** Search in all columns, a filter for each, and how many lines are left. */
-function Filters({ data, view, onView, words, shown, say }: Pick<SheetTableProps, 'data' | 'view' | 'onView' | 'words' | 'say'> & { shown: number }) {
+function Filters({ data, view, onView, words, shown, few, say }: Pick<SheetTableProps, 'data' | 'view' | 'onView' | 'words' | 'few' | 'say'> & { shown: number }) {
   const id = useId()
   const [isOpen, setOpen] = useState(false)
   const where = view.where ?? []
@@ -233,8 +235,7 @@ function Filters({ data, view, onView, words, shown, say }: Pick<SheetTableProps
     const timer = setTimeout(() => { heard.current = count; say(count) }, 700)
     return () => clearTimeout(timer)
   }, [count])
-  // a few lines are seen at once
-  if (data.rows.length <= 5 && !isOn) return null
+  if (data.rows.length <= few && !isOn) return null
   const set = (column: string, change: ColumnFilterOf): void => {
     const { has, from, to, is }: ColumnFilterOf = { ...where.find((one) => one.column === column), ...change }
     const next = { ...(has && { has }), ...(from && { from }), ...(to && { to }), ...(is && is.length > 0 && { is }) }

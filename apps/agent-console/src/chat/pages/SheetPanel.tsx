@@ -53,11 +53,13 @@ export function SheetPanel(props: SheetPanelProps) {
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const isOver = isLarge || !props.isBeside
+  const room = useRoom()
   useEffect(() => { if (props.isByPerson && !isOver) heading.current?.focus({ preventScroll: true }) }, [props.open.sheet, isOver])
   const pane = (close: () => void): ReactNode => <Pane {...props} key={props.open.sheet} onClose={close} isLarge={isLarge} onLarge={props.isBeside ? setLarge : null} isUnder={isNarrow} headingId={id} heading={heading} />
   if (!isOver)
     return (
       <aside
+        ref={room}
         aria-labelledby={id}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) props.onClose() }}
         className="sticky top-16 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col self-start rounded-xl border border-subtle bg-paper"
@@ -67,6 +69,24 @@ export function SheetPanel(props: SheetPanelProps) {
     )
   // out of the large view the way back is the pane beside the conversation
   return <Over key={isLarge ? 'large' : 'over'} id={id} isNarrow={isNarrow} onClose={() => (isLarge && props.isBeside ? setLarge(false) : props.onClose())}>{pane}</Over>
+}
+
+/** As high as the window is below its upper edge: beside a short conversation nothing is there to scroll, and the title of the conversation stays in sight. */
+function useRoom(): (pane: HTMLElement | null) => void {
+  const stop = useRef<(() => void) | null>(null)
+  return useCallback((pane) => {
+    stop.current?.()
+    stop.current = null
+    if (pane === null) return
+    const measure = (): void => pane.style.setProperty('max-height', `${Math.max(320, window.innerHeight - Math.max(pane.getBoundingClientRect().top, 64) - 24)}px`)
+    measure()
+    window.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    stop.current = () => {
+      window.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
 }
 
 function Over({ id, isNarrow, onClose, children }: { id: string; isNarrow: boolean; onClose(): void; children(close: () => void): ReactNode }) {
