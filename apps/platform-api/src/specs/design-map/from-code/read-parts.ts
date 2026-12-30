@@ -14,10 +14,11 @@ import { coverageErrorOf, TREES_AT_ONCE, unreadable, type CoverageEnv } from '..
 import { defaultBranchTree } from '../../design-docs/link-check.ts'
 import type { RepositoryTree } from '../../design-docs/tree-cache.ts'
 import { readFilesOnce, textOfSource } from '../../repo-sync/files-once.ts'
-import { CARRY_BYTES, filesThatSpeak, withWords } from './carries.ts'
+import { CARRY_BYTES, CARRY_FILES, filesThatSpeak, withWords } from './carries.ts'
 import { brokenFiles } from './containers.ts'
 import { asOneSystem, FILE_BYTES, filesToRead, joined, partsOfRepository, type FoundPart } from './find.ts'
 import { asPeopleCallThem } from './names.ts'
+import { withoutIdleStandIns } from './reached.ts'
 
 export interface PartsRead {
   parts: FoundPart[]
@@ -77,15 +78,15 @@ interface ReadRepository {
   found: OfCommit
 }
 
-async function readRepository(env: PartsEnv, orgId: string, repo: ProjectRepository): Promise<ReadRepository> {
+async function readRepository(env: PartsEnv, orgId: string, repo: ProjectRepository, deep: boolean): Promise<ReadRepository> {
   // somebody pressed "Update from the code", often right after a push: never the commit of half a minute ago
   const tree = await defaultBranchTree(env, env.host(orgId, repo), refOf(orgId, repo), repo)
-  const key = `${repo.id} ${repo.fullName} ${tree.commitSha}`
+  const key = `${repo.id} ${repo.fullName} ${tree.commitSha} ${deep}`
   let found = ofCommits.get(key)
   if (!found) {
     const paths = pathsOf(tree)
-    const texts = await textsOf(env, orgId, repo, tree, filesToRead(paths), FILE_BYTES)
-    found = { parts: partsOfRepository(repo.fullName, { paths, texts }), broken: brokenFiles(texts) }
+    const texts = await textsOf(env, orgId, repo, tree, filesToRead(paths, deep), FILE_BYTES)
+    found = { parts: partsOfRepository(repo.fullName, { paths, texts }, deep), broken: deep ? brokenFiles(texts) : [] }
     ofCommits.put(key, found)
   }
   return { repo, tree, key, found }
@@ -109,7 +110,7 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
         return null
       }
       try {
-        return await readRepository(env, orgId, repo)
+        return await readRepository(env, orgId, repo, o.deep === true)
       } catch (err) {
         failed(repo, err)
         return null
@@ -126,10 +127,13 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
   if (!parts) {
     parts = asOneSystem(found)
     let isWhole = true
+    let left: number = CARRY_FILES.all
     // one after another: the texts of 200 repositories are not in memory together
     for (const { repo, tree } of read) {
       try {
-        parts = withWords(repo.fullName, parts, await textsOf(env, orgId, repo, tree, filesThatSpeak(repo.fullName, pathsOf(tree), parts), CARRY_BYTES))
+        const paths = filesThatSpeak(repo.fullName, pathsOf(tree), parts, left)
+        left -= paths.length
+        parts = withWords(repo.fullName, parts, await textsOf(env, orgId, repo, tree, paths, CARRY_BYTES))
       } catch (err) {
         // the arrows are there without their words
         o.failed?.(repo, err)
@@ -137,7 +141,7 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
         env.logger.warn('What goes over the arrows of a repository could not be read', { event: 'specs.design_map.words_failed', repository_id: repo.id, error: coverageErrorOf(err, env.now()).error })
       }
     }
-    parts = asPeopleCallThem(parts)
+    parts = asPeopleCallThem(withoutIdleStandIns(parts))
     if (isWhole) systems.put(key, parts)
   }
   const broken = read.flatMap((r) => r.found.broken.map((path) => ({ repository: r.repo.fullName, path }))).sort((a, b) => (`${a.repository}//${a.path}` < `${b.repository}//${b.path}` ? -1 : 1))

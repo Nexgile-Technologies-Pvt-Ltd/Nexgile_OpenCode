@@ -14,32 +14,38 @@ import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { WORD_CHARS } from '../facts.ts'
 import type { FoundPart } from './find.ts'
 import { LEFT_OUT, nameOf } from './manifests.ts'
+import { asCodeSays } from './reached.ts'
 
-/** Files of code of one part, and of one repository, that are read for it, and characters of one. */
-export const CARRY_FILES = { part: 40, repository: 400 } as const
+/** Files of code that are read for it: of one part (at least `few`, however many parts there are), of no part alone, and of a whole system; characters of one. */
+export const CARRY_FILES = { part: 40, few: 4, shared: 60, all: 400 } as const
 export const CARRY_BYTES = 128 * 1024
 /** Things that one arrow names. */
 const THINGS = 3
 
-const SOURCE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|rs|java|kt|kts|scala|cs|vb|dart|swift|ex|exs|sql|prisma)$/i
+const SOURCE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|rs|java|kt|kts|scala|cs|vb|dart|swift|ex|exs|sql|prisma)$|(?:^|\/)(?:application|bootstrap)[\w-]{0,40}\.(?:ya?ml|properties)$/i
 /** Files where a part speaks to others, by what they are called. */
 const SPEAKS = /client|gateway|api|http|request|fetch|service|remote|proxy|bff|event|messag|queue|topic|publish|subscri|consum|produc|bus|broker|repo(?:sitor)|store|db|database|sql|quer|schema|model|entit|table|cache|redis|config|setting|env/i
 
 const lies = (path: string, folder: string) => folder === '' || path === folder || path.startsWith(`${folder}/`)
 
-/** The files of a repository that say what goes over the arrows of these parts: of each part some, those that speak to others by their name first. */
-export function filesThatSpeak(repository: string, paths: Iterable<string>, parts: readonly FoundPart[]): string[] {
+/** The files of a repository that say what goes over the arrows of these parts, `most` at the most: of each part some, those that speak to others by their name first. */
+export function filesThatSpeak(repository: string, paths: Iterable<string>, parts: readonly FoundPart[], most: number = CARRY_FILES.all): string[] {
   const all = [...paths].filter((p) => SOURCE.test(p) && !LEFT_OUT.test(p) && !isTestPath(p) && !/\.d\.ts$|\.min\.js$/.test(p))
   const depth = (p: string) => p.split('/').length
   const rank = (p: string) => (SPEAKS.test(nameOf(p)) ? 0 : SPEAKS.test(p) ? 1 : 2)
   all.sort((a, b) => rank(a) - rank(b) || depth(a) - depth(b) || (a < b ? -1 : 1))
   const out = new Set<string>()
-  for (const part of parts) {
-    if (part.uses.length === 0) continue
-    let left: number = CARRY_FILES.part
+  const own = parts.filter((p) => p.kind !== 'piece').flatMap((p) => p.code.filter((c) => c.repository === repository).map((c) => c.path))
+  // what is shared says who uses a setting that all of them have
+  const settings = parts.flatMap((p) => [...new Set((p.reaches ?? []).map((r) => r.setting))])
+  if (new Set(settings).size < settings.length) for (const p of all.filter((path) => !own.some((f) => lies(path, f))).slice(0, Math.min(CARRY_FILES.shared, Math.floor(most / 2)))) out.add(p)
+  const speaking = parts.filter((p) => p.uses.length > 0)
+  const ofEach = Math.min(CARRY_FILES.part, Math.max(CARRY_FILES.few, Math.floor(CARRY_FILES.all / Math.max(1, speaking.length))))
+  for (const part of speaking) {
+    let left = ofEach
     const folders = part.code.filter((c) => c.repository === repository).map((c) => c.path)
     for (const path of all) {
-      if (left === 0 || out.size >= CARRY_FILES.repository) break
+      if (left === 0 || out.size >= most) break
       if (!folders.some((f) => lies(path, f))) continue
       out.add(path)
       left--
@@ -97,7 +103,8 @@ export function thingOfPath(path: string): string | null {
 
 /** The words of an arrow: the things that are named most, each once, as many as fit. */
 function wordOf(things: ReadonlyMap<string, number>): string | null {
-  const order = [...things].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([thing]) => thing)
+  // of those that are named as often, the first
+  const order = [...things].sort((a, b) => b[1] - a[1]).map(([thing]) => thing)
   const out: string[] = []
   for (const thing of order) if (out.length < THINGS && [...out, thing].join(', ').length <= WORD_CHARS) out.push(thing)
   return out.length === 0 ? null : out.join(', ')
@@ -113,7 +120,16 @@ function namesOfSetting(texts: readonly string[], setting: string): Set<string> 
 }
 
 const PATH = String.raw`(\/[A-Za-z][^'"\`\s?#]{0,120})`
-const CALL = new RegExp(String.raw`\.(?:get|post|put|patch|delete|head|request|fetch|send)(?:<[^>\n]{0,80}>)?\(\s*f?['"\`]${PATH}`, 'g')
+/** `<Page<Product>>`, of which the inner one is no longer than a line. */
+const TYPES = String.raw`(?:<[^()\n]{0,160}>)?`
+const VERB = String.raw`(?:['"](?:GET|POST|PUT|PATCH|DELETE|HEAD)['"]\s*,\s*)`
+const CALL = new RegExp(String.raw`\.(?:(?:get|post|put|patch|delete|head|request|fetch|send)${TYPES}\(\s*|\w{2,30}${TYPES}\(\s*${VERB})f?['"\`]${PATH}`, 'g')
+/** `CATALOGUE_URL` is the address of what the code calls `catalogue`. */
+const clientOf = (setting: string): string | null => {
+  const words = setting.toLowerCase().replace(/^(?:next_public|vite|react_app|public)_/, '').replace(/_(?:base_?)?(?:url|uri|host|hostname|address|addr|endpoint|origin|server)$/, '').replace(/_(?:service|svc|api)$/, '').split('_').filter((w) => w !== '')
+  const name = words.map((w, i) => (i === 0 ? w : w[0]!.toUpperCase() + w.slice(1))).join('')
+  return name.length < 4 ? null : name
+}
 
 /** What is asked at the address in these settings; `others`: the settings that hold the addresses of other parts. */
 function calledPaths(texts: readonly string[], settings: readonly string[], others: readonly string[]): Map<string, number> {
@@ -122,12 +138,24 @@ function calledPaths(texts: readonly string[], settings: readonly string[], othe
     const thing = thingOfPath(path)
     if (thing) things.set(thing, (things.get(thing) ?? 0) + 1)
   }
-  const names = [...new Set(settings.flatMap((s) => [...namesOfSetting(texts, s)]))].map(escaped).join('|')
+  const given = [...new Set(settings.flatMap((s) => [...namesOfSetting(texts, s)]))]
+  const names = given.map(escaped).join('|')
+  // a client that has the name of the setting, or the one that the code gives it: `orders.ask('GET', '/orders')`
+  const clients = [...new Set([...given, ...settings.flatMap((s) => clientOf(s) ?? [])])].map(escaped).join('|')
+  const asked = new RegExp(String.raw`\b(?:${clients})(?:Client|Api|API|Service|Gateway)?(?:\(\))?\.\w{2,30}${TYPES}\(\s*${VERB}?(?:f?['"\`]${PATH}|([a-z_]\w{2,40})\b)`, 'g')
   const foreign = others.length === 0 ? null : new RegExp(`\\b(?:${[...new Set(others.flatMap((s) => [...namesOfSetting(texts, s)]))].map(escaped).join('|')})\\b`)
   const own = new RegExp(`\\b(?:${names})\\b`)
   const after = new RegExp(String.raw`\{[^}\n]{0,60}\b(?:${names})\b[^}\n]{0,20}\}${PATH}|\b(?:${names})\b[\w.()!]{0,20}\s*\+\s*f?['"\`]${PATH}|new URL\(\s*['"\`]${PATH}['"\`]\s*,[^)\n]{0,60}\b(?:${names})\b`, 'g')
   for (const text of texts) {
-    if (!own.test(text)) continue
+    let byClient = 0
+    for (const m of text.matchAll(asked)) {
+      // the path may have a name of its own: `const path = '/baskets/…'`
+      const path = m[1] ?? new RegExp(String.raw`\b${m[2]!}\s{0,3}=\s{0,3}f?['"\`]${PATH}`).exec(text)?.[1]
+      if (path === undefined) continue
+      add(path)
+      byClient++
+    }
+    if (byClient > 0 || !own.test(text)) continue
     let found = 0
     for (const m of text.matchAll(after)) {
       add((m[1] ?? m[2] ?? m[3])!)
@@ -141,10 +169,12 @@ function calledPaths(texts: readonly string[], settings: readonly string[], othe
 
 const PUBLISHED = /\b(?:publish|publishEvent|publishMessage|produce|sendToQueue|sendMessage|enqueue|subscribe|consume|basicPublish|basic_publish|xadd|xAdd|XAdd|convertAndSend|assertQueue|assertExchange|queue_declare)(?:<[^>\n]{0,80}>)?\(\s*(?:['"`]([A-Za-z][\w.:/-]{2,100})['"`]|new\s+([A-Z]\w{3,60})\b)/g
 const TOPIC = /\b(?:topics?|queue|queueName|channel|stream|routingKey|routing_key|eventType|event_type)\s*[:=]\s*\[?\s*['"`]([A-Za-z][\w.:/-]{2,100})['"`]/g
+/** `queue.send('order.placed', …)`, `events.on('order.placed', …)`: words that say little by themselves, at something that is called a queue. */
+const TOLD = /\b\w{0,30}(?:queue|bus|broker|events?|producer|publisher|consumer|channel|topic|stream)\w{0,20}\.(?:send|listen|emit|on|add|push|process|pull|handle|dispatch|notify|tell)(?:<[^>\n]{0,80}>)?\(\s*['"`]([A-Za-z][\w.:/-]{2,100})['"`]/gi
 function messages(texts: readonly string[]): Map<string, number> {
   const things = new Map<string, number>()
   for (const text of texts) {
-    for (const m of [...text.matchAll(PUBLISHED), ...text.matchAll(TOPIC)]) {
+    for (const m of [...text.matchAll(PUBLISHED), ...text.matchAll(TOPIC), ...text.matchAll(TOLD)]) {
       const thing = thingOf((m[1] ?? m[2])!)
       if (thing) things.set(thing, (things.get(thing) ?? 0) + 1)
     }
@@ -163,6 +193,7 @@ const TABLES = [
   /@(?:Entity|Table)\(\s*(?:name\s*=\s*)?['"]([A-Za-z_]\w*)['"]/g,
   /^[ \t]{0,8}model[ \t]+([A-Z]\w*)[ \t]*\{/gm,
   /__tablename__\s*=\s*['"]([a-z_]\w*)['"]/g,
+  /\b(?:table|collection|getCollection|from)(?:<[^>()\n]{0,80}>)?\(\s*['"`]([a-z_]\w*)['"`]\s*\)/g,
 ]
 /** What stands where a table does and is none. */
 const NO_TABLE = /^(?:select|unnest|lateral|values|generate_series|information_schema|pg_\w+|jsonb?_\w+|the|a|an|this|that|it|dual|if|exists|migrations?|schema_migrations|\w+_migrations)$/i
@@ -193,13 +224,16 @@ function keysInMemory(texts: readonly string[]): Map<string, number> {
 }
 
 const MESSAGES = /^(?:Kafka|RabbitMQ|NATS)$/
+/** What known.ts and find.ts say of one that is called a queue. */
+const MESSAGES_LINE = 'Messages between parts'
 const MEMORY = /^(?:Redis|Memcached)$/
 const DATABASE = /^(?:PostgreSQL|MySQL|SQL Server|Oracle Database|Firebird|MongoDB|ClickHouse|Cassandra|DynamoDB)$/
 
-/** The words for the arrows of the parts of one repository, by the texts of `filesThatSpeak`; the parts themselves stay as they are. */
-export function withWords(repository: string, parts: readonly FoundPart[], sources: ReadonlyMap<string, string>): FoundPart[] {
-  const byKey = new Map(parts.map((p) => [p.key, p]))
+/** The parts of one repository with the arrows that their code has (reached.ts) and the words for them, by the texts of `filesThatSpeak`. */
+export function withWords(repository: string, found: readonly FoundPart[], sources: ReadonlyMap<string, string>): FoundPart[] {
   const plain = new Map([...sources].map(([path, text]) => [path, withoutRemarks(text.slice(0, CARRY_BYTES))]))
+  const parts = asCodeSays(repository, found, plain)
+  const byKey = new Map(parts.map((p) => [p.key, p]))
   return parts.map((part) => {
     const folders = part.code.filter((c) => c.repository === repository).map((c) => c.path)
     // `packages/bus` that a part uses speaks for it to the queue, but only the part names what it sends: its own folder is enough
@@ -212,7 +246,7 @@ export function withWords(repository: string, parts: readonly FoundPart[], sourc
       const product = to.product ?? to.name
       const own = settingsOf((k) => k === key)
       const others = settingsOf((k) => k !== key && byKey.get(k)?.kind !== 'store')
-      const things = to.kind === 'store' ? (MESSAGES.test(product) ? messages(texts) : MEMORY.test(product) ? keysInMemory(texts) : DATABASE.test(product) ? tables(texts) : new Map<string, number>()) : own.length > 0 ? calledPaths(texts, own, others) : new Map<string, number>()
+      const things = to.kind === 'store' ? (MESSAGES.test(product) || to.line === MESSAGES_LINE ? messages(texts) : MEMORY.test(product) ? keysInMemory(texts) : DATABASE.test(product) ? tables(texts) : new Map<string, number>()) : own.length > 0 ? calledPaths(texts, own, others) : new Map<string, number>()
       const word = wordOf(things)
       return word === null ? [] : [{ key, word }]
     })

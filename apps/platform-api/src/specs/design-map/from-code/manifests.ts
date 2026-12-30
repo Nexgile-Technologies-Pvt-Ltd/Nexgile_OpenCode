@@ -181,6 +181,8 @@ const dotnet: Reader = ({ path, folder, source, files }) => {
   const libraries = new Set([...source.matchAll(/<PackageReference\s[^<>]*Include="([^"]+)"/g)].map((m) => m[1]!))
   const modules = new Set([...source.matchAll(/<ProjectReference\s[^<>]*Include="([^"]+)"/g)].map((m) => join(folder, folderOf(m[1]!.replaceAll('\\', '/')))))
   const sdk = /<Project\s[^<>]*Sdk="([^"]+)"/.exec(source)?.[1] ?? ''
+  // its settings name the make of the database; nothing else of them is looked at
+  for (const file of ['Web.config', 'web.config', 'App.config', 'app.config']) for (const m of (files.texts.get(join(folder, file)) ?? '').matchAll(/\bprovider(?:Name)?\s*=\s*"?([A-Za-z][\w.]{3,60})/g)) libraries.add(m[1]!)
   const isTest = /<IsTestProject>\s*true/i.test(source) || some(libraries, /^(xunit|nunit|mstest)/i)
   const isPage = /BlazorWebAssembly/i.test(sdk) || some(libraries, /WebAssembly$|\.Maui/i) || /<UseWPF>true|<UseWindowsForms>true/i.test(source) || has(files, folder, 'App.razor', 'Components/App.razor')
   // before .NET Core a site had no word for it in its project file: the settings of the web server stand beside it

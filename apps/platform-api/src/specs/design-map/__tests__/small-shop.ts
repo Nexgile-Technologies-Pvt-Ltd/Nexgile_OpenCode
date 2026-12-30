@@ -83,7 +83,7 @@ export const SMALL_SHOP_ARROWS: ReadonlyArray<[from: string, to: string, word: s
   ['Storefront', 'Catalog', 'products, price lists'], ['Storefront', 'Ordering', 'orders'], ['Storefront', 'Money', null],
   ['Back office', 'Ordering', 'orders, refunds'], ['Back office', 'Money', null],
   ['Catalog', 'PostgreSQL', 'products, price lists'],
-  ['Ordering', 'Catalog', 'stock'], ['Ordering', 'Payment', 'payments'], ['Ordering', 'PostgreSQL', 'order lines, orders'], ['Ordering', 'RabbitMQ', 'order placed'], ['Ordering', 'Money', null],
+  ['Ordering', 'Catalog', 'stock'], ['Ordering', 'Payment', 'payments'], ['Ordering', 'PostgreSQL', 'orders, order lines'], ['Ordering', 'RabbitMQ', 'order placed'], ['Ordering', 'Money', null],
   ['Payment', 'Stripe', null],
   ['Shipping', 'RabbitMQ', 'order placed'], ['Shipping', 'PostgreSQL', 'shipments'],
   ['Mail worker', 'RabbitMQ', 'order placed, order shipped'],

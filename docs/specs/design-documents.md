@@ -246,10 +246,16 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
   as its own (`name: OrderingApi`, `title: Ordering`), which stands below on the map.
 - **What goes over an arrow,** when the code shows it: the first word of the paths that a part asks another one for ("orders, refunds"), the names of what it
   publishes and reads ("order placed"), the tables of its statements ("orders, order lines"), the beginnings of its keys in memory. At most three
-  things. It reads at most 40 files of code for a part and 400 for a repository, of at most 128 KB each, those first whose names say that they speak to others.
+  things. It reads at most 40 files of code for a part and 400 for a system, of at most 128 KB each, those first whose names say that they speak to others.
   Only words made of letters leave a file: no address, no user, no password, no value. An arrow that the code says nothing of has no words.
 - **One system over several repositories.** A setting of one that holds the host of a service which another one starts is an arrow between the two.
   An address on the internet is none.
+- **One block of settings that every service has** makes no arrow by itself. Where several parts have the same address, the one whose code names the setting has
+  the arrow, also through what a file that they share makes of it (`queue: connect(setting('QUEUE_URL'))`). A part whose code names none of its settings
+  keeps all arrows, since a framework may read them.
+- **What a container starts counts,** when all are made from one image: the folder of the program in its command is the part, pages in it make it an
+  application, and a line for that folder in the README at the root is its line. A Redis that is called a queue is one.
+- **A program that only plays a system of others** while one develops (`tools/fake-bank.ts`) is that system, when a part reaches it, and else nothing.
 - **What may be missing is said:** `hidden` counts the connected repositories that the person may not open at the Git host (while
   "Agents read only repositories the person can open" is on), without their names; `broken` names build and start files that do not read as what they are.
 
