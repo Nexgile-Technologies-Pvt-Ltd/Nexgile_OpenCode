@@ -1,7 +1,7 @@
 import { gzipSync, zipSync } from 'fflate'
 import { describe, expect, test } from 'bun:test'
 import type { BenchNet, PackageSource } from '../../contracts/index.ts'
-import { isAmong, needsOfMaven, PackageDoor, type PackageFetch } from '../packages.ts'
+import { isAmong, needsOfMaven, PackageDoor, type SourceFetch } from '../packages.ts'
 
 type Net = { kind: BenchNet['kind']; of?: string; name?: string; because?: string; version?: string; digest?: string; bytes?: number; why?: string | null }
 const sha = (bytes: string | Uint8Array): string => `sha256:${new Bun.CryptoHasher('sha256').update(bytes).digest('hex')}`
@@ -10,7 +10,7 @@ const sha = (bytes: string | Uint8Array): string => `sha256:${new Bun.CryptoHash
 function doorOf(pages: Record<string, string | Uint8Array | Response | (() => Response)>, sources: PackageSource[], looks?: { most: number; atOnce: number; ms: number }) {
   const asked: Array<{ url: string; login: string | null; accept: string }> = []
   const told: Net[] = []
-  const fetch: PackageFetch = async (url, { headers }) => {
+  const fetch: SourceFetch = async (url, { headers }) => {
     asked.push({ url, login: headers.authorization ?? null, accept: headers.accept! })
     const page = pages[url]
     if (page === undefined) return new Response('no', { status: 404 })
