@@ -74,6 +74,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.setup.step_received.subject_limits_anonymous': 'team',
   'web.notifications.email.setup.step_received.subject_sign_in': 'team',
   'web.notifications.email.setup.step_received.subject_sign_in_anonymous': 'team',
+  'web.notifications.email.studio.hosted.help_open.subject': 'otherSpace',
   'web.notifications.types.setup.step_received.description': 'team',
   'web.notifications.email.setup.handover_ending.subject_git': 'team',
   'web.notifications.email.setup.handover_ending.subject_git_anonymous': 'team',
@@ -134,6 +135,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.access.shut.none': 'team',
   'studio.access.store.forAll': 'team',
   'studio.access.who.everyone': 'team',
+  // Read by the people of Nexgile who run the hosted Runtimes of others
+  'studio.hosted.operators.all': 'organisations',
+  'studio.hosted.operators.announceText_one': 'otherSpace',
+  'studio.hosted.operators.announceText_other': 'otherSpace',
+  'studio.hosted.operators.find': 'otherSpace',
+  'studio.hosted.operators.foundNone': 'otherSpace',
   // Locks of a project: a personal space has nobody whom they would hold back
   'studio.locks.nobody': 'team',
   'studio.locks.said.nobody': 'team',

@@ -161,8 +161,8 @@ test('an Owner gives a key, an administrator says yes in the Runtime, the suppor
     const key = page.locator('[data-hosted-key]')
     await expect(key).toHaveAttribute('data-looks', '3')
     await expect(page.locator('#keys')).toBeFocused()
-    const log = await client.call('audit.list', { params, query: { action: 'studio.hosted.help_looked' } as never }).catch(() => null)
-    if (log) expect((log as { items: Array<{ details: { what: string } }> }).items.map(({ details }) => details.what).sort()).toEqual(['log', 'numbers', 'runs'])
+    const { items } = await client.call('audit.list', { params, query: { action: 'studio.hosted.help_looked', limit: 20 } })
+    expect(items.map(({ details }) => details.what).sort()).toEqual(['log', 'numbers', 'runs'])
 
     // a Viewer reads the state, changes nothing, and is not told of the own address
     const them = await addMember(org, 'viewer@acme.test', 'viewer')

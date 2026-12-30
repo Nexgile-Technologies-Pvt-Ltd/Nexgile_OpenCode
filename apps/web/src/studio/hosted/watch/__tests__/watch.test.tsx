@@ -196,7 +196,7 @@ describe('the page of the state', () => {
   test('nothing there yet, no Runtime at all, and what could not be read', () => {
     const text = textOf(page(NEW))
     expect(text).toContain('It is measured from the day on which it works for the first time.')
-    expect(textOf(page(null, { code: 'not_found', status: 404 }))).toContain('Nexgile runs no Runtime for this organisation yet')
+    expect(textOf(page(null, { code: 'not_found', status: 404 }))).toContain('Nexgile runs no Runtime for you yet')
     expect(textOf(page(null, { code: 'network' }))).toMatch(/Try again/i)
     expect(textOf(page(WATCH, { code: 'network' }))).toMatch(/Try again.*December 2026/i)
     expect(textOf(page(null))).toContain('Reading the state')
