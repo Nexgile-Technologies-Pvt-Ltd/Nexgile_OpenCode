@@ -2864,6 +2864,7 @@ test('no function reads a whole table after 20,000 runs, but for those that are 
     if (read.length > 0) many[name] = read
   }
   expect(Object.fromEntries(Object.entries(many).filter(([name]) => !(name in READS_MANY)))).toEqual({})
-  // and none is named that does not need it any more
-  expect(Object.keys(READS_MANY).filter((name) => !(name in many))).toEqual([])
+  // and none is named that does not need it any more, except the two for which PostgreSQL 18 alone has a shorter way
+  const [{ version }] = (await owner`select current_setting('server_version_num')::int / 10000 as version`) as [{ version: number }]
+  expect(Object.keys(READS_MANY).filter((name) => !(name in many))).toEqual(version === 18 ? ['takeSample', 'countRunsOfAgents'] : [])
 }, 120_000)
