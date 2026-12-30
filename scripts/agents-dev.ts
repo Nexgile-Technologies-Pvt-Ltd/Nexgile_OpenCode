@@ -495,6 +495,7 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       finance-head: { people: [admin@acme.test] }
       shipping-lead: { people: [owner@acme.test] }
       shipping-head: { people: [admin@acme.test] }
+      buyer: { people: [owner@acme.test] }
       purchasing: { people: [owner@acme.test] }
       purchasing-head: { people: [admin@acme.test] }
       data-team: { people: [owner@acme.test] }

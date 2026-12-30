@@ -67,7 +67,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
 | --- | --- | --- | --- | --- | --- | --- |
-| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
+| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `buyer`: `owner@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
 With `--studio`, Olivia Owner and Adam Admin administer `support` too: what the page **Studio** decides holds in every area, so only whoever administers all of them decides it.
