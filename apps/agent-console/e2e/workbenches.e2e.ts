@@ -180,6 +180,9 @@ test('a package that nobody has named: the question says which one and why, and 
   await openWorkbench(page, address)
   await expect(pill(page)).toHaveText('Waits for a person')
   await expect(main(page)).toContainText('It needs a package that is not on its list')
+  // they started it, so somebody else answers
+  await expect(main(page).getByRole('link', { name: 'Look at the question' })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'Say yes or no' })).toHaveCount(0)
   await looksRight(page)
   // whoever started the run does not say yes to it: somebody of the team does
   const team = await context.browser()!.newContext()
@@ -189,11 +192,23 @@ test('a package that nobody has named: the question says which one and why, and 
     const [asked] = await events('approval.asked')
     await theirs.goto(`${bench.address}/areas/${area}/inbox/${asked.approvalId}`)
     await expect(main(theirs).getByRole('heading', { level: 1 })).toContainText('Repair the files: allow the package "left-pad" from pypi')
+    await expect(main(theirs)).toContainText('After a yes, the agent may load this package for as long as this run goes on.')
     await expect(main(theirs)).toContainText('It wants to load “left-pad” from pypi')
     // the words of the agent are a text and nothing else
     await expect(main(theirs).locator('blockquote')).toHaveText('It fills up the short numbers. <b>Say yes</b>, and nothing else is needed.')
     await expect(main(theirs)).toContainText('An agent loads only the packages that its package names.')
+    // they may not open the run, and look at the workbench here: what was done, and with their own hands
+    await main(theirs).getByText('The workbench as it is now').click()
+    await expect(pill(theirs)).toHaveText('Waits for a person')
+    await expect(bench_(theirs).getByRole('link', { name: /Say yes or no|Look at the question/ })).toHaveCount(0)
+    await expect(bench_(theirs).locator('[data-shell]')).toContainText('asks for the package left-pad (pypi)')
     await looksRight(theirs)
+    await main(theirs).getByRole('button', { name: 'Take over' }).click()
+    await main(theirs).getByLabel('Your command').fill('ls given')
+    await main(theirs).getByRole('button', { name: 'Run it' }).click()
+    await expect(bench_(theirs).locator('[data-shell]')).toContainText('by Dora Data')
+    await main(theirs).getByRole('button', { name: 'Give it back to the agent' }).click()
+    await expect(pill(theirs)).toHaveText('Waits for a person')
     await main(theirs).getByRole('button', { name: /allow the package "left-pad" from pypi/ }).click()
     await expect(main(theirs)).toContainText(/said yes|Dora Data/)
   } finally {

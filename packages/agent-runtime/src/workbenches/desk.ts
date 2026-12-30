@@ -25,6 +25,7 @@ import { type BenchRules, benchRulesOf, hiddenFromSites, isPackageOf, packagesOf
 import { lengthOf } from '../interpreter/checked.ts'
 import { type Known, knownValues } from '../interpreter/hidden.ts'
 import { canonicalJson } from '../ledger/key.ts'
+import { askedOf } from '../people/change.ts'
 import { approvalDigest, mayDecide, type RecordInTx, whoOf } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
 import { digestOf } from '../record/digest.ts'
@@ -144,6 +145,8 @@ export interface WorkbenchNow {
   takenBy: string | null
   /** Whoever looks may take it over. */
   mayTake: boolean
+  /** Whoever looks may answer the question for which it waits. Not whoever has started the run, for example. */
+  mayDecide: boolean
   approvalId: string | null
   running: RunningNow[]
   /** What the agent has handed out, by the numbers of the files. */
@@ -778,7 +781,9 @@ export class StoredWorkbenches {
       }
       const isOver = (one: Running | null) => one !== null && (one.id === key || one.id === act.over) && end !== 'runs'
       Object.assign(now, {
-        acts: now.acts + 1, heard: Math.max(now.heard, net.at(-1)?.number ?? 0), refused: now.refused + outside.refused.length, place, ...size, approvalId: waitsFor,
+        acts: now.acts + 1, heard: Math.max(now.heard, net.at(-1)?.number ?? 0), refused: now.refused + outside.refused.length, place, ...size,
+        // a command of a person answers no question
+        approvalId: isPerson ? now.approvalId : waitsFor,
         ...((now.begun === key || now.begun === lost(key)) && { begun: null }), ...(act.isUncounted && { commands: Math.max(0, now.commands - 1) }), ...(act.allows && { allowed: [...now.allowed, act.allows] }),
         running: closed(at, 'running', caseKey, JSON.stringify({ front: isOver(work.front) ? null : work.front, jobs: work.jobs.filter((one) => !isOver(one)) })),
         told: closed(at, 'told', caseKey, JSON.stringify({ answers: end === 'asks' ? told.answers : [...told.answers, { key: eventKey, did }].slice(-3), signs: doing.told.signs, news: isPerson ? byHand(told.news) : null, ...((act.restored ?? told.restored) !== undefined && { restored: act.restored ?? told.restored! }) } satisfies Told)),
@@ -938,7 +943,7 @@ export class StoredWorkbenches {
     const found = await this.rowsFor(areaId, runId, watcher)
     if (!found) return null
     const caseKey = await store.inArea(areaId, (tx) => readCaseKey(keys, tx, { areaId, caseId: found.caseId }), 'workbenches.key')
-    return Promise.all(found.rows.map(async ({ mayTake, ...before }) => {
+    return Promise.all(found.rows.map(async ({ mayTake, mayDecide, ...before }) => {
       const at = { areaId, runId, step: before.step }
       let row: typeof before = before
       const front = this.atWork(at, caseKey, row).front
@@ -955,7 +960,7 @@ export class StoredWorkbenches {
       return {
         step, title, image, state: stateOfWorkbench(row), sites: [...(work.bench.network?.sites ?? [])], packages: Object.entries(work.bench.network?.packages ?? {}).map(([from, names]) => ({ from: from as PackagesFrom, names: [...names] })), allowed, refused,
         times, acts, commands, mostCommands, activeMs: activeMsOf(row, now), mostMs, costUsd, mostUsd, processors: work.bench.processors ?? USUAL_WORKBENCH.processors, memoryMb: mbOf(work.bench).memory, diskMb: mbOf(work.bench).disk,
-        ...live, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, approvalId, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])),
+        ...live, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])),
       }
     }))
   }
@@ -966,11 +971,11 @@ export class StoredWorkbenches {
   }
 
   /** Those that this person may see, or null when there is no such run. */
-  private async rowsFor(areaId: string, runId: string, { person, seesValues }: BenchWatcher): Promise<{ caseId: string; releaseDigest: string; rows: Array<WorkbenchRow & { costUsd: string; mayTake: boolean }> } | null> {
+  private async rowsFor(areaId: string, runId: string, { person, seesValues }: BenchWatcher): Promise<{ caseId: string; releaseDigest: string; rows: Array<WorkbenchRow & { costUsd: string; mayTake: boolean; mayDecide: boolean }> } | null> {
     return this.options.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       if (!run) return null
-      const rows = await Promise.all((await listWorkbenches(tx, runId)).map(async (row) => ({ ...row, mayTake: person !== null && (await this.mayTake(tx, row, person)) === null })))
+      const rows = await Promise.all((await listWorkbenches(tx, runId)).map(async (row) => ({ ...row, mayTake: person !== null && (await this.mayTake(tx, row, person)) === null, mayDecide: person !== null && (await this.mayAnswer(tx, row, person)) })))
       return { caseId: run.caseId, releaseDigest: (await releaseOfRun(tx, runId))!, rows: rows.filter(({ mayTake }) => mayTake || seesValues) }
     }, 'workbenches.look')
   }
@@ -1238,6 +1243,10 @@ export class StoredWorkbenches {
       if (may?.may) return null
     }
     return no('not_asked', 'Only the people whom this step asks, and the operators of the area, can take over its workbench.')
+  }
+  private async mayAnswer(tx: AreaTx, { approvalId }: Pick<WorkbenchRow, 'approvalId'>, personId: string): Promise<boolean> {
+    const [asked, person] = approvalId === null ? [] : [await getApproval(tx, approvalId), await personIn(tx, personId)]
+    return asked != null && person != null && mayDecide(askedOf(asked), person).may
   }
 
   private async gives(tx: AreaTx, scope: RunScope, row: WorkbenchRow, because: 'person' | 'quiet' | 'over'): Promise<void> {

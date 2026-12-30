@@ -84,6 +84,8 @@ const Workbench = z.object({
   takenBy: ChangedBy.nullable(),
   /** Whoever asks may take it over. */
   mayTake: z.boolean(),
+  /** Whoever asks may answer the question for which it waits. */
+  mayDecide: z.boolean(),
   approval: Id.nullable(),
   running: z.array(Running),
   /** What was handed out. They are files of the case. */

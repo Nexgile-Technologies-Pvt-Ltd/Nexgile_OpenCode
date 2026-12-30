@@ -143,8 +143,8 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     }))
     const run = await runs.start({ number: 'T-1', archive: few })
     await until('it has done something', async () => (await runs.bench(run))?.acts === 1)
-    // the people whom the package names, and operators, who can stop it anyway
-    for (const [caller, status] of [[who.anna, 403], [who.hugo, 403], [who.max, 403], [who.dora, 204], [who.dora, 204], [who.emil, 409], [who.olga, 409], [who.key, 403]] as const) expect((await runs.post(run, 'take', { step: 'repair' }, caller)).status).toBe(status)
+    // the people whom the package names, and operators, who can stop it anyway. For whoever stands in it is not there before they are asked
+    for (const [caller, status] of [[who.anna, 403], [who.hugo, 404], [who.max, 403], [who.dora, 204], [who.dora, 204], [who.emil, 409], [who.olga, 409], [who.key, 403]] as const) expect((await runs.post(run, 'take', { step: 'repair' }, caller)).status).toBe(status)
     expect(await runs.bench(run)).toMatchObject({ state: 'taken', takenBy: { id: who.dora.id, name: 'Dora' }, mayTake: true })
     isHeld = false
     const hand = (act: object, caller = who.dora, key = crypto.randomUUID()) => runs.post(run, 'hand', { step: 'repair', act }, caller, { 'idempotency-key': key })
@@ -306,7 +306,13 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect(asked).toMatchObject({ state: 'open', action: 'workbench:repair', title: 'Repair the files: allow the package "Tabulate" from pypi', input: { from: 'pypi', name: 'Tabulate', why: 'The table looks better with it.' }, you: { may: true } })
     expect(told()[0]).toContain('tabulate')
     expect(desk.asked.filter((path) => path.includes('tabulate'))).toEqual([])
-    expect(await runs.bench(run)).toMatchObject({ state: 'asks', approval: asked.id })
+    // an operator may take it over and does not answer the question
+    for (const [caller, mayDecide] of [[who.dora, true], [who.olga, false]] as const) expect(await runs.bench(run, caller)).toMatchObject({ state: 'asks', approval: asked.id, mayTake: true, mayDecide })
+    // somebody looks at it with their own hands before they answer: it waits for the same answer afterwards
+    expect((await runs.post(run, 'take', { step: 'repair' }, who.dora)).status).toBe(204)
+    expect((await runs.post(run, 'hand', { step: 'repair', act: { do: 'run', command: 'ls given' } }, who.dora)).status).toBe(204)
+    expect((await runs.post(run, 'give-back', { step: 'repair' }, who.dora)).status).toBe(204)
+    expect(await runs.bench(run, who.dora)).toMatchObject({ state: 'asks', approval: asked.id })
     expect(await runs.decide(asked.id, who.olga, 'yes')).toMatchObject({ outcome: 'refused' })
     expect(await runs.decide(asked.id, who.dora, 'yes')).toMatchObject({ outcome: 'taken' })
     const second = await (async () => {
@@ -321,7 +327,7 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect(told()[3]).toContain('Nobody knows this one.')
     expect(await runs.bench(run)).toMatchObject({ allowed: [{ from: 'pypi', name: 'Tabulate' }], refused: 1 })
     expect(await acts(run)).toEqual([
-      'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package Tabulate (pypi) asks', 'ask_for_package Tabulate (pypi) done', 'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package evil (pypi) asks', 'ask_for_package evil (pypi) refused',
+      'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package Tabulate (pypi) asks', 'Dora run ls given done', 'ask_for_package Tabulate (pypi) done', 'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package evil (pypi) asks', 'ask_for_package evil (pypi) refused',
     ])
   })
 

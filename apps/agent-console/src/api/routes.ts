@@ -5119,6 +5119,7 @@ export interface ApiRoutes {
           name: string | null
         } | null
         mayTake: boolean
+        mayDecide: boolean
         approval: string | null
         running: Array<{
           number: number | null

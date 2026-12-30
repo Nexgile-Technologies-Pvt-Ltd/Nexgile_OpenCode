@@ -41554,6 +41554,9 @@
                           "mayTake": {
                             "type": "boolean"
                           },
+                          "mayDecide": {
+                            "type": "boolean"
+                          },
                           "approval": {
                             "anyOf": [
                               {
@@ -41708,6 +41711,7 @@
                           "isFolderGone",
                           "takenBy",
                           "mayTake",
+                          "mayDecide",
                           "approval",
                           "running",
                           "files"

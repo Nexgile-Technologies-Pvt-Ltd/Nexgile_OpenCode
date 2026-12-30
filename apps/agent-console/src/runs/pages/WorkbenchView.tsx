@@ -32,6 +32,8 @@ export interface WorkbenchViewProps {
   /** The id of the person who reads the page. */
   me: string
   run: string
+  /** Shown on the page of this approval, which needs no way to itself. */
+  question?: string
   /** The run can go on. */
   isGoing: boolean
   times: Times
@@ -79,7 +81,7 @@ const STATES: Record<Workbench['state'] | 'held', readonly [TextKey, PillTone]> 
 
 type OneProps = WorkbenchViewProps & { workbench: Workbench; at: number | null; refresh(): Promise<void> }
 
-function OneWorkbench({ workbench, area, me, run, isGoing, isHeld, times, stop, ask, at, refresh }: OneProps) {
+function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, times, stop, ask, at, refresh }: OneProps) {
   const { t, language } = useTexts()
   const id = useId()
   const now = useNow(1000)
@@ -131,10 +133,10 @@ function OneWorkbench({ workbench, area, me, run, isGoing, isHeld, times, stop, 
           {state === 'waits' && isGoing && <p className="mt-3 text-label text-secondary">{t('workbenches.waits.more')}</p>}
         </div>
         <div className="min-w-0 space-y-4">
-          {approval !== null && state === 'asks' && (
+          {approval !== null && approval !== question && state === 'asks' && (
             <Notice title={t('workbenches.asks')}>
               <p>{t('workbenches.asks.more')}</p>
-              <p className="mt-2"><Link to={areaPath(area.id, 'inbox', approval)} className="font-medium underline underline-offset-2">{t(mayTake ? 'workbenches.asks.decide' : 'workbenches.asks.look')}</Link></p>
+              <p className="mt-2"><Link to={areaPath(area.id, 'inbox', approval)} className="font-medium underline underline-offset-2">{t(workbench.mayDecide ? 'workbenches.asks.decide' : 'workbenches.asks.look')}</Link></p>
             </Notice>
           )}
           <WorkFolder area={area.id} run={run} workbench={workbench} times={times} />
