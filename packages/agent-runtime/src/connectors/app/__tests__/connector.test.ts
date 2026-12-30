@@ -419,6 +419,12 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   // the page has a word of its own for all of it, and else the rights that were asked for are what the access may do
   expect(agreedTo({ scope: 'all' }).person).toMatchObject({ scope: 'all', asksOtherwise: true })
   expect(agreedTo({}).person).not.toHaveProperty('asksOtherwise')
+  // one that has no refresh token, puts its answer elsewhere and has another word for the rights
+  const renews_itself = { change: { url: 'https://${settings.site}.odd.example.test/long', grant: 'to_long' }, renew: { url: 'https://login.odd.example.test/again', grant: 'again' }, after: '1d' }
+  expect(agreedTo({ told_in: 'permissions', answer_at: ['data', 0], renews_itself }).person).toMatchObject({
+    rightsIn: 'permissions', answerAt: ['data', 0], renewsItself: { change: { url: 'https://acme.odd.example.test/long', grant: 'to_long' }, renew: { url: 'https://login.odd.example.test/again', grant: 'again' }, afterMs: 86_400_000 },
+  })
+  for (const name of ['rightsIn', 'answerAt', 'renewsItself']) expect(agreedTo({}).person).not.toHaveProperty(name)
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
 })
@@ -429,6 +435,12 @@ test('a code of a refusal means what the description says, and any other nothing
   expect([of('tooFast'), of(7), of('7'), of('other'), of('constructor'), of(null), of(['tooFast'])]).toEqual([429, 404, 404, null, null, null, null])
   const nothing = { as: null, words: null }
   expect([meantBy(undefined, 403, refusals), meantBy('tooFast', 403, refusals), meantBy({ code: 'tooFast' }, 403, undefined)]).toEqual([nothing, { as: null, words: 'tooFast' }, nothing])
+})
+
+test('a second code that is finer than the first one counts where it means something', () => {
+  const refusals: AppDescription['refusals'] = { code: ['error', 'code'], finer: ['error', 'error_subcode'], codes: { 100: 'not_possible', 33: 'not_found', 4: 'too_many_calls' } }
+  const of = (error: Json) => meantBy({ error }, 400, refusals).as
+  expect([of({ code: 100, error_subcode: 33 }), of({ code: 100, error_subcode: 99 }), of({ code: 100 }), of({ code: 7, error_subcode: 4 }), of({ error_subcode: 33 }), of({ code: 7, error_subcode: null })]).toEqual([404, 422, 422, 429, 404, null])
 })
 
 test('the words beside a code, a status and the fields that are wrong say more than the code', () => {

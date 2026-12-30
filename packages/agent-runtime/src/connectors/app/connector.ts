@@ -588,7 +588,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   async function whose(system: System): Promise<{ name: string; id: string; at: Date }> {
     const { account } = system.settings.app
     const { value, at } = await asked(system, account.request, { input: {}, run: {} }, undefined, { isRead: true })
-    const said = [valueAt(value, account.name), valueAt(value, account.id)]
+    const said = (['name', 'id'] as const).map((part) => valueAt(value, account[part]) ?? (account.or && valueAt(value, account.or[part])))
     const isThere = said[1] !== undefined && said[1] !== null
     // some systems tell nobody whose account it is: an answer proves that the one of the settings is let in
     const [name, id] = account.is_setting !== undefined && isThere ? Array<Json>(2).fill(system.settings.fields[account.is_setting]!) : said
@@ -739,25 +739,29 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return all.filter(({ value }) => value.trim() !== '')
     })
 
+  /** The files that stand in a field of the action with `format: file`. */
+  function filesOf({ operation, input, person }: Pick<ToolCall, 'operation' | 'input' | 'person'>, isMeant: (action: ActionDescription, field: string | number | undefined) => boolean = () => true): string[] {
+    const named = [ReadOperationSchema, WriteOperationSchema].map((schema) => schema.safeParse(operation)).find(({ success }) => success)?.data
+    const app = named && Object.hasOwn(apps, named.app) ? apps[named.app]! : null
+    const action = named && app ? actionIn(app, named) : null
+    if (!named || !action) return []
+    try {
+      return filePlaces(action.input, valuesOf(named, action, { input, person }, badOf('read'))).filter(({ path: [field] }) => isMeant(action, field)).map(({ id }) => String(id))
+    } catch (error) {
+      // an input that cannot be sent is told by the call itself
+      if (error instanceof CallFailure) return []
+      throw error
+    }
+  }
+
   return {
     kind: 'app',
     read: (call, signal) => run('read', call, signal),
     write: (call, signal) => run('write', call, signal),
 
-    /** The files that stand in a field of the action with `format: file`. */
-    opens({ operation, input, person }) {
-      const named = [ReadOperationSchema, WriteOperationSchema].map((schema) => schema.safeParse(operation)).find(({ success }) => success)?.data
-      const app = named && Object.hasOwn(apps, named.app) ? apps[named.app]! : null
-      const action = named && app ? actionIn(app, named) : null
-      if (!named || !action) return []
-      try {
-        return filePlaces(action.input, valuesOf(named, action, { input, person }, badOf('read'))).map(({ id }) => String(id))
-      } catch (error) {
-        // an input that cannot be sent is told by the call itself
-        if (error instanceof CallFailure) return []
-        throw error
-      }
-    },
+    opens: (call) => filesOf(call),
+    /** Those that the system gets by itself. */
+    linksTo: (call) => filesOf(call, ({ fetches = [] }, field) => fetches.includes(String(field))),
 
     asksFirst({ operation, input, person }) {
       const { success, data } = WriteOperationSchema.safeParse(operation)

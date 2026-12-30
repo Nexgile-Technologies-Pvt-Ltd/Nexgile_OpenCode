@@ -3,8 +3,8 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import type { PersonDoes } from '@nexgile/agent-connectors/proof'
 import type { JsonObject } from '../../../packages/agent-runtime/src/contracts/index.ts'
 import {
-  apolloKey, asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X,
-  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken, xToken,
+  apolloKey, asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X,
+  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, instagramToken, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken, xToken,
 } from '../fake-apps.ts'
 import { idOf } from '../fake-apps/core.ts'
 import { DEV_SAP } from '../fake-apps/sap.ts'
@@ -147,6 +147,10 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   youtube: {
     service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, token: (apps) => googleOf(() => apps).asPerson('mia', ...Object.keys(APPS.youtube!.rights)),
     person: (apps, does) => apps.do('google', 'comment', { video: new URL(does.link!).searchParams.get('v'), text: markOf(does), as: 'una' }),
+  },
+  instagram: {
+    secret: instagramToken('mia'), sign_in: { area: { client_id: DEV_INSTAGRAM.clientId } }, finds: async (apps) => ({ picture: `${apps.at('www.instagram.com')}/made-up/picture.jpg` }),
+    person: (apps, does) => (does.link!.includes('ig.me') ? apps.do('instagram', 'message', { text: markOf(does), as: 'una' }) : apps.do('instagram', 'comment', { post: does.link, text: markOf(does), as: 'una' })),
   },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {

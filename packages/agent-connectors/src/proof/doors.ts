@@ -55,6 +55,8 @@ export interface OwnFile {
   name: string
   mediaType: string
   data: Uint8Array
+  /** Where the system gets it by itself, when it takes no bytes: a person has named the address. */
+  link?: string
 }
 
 export interface Doors {

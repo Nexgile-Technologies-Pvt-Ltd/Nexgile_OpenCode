@@ -10,7 +10,7 @@ import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -119,6 +119,15 @@ export function onWith(names: readonly string[]): string {
   ].join(' ')
 }
 
+/** Whether a ready connection hands a file over as an address, because its system takes no bytes. */
+const appFetches = ({ connections, actions }: AgentPackage): boolean =>
+  Object.values(actions).some(({ call, connection, input }) => {
+    const app = connections?.connections[connection]?.app
+    if (!isAppCall(call) || app === undefined) return false
+    const { fetches = [] } = ALL_FACTS[app]?.actions[call.action]?.find(({ version }) => version === call.version) ?? {}
+    return fetches.some((name) => Object.hasOwn(call.values ?? {}, name) || Object.hasOwn(input.properties, name))
+  })
+
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
@@ -141,7 +150,7 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
-  [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
+  [FILE_LINKS]: (pkg) => [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(linksFiles) || appFetches(pkg),
   // its agents work on a computer of their own (docs/agents/computer.md)
   computers: (pkg) => usesComputers(pkg),
   // TOL-5: no area can turn this on until the Runtime itself puts repositories onto a workbench

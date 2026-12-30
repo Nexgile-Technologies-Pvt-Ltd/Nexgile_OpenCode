@@ -295,6 +295,39 @@ describe('activate', () => {
     expect(await withParts([]).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('presses "Turn on" beside "Files". Whoever runs the Runtime can do the same with "features: [files]" in its settings file. Whoever runs the Runtime writes "files: { links: { minutes: 10 } }" to the area') })
   })
 
+  test('a ready connection to a system that gets files by itself needs links to files too, and only for the action that has such a file', async () => {
+    await inArea(async (tx) => { for (const name of ['archive', 'pictures']) await putConnection(tx, { name, kind: name === 'archive' ? 'http' : 'app', settings: {}, by: 'mia', at: NOW }) })
+    const release = (version: string, action: string) => testRelease(key, {
+      version, files: exampleFiles('signed-contract'), add: { 'ontology/actions/tell-everybody.yaml': action },
+      change: { 'connections.yaml': ['    access: itself\n', '    access: itself\n  pictures:\n    kind: app\n    app: instagram\n    title: The pictures of the company\n    access: itself\n'] },
+    })
+    const action = (call: string, input: string, output: string) => `id: tell-everybody
+title: Tell everybody
+object: document
+connection: pictures
+call: ${call}
+input: { type: object, properties: { id: { type: string, maxLength: 40 }, ${input} }, required: [id] }
+output: { type: object, properties: { ${output}: { type: string } }, required: [${output}] }
+effect: final
+undo: null
+key: ["\${input.id}"]
+key_sent_as: connection
+check: { read: get-document, with: { id: "\${input.id}" }, expect: "true" }
+limit: { count_of: actions, max: 5, per: day, for: area }
+approval: { when: always, by: role:legal-desk, deadline: 5d, stand_in: role:legal-lead }
+state: approved
+source: { kind: person, ref: "role:legal-lead", quote: A post is seen before by somebody of the desk. }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }
+`
+    const missingFor = async (made: Uint8Array, features: string[]) => (await installed(made, releasesWith([key.trust], { features: () => features }))).missing?.features
+    const post = await release('1.0.0', action('{ action: write-post, version: "1", values: { pictures: ["${input.picture}"], pictureTexts: ["${input.shows}"] } }', 'picture: { type: string, format: file, types: [image/jpeg] }, shows: { type: string, maxLength: 200 }', 'post'))
+    expect(await missingFor(post, ['files', 'connections'])).toEqual(['files.links'])
+    expect(await missingFor(post, ['files', 'connections', 'files.links'])).toEqual([])
+    const answer = await release('1.1.0', action('{ action: answer-comment, version: "1", values: { text: Thank you. } }', 'comment: { type: string, maxLength: 100 }', 'comment'))
+    expect(await missingFor(answer, ['files', 'connections'])).toEqual([])
+  })
+
   test('one that asks an agent of another platform is not activated where those are switched off (OPN-3)', async () => {
     const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features })
     const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('parcels') }), withParts(['connections', 'mcp']))

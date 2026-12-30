@@ -44,6 +44,7 @@ import * as workday from './workday.ts'
 import * as zendesk from './zendesk.ts'
 import * as x from './x.ts'
 import * as youtube from './youtube.ts'
+import * as instagram from './instagram.ts'
 
 export { fieldNameOf } from '../names.ts'
 export { signsOf } from './x.ts'
@@ -61,6 +62,8 @@ export interface AppFile {
   size: number
   /** SHA-256, as hexadecimal digits. */
   digest: string
+  /** Where the system gets it by itself for some minutes. Only for the fields that the action has in "fetches", and only while it is done: whoever has this address has the file. */
+  link?: string
   /** Its bytes, one part after the other. It can be read again from the beginning. */
   read(): AsyncIterable<Uint8Array>
 }
@@ -214,10 +217,10 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { apollo: apollo.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN, youtube: youtube.RUN }
+export const FUNCTIONS: AppFunctions = { apollo: apollo.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN, youtube: youtube.RUN, instagram: instagram.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
-export const SHOWS: AppShows = { apollo: apollo.SHOW, github: github.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW, x: x.SHOW, youtube: youtube.SHOW }
+export const SHOWS: AppShows = { apollo: apollo.SHOW, github: github.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW, x: x.SHOW, youtube: youtube.SHOW, instagram: instagram.SHOW }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 

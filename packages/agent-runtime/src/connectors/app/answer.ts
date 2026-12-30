@@ -1,6 +1,6 @@
 /** From what a system of the catalogue answered to what the package gets, in the words of its description. */
 import { dayFrom, entryFrom, listIn, ownFieldsIn, refusalIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
-import { type ActionDescription, type AppAnswer, type AppDescription, entryOf, type Meaning, type OwnFields, type RunName, type SaysNo, stepsOf } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type AppAnswer, type AppDescription, entryOf, type Meaning, type OwnFields, type Place, type RunName, type SaysNo, stepsOf } from '@nexgile/agent-connectors/schema'
 import { sharedFields } from '@nexgile/agent-spec/apps'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { ContentShape, Json, JsonObject, PersonalFields, PersonalWord } from '../../contracts/index.ts'
@@ -50,10 +50,13 @@ function otherMeaning(answer: Json | undefined, about: ReadonlyArray<{ says: str
 /** What a bad status means here, by the code in the answer and by what else the description knows of it, and which field is wrong. */
 export function meantBy(answer: Json | undefined, status: number, refusals: AppDescription['refusals'], { isChange = false, headers = new Headers(), now = new Date(0) }: { isChange?: boolean; headers?: Headers; now?: Date } = {}): Meant {
   if (!refusals) return { as: null, words: null }
-  const { code: at, between, codes, unless = [], statuses = {}, details = [] } = refusals
-  const found = answer === undefined ? undefined : valueAt(answer, at)
-  const code = typeof found === 'string' || typeof found === 'number' ? String(found) : null
-  const all = code === null ? [] : between === undefined ? [code] : code.split(between)
+  const { code: at, finer, between, codes, unless = [], statuses = {}, details = [] } = refusals
+  const codeAt = (place: Place | undefined): string[] => {
+    const found = answer === undefined || place === undefined ? undefined : valueAt(answer, place)
+    return typeof found === 'string' || typeof found === 'number' ? [String(found)] : []
+  }
+  // the finer one stands last, and the last one that means something counts
+  const all = [...codeAt(at).flatMap((code) => (between === undefined ? [code] : code.split(between))), ...codeAt(finer)]
   const other = otherMeaning(answer, unless.filter((one) => (isChange || one.only_changes !== true) && (one.status === undefined ? all.includes(one.code!) : one.status === status)))
   const known = all.findLast((one) => Object.hasOwn(codes, one))
   const meaning = other ?? (known === undefined ? null : codes[known]!) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)

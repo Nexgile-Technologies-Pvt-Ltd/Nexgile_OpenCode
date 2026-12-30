@@ -49,8 +49,8 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
 /** The file of the case behind a number in the input. */
 export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal: AbortSignal, bad: (message: string) => CallFailure): AppFile {
   const file = fileOf(files, String(id), bad)
-  const { name, mediaType: type, size, digest } = file
-  return { name, type, size, digest, read: () => readFile(file, signal) }
+  const { name, mediaType: type, size, digest, link } = file
+  return { name, type, size, digest, ...(link !== undefined && { link }), read: () => readFile(file, signal) }
 }
 
 /** What it writes down are numbers of what it has made, and no more. */

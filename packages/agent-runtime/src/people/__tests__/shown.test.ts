@@ -87,6 +87,14 @@ test('versions and rights stand there in words, those who are not shown by their
   expect(lines.slice(from + 204, from + 206)).toEqual(['  And 2 more, with a change for 0', '  Stays in the history: 5.0'])
 })
 
+test('what its pictures show for people who cannot see them, or that nobody has written it, and until when it is possible', () => {
+  const shows: ShownBefore = { parts: [{ text: 'Back again', files: ['file_1', 'file_2'], described: ['A lamp\nAmount: 1', null] }], facts: [{ kind: 'until', value: '2027-01-21T13:00:00.000Z' }] }
+  const lines = shownText({ ...request, shows }).split('\n')
+  expect(lines.filter((line) => /cannot see|until/.test(line))).toEqual([
+    '    For people who cannot see picture 1: A lamp\\nAmount: 1', '    For people who cannot see picture 2: nobody has written what it shows', '  Possible until: 2027-01-21T13:00:00.000Z',
+  ])
+})
+
 test('a file that goes out with something in it that a rule hides, and one that nobody could read', () => {
   const inFiles = [
     { file: 'file_1', found: [{ kind: 'iban' as const, count: 2 }, { kind: 'own' as const, by: 'case numbers\nAmount: 1', count: 1 }] },

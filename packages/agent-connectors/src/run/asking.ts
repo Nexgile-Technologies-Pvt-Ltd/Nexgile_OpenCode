@@ -9,9 +9,9 @@ export type Asks = Pick<FunctionParts, 'ask'>
 export type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>
 
 /** One question. What stands in `query` and in `at` are values, whatever signs they have in them. */
-export async function got(parts: Asks, path: string, { at, values = {}, query = {} }: { at?: string; values?: JsonObject; query?: Query } = {}): Promise<Json> {
+export async function got(parts: Asks, path: string, { at, values = {}, query = {}, how }: { at?: string; values?: JsonObject; query?: Query; how?: AskHow } = {}): Promise<Json> {
   const asked = valuesFor(query)
-  const { value } = await parts.ask({ method: 'GET', ...(at !== undefined && { at }), path, query: asked.places }, { ...values, ...asked.values })
+  const { value } = await parts.ask({ method: 'GET', ...(at !== undefined && { at }), path, query: asked.places }, { ...values, ...asked.values }, how)
   return value!
 }
 

@@ -13546,6 +13546,15 @@
                                             "items": {
                                               "type": "string"
                                             }
+                                          },
+                                          "described": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
                                           }
                                         },
                                         "required": [
@@ -13637,6 +13646,7 @@
                                               "stands_in",
                                               "seen_by",
                                               "at",
+                                              "until",
                                               "costs",
                                               "left",
                                               "into"
@@ -181063,6 +181073,15 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "described": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
                                   }
                                 },
                                 "required": [
@@ -181154,6 +181173,7 @@
                                       "stands_in",
                                       "seen_by",
                                       "at",
+                                      "until",
                                       "costs",
                                       "left",
                                       "into"
@@ -184326,6 +184346,15 @@
                                         "items": {
                                           "type": "string"
                                         }
+                                      },
+                                      "described": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
                                       }
                                     },
                                     "required": [
@@ -184417,6 +184446,7 @@
                                           "stands_in",
                                           "seen_by",
                                           "at",
+                                          "until",
                                           "costs",
                                           "left",
                                           "into"
@@ -187388,6 +187418,15 @@
                                         "items": {
                                           "type": "string"
                                         }
+                                      },
+                                      "described": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
                                       }
                                     },
                                     "required": [
@@ -187479,6 +187518,7 @@
                                           "stands_in",
                                           "seen_by",
                                           "at",
+                                          "until",
                                           "costs",
                                           "left",
                                           "into"
@@ -190431,6 +190471,15 @@
                                         "items": {
                                           "type": "string"
                                         }
+                                      },
+                                      "described": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
                                       }
                                     },
                                     "required": [
@@ -190522,6 +190571,7 @@
                                           "stands_in",
                                           "seen_by",
                                           "at",
+                                          "until",
                                           "costs",
                                           "left",
                                           "into"

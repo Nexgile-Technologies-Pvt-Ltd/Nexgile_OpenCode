@@ -22,12 +22,13 @@ export function WhatComes({ shows: { as, parts, others, people, records, leftOut
     <div className="flex min-w-0 flex-col gap-1" data-try-comes={parts.length}>
       <p className="text-label-sm font-medium text-secondary">{t(hasTexts ? 'studio.try.comes.goesOut' : 'studio.try.comes.changes')}</p>
       {as && <p dir="auto" className="wrap-anywhere">{t('studio.try.comes.as', { name: as.handle ?? as.name })}</p>}
-      {hasTexts && parts.map(({ to, title, text, files }, nth) => (
+      {hasTexts && parts.map(({ to, title, text, files, described = [] }, nth) => (
         <div key={nth} className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-sunken p-2" data-comes-part={nth}>
           {to !== null && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.try.comes.to', { name: to })}</p>}
           {title !== null && <p dir="auto" className="font-semibold wrap-anywhere">{title}</p>}
           {text !== null && <p dir="auto" tabIndex={0} role="group" aria-label={title ?? to ?? t('studio.try.comes.goesOut')} className="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent">{text}</p>}
           {files.length > 0 && <p className="text-label-sm text-secondary">{t('studio.try.comes.files', { count: files.length })}</p>}
+          {described.map((words, at) => <p key={at} dir="auto" className="text-label-sm text-secondary wrap-anywhere">{words === null ? t('studio.try.comes.notDescribed', { number: at + 1 }) : t('studio.try.comes.described', { number: at + 1, words })}</p>)}
         </div>
       ))}
       {whom.length > 0 && <p dir="auto" className="wrap-anywhere">{hasTexts ? t('studio.try.comes.others', { names: namesOf(t, whom) }) : namesOf(t, whom)}</p>}
@@ -41,7 +42,7 @@ export function WhatComes({ shows: { as, parts, others, people, records, leftOut
           const names = leftOut.filter((one) => one.why === why).map(({ name }) => name)
           return <li key={why} dir="auto" className="wrap-anywhere" data-left-out={why}>{t(`studio.try.comes.leftOut.${why}`, { count: names.length, names: namesOf(t, names) })}</li>
         })}
-        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: kind === 'at' ? momentOf(value) : value })}</li>)}
+        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: kind === 'at' || kind === 'until' ? momentOf(value) : value })}</li>)}
       </ul>
     </div>
   )

@@ -1,6 +1,8 @@
 /** The test of a ready connection (CNX-1, #2009), at the odd system that no real one is like. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ConnectionTest } from '../../../contracts/index.ts'
+import { createAppConnector } from '../index.ts'
+import { ODD, ODD_FUNCTIONS } from './odd-app.ts'
 import { connectorTo, OddSystem, settingsAt } from './system.ts'
 
 let system: OddSystem
@@ -41,4 +43,16 @@ test('a system that is not there, and one that breaks', async () => {
   system.fault = 'server_error'
   expect(states(await connector.test(asked('good')))).toEqual([false, 'yes', 'not_tested', 'not_tested', 'no server_error', 'not_tested'])
   system.fault = 'none'
+})
+
+test('the name of the account can stand at one of two places, for a system that answers otherwise than its documents say', async () => {
+  const about = async (account: object) => {
+    const own = createAppConnector({ apps: { odd: { ...ODD, account: { ...ODD.account!, ...account } } }, functions: ODD_FUNCTIONS, connectionOf: async () => ({ settings: settingsAt(system.url), secret: 'key-1', scope: null }) })
+    return (await own.tested(asked('good'))).account
+  }
+  const right = { name: 'user.name', id: 'user.id' }
+  const usual = { ok: true as const, id: 'mia', name: 'Account mia', granted: null }
+  const other = { name: ['data', 0, 'name'], id: ['data', 0, 'id'] }
+  expect([await about({ ...other, or: right }), await about({ ...right, or: other })]).toEqual([usual, usual])
+  expect(await about(other)).not.toMatchObject({ id: 'mia' })
 })

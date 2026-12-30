@@ -1,6 +1,6 @@
-# X and YouTube
+# X, YouTube and Instagram
 
-This page says how an administrator connects X and YouTube, two of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. Both were tried with a [made-up copy](made-up-apps.md) only. The checks with a real account are on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+This page says how an administrator connects X, YouTube and Instagram, three of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All were tried with a [made-up copy](made-up-apps.md) only. The checks with a real account are on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 What goes out here is public, and most of it cannot be taken back in the eyes of those who have seen it. So by default [a person says yes first](ready-connections.md#a-person-says-yes-first), also when a package forgot to ask. They see in whose name it goes out, the finished text and the pictures.
 
@@ -52,7 +52,7 @@ Reading messages is off until the settings name `read-messages`, because it open
 
 - **An answer needs an invitation.** With the plan that you pay by use, X lets a program answer only those who have named the account or have quoted a post of it. Everything else X refuses, and the step says why.
 - **What the approval shows** is the finished post with its pictures, the account, and who can see it. An own post that it answers or quotes stands there with its words. Of somebody else's post there is only the way to it, because [their words may not stay](#what-stays-and-what-leaves-x).
-- **A picture needs words** for people who cannot see it (`pictureTexts`, one for each picture). When they are missing, the approval says "Nobody has written what it shows."
+- **A picture needs words** for people who cannot see it (`pictureTexts`, one for each picture). When they are missing, the check of a package says so, and the approval says for each picture that nobody has written what it shows.
 - **How long a text may be:** 280 signs, or 25,000 for an account that pays X for it. A link counts as 23 signs, however long it is, and an emoji as two. We count as X does, before anything goes out.
 - **A row of posts** (`row`) has up to 25 of them. Each is written down before it goes out. When the way breaks in the middle, the next try goes on where it stopped. "Undo" deletes the whole row.
 - **Pictures** are JPG, PNG, GIF or WEBP of up to 5 MB, and a post has up to four. A post has pictures or one video, and not both. A long video is still worked on at X after it was brought: then the step waits, and goes on by itself.
@@ -125,3 +125,67 @@ areas:
 ### What stays, and what leaves: YouTube
 
 [YouTube lets a program keep](https://developers.google.com/youtube/terms/developer-policies) what it reads for 30 days. So titles, texts, comments, names, captions and numbers [leave the record](record.md#what-a-system-does-not-allow-to-keep) 30 days after the run. The numbers by which YouTube knows a video, a channel, a playlist and a comment stay, and so does what your own channel has written.
+
+## Instagram
+
+### Before you connect it: a business account, and an app at Meta
+
+1. The account has to be a **business or creator account**. A person changes that in the settings of the app of Instagram. Instagram shows a program nothing of any other account.
+2. [Make an app in the App Dashboard of Meta](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app): the use case is **Other**, the type of the app **Business**. Then add the product **Instagram** to it, and open "API setup with Instagram login". This way needs no page at Facebook.
+3. Under "Set up Instagram business login", "Business login settings", enter `https://<address of the Runtime>/connect/callback` as the OAuth redirect URI. Copy the **Instagram app ID** and the **Instagram app secret** there. The app has another number and another secret at the top of its page, and those do not work here.
+4. Add your account to the app, under "App roles", "Roles", or on the page "API setup with Instagram login", where you sign in to it. For [accounts of your own](https://developers.facebook.com/documentation/instagram-platform/overview#access-levels) that is all. For an account that belongs to somebody else, Meta wants to look at the app first.
+5. **Instagram takes no bytes of a picture.** It wants an address and fetches the file. So the area needs [links to its files](files.md#links-to-a-file), and Instagram has to reach the paths below `/api/v1/file-links/` of the Runtime. Only posts and pictures in a message need it. Everything else works without.
+
+### Connect it
+
+13 actions: posts, comments, messages, the account and its numbers. A workflow can start when somebody comments or writes a message.
+
+```yaml
+areas:
+  marketing:
+    features: [connections, files]
+    files:
+      links: { minutes: 30 }                                     # Instagram gets pictures and videos from here
+    connections:
+      instagram:
+        kind: app
+        settings:
+          app: instagram
+          sign_in: { area: { client_id: the-instagram-app-id } }   # the account of the company, which an administrator connects
+          actions: [list-posts, write-post, read-comments, answer-comment, hide-comment, read-numbers]
+          starts: [comment-came]
+        secret: { env: INSTAGRAM_APP_SECRET }
+```
+
+For two accounts of one company make two connections. When somebody signs in, Instagram asks for the name and the password, also when the browser is signed in to an account there already. So nobody connects the wrong one by accident.
+
+<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
+| Right | What it opens | What needs it |
+| --- | --- | --- |
+| `instagram_business_basic` | Read the account and its posts | Read the account, List the posts, Read a post, Write a post, Read comments, Answer a comment, Delete a comment, Hide a comment, Show a hidden comment again, Read the numbers, Read messages, Answer a message, A new comment, A new message |
+| `instagram_business_content_publish` | Publish posts | Write a post |
+| `instagram_business_manage_comments` | Read, answer and hide comments | Read comments, Answer a comment, Delete a comment, Hide a comment, Show a hidden comment again, A new comment |
+| `instagram_business_manage_messages` | Read and answer messages | Read messages, Answer a message, A new message |
+| `instagram_business_manage_insights` | Read numbers | Read the numbers |
+<!-- /rights -->
+
+### What to know
+
+- **A post needs a picture or a video.** There is no post of words alone. It has one picture, a row of up to 10, or one video, which Instagram shows as a reel.
+- **Pictures** are JPG of up to 8 MB, between 4 to 5 and 1.91 to 1. The Runtime looks at the size before it asks a person, and says which picture has to be cut. The first picture of a row says how all of them are cut.
+- **A picture needs words** for people who cannot see it (`pictureTexts`, one for each picture). When a package gives none, the check of the package says so, and the approval says it for each picture. Instagram has no such words for a video.
+- **What the approval shows** is the finished post with its pictures, their words, and the account in whose name it goes out. An answer to a comment shows to whom it goes and the way to the post. The comment itself does not stand there, because the words of strangers may not stay for years.
+- **A post cannot be deleted by a program,** and its text cannot be changed. Both go only in the app of Instagram. So there is no "Undo" for a post.
+- **100 posts in 24 hours** are the most that Instagram takes from programs. A row counts as one. "Read the account" says how many are left. When the day is used up, only posts wait, and everything else goes on.
+- **A video is worked on first,** for seconds or minutes. The step waits, and goes on by itself. A file of the Runtime has [at most 50 MB](files.md), and the video 15 minutes.
+- **When an answer gets lost**, nothing is posted twice. Instagram gets the post first in a form that nobody sees, and that has a number. This number can be published once. So the next try asks what became of it.
+- **Comments:** Instagram tells of a comment without its address, so the link leads to the post. An answer has at most 300 signs and stands below the first comment. A hidden comment is seen only by your account and by whoever wrote it. To delete one is for good, so hide it when you are not sure.
+- **Messages can be answered for 24 hours** after the last one of the person. `answerUntil` says when that ends, and the approval shows it too. After that a person can still answer in the app. Nobody can write to somebody who has not written first.
+- **"A new comment" looks at the 50 newest posts,** every five minutes. For an older post name it in `post`.
+- **Numbers** come up to two days late. Those of the whole account are for at most 30 days in one question, and an account with fewer than 100 followers gets less.
+- **The sign-in lasts 60 days and is renewed whenever the connection is used.** One that nobody has used for 60 days has to be connected anew.
+- **Following, liking, stories and advertisements are left out**, and so is reading other accounts.
+
+### What stays, and what leaves: Instagram
+
+[Meta wants](https://developers.facebook.com/terms) what people wrote to be deleted as soon as nobody needs it any more. So texts, names and numbers of comments, messages and posts [leave the record](record.md#what-a-system-does-not-allow-to-keep) 30 days after the run. The numbers by which Instagram knows a post, a comment, a message, a talk and a person stay, and so does what your own account has written.

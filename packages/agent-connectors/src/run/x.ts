@@ -296,8 +296,7 @@ async function postToCome({ input, ask, file }: Pick<ShowParts, 'input' | 'ask' 
   if (new Set(texts.map((text) => text.trim())).size < texts.length) throw new BadInput('Two posts of the row have the same text, and X takes the same text only once.')
   const files = [...pictures, ...(isText(input.video) ? [input.video] : [])]
   const said: Ready = { text: texts[0]!, ...(isText(input.whoAnswers) && { reply_settings: input.whoAnswers }), ...(input.madeWithAi === true && { made_with_ai: true }), ...(input.isPaid === true && { paid_partnership: true }), ...(quotes !== undefined && { quote_tweet_id: quotes }), ...(answers !== undefined && { answers }) }
-  const parts: ShownPart[] = texts.map((text, index) => ({ ...(texts.length > 1 && { title: `${index + 1} of ${texts.length}` }), text, ...(index === 0 && files.length > 0 && { files }), raw: index === 0 ? { ...said } : { text } }))
-  if (pictures.length > 0) parts.push({ title: 'For people who cannot see the pictures', text: pictures.map((_, index) => `${index + 1}. ${isText(shows[index]) ? shows[index] : 'Nobody has written what it shows.'}`).join('\n') })
+  const parts: ShownPart[] = texts.map((text, index) => ({ ...(texts.length > 1 && { title: `${index + 1} of ${texts.length}` }), text, ...(index === 0 && files.length > 0 && { files }), ...(index === 0 && pictures.length > 0 && { described: pictures.map((_, nth) => (isText(shows[nth]) ? shows[nth] : null)) }), raw: index === 0 ? { ...said } : { text } }))
   const before = await postsBefore({ ask }, [answers, quotes].filter(isText), user)
   const [answered, quoted] = [answers, quotes].map((id) => (id === undefined ? undefined : before.get(id)))
   if (answered?.words) parts.unshift({ title: 'It answers this post', text: answered.words })

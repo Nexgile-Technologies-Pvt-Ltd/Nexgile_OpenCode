@@ -222,6 +222,7 @@ actions:
     shows: post-to-come
     right: &writes [tweet.write, tweet.read, users.read]
     right_with: { pictures: &with_files [tweet.write, tweet.read, users.read, media], video: *with_files }
+    told_of: { pictures: pictureTexts }
     input:
       type: object
       properties:

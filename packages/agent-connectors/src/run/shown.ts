@@ -21,6 +21,8 @@ export interface ShownPart {
   text?: string
   /** Files of the case that go with it, by the numbers that stand in the input. */
   files?: string[]
+  /** What each of its pictures shows, for people who cannot see it, in the same order. Null: nobody has written that, and whoever says yes is told so. */
+  described?: Array<string | null>
   /** The same for the function that sends it: the number of the receiver, the text with its layout. The yes holds for it too, and people do not read it. */
   raw?: JsonObject
 }

@@ -80,12 +80,13 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights,
   // a card is short, so only those stand there for whom something changes
   const changes = rights?.rows.filter(({ before, after }) => before !== after) ?? []
   const same = rights ? rights.rows.length - changes.length + rights.more - rights.moreChanges : 0
-  const isTime = (kind: string, value: string) => kind === 'at' && !Number.isNaN(Date.parse(value))
+  const isTime = (kind: string, value: string) => (kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value))
   return [
     ...(as ? [{ name: say('shows_as'), value: writer.text(as.handle === null ? as.name : `${as.name}, ${as.handle}`) }] : []),
-    ...parts.flatMap(({ to, title, text }) => [
+    ...parts.flatMap(({ to, title, text, described = [] }) => [
       { name: to === null ? say('shows_text') : writer.text(to), value: title === null ? '' : writer.text(title) },
       ...(text === null ? [] : inRows(writer.text(text)).map((value) => ({ name: '', value }))),
+      ...described.map((words, index) => ({ name: say('shows_described', { number: String(index + 1) }), value: words === null ? say('shows_not_described') : writer.text(words) })),
     ]),
     ...versions.map(({ version, by, at, comment, isNow }) => ({
       name: say(isNow ? 'shows_version_now' : 'shows_version', { version: writer.text(version) }),

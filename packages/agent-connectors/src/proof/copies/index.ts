@@ -36,6 +36,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   trello: async () => (await import('./trello.json', { with: { type: 'json' } })).default,
   workday: async () => (await import('./workday.json', { with: { type: 'json' } })).default,
   zendesk: async () => (await import('./zendesk.json', { with: { type: 'json' } })).default,
+  instagram: async () => (await import('./instagram.json', { with: { type: 'json' } })).default,
   x: async () => (await import('./x.json', { with: { type: 'json' } })).default,
   youtube: async () => (await import('./youtube.json', { with: { type: 'json' } })).default,
 }

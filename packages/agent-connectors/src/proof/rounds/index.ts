@@ -36,6 +36,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   trello: async () => (await import('./trello.ts')).trello,
   workday: async () => (await import('./workday.ts')).workday,
   zendesk: async () => (await import('./zendesk.ts')).zendesk,
+  instagram: async () => (await import('./instagram.ts')).instagram,
   x: async () => (await import('./x.ts')).x,
   youtube: async () => (await import('./youtube.ts')).youtube,
 }

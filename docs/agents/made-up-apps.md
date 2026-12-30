@@ -1854,6 +1854,45 @@ It follows these documents, read on 2026-12-30: [docs.x.com/x-api/posts/create-p
 | `POST /_dev/x/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/x/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Instagram: posts, comments, messages and numbers of a business account
+
+`instagram`, at `/www.instagram.com`, `/api.instagram.com`, `/graph.instagram.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A right that the sign-in does not have | 403 with code 10 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login) |
+| An access that is over, or was taken away | 400 with code 190 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login) |
+| Renewing an access before it is a day old | 400 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/reference/refresh_access_token) |
+| A picture that is no JPEG, larger than 8 MiB, or narrower than 4:5 or wider than 1.91:1 | 400 with 36001, 36000 and 36003 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes) |
+| A picture at an address that nobody outside can open | 400 with 9004 and 2207052 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |
+| A text of more than 2,200 signs, 30 words with # or 20 names | 400 with 36004, 100 and 2207040 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media) |
+| Making a post of a video that Instagram still works on | 400 with 9007 and 2207027 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |
+| More than 100 posts in 24 hours | 400 with 9 and 2207042 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |
+| An answer to a comment that is hidden | 400 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment/replies) |
+| A message more than 24 hours after the last one of the person | 403 with 10 and 2534022 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/messaging-api) |
+| Numbers over more than 30 days | 400 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/insights) |
+| Asking for conversations more than twice in a second | 400 with code 4 | [developers.facebook.com](https://developers.facebook.com/docs/graph-api/overview/rate-limiting) |
+
+It does not play: the sign-in with an account of Facebook, and what only that one opens: deleting a post, mentions, words behind #, other accounts; stories, live videos, shops, advertisements and posts of several accounts; webhooks: a new comment and a new message are found by asking; the longer time to answer for a person ("Human Agent"), which Instagram gives a program only after a look at it.
+
+It follows these documents, read on 2026-12-30: [developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login), [developers.facebook.com/documentation/instagram-platform/content-publishing](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media), [developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media), [developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/insights](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/insights), [developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/insights](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/insights), [developers.facebook.com/documentation/instagram-platform/comment-moderation](https://developers.facebook.com/documentation/instagram-platform/comment-moderation), [developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/messaging-api](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/messaging-api), [developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/conversations-api](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/conversations-api), [developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/instagram/comment` | `{ post, text, as?, answers?, times? }` somebody comments: { "post": "Our lamp Luna", "text": "How much is it?", "as": "kim" }. post: its number, its address or how its text begins. answers: the number of a comment. times: so many of them |
+| `POST /_dev/instagram/message` | `{ text, as?, to?, times? }` somebody writes a message: { "text": "Hello", "as": "kim", "to": "mia" } |
+| `POST /_dev/instagram/post` | `{ text, as?, times? }` an account writes a post in the app: { "text": "News", "as": "mia" }. times: so many of them |
+| `POST /_dev/instagram/delete_post` | `{ "post": number }` a person deletes a post in the app |
+| `POST /_dev/instagram/works_on_videos_for` | `{ "seconds": 30 }` so long Instagram works on a video before it can be posted |
+| `POST /_dev/instagram/videos_break` | `{ "with": "2207026" }` what comes of every video from now on: a code of a failure. Without it, they are good |
+| `POST /_dev/instagram/lists_are_behind` | `{ "seconds": 20 }` so long a new post, comment or message is in no list |
+| `POST /_dev/instagram/flat_answers` | `{ "on": true }` the access and the account stand in the answer as they are, and not in a list |
+| `POST /_dev/instagram/posts_left` | `{ "left": 0 }` so many posts are left today. Without it, 100 in a day |
+| `POST /_dev/instagram/restrict` | `{ "account": "mia" }` Instagram lets this account write nothing until its owner has looked at something in the app |
+| `POST /_dev/instagram/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/instagram/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/instagram/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove
