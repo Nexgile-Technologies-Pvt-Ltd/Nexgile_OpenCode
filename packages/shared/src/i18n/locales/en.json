@@ -51619,6 +51619,7 @@
   "studio.parts.connect": "Connect a Runtime",
   "studio.parts.count": "On: {{on}}. Can be turned on: {{open}}. Not open yet: {{closed}}.",
   "studio.parts.fromStart": "On from the start: your organization began with it.",
+  "studio.parts.fromStart_personalSpace": "On from the start: your space began with it.",
   "studio.parts.gone": "somebody who is no longer here",
   "studio.parts.guide": "Guide",
   "studio.parts.guideOf": "Guide to “{{name}}”, in English, in a new tab",
