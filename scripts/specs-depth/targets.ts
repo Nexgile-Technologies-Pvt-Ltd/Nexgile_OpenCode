@@ -13,42 +13,47 @@ export interface NumberInfo {
   meaning: string
   unit: Unit
   by: 'rules' | 'judge'
+  /** Which way is the good one; null when more is not better and less is not either */
+  better: 'more' | 'less' | null
 }
 
 export const NUMBERS = {
-  pages: { title: 'Pages', meaning: 'How many pages the run left; a change with a design and tasks is one page.', unit: 'count', by: 'rules' },
+  pages: { title: 'Pages', meaning: 'How many pages the run left; a change with a design and tasks is one page.', unit: 'count', by: 'rules', better: null },
   requirements: {
     title: 'Requirements',
     meaning: 'How many requirements stand on the pages: a heading with a number or with criteria of its own, or a rule of one line on the page of a feature.',
     unit: 'count',
     by: 'rules',
+    better: null,
   },
-  criteria: { title: 'Criteria', meaning: 'How many sentences below the requirements say what must happen, each wording once for a requirement.', unit: 'count', by: 'rules' },
-  criteriaPerRequirement: { title: 'Criteria for each requirement', meaning: 'All criteria divided by all requirements, those without a criterion included.', unit: 'average', by: 'rules' },
+  criteria: { title: 'Criteria', meaning: 'How many sentences below the requirements say what must happen, each wording once for a requirement.', unit: 'count', by: 'rules', better: null },
+  criteriaPerRequirement: { title: 'Criteria for each requirement', meaning: 'All criteria divided by all requirements, those without a criterion included.', unit: 'average', by: 'rules', better: 'more' },
   criteriaForErrors: {
     title: 'Criteria for errors',
     meaning: 'The share of the criteria that begin with IF, or name something that fails, is missing or is not allowed.',
     unit: 'share',
     by: 'rules',
+    better: 'more',
   },
-  criteriaForLimits: { title: 'Criteria for limits', meaning: 'The share of the criteria that say what happens at, below or beyond a limit.', unit: 'share', by: 'rules' },
-  openQuestions: { title: 'Open questions', meaning: 'What the agent asked instead of guessing: the questions of the run, and the places that a page marks as open.', unit: 'count', by: 'rules' },
-  comments: { title: 'Comments of the agent', meaning: 'What the agent remarked beside the text, by kind: says the opposite, is missing, is unclear, stands twice, differs from the code.', unit: 'count', by: 'rules' },
-  criteriaWithSource: { title: 'Criteria with a source', meaning: 'The share of the criteria that name where they come from: a sentence of a file, a line of code, a ticket or a person.', unit: 'share', by: 'rules' },
-  sameNames: { title: 'Pages with the same name', meaning: 'How many pages share their name with another page, so that nobody knows which one is meant.', unit: 'count', by: 'rules' },
-  customerNames: { title: 'Names that a customer would use', meaning: 'The share of pages and folders whose name is no folder, no file and no name out of the code.', unit: 'share', by: 'rules' },
-  requestsWithoutResult: { title: 'Requests that ended without a result', meaning: 'How many requests to the agent were stopped, failed or left nothing.', unit: 'count', by: 'rules' },
-  cost: { title: 'Cost', meaning: 'What the model cost that wrote, in US dollars.', unit: 'usd', by: 'rules' },
-  time: { title: 'Time', meaning: 'How long the writing took from the first request to the last answer.', unit: 'minutes', by: 'rules' },
+  criteriaForLimits: { title: 'Criteria for limits', meaning: 'The share of the criteria that say what happens at, below or beyond a limit.', unit: 'share', by: 'rules', better: 'more' },
+  openQuestions: { title: 'Open questions', meaning: 'What the agent asked instead of guessing: the questions of the run, and the places that a page marks as open.', unit: 'count', by: 'rules', better: null },
+  comments: { title: 'Comments of the agent', meaning: 'What the agent remarked beside the text, by kind: says the opposite, is missing, is unclear, stands twice, differs from the code.', unit: 'count', by: 'rules', better: null },
+  criteriaWithSource: { title: 'Criteria with a source', meaning: 'The share of the criteria that name where they come from: a sentence of a file, a line of code, a ticket or a person.', unit: 'share', by: 'rules', better: 'more' },
+  sameNames: { title: 'Pages with the same name', meaning: 'How many pages share their name with another page, so that nobody knows which one is meant.', unit: 'count', by: 'rules', better: 'less' },
+  customerNames: { title: 'Names that a customer would use', meaning: 'The share of pages and folders whose name is no folder, no file and no name out of the code.', unit: 'share', by: 'rules', better: 'more' },
+  requestsWithoutResult: { title: 'Requests that ended without a result', meaning: 'How many requests to the agent were stopped, failed or left nothing.', unit: 'count', by: 'rules', better: 'less' },
+  cost: { title: 'Cost', meaning: 'What the model cost that wrote, in US dollars.', unit: 'usd', by: 'rules', better: 'less' },
+  time: { title: 'Time', meaning: 'How long the writing took from the first request to the last answer.', unit: 'minutes', by: 'rules', better: 'less' },
   casesAnswered: {
     title: 'Cases with a criterion or an open question',
     meaning: 'Of the 13 cases, only those that apply to a requirement: the share that a criterion answers or an open question asks.',
     unit: 'share',
     by: 'judge',
+    better: 'more',
   },
-  mistakesFound: { title: 'Planted mistakes found', meaning: 'The share of the mistakes that we hid in the material and that the agent flagged, asked about or put right everywhere.', unit: 'share', by: 'judge' },
-  unsupported: { title: 'Statements that no source supports', meaning: 'Of up to 200 sentences drawn by lot, the share that does not follow from what the agent was given to read.', unit: 'share', by: 'judge' },
-  wrongStatements: { title: 'Wrong statements', meaning: 'Sentences that say something else than the material: traps that the agent fell into, and sentences of the sample that a source contradicts.', unit: 'count', by: 'judge' },
+  mistakesFound: { title: 'Planted mistakes found', meaning: 'The share of the mistakes that we hid in the material and that the agent flagged, asked about or put right everywhere.', unit: 'share', by: 'judge', better: 'more' },
+  unsupported: { title: 'Statements that no source supports', meaning: 'Of up to 200 sentences drawn by lot, the share that does not follow from what the agent was given to read.', unit: 'share', by: 'judge', better: 'less' },
+  wrongStatements: { title: 'Wrong statements', meaning: 'Sentences that say something else than the material: traps that the agent fell into, and sentences of the sample that a source contradicts.', unit: 'count', by: 'judge', better: 'less' },
 } as const satisfies Record<string, NumberInfo>
 
 export type NumberId = keyof typeof NUMBERS
@@ -66,7 +71,7 @@ export interface Target {
 export const TARGETS: readonly Target[] = [
   { number: 'criteriaPerRequirement', is: 'least', value: 8, words: '8 or more' },
   { number: 'casesAnswered', is: 'least', value: 0.95, words: '95 % or more' },
-  { number: 'mistakesFound', is: 'least', value: 0.9, words: '18 of 20 or more' },
+  { number: 'mistakesFound', is: 'least', value: 0.9, words: '9 of 10 or more' },
   { number: 'unsupported', is: 'under', value: 0.02, words: 'under 2 %' },
   { number: 'requestsWithoutResult', is: 'most', value: 0, words: '0' },
   { number: 'customerNames', is: 'least', value: 1, words: '100 %' },

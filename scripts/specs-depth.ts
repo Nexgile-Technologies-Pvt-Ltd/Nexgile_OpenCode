@@ -11,6 +11,7 @@ import { COUNT_COMMANDS, COUNT_HELP, parseArguments, UsageError } from './specs-
 import { makeFiles } from './specs-depth/material/files.ts'
 import { PRODUCT_IDS } from './specs-depth/material/places.ts'
 import { buildShopRepository } from './specs-depth/material/shop-repository.ts'
+import { NIGHTS_COMMANDS, NIGHTS_HELP, NIGHTS_OPTIONS } from './specs-depth/nights-command.ts'
 import { parseFrom, STEPS, SWITCHES } from './specs-depth/run/state.ts'
 import { RUN_PARTS, type RunPart } from './specs-depth/shape.ts'
 
@@ -49,7 +50,9 @@ export const HELP = `Usage: bun run specs:depth <command>
 
   <product>  invoice (new, without code) or shop (with code, history, a handbook, an interview and tickets)
 
-${COUNT_HELP}`
+${COUNT_HELP}
+
+${NIGHTS_HELP}`
 
 function check(): number {
   const answers = readAnswers()
@@ -124,6 +127,8 @@ async function pastWork(args: readonly string[]): Promise<number> {
 async function run([command, ...words]: readonly string[]): Promise<number> {
   const counts = command !== undefined && Object.hasOwn(COUNT_COMMANDS, command) ? COUNT_COMMANDS[command] : undefined
   if (counts) return counts(parseArguments(words))
+  const nights = command !== undefined && Object.hasOwn(NIGHTS_COMMANDS, command) ? NIGHTS_COMMANDS[command] : undefined
+  if (nights) return nights(parseArguments(words, NIGHTS_OPTIONS))
   const part = command === 'all' ? command : RUN_PARTS.find((p) => p === command)
   if (part) return depth(part, words)
   switch (command) {

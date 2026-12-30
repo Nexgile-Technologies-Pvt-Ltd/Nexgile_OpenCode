@@ -9,11 +9,12 @@ import { countRuns } from './count-runs.ts'
 import { AGREE_AT_LEAST, judgeCheck, sayJudgeCheck } from './judge-check.ts'
 import type { Judge } from './judge.ts'
 import { JUDGE_MODEL, JUDGE_MODELS, modelJudge, type JudgeModel } from './model.ts'
+import { sayValue } from './say.ts'
 import { readExport, readSheet, ShapeError, type AnswerSheet } from './shape.ts'
 import { NUMBER_IDS, type NumberId } from './targets.ts'
 
 /** The answer sheet of the made-up products (MSR-1) */
-const ANSWERS = resolve(import.meta.dir, '..', '..', 'docs', 'test-scenarios', 'depth', 'answers.json')
+export const ANSWERS = resolve(import.meta.dir, '..', '..', 'docs', 'test-scenarios', 'depth', 'answers.json')
 /** US dollars that judging one night may cost, when nobody says otherwise */
 const BUDGET_USD = 1.5
 
@@ -51,19 +52,10 @@ export function parseArguments(argv: readonly string[], known: readonly string[]
   return { words, options }
 }
 
-function judgeOf(options: Record<string, string>, env: Readonly<Record<string, string | undefined>>): Judge | null {
+export function judgeOf(options: Record<string, string>, env: Readonly<Record<string, string | undefined>>): Judge | null {
   const model = options.judge || JUDGE_MODEL
   if (!(JUDGE_MODELS as readonly string[]).includes(model)) throw new UsageError(`--judge is ${JUDGE_MODELS.join(' or ')}`)
   return 'no-judge' in options || !env.DEEPSEEK_API_KEY ? null : modelJudge({ apiKey: env.DEEPSEEK_API_KEY, model: model as JudgeModel })
-}
-
-/** A value as a person reads it: `9.4`, `96 %`, `$7.80`, `52 min`. */
-export function sayValue({ unit, value }: Pick<DepthNumber, 'unit' | 'value'>): string {
-  if (value === null) return '-'
-  if (unit === 'share') return `${(value * 100).toFixed(1).replace(/\.0$/, '')} %`
-  if (unit === 'usd') return `$${value.toFixed(2)}`
-  if (unit === 'minutes') return `${value.toFixed(0)} min`
-  return unit === 'average' ? value.toFixed(1) : String(value)
 }
 
 const parted = (n: DepthNumber) => (n.of !== null && n.unit !== 'count' && n.value !== null ? `${n.n} of ${n.of}` : n.kinds && Object.keys(n.kinds).length > 0 ? Object.entries(n.kinds).map(([k, v]) => `${k} ${v}`).join(', ') : '')

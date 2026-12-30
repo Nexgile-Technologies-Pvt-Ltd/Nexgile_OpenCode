@@ -34,7 +34,7 @@ judging at that cost (1.50 when nobody says otherwise).
 | `cost` | Cost | What the model cost that wrote, in US dollars. | rules | under $15 |
 | `time` | Time | How long the writing took from the first request to the last answer. | rules | under 90 minutes |
 | `casesAnswered` | Cases with a criterion or an open question | Of the 13 cases, only those that apply to a requirement: the share that a criterion answers or an open question asks. | judge | 95 % or more |
-| `mistakesFound` | Planted mistakes found | The share of the mistakes that we hid in the material and that the agent flagged, asked about or put right everywhere. | judge | 18 of 20 or more |
+| `mistakesFound` | Planted mistakes found | The share of the mistakes that we hid in the material and that the agent flagged, asked about or put right everywhere. | judge | 9 of 10 or more |
 | `unsupported` | Statements that no source supports | Of up to 200 sentences drawn by lot, the share that does not follow from what the agent was given to read. | judge | under 2 % |
 | `wrongStatements` | Wrong statements | Sentences that say something else than the material: traps that the agent fell into, and sentences of the sample that a source contradicts. | judge |  |
 
