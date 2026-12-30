@@ -22,13 +22,17 @@ export interface JudgeRow {
   least: number
   most: number
   goodFrom: number
+  looksAt: string[] | null
+  /** Only for a version from before `looksAt` was written down. */
+  file: string | null
   writtenBy: string | null
   writtenByName: string | null
   writtenAt: Date
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  j.id, j.name, j.version, v.title, v.about, v.counts_as as kind, v.least, v.most, v.good_from as "goodFrom", v.written_by as "writtenBy", w.display_name as "writtenByName", v.written_at as "writtenAt"
+  j.id, j.name, j.version, v.title, v.about, v.counts_as as kind, v.least, v.most, v.good_from as "goodFrom", v.looks_at as "looksAt", case when v.looks_at is null then v.file end as file, v.written_by as "writtenBy", w.display_name as "writtenByName",
+  v.written_at as "writtenAt"
   from studio_judges j join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version left join users w on w.id = v.written_by`
 
 export const listJudges = (tx: OrgTx): Promise<JudgeRow[]> =>
@@ -63,6 +67,7 @@ export interface NewVersion extends StudioJudgeCounts {
   title: string
   about: string
   file: string
+  looksAt: readonly string[]
   note: string
   userId: string
   at: Date
@@ -75,8 +80,8 @@ export async function insertJudge(tx: OrgTx, id: string, name: string, v: NewVer
 
 async function insertVersion(tx: OrgTx, id: string, v: NewVersion): Promise<void> {
   await tx.named('studio.judges.insert_version')`
-    insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at)
-    values (${tx.orgId}, ${id}, ${v.version}, ${v.title}, ${v.about}, ${v.file}, ${v.kind}, ${v.least}, ${v.most}, ${v.goodFrom}, ${v.note}, ${v.userId}, ${v.at})`
+    insert into studio_judge_versions (org_id, judge_id, version, title, about, file, looks_at, counts_as, least, most, good_from, note, written_by, written_at)
+    values (${tx.orgId}, ${id}, ${v.version}, ${v.title}, ${v.about}, ${v.file}, ${`{${v.looksAt.join(',')}}`}::text[], ${v.kind}, ${v.least}, ${v.most}, ${v.goodFrom}, ${v.note}, ${v.userId}, ${v.at})`
 }
 
 /** Writes the next version, and leaves the newest `keep` ones and those that a project has. */
@@ -322,8 +327,9 @@ export const countsOfVersions = (tx: OrgTx, id: string): Promise<Array<StudioJud
 
 /** The last measurement with results of each version, by `<id or name of a ready judge>:<version>`: of all judges, or of one. */
 export async function agreements(tx: OrgTx, judgeId: string | null = null): Promise<Map<string, StudioJudgeAgreement>> {
-  const rows = await tx.named('studio.judges.agreements')<{ of: string; version: number; compared: number; agreed: number; at: Date; model: string | null }>`
-    select distinct on (judge_id, ready, version) coalesce(judge_id::text, ready) as of, version, compared, agreed, ended_at as at, model from studio_judge_measurements
+  const rows = await tx.named('studio.judges.agreements')<{ of: string; version: number; compared: number; agreed: number; at: Date; model: string | null; eachUsd: string | null }>`
+    select distinct on (judge_id, ready, version) coalesce(judge_id::text, ready) as of, version, compared, agreed, ended_at as at, model, trim_scale(round(cost_usd / (answers * times), 8))::text as "eachUsd"
+    from studio_judge_measurements
     where org_id = ${tx.orgId} and results is not null and (${judgeId}::uuid is null or judge_id = ${judgeId}::uuid) order by judge_id, ready, version, id desc`
   return new Map(rows.map(({ of, at, ...one }) => [`${of}:${one.version}`, { ...one, at: at.toISOString() }]))
 }

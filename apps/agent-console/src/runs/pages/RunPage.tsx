@@ -8,7 +8,7 @@ import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts, withLateTexts } fr
 import { isHere, maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -27,11 +27,12 @@ import { hasPlan } from '../has-plan.ts'
 import type { RunPictureProps } from '../picture/RunPicture.tsx'
 import { indexRun } from '../run-index.ts'
 import type { StepLine } from '../steps.ts'
-import { storyOf } from '../story.ts'
+import { lineAbout, storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import { nameIn } from '../types.ts'
 import { eachOnce } from '../used.ts'
 import { waitSentences } from '../waits.ts'
+import { LINE, runLinePath } from '../ways.ts'
 import { placeOf } from '../words.ts'
 import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
@@ -359,15 +360,25 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   const now = useNow()
   const { events } = followed
   const words = useWords(area.id, run, followed, times)
+  usePlace()
+  /** The event that somebody was sent to, such as the call that a judge names. */
+  const asked = Number(address.query().get(LINE)) || undefined
+  const story = useMemo(() => (depth === '' ? storyOf(events, words) : []), [depth, events, words])
+  const wanted = useMemo(() => (asked === undefined || depth !== '' ? null : lineAbout(story, events, asked)), [asked, depth, story, events])
+  // the story tells what matters, and what it leaves out stands among all events
+  const isAmongEvents = depth === '' && wanted === null && followed.isComplete && events.some(({ number }) => number === asked)
+  useEffect(() => {
+    if (isAmongEvents) address.go(runLinePath(area.id, run.id, asked!, 'events'), { replace: true, isByPerson: true })
+  }, [isAmongEvents])
   const shown = useMemo(() => {
     if (depth === 'steps') return <OpenPage page={STEPS} events={events} words={words} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
     if (depth === 'picture' || depth === 'plan' || depth === 'computer') return null
     if (depth === 'agents') return <OpenPage page={AGENTS} area={area.id} run={run} />
     if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
-    if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
-    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
+    if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} wanted={asked} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
+    return <StoryView items={depth === '' ? story : storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(wanted && { wanted })} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
-  }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
+  }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0, asked, wanted, story])
   if (run.recordDeleted) return null
   if (depth === 'plan') return <div className="mt-4"><OpenPage<PlanViewProps> page={PLAN} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} at={at} /></div>
   if (computer) return <div className="mt-4"><OpenPage<ComputerViewProps> page={COMPUTER} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} {...computer} /></div>

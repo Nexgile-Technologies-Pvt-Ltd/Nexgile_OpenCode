@@ -12,13 +12,15 @@ import { useStep } from '../release/parts'
 import { FIELD, Labelled, Refused, saidOf, Segments } from './parts'
 import { judgesProblem } from './words'
 
-const MORE = ['input', 'told', 'read', 'known'] as const
-type More = (typeof MORE)[number]
+const ALWAYS = ['input', 'told', 'read', 'known'] as const
+/** Only a judge that looks at the work gets these (EVA-1). */
+const OF_WORK = ['talk', 'calls', 'searches', 'facts'] as const
+type More = (typeof ALWAYS)[number] | (typeof OF_WORK)[number]
 interface Written extends Record<More, string> {
   name: string
   text: string
 }
-const EMPTY: Written = { name: '', text: '', input: '', told: '', read: '', known: '' }
+const EMPTY: Written = { name: '', text: '', input: '', told: '', read: '', known: '', talk: '', calls: '', searches: '', facts: '' }
 
 /** What a text file holds, or null for one that is no text. */
 async function textOf(file: File): Promise<string | null> {
@@ -30,7 +32,7 @@ async function textOf(file: File): Promise<string | null> {
   }
 }
 
-export function AddAnswers({ client, orgId, judgeId, onAdded, onClose }: { client: StudioClient; orgId: string; judgeId: string; onAdded(count: number): void; onClose(): void }) {
+export function AddAnswers({ client, orgId, judgeId, looksAt, onAdded, onClose }: { client: StudioClient; orgId: string; judgeId: string; /** What the judge looks at. */ looksAt: readonly string[]; onAdded(count: number): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const once = useOnce()
@@ -41,6 +43,7 @@ export function AddAnswers({ client, orgId, judgeId, onAdded, onClose }: { clien
   const [left, setLeft] = useState<string[]>([])
   const [isSent, setIsSent] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  const more: More[] = [...ALWAYS, ...OF_WORK.filter((one) => looksAt.includes(one))]
   const missing = isSent && way === 'write' && written.name.trim() === ''
   const choose = async (chosen: readonly File[]) => {
     const taken: StudioJudgeAnswerNew[] = []
@@ -56,7 +59,7 @@ export function AddAnswers({ client, orgId, judgeId, onAdded, onClose }: { clien
   }
   const send = () => {
     setIsSent(true)
-    const answers = way === 'files' ? files : written.name.trim() === '' ? [] : [{ name: written.name.trim(), text: written.text, ...Object.fromEntries(MORE.flatMap((field) => (written[field].trim() === '' ? [] : [[field, written[field]]]))) }]
+    const answers = way === 'files' ? files : written.name.trim() === '' ? [] : [{ name: written.name.trim(), text: written.text, ...Object.fromEntries(more.flatMap((field) => (written[field].trim() === '' ? [] : [[field, written[field]]]))) }]
     if (answers.length === 0) {
       document.getElementById(way === 'files' ? `${id}-choose` : `${id}-name`)?.focus()
       return
@@ -90,7 +93,7 @@ export function AddAnswers({ client, orgId, judgeId, onAdded, onClose }: { clien
             <details className="min-w-0">
               <summary className={`w-fit cursor-pointer rounded-md py-1 text-label-sm font-medium text-accent ${FOCUS}`}>{t('studio.judges.add.more')}</summary>
               <div className="mt-2 flex min-w-0 flex-col gap-3">
-                {MORE.map((field) => (
+                {more.map((field) => (
                   <Labelled key={field} id={`${id}-${field}`} label={t(`studio.judges.texts.${field}`)}>
                     <textarea id={`${id}-${field}`} rows={3} dir="auto" value={written[field]} maxLength={L.answerChars} disabled={busy !== null} onChange={(event) => setWritten({ ...written, [field]: event.target.value })} className={`${FIELD} w-full resize-y py-1.5`} data-answer-field={field} />
                   </Labelled>

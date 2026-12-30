@@ -74,6 +74,18 @@ describe('the library', () => {
     for (const [file, counts] of kinds) expect((await j.judge(file)).judge.counts).toMatchObject(counts)
   })
 
+  test('says what each judge looks at, also of one that was written before that was kept (EVA-1)', async () => {
+    const looks = async (id: string) => (await j.inList(id)).looksAt
+    expect([await looks('tone'), await looks('chose-the-right-tool'), await looks('reached-the-goal'), await looks('same-call-twice'), await looks('answered-in-time')])
+      .toEqual([['answer', 'input'], ['answer', 'input', 'instructions', 'calls'], ['answer', 'calls', 'talk'], ['calls'], ['clock']])
+    const { judge } = await j.judge({ title: 'Looks at the work', question: 'Did it look first?', scale: 'yes_no', sees: ['talk', 'input', 'calls'] })
+    expect([judge.looksAt, await looks(judge.id)]).toEqual([['answer', 'input', 'calls', 'talk'], ['answer', 'input', 'calls', 'talk']])
+    await j.m.w.t.admin`update studio_judge_versions set looks_at = null where judge_id = ${judge.id}`
+    expect(await looks(judge.id)).toEqual(['answer', 'input', 'calls', 'talk'])
+    const next = await j.ok(A.editor, 'POST', `/judges/${judge.id}/versions`, { base: 1, file: { title: 'Looks at the work', check: { kind: 'failures', max: 0 } } }) as { judge: { looksAt: string[] } }
+    expect([next.judge.looksAt, await looks(judge.id)]).toEqual([['calls'], ['calls']])
+  })
+
   test('refuses what the format does not take, and says which field', async () => {
     const wrong: Array<[file: object, field: string]> = [
       [{ title: 'Nothing asked' }, 'file'],

@@ -16,6 +16,8 @@ export const LINK_OF_PINS = 5
 export const LINK_OF_TEXTS = 6
 /** The number from which on somebody can talk with an agent in a try. */
 export const LINK_OF_CHAT = 7
+/** From this number on, a judge gets what it sees of the work beside an answer. */
+export const LINK_OF_SEEN = 12
 
 /** What a Runtime said of itself, as it stands in `said`. */
 export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules' | 'textKey'>

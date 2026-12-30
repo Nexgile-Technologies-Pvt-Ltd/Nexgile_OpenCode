@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { agreementWords, goodFromWords, judgesProblem, kindWords, resultWords, wrongFields } from '../words'
+import { agreementWords, agreesWords, goodFromWords, judgesProblem, looksWords, resultWords, wrongFields } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -12,19 +12,33 @@ const YES = { kind: 'yes_no', least: 0, most: 1, goodFrom: 1 } as const
 const PERCENT = { kind: 'percent', least: 0, most: 100, goodFrom: 90 } as const
 const PROGRAM = { kind: 'program', least: 0, most: 1, goodFrom: 1 } as const
 
-test('each kind says how it counts, what is good, and what one result is', () => {
-  expect([POINTS, LEVELS, YES, PERCENT, PROGRAM].map((one) => kindWords(t, one))).toEqual(['Model, 4 points', 'Model, 1 to 5', 'Model, yes or no', 'Model, percent', 'Program'])
-  expect(kindWords(t, { ...POINTS, most: 1 })).toBe('Model, 1 point')
+test('each kind says what is good, and what one result is', () => {
   expect([POINTS, LEVELS, YES, PERCENT].map((one) => goodFromWords(t, one))).toEqual(['At least 3 of 4', 'At least 4 of 5', 'Yes', 'At least 90%'])
   expect([resultWords(t, POINTS, 0), resultWords(t, YES, 0), resultWords(t, PROGRAM, 1), resultWords(t, PERCENT, 85)]).toEqual(['0', 'No', 'Yes', '85%'])
 })
 
 test('how often a judge agrees with people is a number only from 20 marks on, and never rounded up', () => {
-  expect(agreementWords(t, PROGRAM, null)).toBe('—')
+  expect(agreementWords(t, PROGRAM, null)).toBe('Always')
   expect(agreementWords(t, POINTS, null)).toBe('Not measured')
   expect(agreementWords(t, POINTS, { compared: 19, agreed: 19 })).toBe('Too few marks: 19 of 20')
   expect(agreementWords(t, POINTS, { compared: 20, agreed: 18 })).toBe('90%')
   expect(agreementWords(t, POINTS, { compared: 1_000, agreed: 899 })).toBe('89%')
+})
+
+test('the list says it as the two numbers, and never one without the other (EVA-1)', () => {
+  expect(agreesWords(t, PROGRAM, null)).toBe('Always')
+  expect(agreesWords(t, YES, null)).toBe('Not measured')
+  expect(agreesWords(t, YES, { compared: 19, agreed: 19 })).toBe('Too few marks: 19 of 20')
+  expect(agreesWords(t, YES, { compared: 60, agreed: 57 })).toBe('57 of 60')
+  expect(agreesWords(t, YES, { compared: 1_200, agreed: 1_100 })).toBe('1,100 of 1,200')
+})
+
+test('what a judge looks at is said by itself when it comes with the program, and by what it sees for one of ours (EVA-1)', () => {
+  expect(looksWords(t, ['answer', 'input', 'instructions', 'calls'], 'chose-the-right-tool')).toBe('calls, tools it had')
+  expect(looksWords(t, ['answer', 'calls', 'talk'])).toBe('answer, calls, and the whole talk')
+  expect(looksWords(t, ['answer'])).toBe('answer')
+  // of a newer service, and of a judge with a strange name
+  expect([looksWords(t, ['answer', 'pictures']), looksWords(t, ['answer'], 'constructor')]).toEqual(['answer', 'answer'])
 })
 
 describe('a refusal', () => {

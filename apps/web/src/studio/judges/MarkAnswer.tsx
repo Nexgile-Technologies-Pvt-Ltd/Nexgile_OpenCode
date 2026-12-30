@@ -34,7 +34,7 @@ interface MarkAnswerProps {
   onMarked(): void
 }
 
-const MORE = ['input', 'told', 'read', 'known'] as const
+const MORE = ['input', 'told', 'read', 'known', 'talk', 'calls', 'searches', 'facts'] as const
 
 export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextOf, onNext, onClose, onMarked }: MarkAnswerProps) {
   const { t } = useTranslation()

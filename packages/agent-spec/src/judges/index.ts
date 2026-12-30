@@ -8,6 +8,7 @@ export { costOfEach, expectedCost, judgingRoles, plannedJudges, testsThatAsk, wi
 export { languageOf } from './language.ts'
 export { needsAnswer, patternProblem, runCheck, textOf, titleOfCheck, type Checked, type CheckedWork } from './program.ts'
 export { hasFor, isSearchRead } from './fits.ts'
+export { groupOf, LOOKS_AT, looksAt, type LooksAt } from './looks.ts'
 export { PAGES, type JudgePage } from './pages.ts'
 export { type AnyReady, isReadyCheck, JUDGE_GROUPS, type JudgeGroup, type JudgeNeeds, READY, type ReadyCheck, readyJudge, type ReadyJudge, readyModelJudges } from './ready.ts'
 export { JUDGE_ROLE, judgementsOf, judgeNeedsKnown, judgeOf, missingFor, type AnyJudge, type Judgement, type ModelJudge, type ProgramJudge } from './resolve.ts'

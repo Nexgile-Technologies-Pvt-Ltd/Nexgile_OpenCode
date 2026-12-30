@@ -106,7 +106,7 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
         ? measurement?.projectId && <SecondaryButton onClick={stop} disabled={busy !== null} data-stop-measuring="">{t('studio.judges.measure.stop')}</SecondaryButton>
         : <PrimaryButton onClick={() => setDialog('measure')} disabled={marked === 0} data-measure="">{t('studio.judges.measure.button')}</PrimaryButton>)}
     >
-      <p className="text-label-sm text-secondary">{t(judge.isReady ? 'studio.judges.people.aboutReady' : 'studio.judges.people.about', { enough: formatNumber(ENOUGH_MARKS) })}</p>
+      <p className="text-label-sm text-secondary">{judge.isReady ? value && t('studio.judges.people.aboutReady', { number: formatNumber(answers.filter(({ isReady }) => isReady).length) }) : t('studio.judges.people.about', { enough: formatNumber(ENOUGH_MARKS) })}</p>
       {error !== null && <><Refused error={error} /><SecondaryButton onClick={again} className="w-fit">{t('common.retry')}</SecondaryButton></>}
       {!value && error === null && <LoadingRows label={t('studio.judges.people.reading')} />}
       <SaidHere>{measurement && isRunning && <Running measurement={measurement} />}</SaidHere>
@@ -155,7 +155,7 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
         </table>
       ))}
       {shown.length > most && <SecondaryButton onClick={() => setMost(most + 100)} className="w-fit" data-more-answers="">{t('studio.judges.list.more', { shown: formatNumber(most), all: formatNumber(shown.length) })}</SecondaryButton>}
-      {dialog === 'add' && value && <AddAnswers client={client} orgId={orgId} judgeId={judge.id} onClose={() => setDialog(null)} onAdded={(count) => { setDialog(null); onSay(t('studio.judges.did.added', { count, number: formatNumber(count) })); again() }} />}
+      {dialog === 'add' && value && <AddAnswers client={client} orgId={orgId} judgeId={judge.id} looksAt={judge.looksAt} onClose={() => setDialog(null)} onAdded={(count) => { setDialog(null); onSay(t('studio.judges.did.added', { count, number: formatNumber(count) })); again() }} />}
       {dialog === 'measure' && value && (
         <Measure client={client} params={params} orgSlug={orgSlug} judge={judge} places={value.places} last={measurement} answers={answers.filter(({ mark, markIsOld }) => mark !== null && !markIsOld).length} onClose={() => setDialog(null)} onStarted={() => { setDialog(null); again() }} />
       )}

@@ -43,6 +43,10 @@ export interface Texts {
   told?: string
   read?: string
   known?: string
+  facts?: string
+  talk?: string
+  calls?: string
+  searches?: string
 }
 /** By the id of the answer: what the judge said each time. */
 export type Reasons = Record<string, string[]>
@@ -58,7 +62,7 @@ const aboutOf = (name: string, text: string): About => ({ name, excerpt: [...tex
 
 /** The answers of the program for a ready judge, with the marks for this version of it: two versions can count in another way. */
 const readyAnswers = (of: db.Of, version: number): MarkedAnswer[] => (of.ready === null ? [] : markedAnswers(of.ready as ReadyJudgeId, version))
-const textsOf = ({ answer, input, told, read, known }: MarkedAnswer): Texts => ({ text: answer, input, told, read, known })
+const textsOf = ({ answer, input, told, read, known, seen }: MarkedAnswer): Texts => ({ text: answer, input, told, read, known, ...seen })
 
 /** How a judge counts, as far as a comparison needs it. */
 const scaleOf = ({ kind, most }: StudioJudgeCounts): JudgeScale => (kind === 'points' || kind === 'levels' ? ({ [kind]: Array.from({ length: most }, String) } as unknown as JudgeScale) : (kind as 'yes_no' | 'percent'))
@@ -112,8 +116,8 @@ export async function getAnswer(env: JudgeEnv, tx: OrgTx, id: string, answerId: 
   const row = ready || !/^[0-9a-f-]{36}$/.test(answerId) ? null : await db.findAnswer(tx, of, answerId)
   if (!ready && !row) throw noAnswer()
   const answer = ready ? readyAnswer(counts, last?.results ?? null, ready) : await answerOf(env, tx, counts, last?.results ?? null, row!)
-  const { text, input = null, told = null, read = null, known = null } = ready ? textsOf(ready) : await textsAt(env, tx, of, answerId)
-  return { answer, text, input, told, read, known, said: answer.judged ? await saidTo(env, tx, last!, answerId) : [] }
+  const { text, input = null, told = null, read = null, known = null, facts = null, talk = null, calls = null, searches = null } = ready ? textsOf(ready) : await textsAt(env, tx, of, answerId)
+  return { answer, text, input, told, read, known, facts, talk, calls, searches, said: answer.judged ? await saidTo(env, tx, last!, answerId) : [] }
 }
 
 async function textsAt(env: JudgeEnv, tx: OrgTx, of: db.Of, answerId: string): Promise<Texts> {

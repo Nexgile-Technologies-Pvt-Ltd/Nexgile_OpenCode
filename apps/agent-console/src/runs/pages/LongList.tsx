@@ -7,9 +7,10 @@ const FIRST = 200
 const LAST = 20
 
 /** A list of any length. A long one shows its beginning and its end, and more on request, so that the page stays quick. */
-export function LongList<T>({ items, keyOf, isWhole = false, className, children }: { items: readonly T[]; keyOf(item: T): string | number; isWhole?: boolean; className?: string; children(item: T, before: T | undefined): ReactNode }) {
+export function LongList<T>({ items, keyOf, isWhole = false, upTo = 0, className, children }: { items: readonly T[]; keyOf(item: T): string | number; isWhole?: boolean; /** So many of the first ones are there in any case. */ upTo?: number; className?: string; children(item: T, before: T | undefined): ReactNode }) {
   const { t } = useTexts()
-  const [shown, setShown] = useState(FIRST)
+  const [asked, setShown] = useState(FIRST)
+  const shown = Math.max(asked, upTo)
   const isCut = !isWhole && items.length > shown + LAST
   const row = (item: T, index: number): ReactNode => <Fragment key={keyOf(item)}>{children(item, items[index - 1])}</Fragment>
   if (!isCut) return <ol className={className}>{items.map(row)}</ol>
