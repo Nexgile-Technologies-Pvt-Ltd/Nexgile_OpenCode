@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CodeVerdict, RuleVerdictCounts, RuleVerdictReason, RuleVerdictState } from '@nexgile/platform-client'
 import type { RuleCourse } from '@nexgile/spec-model/rule-verdicts'
+import type { WorkModel } from '../recovery/step-models.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 export type VerdictState = 'check' | 'rewrite' | 'agrees' | 'person' | 'decided' | 'skipped'
@@ -213,18 +214,20 @@ export interface VerdictJobRow {
   costUsd: number | null
   answered: number
   error: string | null
+  /** TIM-3: the model that was given to it; null: the default. */
+  model: WorkModel | null
   createdAt: Date
   endedAt: Date | null
 }
 
 const JOB = (tx: OrgTx) => tx.fragment`
-  id, run_id as "runId", project_id as "projectId", agent_job_id as "agentJobId", kind, verdict_ids::text[] as "verdictIds", max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd", answered, error,
+  id, run_id as "runId", project_id as "projectId", agent_job_id as "agentJobId", kind, verdict_ids::text[] as "verdictIds", max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd", answered, error, model,
   created_at as "createdAt", ended_at as "endedAt"`
 
-export async function insertVerdictJob(tx: OrgTx, job: Pick<VerdictJobRow, 'id' | 'runId' | 'projectId' | 'kind' | 'verdictIds' | 'maxCostUsd'> & { agentJobId: string }, at: Date): Promise<void> {
+export async function insertVerdictJob(tx: OrgTx, job: Pick<VerdictJobRow, 'id' | 'runId' | 'projectId' | 'kind' | 'verdictIds' | 'maxCostUsd' | 'model'> & { agentJobId: string }, at: Date): Promise<void> {
   await tx.named('specs.rule_verdicts.job_insert')`
-    insert into rule_verdict_jobs (id, org_id, project_id, run_id, agent_job_id, kind, verdict_ids, max_cost_usd, created_at)
-    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.agentJobId}, ${job.kind}, ${uuidArray(job.verdictIds)}::uuid[], ${job.maxCostUsd}, ${at})`
+    insert into rule_verdict_jobs (id, org_id, project_id, run_id, agent_job_id, kind, verdict_ids, max_cost_usd, model, created_at)
+    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.agentJobId}, ${job.kind}, ${uuidArray(job.verdictIds)}::uuid[], ${job.maxCostUsd}, nullif((${{ v: job.model }}::jsonb) -> 'v', 'null'::jsonb), ${at})`
 }
 
 /** The work that this agent job is, while it is not over. */

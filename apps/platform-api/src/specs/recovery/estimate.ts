@@ -55,12 +55,12 @@ const RULES_MEASURED_FROM = 20
  * OLD-3: the cost with that of checking rules: of those that wait (`open`), at what one cost until now (`ended`: jobs, the rules
  * they were asked about, and their cost), and of those that the areas left will bring, as much more as it was until now.
  */
-export function withChecks(estimate: RecoveryEstimate, spentUsd: number, checks: { open: number; ended: { rules: number; costUsd: number }; /** The run has no areas. */ only?: boolean }): RecoveryEstimate {
-  const { open, ended } = checks
+export function withChecks(estimate: RecoveryEstimate, spentUsd: number, checks: { open: number; ended: { rules: number; costUsd: number }; /** The run has no areas. */ only?: boolean; /** TIM-3: of one rule, by the models of the run. */ assumed?: Record<'low' | 'high', number> }): RecoveryEstimate {
+  const { open, ended, assumed = ASSUMED_RULE } = checks
   const isMeasured = ended.rules >= RULES_MEASURED_FROM && ended.costUsd > 0
   const rate = ended.costUsd / Math.max(1, ended.rules)
   // a rule that is wrong is read once more at least
-  const one = isMeasured ? { low: rate, high: rate * 2.5 } : ASSUMED_RULE
+  const one = isMeasured ? { low: rate, high: rate * 2.5 } : assumed
   const written = spentUsd - ended.costUsd
   const share = isMeasured && written > 0 ? ended.costUsd / written : 0
   const of = (usd: number, each: number) => cents(spentUsd + (usd - spentUsd) * (1 + share) + open * each)

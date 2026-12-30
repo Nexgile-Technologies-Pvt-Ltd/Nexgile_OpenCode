@@ -273,7 +273,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
 
 /** The first family that is open: something to begin with. */
 function firstChoice(tree: RecoveryTree, features: readonly RecoveryFeature[], model: ModelChoice): string[] {
-  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, shared: 0, model })
+  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, factors: tree.factors, shared: 0, model })
   return first ? [first.id] : []
 }
 

@@ -331,7 +331,7 @@ export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
  * the plan. `code_unavailable`: the workspace could not get the one repository that the answer had to read (an area of a
  * long recovery run). `context_full`: what the agent read left the model no room for an answer.
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full', 'model_away'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */

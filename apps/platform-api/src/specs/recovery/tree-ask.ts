@@ -26,6 +26,7 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { RECOVERY_FLAG, said } from './service.ts'
+import { modelByStep } from './step-models.ts'
 import { readRun, type RunRow } from './store.ts'
 import { contextOf, isOpen, openTree, refused, storeTree } from './tree-service.ts'
 import { endAsk, insertAsk, readAskOfJob, readFeatures, setAskJob } from './tree-store.ts'
@@ -106,6 +107,7 @@ export function treeAskKind(envOf: () => TreeAskEnv): AgentJobKind {
   return {
     kind: TREE_ASK_KIND,
     automatable: false,
+    modelOf: modelByStep('tree'),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])

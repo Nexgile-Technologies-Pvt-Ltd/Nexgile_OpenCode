@@ -7,6 +7,7 @@ import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, Recover
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { RunMap } from './run-map.ts'
+import type { AwayModel, RunModels } from './step-models.ts'
 
 export interface RunRow {
   id: string
@@ -41,8 +42,12 @@ export interface RunRow {
   dayTold: boolean
   /** WHL-2: one higher with each change of the tree (tree-store.ts); 0: the run has none, and works through areas. */
   treeVersion: number
-  /** How hard the work is, as the person who approved the tree said it. */
+  /** How hard the work is, as a person said it; null: the run is from before there were words, and takes the default model (step-models.ts). */
   modelWord: ModelWord | null
+  /** TIM-3: the models that it began with, those that it waits for, and whether a weaker one may do their work meanwhile. */
+  models: RunModels | null
+  away: AwayModel[]
+  mayBeWeaker: boolean
   /** DGN-1: how far it is with the map of the system (`readRunMap` has all of it); null: it draws none. */
   mapState: RunMap['state'] | null
   createdAt: Date
@@ -92,7 +97,7 @@ export interface AreaRow {
 
 const RUN = (tx: OrgTx) => tx.fragment`
   id, project_id as "projectId", kind, way, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
-  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", map ->> 'state' as "mapState", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
+  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", models, away, may_be_weaker as "mayBeWeaker", map ->> 'state' as "mapState", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
 export async function readRuns(tx: OrgTx, projectId: string, limit: number): Promise<RunRow[]> {
@@ -116,10 +121,10 @@ export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: stri
 }
 
 /** Adds the run unless the project has one that has not ended. */
-export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'way' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean }): Promise<boolean> {
+export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'way' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean } & Partial<Pick<RunRow, 'modelWord' | 'mayBeWeaker'>>): Promise<boolean> {
   const rows = await tx.named('specs.recovery.run_insert')<{ id: string }>`
-    insert into recovery_runs (id, org_id, project_id, kind, way, started_by, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, budget_usd, created_by, created_at, updated_at)
-    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.way ?? 'areas'}, ${run.way === 'tree' ? run.createdBy : null}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
+    insert into recovery_runs (id, org_id, project_id, kind, way, started_by, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, budget_usd, model_word, may_be_weaker, created_by, created_at, updated_at)
+    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.way ?? 'areas'}, ${run.way === 'tree' ? run.createdBy : null}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.modelWord ?? null}, ${run.mayBeWeaker ?? false}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
     on conflict (org_id, project_id) where ended_at is null do nothing
     returning id`
   return rows.length > 0
@@ -129,7 +134,7 @@ export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'w
 export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.run_update')`
     update recovery_runs set state = ${run.state}, pause = ${run.pause}, error = ${run.error}, budget_usd = ${run.budgetUsd}, area_max_usd = ${run.areaMaxUsd}, spent_usd = ${run.spentUsd}, started_by = ${run.startedBy}, failures = ${run.failures}, ready_told_at = ${run.readyToldAt}, budget_told_usd = ${run.budgetToldUsd},
-      day_told = ${run.dayTold}, model_word = ${run.modelWord}, read_at = ${run.readAt}, started_at = ${run.startedAt}, ended_at = ${run.endedAt}, updated_at = ${at}
+      day_told = ${run.dayTold}, model_word = ${run.modelWord}, models = nullif((${{ v: run.models }}::jsonb) -> 'v', 'null'::jsonb), away = (${{ v: run.away }}::jsonb) -> 'v', may_be_weaker = ${run.mayBeWeaker}, read_at = ${run.readAt}, started_at = ${run.startedAt}, ended_at = ${run.endedAt}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${run.id}`
 }
 

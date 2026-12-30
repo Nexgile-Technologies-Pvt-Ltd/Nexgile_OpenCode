@@ -3,7 +3,7 @@
  * service that keeps a tree in memory by the rules of the real one (`apps/platform-api/src/specs/recovery/tree-service.ts`).
  */
 import { RECOVERY_TREE_LIMITS as L, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeDifference } from '@nexgile/platform-client'
-import { ASSUMED_TREE_RATES, changeTree, chosenBranches, treeCount, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
+import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { AT, run, SHOP } from './fixtures'
 
@@ -78,6 +78,8 @@ export const tree = (over: Partial<RecoveryTree> = {}): RecoveryTree => {
     count: treeCount(features, { leftOut, shared }),
     closed: 0,
     rates: ASSUMED_TREE_RATES,
+    factors: TREE_MODEL_FACTORS,
+    mayBeWeaker: false,
     model: 'recommended',
     budgetUsd: 25,
     spentUsd: 0,

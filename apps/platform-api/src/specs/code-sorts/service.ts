@@ -29,6 +29,7 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import { projectRepositories } from '../design-docs/project-repositories.ts'
 import { peopleOf } from '../parity/reads.ts'
+import { sortingModel } from '../recovery/step-models.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
@@ -234,7 +235,7 @@ async function sortsJson(tx: OrgTx, sorts: readonly SortRow[], viewer: CodeSorts
         (r): CodeSortRepository => ({ id: r.repositoryId, fullName: r.fullName, state: r.state, error: r.error, commitSha: r.commitSha, files: r.files, unreadable: r.unreadable, truncated: r.truncated, unknown: r.unknown, pieces: pieces.get(r.id) ?? 0, readAt: iso(r.readAt) }),
       ),
       ...numbers,
-      estimate: numbers.waiting.pieces === 0 ? null : estimateOf(await looksLeft(tx, sort.id), await jobCosts(tx, sort.id), await tokenPrice(tx)),
+      estimate: numbers.waiting.pieces === 0 ? null : estimateOf(await looksLeft(tx, sort.id), await jobCosts(tx, sort.id), await tokenPrice(tx, await sortingModel(tx, sort.projectId))),
       allowed: !may
         ? []
         : [

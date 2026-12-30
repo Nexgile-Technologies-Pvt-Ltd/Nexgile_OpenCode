@@ -55,7 +55,7 @@ import {
   type SpecAgentJobStart,
   type SpecAgentJobStop,
 } from '@nexgile/shared/specs'
-import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
+import { saysModelAway, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_MODEL_AWAY, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
@@ -408,6 +408,13 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       if (cost >= req.maxCostUsd) void stop('cost_limit')
     }, pollMs)
     const deadline = setTimeout(() => void stop('timeout'), req.timeoutMs)
+    /** TIM-3: the last request to the model was not answered. */
+    let modelAway = false
+    const offErrors = sessions.onSessionActivity(sessionId, (event) => {
+      const e = (event ?? {}) as { type?: string; error?: { code?: unknown } }
+      if (e.type === 'typed_error') modelAway = saysModelAway(e.error?.code)
+      else if (e.type === 'text_delta') modelAway = false
+    })
 
     void (async () => {
       let reply: string | undefined
@@ -429,13 +436,14 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       } finally {
         clearInterval(poll)
         clearTimeout(deadline)
+        offErrors()
       }
       const usage = usageOf(sessions, sessionId, req.model)
       end(usage)
       let result: SpecAgentJobResult
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
       if (stopReason) result = { jobId: req.jobId, sessionId, ok: false, error: stopReason, usage }
-      else if (failure !== undefined || reply === undefined) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: failureDetail(failure), usage }
+      else if (failure !== undefined || reply === undefined) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: modelAway ? SPEC_AGENT_MODEL_AWAY : failureDetail(failure), usage }
       else if (reply.length > SPEC_AGENT_RAW_REPLY_MAX_CHARS) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: 'reply_too_large', usage }
       else result = { jobId: req.jobId, sessionId, ok: true, reply, usage }
       if (checkout) result.checkout = { commit: checkout.commit }

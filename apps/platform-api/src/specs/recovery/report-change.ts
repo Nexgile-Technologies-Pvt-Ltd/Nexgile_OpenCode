@@ -33,6 +33,7 @@ import { changeJobs, pagesOfLine, REPORT_CHANGE_KIND } from './report-change-vie
 import { lineSeen } from './report-decide.ts'
 import { hasReport, reportLines, reportRefused, sideText, type ReportLine } from './report.ts'
 import type { WeighEnv } from './report-weigh.ts'
+import { modelByStep } from './step-models.ts'
 import { readRun, type RunRow } from './store.ts'
 
 /** Decisions that one job writes on a page. */
@@ -61,7 +62,7 @@ export async function changePage(env: WeighEnv, tx: OrgTx, projectId: string, ru
     return job !== undefined && l.decided?.text && job.waiting > 0 && job.by === userId && job.documentId === body.documentId
   })
   const same = [line, ...again].slice(0, DECISIONS)
-  const job = await createAgentJobWith(env.jobs(), tx, { projectId, kind: REPORT_CHANGE_KIND, reportChange: { runId, documentId: body.documentId, same: same.map((l) => l.same) }, requestedBy: userId, source: 'person' })
+  const job = await createAgentJobWith(env.jobs(), tx, { projectId, kind: REPORT_CHANGE_KIND, reportChange: { runId, documentId: body.documentId, same: same.map((l) => l.same) }, requestedBy: userId, source: 'person', ...(run.modelWord ? { model: run.modelWord } : {}) })
   await setLineChanges(tx, projectId, [line], job.id, new Date(env.jobs().now()))
   return run
 }
@@ -106,6 +107,7 @@ export function reportChangeKind(envOf: () => WeighEnv): AgentJobKind {
   return {
     kind: REPORT_CHANGE_KIND,
     automatable: false,
+    modelOf: modelByStep('change_page'),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])

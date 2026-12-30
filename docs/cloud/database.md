@@ -2222,6 +2222,10 @@ The base tables:
   `area_limit`: what the agent and people said of one line of a report, once for all runs of the project (`same_key`), so that nobody decides a thing twice: what
   it costs when it is wrong, whom somebody asked, and what a person decided. `files` are the files of Knowledge that the line rests on: an export has no row of a line
   from a file that is closed to who asks. `recovery_runs` gets `report`: how the run ended, and how far the agent is with the order. Expand only.
+- `0604_recovery_models.sql` (TIM-3, [which model does what](../specs/recovery-runs.md#which-model-does-what)) adds `recovery_runs.models` (the models that a run
+  began with), `away` (those that it waits for, with since when and when they are asked again) and `may_be_weaker`, the pause `model_away`, and `model` to
+  `recovery_jobs`, `recovery_readings` and `rule_verdict_jobs`: which model did this piece of work, and for which one it stood in. Null is the default model, as
+  in every run from before. Expand only, no new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -78,7 +78,7 @@ import { readSkillFrontMatter, skillInstructionsOf, skillRuleActionOfKind } from
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
-import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_MODEL_AWAY, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import { agentChatAskedToWriteLines, agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
 import { SPEC_AGENT_HELPER_PROMPT_MAX_CHARS, type SpecAgentChatHelpers, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -124,7 +124,7 @@ import { recordAnswerUses } from '../skill-uses/record.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { helpersAtOnce } from './helpers.ts'
-import { choiceOfChat, connectionOfTurn, modelByWord, quickModelOf, type NamedModel, type TurnConnection } from './models.ts'
+import { choiceOfChat, connectionOfTurn, modelByWord, namedModel, quickModelOf, type NamedModel, type TurnConnection } from './models.ts'
 import { isWritingTool, readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, firstTurnPart, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
 import { TurnSteps, writeProgress } from './steps.ts'
@@ -133,7 +133,8 @@ import { beat, beginAfterWait, costMore, isAtWork, ofPart, WORK_BEAT_MS } from '
 import { titlesLeft } from './written-pages.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
-import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
+import { isStillOffered, MODEL_AWAY } from '../recovery/step-models.ts'
+import { LEASE_RENEW_MS, modelOfAnswer, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { hasGoals } from '../goals/store.ts'
 import { hasPlaces } from '../places/store.ts'
@@ -152,7 +153,7 @@ import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
-import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import { withCases } from '../requirement-cases/agent.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
@@ -454,7 +455,10 @@ async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: A
     async (tx): Promise<TurnConnection> => {
       // LIV-6: a summary is short work that a small model does; without one the default writes it
       const quick = turn.summary ? await quickModelOf(tx, turn.projectId, env.flagEnabled('specs.model_words', { orgId: turn.orgId, userId: turn.userId })) : null
-      if (quick) return { named: quick, fallback: false, model: await modelOfConnection(tx, quick.llmConnection) }
+      // TIM-3: the answer of a long run has the model of its step
+      const given = turn.recovery ? await modelOfAnswer(tx, turn.messageId) : null
+      const one = given ? namedModel(given) : quick
+      if (one) return { named: one, fallback: false, model: await modelOfConnection(tx, one.llmConnection) }
       const choice = turn.recovery || turn.summary ? null : choiceOfChat(await readChat(tx, turn.chatId))
       const bySkill = choice || turn.recovery || turn.summary ? null : await modelOfSkill(env, tx, turn)
       return connectionOfTurn(tx, turn.projectId, choice, {
@@ -899,6 +903,9 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       if (!chat || chat.deletedAt || !project || !work) return { kind: 'gone', detail: 'project_or_chat_gone' }
       const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
       if (!allowed.includes('document.edit')) return { kind: 'gone', detail: 'no_access' }
+      const given = await modelOfAnswer(tx, turn.messageId)
+      // it waited in line, and an admin took the model away meanwhile
+      if (given && !(await isStillOffered(tx, project.id, given))) return { kind: 'gone', detail: MODEL_AWAY }
       const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
@@ -1207,7 +1214,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     if (p.kind === 'final') return
     if (p.kind === 'gone') {
       env.logger.info('Ask the agent turn ended before it started', { event: 'specs.agent_chat.turn_gone', org_id: turn.orgId, chat_id: turn.chatId, detail: p.detail })
-      return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
+      return void (await end({ status: 'failed', errorCode: p.detail === MODEL_AWAY ? MODEL_AWAY : 'turn_failed' }))
     }
     // the project's agent workspace, made on its first job or chat (owned by the project's owner, with its repositories);
     // BRN-4: or the one of the repositories the person may read
@@ -1604,10 +1611,12 @@ function quotesOf(e: SpecAgentChatEvent): FinishTurnInput['quotes'] {
 }
 
 /** The final state an `error` event gives the answer. */
-function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
+function endOfError(e: SpecAgentChatEvent, turn: AgentChatTurnStart): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
   const common = { usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true }
   if (e.error === 'canceled') return { status: 'canceled', ...common }
   if (e.error === 'cost_limit' || e.error === 'timeout' || e.error === 'context_full') return { status: 'failed', errorCode: e.error, ...common }
+  // TIM-3: a long run waits for its model; a person asks again
+  if (turn.recovery && e.detail === SPEC_AGENT_MODEL_AWAY && fullDepthOf(turn.orgId)) return { status: 'failed', errorCode: MODEL_AWAY, ...common }
   return { status: 'failed', errorCode: 'turn_failed', ...common }
 }
 
@@ -1833,7 +1842,7 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       const quotes = quotesOf(e)
       return void (await finish({ status: 'done', text: e.text ?? '', usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true, ...(e.partOver === true ? { partOver: true } : {}), ...(commits ? { commits } : {}), ...(quotes ? { quotes } : {}) }))
     }
-    return void (await finish(endOfError(e)))
+    return void (await finish(endOfError(e, turn)))
   }
 }
 

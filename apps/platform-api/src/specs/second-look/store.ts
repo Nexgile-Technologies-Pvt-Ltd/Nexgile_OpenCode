@@ -86,6 +86,8 @@ export interface LookJob {
   createdAt: Date
   finishedAt: Date | null
   costUsd: number
+  /** The one that worked on it. */
+  model: string | null
 }
 
 export interface LookWithResult extends LookJob {
@@ -94,7 +96,7 @@ export interface LookWithResult extends LookJob {
 
 const JOB = (tx: OrgTx) => tx.fragment`
   j.id, j.project_id as "projectId", j.status, j.error_code as "errorCode", j.requested_by as "requestedBy", left(u.display_name, 200) as "requestedByName", j.created_at as "createdAt", j.finished_at as "finishedAt",
-  coalesce(j.cost_usd, 0)::float8 as "costUsd"`
+  coalesce(j.cost_usd, 0)::float8 as "costUsd", regexp_replace(j.model, '^pi/', '') as model`
 
 /** The newest look at a feature, whatever became of it. */
 export async function newestLook(tx: OrgTx, documentId: string): Promise<LookJob | null> {

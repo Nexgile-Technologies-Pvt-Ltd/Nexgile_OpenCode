@@ -210,6 +210,11 @@ export const RecoveryTreeRates = z.strictObject({
 })
 export type RecoveryTreeRates = z.infer<typeof RecoveryTreeRates>
 
+/** TIM-3: what a word does to the cost and the time of a requirement, compared with `rates`, which are those of Strong: from what the models behind it cost. */
+const WordFactor = z.strictObject({ usd: z.number().min(0), minutes: z.number().min(0) })
+export const RecoveryTreeFactors = z.strictObject({ recommended: WordFactor, strong: WordFactor, quick: WordFactor })
+export type RecoveryTreeFactors = z.infer<typeof RecoveryTreeFactors>
+
 /** What somebody asked the agent for in words, and what became of it. */
 export const RecoveryTreeAsk = z.strictObject({
   id: Id,
@@ -246,8 +251,11 @@ export const RecoveryTree = z.strictObject({
   shared: z.array(RecoveryTreeShared).max(L.shared),
   count: RecoveryTreeCount,
   rates: RecoveryTreeRates,
+  factors: RecoveryTreeFactors,
   /** How hard the work is, as the person who approves says it. */
   model: ModelWordChoice,
+  /** TIM-3: a weaker model may do the work while the one for a step is away. */
+  mayBeWeaker: z.boolean(),
   budgetUsd: z.number().min(0).nullable(),
   spentUsd: z.number().min(0),
   /** The newest thing that somebody asked the agent for; null: nobody did. */
@@ -308,6 +316,7 @@ export const ApproveRecoveryTreeBody = z.strictObject({
   /** Only these features first, each with everything under it and the ones above it; all of them when absent. */
   only: z.array(Id).min(1).max(L.features).optional(),
   model: ModelWordChoice.optional(),
+  mayBeWeaker: z.boolean().optional(),
   /** The most that the run may cost; only an admin of the project may say it (403 `forbidden`). */
   budgetUsd: z.number().min(RECOVERY_LIMITS.budgetMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).multipleOf(0.01).optional(),
 })

@@ -81,7 +81,7 @@ const guides = repositories.flatMap((r) => guidesOf(r.id, r.files as never, () =
 const code = codeParts(repositories.map((r) => ({ id: r.id, code: r.code })))
 const papers = documentParts([...documents, ...guides])
 let position = 0
-const row = (kind: ReadingKind, repositoryId: string | null, part: ReadingPart): ReadingRow => ({ id: `r${++position}`, runId: 'run', projectId: 'project', position, kind, repositoryId, commitSha: null, part, state: 'waiting', tries: 0, agentJobId: null, maxCostUsd: null, costUsd: 0, answer: null, error: null, startedAt: null, endedAt: null })
+const row = (kind: ReadingKind, repositoryId: string | null, part: ReadingPart): ReadingRow => ({ id: `r${++position}`, runId: 'run', projectId: 'project', position, kind, repositoryId, commitSha: null, part, state: 'waiting', tries: 0, agentJobId: null, maxCostUsd: null, costUsd: 0, model: null, answer: null, error: null, startedAt: null, endedAt: null })
 const rows: ReadingRow[] = [
   ...code.parts.map((p) => row('code', p.repositoryId, { files: p.files, ...(p.rest.length > 0 ? { rest: p.rest } : {}), isWhole: code.isWhole })),
   ...papers.parts.map((pieces) => row('documents', null, { pieces })),

@@ -20,12 +20,14 @@ import { ApiError } from '../../http/errors.ts'
 import { findLiveProject } from '../authz.ts'
 import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
 import { isWaiting, linesOfRun, pointsOf, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
 import { minutesOf, peopleOfFiles, readReportLines, readRunReport, runBefore, type ReportLineRow, type RunReportRow } from './report-store.ts'
+import { whatModelsDid } from './run-models.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readAreas, readRepositories, readRun, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures, readBeside, readFeatures } from './tree-store.ts'
@@ -276,6 +278,7 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
   }
   const criteria = sum('criteria')
   const spent = run.spentUsd
+  const models = fullDepthOf(tx.orgId) ? await whatModelsDid(tx, run.id) : []
   return {
     runId: run.id,
     projectId: run.projectId,
@@ -296,6 +299,7 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
       waiting: there.filter((p) => p.documentId === null).length,
       gone: pages.length - there.length,
     },
+    ...(models.length > 0 ? { models } : {}),
     checked: (await countVerdicts(tx, [run.id])).get(run.id) ?? null,
     missing: await missingOf(tx, run, viewer.userId, all),
     leftOut: await leftOutOf(tx, run, areas),
