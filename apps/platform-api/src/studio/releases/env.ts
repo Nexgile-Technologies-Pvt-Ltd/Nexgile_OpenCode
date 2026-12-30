@@ -9,9 +9,9 @@ export interface ReleaseEnv extends StudioEnv {
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
   notifier: Notifier
-  /** Whether the organisation can say who answers for its agents (`studio.gaps.lib`): without it no release asks for that. */
+  /** Whether the organisation can say who answers for its agents (`studio.gaps.lib`): without it no release asks for that. Whoever turns the part off is not rid of the rule (`FlagService.holds`). */
   namesOwners: (orgId: string) => boolean
-  /** Whether the organisation has numbers with one meaning (`studio.gaps.dat`): without it no release looks at their known answers. */
+  /** Whether the organisation has numbers with one meaning (`studio.gaps.dat`): without it no release looks at their known answers. The same holds here. */
   asksKnownAnswers: (orgId: string) => boolean
   /** Whether the files of a published release can be signed again with the report of newer tests (`studio.gaps.cnx`). */
   signsAgain: (orgId: string) => boolean

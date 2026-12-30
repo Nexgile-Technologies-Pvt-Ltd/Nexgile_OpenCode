@@ -47,6 +47,27 @@ On a developer's machine: `bun run agents:dev --features=chat,files` switches bo
 
 Test each part twice: switched on, and switched off. What was written while it was on stays when it is switched off, and is there again when it is on.
 
+## New parts of an organisation
+
+Studio has 17 groups of new parts, such as **Connect systems**. Nexgile opens a group for an organisation, and its Owners and Admins turn it on and off on the page **New parts of Studio**, under **Settings** of the organisation. Everybody else in the organisation sees the same page without buttons.
+
+1. A group that is open has a switch. **Turn on** asks for a reason, which stands in the audit log. The pages of the group are there at once for whoever turned it on, and within a minute for everybody else.
+2. A group that is not open has **Ask for it**. Write in a sentence what you want to do with it. Whoever asked gets a notice and an email when it is open. It is still off then.
+3. **Turn off** says before what stops, and how much of it there is: tokens of programs, a trial that runs, versions that wait for somebody. Nothing is deleted. All of it is there again when the group is on.
+4. Below each group stands who turned it, when and why.
+
+| What you see | Why |
+| --- | --- |
+| "These rules hold all the same" | Rules that somebody made with a part hold for everybody also while your organisation has it off: locks, rules of units, projects that only some people see, the approval of skills, the known answers that a release has to know. Otherwise one person could turn a part off to get around them. To change such a rule, turn the part on |
+| "Somebody turned it meanwhile" | Another Owner or Admin was faster. The page shows how it stands now, and nothing of yours was written |
+| No switch, and "This installation has no place where trials run" | **Trial Runtime** needs a service that whoever runs Studio sets up ([trial-runtime-operators.md](trial-runtime-operators.md)) |
+| "Works once a Runtime is connected" | Most groups work in a Runtime. [Connect one](connect-studio.md), and turn on the parts of the same work there, on its own page [**New parts**](#turn-a-part-on-and-off) |
+| A group that was on is gone from one day to the next | Nexgile closed it. What you chose is kept, and holds again when it is open |
+
+`GET /api/v1/orgs/<id>/studio/parts` lists the groups, also for a program with a token that may read Studio. Only people turn them.
+
+How Nexgile opens a group, and who has what: [the runbook](../runbooks/kill-switches.md#the-new-parts-of-studio).
+
 ## The switches of Studio
 
 Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1959) has a [flag](../cloud/feature-flags.md) of its own in Studio, `studio.gaps.<group>`, beside `studio.enabled`. The group is the three letters of the epic. All are off for everybody:
@@ -55,7 +76,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | Group | What people get | What it needs | How it was tried |
 | --- | --- | --- | --- |
 | `cht` | **[Talk with an agent](try-a-draft.md)**. Write to an agent of a draft before it is released, with two models side by side, and say in the project who may talk with it. | A Runtime that is connected with Studio | Real account, 2026-12-28. With 20 whole conversations with real models of a vendor. |
-| `chn` | **[Teams, Slack and Telegram](channels.md)**. Agents answer where your people write already. Studio prepares the app of each chat program, and an administrator of the Runtime connects it. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. With made-up copies of Teams, Slack and Telegram that refuse what their documents refuse. Not with a real one yet. |
+| `chn` | **[Teams, Slack and Telegram](channels.md)**. Agents answer where your people write already. The Console of the Runtime prepares the app of each chat program, and an administrator connects it there. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. With made-up copies of Teams, Slack and Telegram that refuse what their documents refuse. Not with a real one yet. |
 | `kbs` | **[Knowledge bases](knowledge-bases.md)**. Agents search in collections of documents that a department keeps up to date by itself, and every answer names its place. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. The search with a real model on our own machine. Document systems with made-up services, not with a real account yet. |
 | `dat` | **[Ask databases](questions.md)**. People ask your databases in plain words. You say what the columns mean and who sees which rows, and a program checks every query. | A Runtime that is connected with Studio | Real account, 2026-12-29. With 60 questions to two models of a vendor over a real account, and with six real databases in containers. The warehouses in the cloud were made up. |
 | `cnx` | **[Connect systems](ready-connections.md)**. A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. With made-up services that refuse what the documents of the vendors refuse. Not with a real account yet. |
@@ -77,12 +98,14 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | --- | --- |
 | A route of Studio | Its id under the group in `STUDIO_GAPS` (`apps/platform-api/src/flags/registry.ts`). While the group is off it answers 403 `feature_disabled` |
 | Other work of the platform | `flags.isEnabled('studio.gaps.cht', { orgId, userId })` |
+| A rule that somebody makes with the group, and that binds others: a lock, an approval by a second person | `flags.holds('studio.gaps.org', { orgId })` where it is enforced. It holds also while the organisation has the group off itself. Count it under `holds` in `apps/platform-api/src/studio/parts/stops.ts` |
+| Work of the group that rests while it is off | Count it under `stops` in the same file: whoever turns the group off reads it first |
 | A page or a button | `useGap('cht', orgId)` of `apps/web/src/studio/gaps.ts`. It is off until the platform has said that the group is on |
 | What the format of a package gets: a kind of file, a kind of step, a field, a word of a field, one of several forms of a place, a function of an expression | Its group in `packages/agent-spec/src/new-parts`. While the group is off, no list and no form of Studio offers it, the code editor neither, and the [assistant](assistant.md#what-is-not-switched-on) does not write it. Where a package has it already, it shows, and can be changed. A test compares the format with what it was before the plan, and names what has no group |
 | A ready project that begins with a new part | `needs: ['cht']` in `packages/agent-spec/src/app-store/ready.ts`. It stands in the store where all of these are on |
 | A test in the browser | `setFlag('studio.gaps.cht', '--allow-org', org.slug)`, as `apps/web/e2e/studio/support/studio.ts` does it for `studio.enabled` |
 
-To switch one on by hand: `bun run admin flags set studio.gaps.cht --enabled true --allow-org <slug> --reason "<text>" --operator <email>` ([the runbook](../runbooks/kill-switches.md)).
+To open one for an organisation, so that its Owners and Admins can turn it on: `bun run admin studio open cht --org <slug> --reason "<text>" --operator <email>`. To turn it on for them: `bun run admin flags set studio.gaps.cht --enabled true --allow-org <slug> --reason "<text>" --operator <email>` ([the runbook](../runbooks/kill-switches.md#the-new-parts-of-studio)).
 
 A flag says what Studio offers, and never what a package may hold: a package with a new step can be opened, checked, compared and released where the group is off.
 

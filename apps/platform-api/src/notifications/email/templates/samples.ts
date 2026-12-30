@@ -229,6 +229,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'studio.rules.waits': { number: 9, actorName: 'Ada Admin' },
   'studio.rules.decided': { number: 9, actorName: 'Olivia Owner', what: 'signed' },
   'studio.agents.nobody': { personName: 'Kim Example', count: 4 },
+  'studio.part.opened': { part: 'hst', name: 'Trial Runtime' },
   'studio.unit.no_administrator': { unitId: '0197a000-0000-7000-8000-000000000055', name: 'Finance', personName: 'Kim Example' },
   'studio.trial.ends': { trialId: '0197a000-0000-7000-8000-000000000056', endsAt: '2027-01-11T09:30:00.000Z' },
   'studio.given.decided': { givenId: '0197a000-0000-7000-8000-000000000057', name: 'Late delivery', number: 3, what: 'approved' },

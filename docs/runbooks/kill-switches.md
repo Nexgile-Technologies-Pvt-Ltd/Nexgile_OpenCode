@@ -2899,8 +2899,8 @@ Not kill switches: the rollout of the new parts of Studio, one flag for each epi
 [ADR 0037](../adr/0037-studio-without-gaps.md), [what each one is](../agents/new-parts.md#the-switches-of-studio)). Off by default
 everywhere, until the test walk of the epic. Each counts only where `studio.enabled` is on too. The groups: `cht`, `chn`, `kbs`, `dat`, `cnx`, `fil`, `mdl`, `saf`, `qua`, `obs`, `org`, `opn`, `flw`, `sbx`, `lib`, `mem`, `hst`.
 
-- **To offer one**: to one organisation, `set studio.gaps.cht --enabled true --allow-org <slug>`; to everyone,
-  `set studio.gaps.cht --enabled true --percent 100`.
+- **To offer one**: open it, and the Owners and Admins of the organisation turn it on ([below](#the-new-parts-of-studio)). To turn it on for them:
+  to one organisation, `set studio.gaps.cht --enabled true --allow-org <slug>`; to everyone, `set studio.gaps.cht --enabled true --percent 100`.
 - **When to take it away**: the new part harms data or people. `kill studio.gaps.cht` for everyone, or
   `set studio.gaps.cht --remove-allow-org <slug>` for one organisation.
 - **What people see**: the buttons and pages of the group are gone within a minute, its routes answer 403
@@ -2945,10 +2945,34 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   [units](../agents/units.md)), and making a project
   that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
-  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while it is off, because
-  nobody could unlock, and hold again when it is on and their time is not over.
+  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while you have it off, because
+  nobody could unlock, and hold again when it is on and their time is not over. When the organisation turned the part off itself, its locks still hold: whoever wants to end one turns it on again.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
+
+### The new parts of Studio
+
+The groups above, as an organisation has them (RDY-1, [what its people see](../agents/new-parts.md#new-parts-of-an-organisation)). To **open** a group is
+not to turn it on: its Owners and Admins do that on the page **New parts of Studio**, under Settings. Studio itself has to be on for them (`studio.enabled`).
+
+```bash
+bun run admin studio parts                                  # each group: for how many organisations it is open, how many use it, how many ask for it
+bun run admin studio parts --part cnx                       # who has one group, since when, who turned it and why, and who asks for it
+bun run admin studio parts --org <slug>                     # every group of one organisation
+bun run admin studio open cnx --org <slug> --reason "<text>" --operator <your email>              # for one organisation, or several: --org again
+bun run admin studio open all --environment staging --reason "<text>" --operator <your email>     # every group, for everybody in one environment
+bun run admin studio open cnx --everybody --reason "<text>" --operator <your email>
+bun run admin studio close cnx --org <slug> --reason "<text>" --operator <your email>             # and the same three for whom
+```
+
+- **When somebody asks for a group**: `studio parts` counts them, and `studio parts --part <group>` shows what they want to do with it. Opening it answers
+  them: whoever asked gets a notice and an email, once. If they have left, the Owners and Admins get it.
+- **To take it away from one organisation**: `studio close <group> --org <slug>`. It is off within seconds, whoever turned it on. Where everybody has the group,
+  the organisation is named as the one that has not (`denyOrgs`). What they chose is kept, and holds again once it is open.
+- **To take it away from everybody at once**: `flags kill studio.gaps.<group>`. It wins over everything here, and `studio open` refuses until
+  `flags set studio.gaps.<group> --enabled true`.
+- **What is written down**: each command writes the rules, a `feature_flag_changes` row and `admin.flag_changed`; the audit log of an organisation that was named says
+  it too (`studio.part.opened`). What its own people do stands there as `studio.part.turned` and `studio.part.asked`.
 
 ### studio.given_projects
 

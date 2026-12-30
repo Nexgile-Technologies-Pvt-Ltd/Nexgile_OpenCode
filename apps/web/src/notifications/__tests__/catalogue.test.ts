@@ -47,11 +47,11 @@ describe('the catalogue and its words', () => {
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.trial.ends', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // so are the notes on the pictures (FLW-8)
-    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.trial.ends', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
-    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.trial.ends', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // and the units of an organisation (ORG-3)
     expect(ofStudio({ studio: true, studioOrg: false })).not.toContain('studio.unit.no_administrator')
     // and a trial (HST-1)
@@ -62,12 +62,14 @@ describe('the catalogue and its words', () => {
     expect(ofStudio({ studio: true, studioSaf: false })).toEqual(ofStudio({ studio: true }).filter(type => !type.startsWith('studio.rules.')))
     // and whether an answer out of a table was right (DAT-6)
     expect(ofStudio({ studio: true, studioDat: false })).toEqual(ofStudio({ studio: true }).filter(type => type !== 'studio.answer.not_right'))
-    for (const space of [{ studio: false }, { studio: false, personal: true }, { studio: true, studioHst: false, studioObs: false, studioGiven: false, personal: true }]) expect(ofStudio(space)).toEqual([])
+    for (const space of [{ studio: false }, { studio: false, personal: true }]) expect(ofStudio(space)).toEqual([])
+    // a part that they asked for and that is open now is not on yet, so no switch of it hides the notice (RDY-1)
+    expect(ofStudio({ studio: true, studioHst: false, studioObs: false, studioGiven: false, personal: true })).toEqual(['studio.part.opened'])
     // whoever has a space of their own can have a trial too, and Runtimes; nobody else is there that the other notices speak of
-    expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.trial.ends', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.part.opened', 'studio.trial.ends', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // projects that organisations give to each other (LIB-4)
     expect(ofStudio({ studio: true, studioGiven: false })).toEqual(ofStudio({ studio: true }).filter(type => !type.startsWith('studio.given.')))
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 17)
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 18)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {

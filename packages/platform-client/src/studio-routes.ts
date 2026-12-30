@@ -15,6 +15,7 @@ import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
 import { STUDIO_ALL_RUNTIMES_ROUTES } from './schemas/studio-all-runtimes.ts'
 import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
+import { STUDIO_PART_ROUTES } from './schemas/studio-parts.ts'
 import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { GIVEN_CHECKER_ROUTES, STUDIO_GIVEN_ROUTES } from './schemas/studio-given.ts'
@@ -55,6 +56,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_LOCK_ROUTES,
   ...STUDIO_UNIT_ROUTES,
   ...STUDIO_UNIT_RULE_ROUTES,
+  ...STUDIO_PART_ROUTES,
   ...STUDIO_PIPELINE_ROUTES,
   ...STUDIO_NOTE_ROUTES,
   ...STUDIO_PACKAGES_ROUTES,

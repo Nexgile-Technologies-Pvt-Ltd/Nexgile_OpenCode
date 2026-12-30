@@ -60,6 +60,13 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, unit_id, user_id, group_id, directory_group_id, may, added_by, added_at
       from org_unit_people where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // RDY-1: which new parts the organisation turned on, and which ones it asks for
+  org_studio_parts: {
+    columns: ['org_id', 'part', 'is_on', 'number', 'reason', 'turned_by', 'turned_at', 'asked_for', 'asked_by', 'asked_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_studio_parts')<Row>`
+      select org_id, part, is_on, number, reason, turned_by, turned_at, asked_for, asked_by, asked_at from org_studio_parts
+      where org_id = ${tx.orgId} and (${id(after, 'part')}::text is null or part > ${id(after, 'part')}::text) order by part limit ${limit}`,
+  },
   org_unit_rules: {
     columns: ['org_id', 'unit_id', 'layer', 'number', 'models', 'connections_only', 'connections_not', 'month_usd', 'approver_of_unit', 'content', 'written_by', 'written_at', 'reason', 'limits'],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_unit_rules')<Row>`

@@ -28,10 +28,14 @@ test('there are 31 parts of an area and 17 groups of Studio, and each one says w
   }
 })
 
+test('each group of Studio says what is not there while it is off, before somebody turns it off', () => {
+  for (const [name, { off }] of GROUPS) expect({ name, isSentence: /^[A-Z].{30,}\.$/.test(off), isPlain: !/deleted? .*(row|table)|route|flag/i.test(off) }).toEqual({ name, isSentence: true, isPlain: true })
+})
+
 test('no two of them have the same name or the same sentence', () => {
   for (const words of [
     ...(['en', 'de'] as const).map((language) => PARTS.flatMap(([, { title, does }]) => [title[language], does[language]])),
-    GROUPS.flatMap(([, { title, does }]) => [title, does]),
+    GROUPS.flatMap(([, { title, does, off }]) => [title, does, off]),
   ]) expect(words.filter((one, index) => words.indexOf(one) !== index)).toEqual([])
 })
 

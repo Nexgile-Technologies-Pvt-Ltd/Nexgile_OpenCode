@@ -520,6 +520,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.rules.decided': (payload, words) => studioRulesDetail(payload.what, payload, words),
   'studio.agents.nobody': ({ count, personName: name }, { somebody }) => typeof count === 'number' ? { key: 'web.notifications.inbox.agentsOfNobody', values: { count, name: personName(name, somebody) } } : null,
   'studio.unit.no_administrator': ({ personName: name }, { somebody }) => ({ key: 'web.notifications.inbox.unitOfNobody', values: { name: personName(name, somebody) } }),
+  'studio.part.opened': (payload) => {
+    const name = textOf(payload, 'name')
+    return name ? { key: 'web.notifications.inbox.partOpened', values: { name } } : null
+  },
   'studio.trial.ends': (payload, { locale }) => {
     const date = day(textOf(payload, 'endsAt')?.slice(0, 10), locale)
     return date ? { key: 'web.notifications.inbox.trialEnds', values: { date } } : null

@@ -186,6 +186,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_guest_grants.created_by',
     'org_guest_grants.ended_by',
     'org_guest_settings.updated_by',
+    'org_studio_parts.asked_by',
+    'org_studio_parts.turned_by',
     'org_unit_people.added_by',
     'org_unit_rules.written_by',
     'org_units.created_by',

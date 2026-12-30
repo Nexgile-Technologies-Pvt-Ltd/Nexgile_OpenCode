@@ -702,6 +702,9 @@
   "org_slugs": {
     "optional": true
   },
+  "org_studio_parts": {
+    "optional": true
+  },
   "org_unit_people": {
     "optional": true
   },

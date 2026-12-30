@@ -82,6 +82,8 @@ export interface StudioGroup {
   parts?: readonly AreaPartName[]
   leaves?: string
   tried: { with: TriedWith; on: Tried['on']; how: string }
+  /** What is not there in Studio while it is off, for whoever is about to turn it off. That nothing is deleted, the page says itself. */
+  off: string
   guide: string
 }
 

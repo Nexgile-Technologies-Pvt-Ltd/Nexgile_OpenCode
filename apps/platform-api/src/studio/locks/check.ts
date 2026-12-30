@@ -14,8 +14,9 @@ import { lockJson, openLocks, type LockRow } from './store.ts'
 export interface LocksEnv {
   now: () => number
   /**
-   * Whether locks and the rules of units hold in this organisation (`studio.gaps.org`). While that is off nobody could unlock or change them, so
-   * those that are there rest: they refuse nothing, and hold again when it is on. A lock whose time is over then does not.
+   * Whether locks and the rules of units hold in this organisation (`studio.gaps.org`): while the part is on, and while its Owners and Admins have
+   * it off, who can turn it on again and unlock. Where Nexgile closed the part nobody could, so those that are there rest: they refuse nothing, and
+   * hold again when it is open. A lock whose time is over then does not.
    */
   orgRulesHold: (orgId: string) => boolean
 }

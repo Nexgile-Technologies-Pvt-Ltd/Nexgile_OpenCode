@@ -1458,6 +1458,19 @@ function termFixture(make: (termId: string, p: Awaited<ReturnType<typeof aSpecPr
   }
 }
 
+/** A fixture of a route about the new parts of Studio in A's organisation (RDY-1). */
+function studioPartFixture({ part, body }: { part?: string; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [orgId, userId, reason, wish] = [ctx.orgA.id, ctx.members.A.owner.userId, 'a-secret-reason', 'a-secret-wish']
+      await ctx.world.t.admin`insert into org_studio_parts (org_id, part, is_on, number, reason, turned_by, turned_at) values (${orgId}, 'cnx', false, 1, ${reason}, ${userId}, now()) on conflict do nothing`
+      await ctx.world.t.admin`insert into org_studio_parts (org_id, part, asked_for, asked_by, asked_at) values (${orgId}, 'hst', ${wish}, ${userId}, now()) on conflict do nothing`
+      const input = { params: { ...(part && { part }) }, ...(body !== undefined && { body }) }
+      return { input: { ...input, params: { orgId, ...input.params } }, ids: [reason, wish] }
+    },
+  }
+}
+
 /** A fixture of a route that names a term of A's organisation in its path. */
 function orgTermFixture(make: (termId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -7597,6 +7610,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },
   // LIB-5: what somebody has seen of the tours is theirs, in every organisation
+  // RDY-1: the new parts of the organisation, one of which somebody turned and one that they ask for
+  'studio.parts.list': studioPartFixture({}),
+  'studio.parts.stops': studioPartFixture({ part: 'cnx' }),
+  'studio.parts.turn': studioPartFixture({ part: 'cnx', body: { isOn: true, reason: 'Turned by B', number: 1 } }),
+  'studio.parts.ask': studioPartFixture({ part: 'hst', body: { for: 'Asked for by B' } }),
   'studio.tours.list': {
     setup: async (ctx) => {
       const step = `a_secret_step_${String(++n).replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)]!)}`

@@ -169,8 +169,10 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
 export function withPlaces<T extends Record<string, HandlerDef<any>>>(places: PackagePlaces, handlers: T): T {
   const around = ([id, handler]: [string, HandlerDef<any>]): [string, HandlerDef<any>] => [id, {
     ...handler,
-    aroundTransaction: (ctx, { params }, transaction) =>
-      READS_PACKAGES.has(id) ? places.hold({ orgId: (params as { orgId: string }).orgId, userId: memberIdOf(ctx.principal), signal: ctx.signal }, transaction) : HERE.run('none', transaction),
+    aroundTransaction: (ctx, input, transaction) => {
+      const own = handler.aroundTransaction ? () => handler.aroundTransaction!(ctx, input, transaction) : transaction
+      return READS_PACKAGES.has(id) ? places.hold({ orgId: (input.params as { orgId: string }).orgId, userId: memberIdOf(ctx.principal), signal: ctx.signal }, own) : HERE.run('none', own)
+    },
   }]
   return Object.fromEntries(Object.entries(handlers).map(around)) as T
 }

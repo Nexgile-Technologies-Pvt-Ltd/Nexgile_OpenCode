@@ -2125,6 +2125,9 @@ The base tables:
   `org_unit_rules`: what all Runtimes of a unit, or of the organisation, may use together, for an hour, a day, a week, a month or a time that
   rolls. `studio_limit_shares` holds how each of them is divided between the Runtimes. A row outlives its Runtime, because one that was removed
   works on with its last share: it goes when the time of the limit is over, or after 32 days. Expand only: a new column and a new table.
+- `0571_org_studio_parts.sql` (RDY-1, [the new parts of an organisation](../agents/new-parts.md#new-parts-of-an-organisation)) adds
+  `org_studio_parts` on the tenant convention: which new parts of Studio the Owners and Admins turned on or off, when and why, and which ones they
+  ask Nexgile to open. Every instance reads the choices with the rules of the flags. Expand only: a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

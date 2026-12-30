@@ -756,6 +756,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
+  'studio.part.opened': partOpenedEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.trial.ends': trialEndsEmail,
   'studio.given.decided': givenDecidedEmail,
@@ -1680,6 +1681,18 @@ function unitOfNobodyEmail(data: NotificationPayload<'studio.unit.no_administrat
     heading: subject,
     paragraphs: [{ key: `${P}.studio.unit.no_administrator.body`, params }],
     action: { label: { key: `${P}.studio.unit.no_administrator.action` }, href: `${orgPath(ctx)}/studio/units/${enc(data.unitId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-1: a new part of Studio that they asked for can be turned on now. */
+function partOpenedEmail({ name }: NotificationPayload<'studio.part.opened'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.studio.part.opened.subject`, params: { name } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.part.opened.body`, params: { name } }],
+    action: { label: { key: `${P}.studio.part.opened.action` }, href: `${orgPath(ctx)}/settings/new-parts` },
     reason: reason(ctx),
   }
 }

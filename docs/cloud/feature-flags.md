@@ -30,7 +30,8 @@ The rules of a flag are stored in `feature_flags` (a global table; only `Db.syst
 { enabled: boolean,                  // false wins over everything
   environments?: ('development' | 'test' | 'staging' | 'production')[],
   denyOrgs?: string[], allowOrgs?: string[], allowUsers?: string[],   // organisation and account ids
-  percent?: number }                 // 0 to 100, by organisation
+  percent?: number,                  // 0 to 100, by organisation
+  open?: { everybody?: true, environments?: string[], orgs?: string[] } }   // new parts of Studio only, see below
 ```
 
 `isEnabled(key, { orgId, userId })` decides in this order: no stored rules gives `defaultOn`; `enabled: false` is off;
@@ -39,8 +40,16 @@ when `sha256(key + ':' + orgId)` modulo 100 is below it (the same organisation a
 100` is on for everyone, with or without an organisation); otherwise `defaultOn`. It answers from memory in
 microseconds and never waits on the database.
 
-Every instance reads the rules every 10 s and at once when `bun run admin` announces a change on the `feature_flags`
-channel, so a change applies everywhere within 30 s even with a lost notification. If the rules cannot be read, each
+**The new parts of Studio** (`studio.gaps.<group>`) have one step more, because an organisation turns them on and off itself
+([new-parts.md](../agents/new-parts.md#new-parts-of-an-organisation)). `standing(key, orgId)` says how a part stands before the
+organisation says anything: `on` (the steps above say on), `open` (`open` of the rules names the organisation, the environment or
+everybody), or `closed`. What the organisation chose is in `org_studio_parts` and counts only for what is not closed: a part that is
+`on` is off once they turned it off, and one that is `open` is on once they turned it on. So nothing that an organisation says opens what
+Nexgile has closed, and `enabled: false` and `denyOrgs` always win. `holds(key, { orgId })` is for a rule that somebody made with a part,
+such as a lock: it holds while the part is on, and also once the organisation turned it off itself.
+
+Every instance reads the rules, and what organisations chose, every 10 s and at once when `bun run admin`, or an Owner or Admin on their page, announces a change on the
+`feature_flags` channel, so a change applies everywhere within 30 s even with a lost notification. If the rules cannot be read, each
 instance keeps the last ones it read; an instance that never read them uses the defaults (kill switches on).
 
 ## Where the flags are enforced
@@ -93,6 +102,9 @@ bun run admin flags set <key> [--enabled true|false] [--percent <0-100>|none] [-
 bun run admin flags kill <key> --reason "<text>" --operator <email>
 bun run admin flags history [<key>] [--limit <n>]
 ```
+
+The new parts of Studio have commands of their own, `bun run admin studio parts|open|close`
+([the runbook](../runbooks/kill-switches.md#the-new-parts-of-studio)).
 
 A change without `--reason` or `--operator` is refused before anything is read. Each change writes the rules, a
 `feature_flag_changes` row (kept a year) and the audit event `admin.flag_changed` in one transaction, then prints a

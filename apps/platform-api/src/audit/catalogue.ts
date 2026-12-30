@@ -142,6 +142,7 @@ import {
   STUDIO_CASE_BECAUSE,
   STUDIO_DECISION_TABLE_FITS,
   STUDIO_GIT_PROBLEMS,
+  STUDIO_GAPS_GROUPS,
   STUDIO_KEY_HOLDERS,
   STUDIO_LOCK_LIMITS,
   STUDIO_LOCK_PARTS,
@@ -154,6 +155,7 @@ import {
   STUDIO_FILE_KINDS,
   STUDIO_MADE_BY,
   STUDIO_PROJECT_ACCESS,
+  STUDIO_PART_LIMITS,
   STUDIO_PROJECT_RIGHTS,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
@@ -1376,14 +1378,17 @@ export const AUDIT_ACTIONS = {
       change_id: Uuid,
       kill_switch: z.boolean(),
       enabled: z.boolean(),
-      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent'])).max(6),
+      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent', 'open'])).max(7),
       percent: z.number().int().min(0).max(100).optional(),
       deny_orgs: Count,
       allow_orgs: Count,
       allow_users: Count,
+      /** A new part of Studio that organisations can turn on themselves (RDY-1): all of them, at least in one environment, and how many are named. */
+      open_everybody: z.boolean().optional(),
+      open_orgs: Count.optional(),
       reason: z.string().max(200),
     }),
-    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason.",
+    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, for whom a new part of Studio is open, and the reason.",
     sample: { flag: 'cloud.tasks.start', change_id: '01a2273d-97a2-7000-9e62-918f72541c90', kill_switch: true, enabled: false, changed_fields: ['enabled'], deny_orgs: 0, allow_orgs: 0, allow_users: 0, reason: 'runaway agent cost, incident 42' },
   },
   'admin.studio_test_runtime_changed': {
@@ -7243,6 +7248,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ reportDays: z.strictObject({ from: Count.nullable(), to: Count.nullable() }) }),
     description: 'A person changed for how many days a test report counts for a release in this organisation. Null: what the report itself says decides.',
     sample: { reportDays: { from: null, to: 30 } },
+  },
+  // RDY-1: the new parts of Studio in the organisation. The reason is a line for this log, as whoever turned the part wrote it.
+  'studio.part.turned': {
+    targetType: 'organization',
+    details: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS), isOn: z.boolean(), reason: z.string().max(STUDIO_PART_LIMITS.reason) }),
+    description: 'An owner or admin turned a new part of Studio on or off for the organisation, and why. Nothing that was made with it is deleted when it goes off.',
+    sample: { part: 'cnx', isOn: true, reason: 'The service desk connects its ticket system.' },
+  },
+  'studio.part.asked': {
+    targetType: 'organization',
+    details: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS) }),
+    description: 'An owner or admin asked Nexgile to open a new part of Studio for the organisation. What they want to do with it stands with the request.',
+    sample: { part: 'hst' },
+  },
+  'studio.part.opened': {
+    targetType: 'organization',
+    details: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS), isOpen: z.boolean(), reason: z.string().max(200) }),
+    description: 'Nexgile opened a new part of Studio for this organisation, so that its owners and admins can turn it on, or closed it again. What is opened for everybody at once has no row here.',
+    sample: { part: 'hst', isOpen: true, reason: 'Asked for on 30 December.' },
   },
   // STU-12: the Runtimes in the customers' networks that are connected with Studio (never a name, a code or a key).
   'studio.runtime.created': {

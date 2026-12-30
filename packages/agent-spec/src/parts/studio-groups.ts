@@ -10,14 +10,16 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Write to an agent of a draft before it is released, with two models side by side, and say in the project who may talk with it.',
     needs: A_RUNTIME, parts: ['chat'],
     tried: { with: 'account', on: '2026-12-28', how: 'With 20 whole conversations with real models of a vendor.' },
+    off: 'Nobody writes to an agent of a draft any more. Drafts are tried with cases, as before, and agents that are released go on talking.',
     guide: 'try-a-draft',
   },
   chn: {
     title: 'Teams, Slack and Telegram',
-    does: 'Agents answer where your people write already. Studio prepares the app of each chat program, and an administrator of the Runtime connects it.',
+    does: 'Agents answer where your people write already. The Console of the Runtime prepares the app of each chat program, and an administrator connects it there.',
     needs: A_RUNTIME, parts: ['channels', 'chat'],
     leaves: 'What people and agents write there goes through Microsoft, Slack or Telegram.',
     tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up copies of Teams, Slack and Telegram that refuse what their documents refuse. Not with a real one yet.' },
+    off: 'Nothing stops in Studio, because it has no page of its own for this. An administrator turns it off for the bots in the Console of the Runtime.',
     guide: 'channels',
   },
   kbs: {
@@ -25,6 +27,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Agents search in collections of documents that a department keeps up to date by itself, and every answer names its place.',
     needs: A_RUNTIME, parts: ['knowledge', 'knowledge_facts', 'outside_index'],
     tried: { with: 'made_up', on: '2026-12-29', how: 'The search with a real model on our own machine. Document systems with made-up services, not with a real account yet.' },
+    off: 'Nobody chooses any more how a search compares, by words or by meaning, and no form offers what belongs to knowledge bases.',
     guide: 'knowledge-bases',
   },
   dat: {
@@ -33,6 +36,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     needs: A_RUNTIME, parts: ['questions', 'connections'],
     leaves: 'The names of tables and columns come from the Runtime to Studio, where an administrator of the Runtime allows it. No row does.',
     tried: { with: 'account', on: '2026-12-29', how: 'With 60 questions to two models of a vendor over a real account, and with six real databases in containers. The warehouses in the cloud were made up.' },
+    off: 'Nobody drafts tables and numbers from a database or compares them with it, and Studio asks no Runtime what is in one.',
     guide: 'questions',
   },
   cnx: {
@@ -41,6 +45,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     needs: A_RUNTIME, parts: ['connections', 'mcp', 'web', 'settings'],
     leaves: 'The names of fields come from the Runtime to Studio, where an administrator of the Runtime allows it. No key and no record does.',
     tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up services that refuse what the documents of the vendors refuse. Not with a real account yet.' },
+    off: 'Nobody takes in a service or a ready connection, and Studio asks no Runtime for the fields of your systems.',
     guide: 'ready-connections',
   },
   fil: {
@@ -48,6 +53,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Agents read scans, photos, tables and emails, and write Word, PDF, Excel and PowerPoint files from your templates.',
     needs: A_RUNTIME, parts: ['files'],
     tried: { with: 'program', on: '2026-12-29', how: 'With real files and a real SFTP server. Drives in the cloud were made up.' },
+    off: 'No try of a draft begins with a file: the page has a field for text in its place. No form offers a step that writes a file.',
     guide: 'files',
   },
   mdl: {
@@ -55,6 +61,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Choose between the models of more makers by price and by your own tests, and say which one steps in when another is away.',
     needs: A_RUNTIME, parts: ['models'],
     tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet.' },
+    off: 'No form offers what an agent does when a model is away, and the page of a Runtime no longer leads to a chat that compares two models.',
     guide: 'models',
   },
   saf: {
@@ -62,6 +69,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Rules for every text of every agent, written in one place, approved by a second person and sent to all your Runtimes, with ready sets for laws.',
     needs: A_RUNTIME, parts: ['organization_rules', 'answer_sources'],
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and two real Runtimes on one machine. The checks of cloud vendors were made up.' },
+    off: 'Nobody changes the rules for contents, and no Runtime hears of a new version. Each one keeps the rules that it has.',
     guide: 'content-rules',
   },
   qua: {
@@ -70,6 +78,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     needs: A_RUNTIME, parts: ['quality'],
     leaves: 'A test out of a real case comes to Studio only where an administrator of the Runtime allows it, without the names of people.',
     tried: { with: 'account', on: '2026-12-29', how: 'The judges, the simulated users and the proposals with two models of a vendor, over a real account.' },
+    off: 'Judges, simulated users and proposals rest. Tests out of real cases wait in the Runtime, and come when this is on again.',
     guide: 'judges',
   },
   obs: {
@@ -78,6 +87,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     needs: A_RUNTIME, parts: ['runs', 'usage', 'alerts'],
     leaves: 'Numbers and names of agents come from the Runtimes to Studio. No text of a case does.',
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and real Runtimes on one machine.' },
+    off: 'The page about all Runtimes is gone, and nobody gets the email on Monday.',
     guide: 'all-runtimes',
   },
   org: {
@@ -85,6 +95,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Units with their own people and budget, projects that only some people see, groups, and locks for what nobody should change.',
     parts: ['budgets'],
     tried: { with: 'program', on: '2026-12-29', how: 'It asks nobody outside. It was tried with the real Studio and its database.' },
+    off: 'Nobody changes units, groups and locks, or who sees a project.',
     guide: 'units',
   },
   opn: {
@@ -92,6 +103,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Tokens with exact rights for your build server and your scripts, and agents that work with agents of other makers.',
     parts: ['a2a', 'programs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With programs in four languages, and with agents that were made with the kits of the protocol. No agent of another company was asked yet.' },
+    off: 'Your build server and your scripts no longer reach Studio, and nobody makes a token for it.',
     guide: 'studio-for-programs',
   },
   flw: {
@@ -99,6 +111,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Steps that rank, plan and reshape data, all kinds of decision tables with a library, workflows that use another project, and a project as a file.',
     parts: ['flows', 'schedules', 'event_addresses'],
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. Emails went to a made-up mail server.' },
+    off: 'No form offers the new steps, nobody changes the library of decision tables, and no project is downloaded as a file.',
     guide: 'reshape-data',
   },
   sbx: {
@@ -106,6 +119,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Agents calculate with code and work in a browser of their own, in a closed place that people watch and stop.',
     needs: 'A Runtime that is connected with Studio, with the service of the sealed boxes', parts: ['sealed_box', 'computers'],
     tried: { with: 'account', on: '2026-12-29', how: 'With a real model of a vendor and real boxes, on made-up sites of ours.' },
+    off: 'No form offers code or a computer for an agent, and nobody tries a script by itself.',
     guide: 'sealed-box',
   },
   lib: {
@@ -113,6 +127,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Find every agent with its owner, share skills and texts between projects, and begin with ready projects of your industry.',
     parts: ['tours', 'signs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. The ready projects work with made-up business systems.' },
+    off: 'The page Agents has no owners, folders and agents of other platforms any more. Nobody writes or approves a skill, and the store has no ready projects for industries.',
     guide: 'agents-list',
   },
   mem: {
@@ -120,6 +135,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     does: 'Say what an agent may remember from one case to the next, and what a workflow keeps for its next run.',
     needs: A_RUNTIME, parts: ['memory'],
     tried: { with: 'program', on: '2026-12-28', how: 'With the real Studio, the real Runtime and its database.' },
+    off: 'No form offers what an agent remembers and what a workflow keeps.',
     guide: 'memory',
   },
   hst: {
@@ -128,6 +144,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     needs: 'A place where trials run, which we set up',
     leaves: 'The release and what you type in the trial are at the provider of the place until the trial ends. Do not enter real data.',
     tried: { with: 'program', on: '2026-12-29', how: 'With the real program and its image on one computer. No trial has run at a provider yet.' },
+    off: 'Nobody asks for a trial or opens one. One that is there sleeps until its last day, and is deleted then, as it would be without this.',
     guide: 'trial-runtime',
   },
 }
