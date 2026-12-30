@@ -96,6 +96,8 @@ import {
   type SpecAgentChatSteered,
   type SpecAgentChatStopped,
   type SpecAgentChatUsage,
+  saysModelAway,
+  SPEC_AGENT_MODEL_AWAY,
 } from '@nexgile/shared/specs/agent-chat-runner'
 import { checkSpecAgentChatHelperStop, specAgentHelpersSourceSlug, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -480,6 +482,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     let ended = false
     /** #1350: what the session read fills the model's context window: the same question would end so again. */
     let contextFull = false
+    /** TIM-3: the last request to the model was not answered. */
+    let modelAway = false
     const flush = () => {
       if (!pending) return
       const text = pending
@@ -550,6 +554,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         push({ kind: 'rewind', text: written })
       } else if (e.type === 'text_delta' && typeof e.text === 'string' && e.text) {
         begun ??= { written, paragraph, wrote }
+        modelAway = false
         const text = `${paragraph && wrote ? '\n\n' : ''}${e.text}`
         paragraph = false
         pending += text
@@ -557,6 +562,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         wrote = true
       } else if (e.type === 'tool_start') {
         begun = null
+        modelAway = false
         paragraph = true
         writesLast = false
         if (timeIsShort && part === undefined) void askForLastWords()
@@ -567,6 +573,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         void endPart()
       } else if (e.type === 'typed_error' && e.error?.code === 'context_full') {
         contextFull = true
+      } else if (e.type === 'typed_error') {
+        modelAway = saysModelAway(e.error?.code)
       } else if (e.type === 'text_complete' && typeof e.text === 'string' && (event as { isIntermediate?: unknown }).isIntermediate !== true && e.text.trim()) {
         begun = null
         finals.push(e.text)
@@ -740,7 +748,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (stopReason) push({ kind: 'error', error: stopReason, usage, toolsUnreachable })
       else if (answer === undefined || (!asked && !partOver && failure !== undefined)) {
         failed = true
-        push({ kind: 'error', error: contextFull ? 'context_full' : 'turn_failed', detail: failureDetail(failure), usage, toolsUnreachable })
+        push({ kind: 'error', error: contextFull ? 'context_full' : 'turn_failed', detail: modelAway ? SPEC_AGENT_MODEL_AWAY : failureDetail(failure), usage, toolsUnreachable })
       } else if (answer.length > SPEC_AGENT_CHAT_REPLY_MAX_CHARS) {
         failed = true
         push({ kind: 'error', error: 'turn_failed', detail: 'reply_too_large', usage, toolsUnreachable })

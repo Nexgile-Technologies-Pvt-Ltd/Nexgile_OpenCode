@@ -112,6 +112,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
   const words = useModelWords(client, org.orgId, project.id)
   const isUnpriced = useWithoutPrice(project.id)
   const [model, setModel] = useState<ModelChoice | null>(null)
+  const [weaker, setWeaker] = useState<boolean | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
   const [isChanging, setChanging] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
@@ -161,7 +162,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
         return setOther(true)
       }
       try {
-        const body = { version: settled.tree.version, model: word, ...(picked === null ? {} : { only: [...picked] }), ...(setsBudget && budget !== null ? { budgetUsd: budget } : {}) }
+        const body = { version: settled.tree.version, model: word, ...(weaker === null ? {} : { mayBeWeaker: weaker }), ...(picked === null ? {} : { only: [...picked] }), ...(setsBudget && budget !== null ? { budgetUsd: budget } : {}) }
         const started = await client.call('specs.recovery.tree.approve', { params, body })
         // the run is what was approved: it has started, whatever comes of the ticks
         onApproved?.(started, automations.size > 0 ? await switchOnFirstWeek(client, params, automations) : [])
@@ -260,7 +261,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             {canPart && chosen === null && <SecondaryButton onClick={() => setChosen(new Set(firstChoice(tree, features, word)))} data-tree-choose="">{t('specs.recovery.tree.part.start')}</SecondaryButton>}
             {mayApprove && <div className="flex min-w-0 flex-col pointer-coarse:[&>button]:min-h-11 gap-2 @3xl:hidden">{whyNot !== null && <p aria-hidden="true" className="text-label-sm text-secondary wrap-anywhere">{whyNot}</p>}{approveButton('below')}</div>}
           </WhatItWillBe>
-          <HowItWorks helpers={tree.rates.helpers} words={words} model={word} onModel={may('approve') ? setModel : null} />
+          <HowItWorks helpers={tree.rates.helpers} words={words} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />
           <WhereTheyDiffer found={found} onShow={(one) => openSheet(featureSheet(one))} />
           <FirstWeek lines={firstWeek} chosen={automations} busy={approval.busy} onChoose={setAutomations} />
           {onDiscard && <button type="button" className={`w-fit text-label-sm text-secondary ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={onDiscard} data-recovery-press="stop">{t('specs.recovery.tree.discard')}</button>}
@@ -273,7 +274,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
 
 /** The first family that is open: something to begin with. */
 function firstChoice(tree: RecoveryTree, features: readonly RecoveryFeature[], model: ModelChoice): string[] {
-  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, shared: 0, model })
+  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, factors: tree.factors, shared: 0, model })
   return first ? [first.id] : []
 }
 

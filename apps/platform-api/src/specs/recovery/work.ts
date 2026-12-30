@@ -10,6 +10,8 @@
  * - **The run pauses** when the agent cannot work (`agent_unavailable`), after five tries that failed one after another
  *   (`failures`; one that found no free machine is none), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
  *   (`daily_limit`: it goes on the next day by itself), or when what a person approved first of its tree is written (`part`, WHL-2). What works then still ends, but for the first.
+ * - **Each step has its model** (TIM-3, step-models.ts), by the word of the run. While the provider of one does not answer, what needs it waits, which counts
+ *   as no failed try; one that is not offered any more, or was silent for some hours, pauses the run (`model_away`).
  * - **Areas start** in the order of the plan, those that failed before after the others, at most two at a time and each in
  *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
  *   run spends at most its budget and one area's limit, and two workers never take the same last dollar.
@@ -32,7 +34,7 @@
  * ids, codes and counts.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { RECOVERY_LIMITS, type FlagKey, type RecoveryMerge, type RecoveryPause } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type FlagKey, type LongWorkStep, type RecoveryMerge, type RecoveryPause } from '@nexgile/platform-client'
 import { agentLimit } from '../../agent-limits/limits.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsRecoveryConfig } from '../../config.ts'
@@ -64,6 +66,7 @@ import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
+import { isAwayForGood, MODEL_AWAY, modelSaid, modelsOfRun, withAway, withEnded, withStarted } from './step-models.ts'
 import { readArea, readAreas, readRun, readRunMap, writeArea, writeRun, writeRunMap, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures } from './tree-store.ts'
 import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
@@ -90,6 +93,8 @@ export interface RecoveryWorkEnv {
 export const WORK_EVERY_MS = 60_000
 /** How often a run that waits for the next day is: another run may leave it room today. */
 const WAITING_EVERY_MS = 900_000
+/** Pauses that end by themselves once what the run waits for is there. */
+const BY_ITSELF: ReadonlySet<RecoveryPause> = new Set(['daily_limit', 'model_away'])
 /** After a failed try nothing starts for this long, for two in a row twice as long, and so on: a fault that passes costs a run few tries. */
 export const FAILED_WAIT_MS = 60_000
 /** The longest an answer may take: the life of its token for the Specs tools. */
@@ -127,11 +132,18 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
     const run = await readRun(tx, runId)
     if (!run) return false
     if (run.state === 'running' || run.state === 'reading') await lookAgain(tx, run.id, env.now() + WORK_EVERY_MS)
-    else if (run.pause === 'daily_limit') await lookAgain(tx, run.id, Math.min(utcDay(env.now()).end.getTime(), env.now() + WAITING_EVERY_MS))
+    else if (run.pause !== null && BY_ITSELF.has(run.pause)) await lookAgain(tx, run.id, Math.min(utcDay(env.now()).end.getTime(), env.now() + WAITING_EVERY_MS))
     return run.way === 'tree' && run.readAt === null ? 'reading' : 'work'
   })
   if (!going) return
-  const rules: RunRules = { pause: async (tx, run, why, at) => void (await pauseFor(env, tx, run, why, at)), day: (tx, run, at) => dayLimitOf(env, tx, run, at) }
+  const rules: RunRules = {
+    pause: async (tx, run, why, at) => void (await pauseFor(env, tx, run, why, at)),
+    day: (tx, run, at) => dayLimitOf(env, tx, run, at),
+    waits: async (tx, run, away, at) => {
+      if (isAwayForGood(away, at)) await pauseFor(env, tx, withAway(run, away), 'model_away', at)
+    },
+    isModelBack: (tx, run, at) => isModelBack(env, tx, run, at),
+  }
   if (going === 'reading') {
     if (env.reading) await workReading(env.reading, orgId, runId, rules)
     return
@@ -175,8 +187,9 @@ async function look(env: RecoveryWorkEnv, tx: OrgTx, runId: string): Promise<Pla
 
 async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date): Promise<Plan> {
   const plan: Plan = { starts: [], stops: [] }
-  let run = await readRun(tx, runId, { lock: true })
-  if (!run) return plan
+  const found = await readRun(tx, runId, { lock: true })
+  if (!found) return plan
+  let run: RunRow = found
   await lockOrgRecovery(tx)
   // DPH-5: what the checks of its answers cost, also those that ended after the run did
   const checked = await takeCostOfRun(tx, run.id)
@@ -194,6 +207,11 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   if (run.state === 'paused' && run.pause === 'daily_limit') {
     if (!(await dayHasRoom(env, tx, run, at)).room || (env.verdicts && !(await jobsHaveRoom(env.verdicts, tx)))) return plan
     run = { ...run, state: 'running', pause: null }
+    await writeRun(tx, run, at)
+    await said(tx, env, null, run, 'continued')
+  }
+  if (run.state === 'paused' && run.pause === 'model_away' && (await isModelBack(env, tx, run, at))) {
+    run = { ...run, state: 'running', pause: null, away: run.away.filter((a) => a.why === 'no_answer') }
     await writeRun(tx, run, at)
     await said(tx, env, null, run, 'continued')
   }
@@ -243,7 +261,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
 
   const pause = async (why: RecoveryPause): Promise<Plan> => {
-    await pauseFor(env, tx, run!, why, at)
+    await pauseFor(env, tx, run, why, at)
     plan.stops = why === 'agent_unavailable' ? running.map((j) => j.messageId) : await answersInLine(tx, running)
     return plan
   }
@@ -254,6 +272,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   if (run.failures >= RECOVERY_LIMITS.failuresInARow) return lastAtWork ? plan : pause('failures')
   if (run.spentUsd >= run.budgetUsd!) return lastAtWork ? plan : pause('budget')
 
+  const choose = await modelsOfRun(tx, run, { switchOn: env.flagEnabled, hosted: agent.hostedModel, at })
   const jobs = await readJobs(tx, run.id)
   const without = withoutMachine(jobs)
   if (without && at.getTime() < without.finishedAt!.getTime() + Math.min(jobs.length - 1 - jobs.findLastIndex((j) => j.error !== NO_MACHINE), NO_MACHINE_WAITS) * FAILED_WAIT_MS) return plan
@@ -276,6 +295,14 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     const limit = day.limitUsd
     const cap = usd(Math.min(work === 'map' ? MAP_MAX_USD : Infinity, Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0))))
     if (agent.hostedModel && !(await planHasRoom(env, tx, cap))) return pause('agent_unavailable')
+    const model = choose(typeof work === 'string' ? STEPS[work] : 'write', run)
+    if ('away' in model) {
+      if (isAwayForGood(model.away, at)) {
+        run = withAway(run, model.away)
+        return pause('model_away')
+      }
+      continue
+    }
     const turn = await storeRecoveryTurn(env.chat, tx, {
       projectId: run.projectId,
       userId: run.startedBy!,
@@ -286,7 +313,9 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     })
     // the person asks something in the chat of this area right now
     if (!turn) continue
-    await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: typeof work === 'string' ? work : 'area', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap }, at)
+    await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: typeof work === 'string' ? work : 'area', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap, model: model.model }, at)
+    const begun = withStarted(run, model, at)
+    if (begun !== run) await writeRun(tx, (run = begun), at)
     if (area) {
       await writeArea(tx, { ...area, state: 'running', startedAt: area.startedAt ?? at, finishedAt: null }, at)
       busy.add(area.repositoryId)
@@ -306,6 +335,19 @@ function pagesNow(pages: readonly AreaRow[]): AreaRow[] {
   return (others.length > 0 ? others : open).filter((p) => p.state === 'waiting')
 }
 
+/** TIM-3: the step of the answers that are about the whole run. */
+const STEPS = { map: 'map', merge: 'merge', sources: 'read_rest' } as const satisfies Record<keyof typeof OF_THE_RUN, LongWorkStep>
+
+/** TIM-3: whether every model is offered again for which the run paused. One that was silent for hours is asked again when a person has the run go on. */
+export async function isModelBack(env: Pick<RecoveryWorkEnv, 'chat' | 'flagEnabled'>, tx: OrgTx, run: RunRow, at: Date): Promise<boolean> {
+  const gone = run.away.filter((a) => a.why === 'not_offered')
+  if (gone.length === 0) return false
+  const agent = await agentOf(env, tx, run)
+  if (!agent) return false
+  const choose = await modelsOfRun(tx, run, { switchOn: env.flagEnabled, hosted: agent.hostedModel, at })
+  return gone.every((a) => 'model' in choose(a.kind === 'strong' ? 'write' : 'read_code', run))
+}
+
 /** Pauses a run by itself, and says so. */
 async function pauseFor(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, why: RecoveryPause, at: Date): Promise<void> {
   const paused: RunRow = { ...run, state: 'paused', pause: why }
@@ -313,7 +355,7 @@ async function pauseFor(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, why: Recov
   await said(tx, env, null, run, 'paused')
   await tellPaused(tx, env, paused, why, at)
   env.logger.info('Recovery run paused', { event: 'specs.recovery.paused', run_id: run.id, reason: why })
-  if (why === 'daily_limit') await lookAgain(tx, run.id, Math.min(utcDay(at.getTime()).end.getTime(), at.getTime() + WAITING_EVERY_MS))
+  if (BY_ITSELF.has(why)) await lookAgain(tx, run.id, Math.min(utcDay(at.getTime()).end.getTime(), at.getTime() + WAITING_EVERY_MS))
 }
 
 // ---- what ended ----
@@ -367,7 +409,8 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     if (unsaid && unsaid.length > 0) error = 'page_not_whole'
     const changed: AreaRow = { ...area, suggested: area.suggested + suggested, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
     if (calledOff) changed.state = 'waiting'
-    else if (error === NO_MACHINE) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
+    // neither says anything about the area
+    else if (error === NO_MACHINE || error === MODEL_AWAY) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
     else if (!error) {
       Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
       next.failures = 0
@@ -385,8 +428,9 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     await writeArea(tx, changed, at)
   }
   await endJob(tx, job.id, { state: calledOff ? 'canceled' : error ? 'failed' : 'done', error, goesOn, costUsd, merges }, at)
-  await writeRun(tx, next, at)
-  return next
+  const after = withEnded(next, job.model, calledOff ? 'nothing' : modelSaid(error), at)
+  await writeRun(tx, after, at)
+  return after
 }
 
 async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, costUsd: number): Promise<boolean> {
@@ -397,6 +441,9 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
   return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
 }
 
+/** An answer that failed, and not only because there was no machine or no model for it. */
+const isTry = (job: JobRow): boolean => job.state === 'failed' && job.error !== NO_MACHINE && job.error !== MODEL_AWAY
+
 /**
  * SOU-1: texts are left that no answer laid beside the pages of the run (compare.ts), or, before the first of these answers, something that no
  * area read, or a promise that an area found in no code of its own.
@@ -405,7 +452,7 @@ async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promi
   if (!run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
   const jobs = await readJobs(tx, run.id, { kind: 'sources' })
   const done = jobs.filter((j) => j.state === 'done').length
-  if (done >= COMPARISONS_MOST || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
+  if (done >= COMPARISONS_MOST || jobs.filter(isTry).length >= MERGE_TRIES) return false
   const on = (key: FlagKey) => env.flagEnabled(key, { orgId: tx.orgId, userId: run.startedBy! })
   const who = { userId: run.startedBy, projectId: run.projectId, knowledge: on('specs.knowledge'), tickets: on('specs.agent_tracker_items') && on('specs.tracker_comments') }
   return tx.readForModel(await modelOfJobs(tx), async () => (await textsToCompare(tx, who, run.id)).texts.length > 0 || (done === 0 && isAnythingLeft(await tx.readFilesAs({ userId: who.userId }, () => leftToRead(tx, who, run.id)))))
@@ -426,7 +473,7 @@ async function mapStep(env: Pick<RecoveryWorkEnv, 'flagEnabled'>, tx: OrgTx, run
   const { mapState } = run
   if ((mapState !== 'found' && mapState !== 'answered') || !env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, ...(run.startedBy ? { userId: run.startedBy } : {}) })) return null
   if (mapState === 'answered') return 'draw'
-  const failed = (await readJobs(tx, run.id, { kind: 'map' })).filter((j) => j.state === 'failed' && j.error !== NO_MACHINE)
+  const failed = (await readJobs(tx, run.id, { kind: 'map' })).filter(isTry)
   if (failed.length < MAP_TRIES) return 'ask'
   const map = await readRunMap(tx, run.id)
   if (map) await writeRunMap(tx, run.id, { ...map, state: 'answered', said: null }, at)
@@ -437,7 +484,7 @@ async function mapStep(env: Pick<RecoveryWorkEnv, 'flagEnabled'>, tx: OrgTx, run
 async function wantsMerge(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<boolean> {
   if (run.treeVersion > 0 || areas.length < 2 || run.spentUsd >= run.budgetUsd!) return false
   const jobs = await readJobs(tx, run.id, { kind: 'merge' })
-  if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
+  if (jobs.some((j) => j.state === 'done') || jobs.filter(isTry).length >= MERGE_TRIES) return false
   return new Set((await readDocuments(tx, run.id)).filter((d) => d.kind === 'feature').map((d) => d.areaId)).size > 1
 }
 

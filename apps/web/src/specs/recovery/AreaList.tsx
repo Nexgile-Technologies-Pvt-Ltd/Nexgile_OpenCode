@@ -70,6 +70,8 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
   const [open, setOpen] = useState(false)
   const review = waitsForReview({ state: runState }, area)
   const changes = mayPlan && canChange(area)
+  // TIM-3: which model wrote it; one that stood in for another is said at once
+  const [stoodIn, own] = [(area.models ?? []).filter((m) => m.insteadOf), (area.models ?? []).filter((m) => !m.insteadOf)]
   const ask = (what: AreaAsk) => () => onAsk(area, what)
   const { page } = area
   // the pages have a heading of their own above them
@@ -86,6 +88,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
           {peopleOf && !page && <AreaOwners area={area} peopleOf={peopleOf} />}
           {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, page !== undefined))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
+          {stoodIn.length > 0 && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-instead={stoodIn.length}>{stoodIn.map((m) => t('specs.recovery.models.areaInstead', { model: m.model, insteadOf: m.insteadOf })).join(' ')}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>
         <AreaBadge state={area.state} over={isOver({ state: runState })} />
@@ -111,6 +114,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
                 {[...(area.startedAt ? [t('specs.recovery.area.started', { time: formatDateTime(area.startedAt) })] : []), ...(area.finishedAt ? [t('specs.recovery.area.finished', { time: formatDateTime(area.finishedAt) })] : []), ...(area.commitSha ? [t(commitKey(area), { sha: area.commitSha.slice(0, 7) })] : [])].join(' ')}
               </p>
             )}
+            {own.length > 0 && <p className="text-foreground/70 wrap-anywhere" data-recovery-area-models={own.length}>{own.map((m) => t('specs.recovery.models.areaBy', { model: m.model })).join(' ')}</p>}
             {changes && (
               <div className="flex min-w-0 flex-wrap gap-2">
                 {area.state !== 'waiting' && button('take_back', t(area.state === 'failed' ? 'specs.recovery.area.tryAgain' : 'specs.recovery.area.takeBack'))}

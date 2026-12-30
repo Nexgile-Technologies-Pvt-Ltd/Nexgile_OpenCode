@@ -655,6 +655,7 @@ describe('the registry', () => {
       'specs.codePage.set': 'specs.code_files',
       'specs.recovery.create': 'specs.recovery_runs',
       'specs.recovery.setBudget': 'specs.recovery_runs',
+      'specs.recovery.setModel': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.recovery.start': 'specs.recovery_runs',
       'specs.recovery.pause': 'specs.recovery_runs',
       'specs.recovery.continue': 'specs.recovery_runs',

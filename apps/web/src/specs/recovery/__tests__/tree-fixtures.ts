@@ -2,8 +2,8 @@
  * WHL-2 test data: the tree of a made-up shop for outdoor equipment as the platform answers it, one as large as somebody likes, and a
  * service that keeps a tree in memory by the rules of the real one (`apps/platform-api/src/specs/recovery/tree-service.ts`).
  */
-import { RECOVERY_TREE_LIMITS as L, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeDifference } from '@nexgile/platform-client'
-import { ASSUMED_TREE_RATES, changeTree, chosenBranches, treeCount, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
+import { RECOVERY_TREE_LIMITS as L, type ProjectModelWords, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeDifference, type SetRecoveryModelBody } from '@nexgile/platform-client'
+import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { AT, run, SHOP } from './fixtures'
 
@@ -78,6 +78,8 @@ export const tree = (over: Partial<RecoveryTree> = {}): RecoveryTree => {
     count: treeCount(features, { leftOut, shared }),
     closed: 0,
     rates: ASSUMED_TREE_RATES,
+    factors: TREE_MODEL_FACTORS,
+    mayBeWeaker: false,
     model: 'recommended',
     budgetUsd: 25,
     spentUsd: 0,
@@ -105,10 +107,14 @@ export const treeRun = (over: Partial<RecoveryRun> = {}): RecoveryRun =>
 /** An answer that is no success, as the platform client throws it. */
 export const refusedWith = (code: string, reason?: string, status = 409) => Object.assign(new Error(code), { code, status, ...(reason ? { details: { reason } } : {}) })
 
+/** TIM-3: an organisation with a strong model and a quick one. */
+export const TWO_MODELS: ProjectModelWords = { canChoose: true, isSet: true, words: { recommended: { model: 'middle-model', insteadOf: null }, strong: { model: 'large-model', insteadOf: null }, quick: { model: 'small-model', insteadOf: null } } }
+
 /** The service with one tree. `before` runs ahead of each call: it can wait, throw (nothing is done then) or return `lost` (it is done, and the answer does not come). */
 export class TreeService {
   now: RecoveryTree
   run: RecoveryRun
+  words: ProjectModelWords = { canChoose: false, isSet: false, words: null }
   readonly calls: Array<{ name: string; body?: unknown }> = []
   before: (name: string) => Promise<'lost' | void> | 'lost' | void = () => {}
   private readonly answered = new Map<string, unknown>()
@@ -139,6 +145,15 @@ export class TreeService {
     switch (name) {
       case 'specs.recovery.tree.get':
         return this.now
+      case 'specs.modelWords.get':
+        return this.words
+      case 'specs.recovery.setModel': {
+        const { word, mayBeWeaker, was } = body as SetRecoveryModelBody
+        const model = this.run.model!
+        if (model.word !== was.word || model.mayBeWeaker !== was.mayBeWeaker) throw refusedWith('conflict', 'recovery_model_changed')
+        this.run = { ...this.run, model: { ...model, word: word ?? model.word, mayBeWeaker: mayBeWeaker ?? model.mayBeWeaker } }
+        return this.run
+      }
       case 'specs.recovery.get':
         return this.run
       case 'specs.automations.overview':

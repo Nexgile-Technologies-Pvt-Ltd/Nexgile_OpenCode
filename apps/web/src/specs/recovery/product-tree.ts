@@ -314,10 +314,10 @@ export interface TreePlan {
 }
 
 /** What it will be, and whether `budget` is enough. */
-export function planOf(tree: Pick<RecoveryTree, 'rates' | 'shared' | 'spentUsd'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
+export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'spentUsd'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
   const written = new Set(toWrite(features, chosen).map((f) => f.id))
   // what several features share is written with the whole
-  const o = { rates: tree.rates, shared: chosen === null ? tree.shared.length : 0, model }
+  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, model }
   const estimate = treeEstimate(chosen === null ? features : features.filter((f) => written.has(f.id) || !isWaiting(f)), o)
   const left = budget === null ? null : Math.max(0, budget - tree.spentUsd)
   return { estimate, left, within: left !== null && estimate.highUsd > left ? familiesWithin(features, left, o) : null }

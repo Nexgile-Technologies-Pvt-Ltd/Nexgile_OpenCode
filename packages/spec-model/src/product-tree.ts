@@ -500,8 +500,11 @@ export interface ProductTreeRates {
  */
 export const ASSUMED_TREE_RATES: ProductTreeRates = { criteria: 8, lowUsd: 0.035, highUsd: 0.07, minutes: 2, helpers: 6, basis: 'assumed' };
 
+export type ProductTreeWord = 'strong' | 'recommended' | 'quick';
 /** What a word for the model does to the cost and the time of a requirement, compared with Strong. */
-export const TREE_MODEL_FACTORS = { strong: { usd: 1, minutes: 1 }, recommended: { usd: 0.8, minutes: 0.9 }, quick: { usd: 0.25, minutes: 0.5 } } as const;
+export type ProductTreeFactors = Record<ProductTreeWord, { usd: number; minutes: number }>;
+/** The same while nobody knows what the models cost. */
+export const TREE_MODEL_FACTORS: ProductTreeFactors = { strong: { usd: 1, minutes: 1 }, recommended: { usd: 0.8, minutes: 0.9 }, quick: { usd: 0.25, minutes: 0.5 } };
 
 const LEAST_REQUIREMENTS = 3;
 const MOST_REQUIREMENTS = 40;
@@ -523,10 +526,19 @@ export interface ProductTreeEstimate {
 
 const cents = (usd: number) => Math.round(usd * 100) / 100;
 
-/** What the features that are in, and that nobody approved yet, will be when they are written. `shared`: parts that several features use. */
-export function treeEstimate(features: readonly ProductFeature[], o: { rates: ProductTreeRates; shared: number; model: keyof typeof TREE_MODEL_FACTORS }): ProductTreeEstimate {
-  const { rates, model } = o;
-  const factor = TREE_MODEL_FACTORS[model];
+export interface ProductTreeWork {
+  /** Those of Strong. */
+  rates: ProductTreeRates;
+  factors: ProductTreeFactors;
+  model: ProductTreeWord;
+  /** Parts that several features use. */
+  shared: number;
+}
+
+/** What the features that are in, and that nobody approved yet, will be when they are written. */
+export function treeEstimate(features: readonly ProductFeature[], o: ProductTreeWork): ProductTreeEstimate {
+  const { rates } = o;
+  const factor = o.factors[o.model];
   const open = features.filter((f) => f.state === 'in' && f.approvedAt === null);
   const byId = new Map(features.map((f) => [f.id, f]));
   const families = new Map<string, number>();
@@ -551,7 +563,7 @@ export function treeEstimate(features: readonly ProductFeature[], o: { rates: Pr
 }
 
 /** The families, in the order of the tree, whose cost a budget holds one after another; what does not fit is passed over. */
-export function familiesWithin<F extends ProductFeature>(features: readonly F[], budgetUsd: number, o: { rates: ProductTreeRates; shared: number; model: keyof typeof TREE_MODEL_FACTORS }): F[] {
+export function familiesWithin<F extends ProductFeature>(features: readonly F[], budgetUsd: number, o: ProductTreeWork): F[] {
   const parts = partsOf(features);
   // in cents, so that three amounts that make up a budget fit in it
   let left = Math.round(budgetUsd * 100);

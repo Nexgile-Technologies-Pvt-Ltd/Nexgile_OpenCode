@@ -880,6 +880,20 @@ describe('specs:agentChatSend', () => {
     expect(h.deleted).toEqual(['s1'])
   })
 
+  it('TIM-3: says when an answer ended because its model did not answer, and not when it answered after all or nobody paid the bill', async () => {
+    const endOf = async (...events: Record<string, unknown>[]) => {
+      const id = ids()
+      const h = harness((t) => { setTimeout(() => { for (const e of events) t.activity(e); t.fail() }, 5) })
+      await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+      const { error, detail } = await h.ended(id.messageId)
+      return `${error} ${detail}`
+    }
+    const said = (code: string) => ({ type: 'typed_error', error: { code } })
+    for (const code of ['rate_limited', 'service_error', 'network_error', 'provider_error']) expect(await endOf(said(code))).toBe('turn_failed model_away')
+    expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here it is' })).toBe('turn_failed turn_error')
+  })
+
   it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {
     const id = ids()
     const released: string[] = []

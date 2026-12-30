@@ -100,6 +100,7 @@ export const PAUSE_KEYS = {
   failures: 'specs.recovery.pause.failures',
   agent_unavailable: 'specs.recovery.pause.agentUnavailable',
   part: 'specs.recovery.pause.part',
+  model_away: 'specs.recovery.pause.modelAway',
 } as const satisfies Record<RecoveryPause, string>
 
 export const AREA_STATE_KEYS = {
@@ -387,9 +388,11 @@ const REFUSAL_KEYS = {
   recovery_no_rules: 'specs.recovery.errors.noRules',
   recovery_tree: 'specs.recovery.errors.tree',
   recovery_page: 'specs.recovery.errors.page',
+  recovery_model_away: 'specs.recovery.errors.modelAway',
+  recovery_model_changed: 'specs.recovery.errors.modelChanged',
 } as const satisfies Record<RecoveryRefusal, string>
 /** Refusals about what the person sees; every other one means that somebody else was faster. */
-const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree', 'recovery_page'])
+const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree', 'recovery_page', 'recovery_model_away'])
 
 /** Why a document could not be created, and so the ones after it. */
 export function createProblem(error: unknown): SpecsProblem {

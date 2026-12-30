@@ -10,6 +10,7 @@
  * GET    /:runId/sources                   specs.recovery.sources      specs.document.read: what it read of what people wrote (SOU-1)
  * GET    /:runId/areas/:areaId/documents   specs.recovery.documents    specs.document.read: what it proposed, in the order to create it
  * PUT    /:runId/budget                    specs.recovery.setBudget    specs.project.manage
+ * PUT    /:runId/model                    specs.recovery.setModel     specs.document.edit: the word for its models, while it does not work (TIM-3)
  * POST   /:runId/start, /pause, /continue, /stop                       specs.document.edit
  * PATCH  /:runId/areas/:areaId             specs.recovery.updateArea   specs.document.edit
  * POST   /:runId/areas/:areaId/split       specs.recovery.splitArea    specs.document.edit
@@ -27,6 +28,8 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
 import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS, LinksElsewhere } from './specs-design-docs.ts'
+import { LONG_WORK_KINDS, LONG_WORK_STEPS } from './long-work.ts'
+import { ModelWordChoice } from './model-words.ts'
 import { DESIGN_MAP_LIMITS } from './specs-design-map.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
@@ -104,6 +107,8 @@ export const RECOVERY_PAUSES = [
   'agent_unavailable',
   /** WHL-2: what a person approved first of the tree is written, and the rest waits for them. */
   'part',
+  /** TIM-3: the model for the next step is not offered any more, or did not answer for some hours (`model.away` says which). It goes on by itself once it is offered again. */
+  'model_away',
 ] as const
 export type RecoveryPause = (typeof RECOVERY_PAUSES)[number]
 
@@ -146,6 +151,10 @@ export const RECOVERY_REFUSALS = [
   'recovery_tree',
   /** DGN-2: a page of the system's design is left out or written again; it has the name and the place of its part, and is never divided or put together. */
   'recovery_page',
+  /** TIM-3: the model that the next step needs is not offered (`details.model`), and the run may take no weaker one. */
+  'recovery_model_away',
+  /** Somebody else changed how the run works meanwhile (`details.word`, `details.mayBeWeaker`). */
+  'recovery_model_changed',
 ] as const
 export type RecoveryRefusal = (typeof RECOVERY_REFUSALS)[number]
 
@@ -157,7 +166,7 @@ export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'internal'] 
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_approved', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -189,6 +198,44 @@ export type RecoveryPath = z.infer<typeof RecoveryPath>
 export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece'] as const
 export type RecoveryPageKind = (typeof RECOVERY_PAGE_KINDS)[number]
 
+/** TIM-3: the model that did a piece of work, and the one that it stood in for while that was away. */
+export const RecoveryWorkModel = z.strictObject({ model: z.string(), insteadOf: z.string().nullable(), /** The word of the run then. */ word: ModelWordChoice })
+export type RecoveryWorkModel = z.infer<typeof RecoveryWorkModel>
+
+const UsdRange = z.strictObject({ lowUsd: z.number(), highUsd: z.number() })
+/** How a run works: its word, and the models behind it. */
+export const RecoveryRunModel = z.strictObject({
+  /** Null: the run was started before there were words, and takes the default model for everything. */
+  word: ModelWordChoice.nullable(),
+  /** The person allowed a weaker model while the one for a step is away. */
+  mayBeWeaker: z.boolean(),
+  /** The models that it began with; one that nothing asked for yet is not there. */
+  models: z.strictObject({ strong: z.string().optional(), quick: z.string().optional() }),
+  /** The models that it waits for. */
+  away: z
+    .array(
+      z.strictObject({
+        model: z.string(),
+        kind: z.enum(LONG_WORK_KINDS),
+        /** The organisation does not offer it any more, or its provider does not answer. */
+        why: z.enum(['not_offered', 'no_answer']),
+        since: Timestamp,
+        /** When it is asked again; null: a piece of work asks it now, or it has to be offered again first. */
+        nextAt: Timestamp.nullable(),
+        /** The weaker model that would do the work if the person allowed it; null: there is none. */
+        other: z.string().nullable(),
+        /** That one does the work meanwhile. */
+        isReplaced: z.boolean(),
+      }),
+    )
+    .max(20),
+  /** What the whole run costs with each word, while it can be changed. */
+  estimates: z.strictObject({ recommended: UsdRange, strong: UsdRange, quick: UsdRange }).optional(),
+  /** What each step was done by, in the order of the steps; `count`: pieces of work. */
+  did: z.array(RecoveryWorkModel.omit({ word: true }).extend({ step: z.enum(LONG_WORK_STEPS), count: z.number().int().min(1) })).max(200),
+})
+export type RecoveryRunModel = z.infer<typeof RecoveryRunModel>
+
 export const RecoveryArea = z.strictObject({
   id: Id,
   /** Its place in the order of the run, from 1. */
@@ -219,6 +266,8 @@ export const RecoveryArea = z.strictObject({
   changedFiles: Count.nullable(),
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
+  /** TIM-3: the models that wrote it, the last one first; absent: the default model did, or nothing did yet. */
+  models: z.array(RecoveryWorkModel).max(20).optional(),
   version: Version,
   /**
    * DGN-2: it is no area of code but a page of the system's design: the overview, a part that runs, or a piece that parts share. `name` is that of
@@ -278,7 +327,7 @@ export const RecoveryTimeLeft = z.strictObject({
 export type RecoveryTimeLeft = z.infer<typeof RecoveryTimeLeft>
 
 /** What a person may do with a run now; the web app hides the rest. */
-export const RECOVERY_ACTIONS = ['plan', 'start', 'pause', 'continue', 'stop', 'budget'] as const
+export const RECOVERY_ACTIONS = ['plan', 'start', 'pause', 'continue', 'stop', 'budget', 'model'] as const
 export type RecoveryAction = (typeof RECOVERY_ACTIONS)[number]
 
 const Feature = z.strictObject({ name: z.string(), title: z.string() })
@@ -389,6 +438,8 @@ export const RecoveryRun = z.strictObject({
   merges: z.array(RecoveryShownMerge).max(RECOVERY_LIMITS.merges),
   /** DGN-1: with `specs.full_depth`; absent of a run that draws none. */
   map: RecoveryRunMap.optional(),
+  /** TIM-3: with `specs.full_depth` and `specs.model_words`; absent where the words mean nothing. */
+  model: RecoveryRunModel.optional(),
   /**
    * WHL-1: how far the reading for its tree is, until the tree is there: the parts of the code and of the documents that are read, of all;
    * `tree`: every part is read, and one agent makes the tree.
@@ -535,11 +586,24 @@ export const CreateRecoveryRunBody = z.strictObject({
   repositoryIds: z.array(Id).min(1).max(200).optional(),
   /** Only an admin of the project may give it (403 `forbidden`). */
   budgetUsd: Budget.optional(),
+  /** TIM-3: how hard the work is; Recommended when absent. Both mean nothing while the words are switched off. */
+  model: ModelWordChoice.optional(),
+  mayBeWeaker: z.boolean().optional(),
 }).refine((b) => b.kind !== 'check' || CREATE_PLAN.every((key) => b[key] === undefined), { message: `a run that checks rules has no areas: it takes none of ${CREATE_PLAN.join(', ')}` })
 export type CreateRecoveryRunBody = z.infer<typeof CreateRecoveryRunBody>
 
 export const SetRecoveryBudgetBody = z.strictObject({ budgetUsd: Budget })
 export type SetRecoveryBudgetBody = z.infer<typeof SetRecoveryBudgetBody>
+
+/** TIM-3: how a run works that does not work now. What it did stays as it is. `was`: what the person saw; 409 `recovery_model_changed` when it is another by now. */
+export const SetRecoveryModelBody = z
+  .strictObject({
+    word: ModelWordChoice.optional(),
+    mayBeWeaker: z.boolean().optional(),
+    was: z.strictObject({ word: ModelWordChoice.nullable(), mayBeWeaker: z.boolean() }),
+  })
+  .refine((b) => b.word !== undefined || b.mayBeWeaker !== undefined, { message: 'names nothing to change' })
+export type SetRecoveryModelBody = z.infer<typeof SetRecoveryModelBody>
 
 export const UpdateRecoveryAreaBody = z
   .strictObject({
@@ -593,6 +657,7 @@ export const SPECS_RECOVERY_ROUTES = {
   'specs.recovery.sources': defineRoute({ id: 'specs.recovery.sources', method: 'GET', path: `${RUN}/sources`, params: RunParams, response: RecoverySources, ...session }),
   'specs.recovery.documents': defineRoute({ id: 'specs.recovery.documents', method: 'GET', path: `${AREA}/documents`, params: AreaParams, response: RecoveryDocuments, ...session }),
   'specs.recovery.setBudget': defineRoute({ id: 'specs.recovery.setBudget', method: 'PUT', path: `${RUN}/budget`, params: RunParams, body: SetRecoveryBudgetBody, response: RecoveryRun, ...session }),
+  'specs.recovery.setModel': defineRoute({ id: 'specs.recovery.setModel', method: 'PUT', path: `${RUN}/model`, params: RunParams, body: SetRecoveryModelBody, response: RecoveryRun, ...session }),
   'specs.recovery.start': defineRoute({ id: 'specs.recovery.start', method: 'POST', path: `${RUN}/start`, params: RunParams, response: RecoveryRun, ...session }),
   'specs.recovery.pause': defineRoute({ id: 'specs.recovery.pause', method: 'POST', path: `${RUN}/pause`, params: RunParams, response: RecoveryRun, ...session }),
   'specs.recovery.continue': defineRoute({ id: 'specs.recovery.continue', method: 'POST', path: `${RUN}/continue`, params: RunParams, response: RecoveryRun, ...session }),

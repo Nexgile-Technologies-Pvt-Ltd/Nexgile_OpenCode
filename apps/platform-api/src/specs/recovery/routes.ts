@@ -35,9 +35,10 @@ import { codeCheckEnv } from '../rule-evidence/env.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
 import { readingEnv } from './reading.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
-import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
+import { wordsCount } from './step-models.ts'
+import { dayLimitOf, isModelBack, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
-import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, setModel, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
 import { askLines, decideLine, orderLine } from './report-decide.ts'
 import { changePage } from './report-change.ts'
 import { weighEnv, weighNow } from './report-weigh.ts'
@@ -113,7 +114,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     if (!project) throw new ApiError('not_found')
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { userId, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId) }
+    return { userId, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId), hasWords: wordsCount((key, who) => deps.flags.isEnabled(key, who), tx.orgId, userId) }
   }
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')
@@ -126,7 +127,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   const changeArea = async (ctx: RequestContext, runId: string, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, runId, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))]))[0]!
   const tree = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryTree> => {
     if (!row) throw new ApiError('not_found')
-    return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId))
+    return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId), new Date(deps.now()))
   }
   const changeTreeOf = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryTree> => tree(ctx, projectId, await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
   const report = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryReport> => {
@@ -196,9 +197,16 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     'specs.recovery.setBudget': { ...manage, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => setBudget(tx, sctx, actor, params.projectId, params.runId, body.budgetUsd)) },
+    'specs.recovery.setModel': {
+      ...edit,
+      handle: async (ctx, { params, body }) => {
+        const may = await viewer(ctx, params.projectId)
+        return change(ctx, params.projectId, (tx, sctx, actor) => setModel(tx, sctx, actor, may, params.projectId, params.runId, body))
+      },
+    },
     'specs.recovery.start': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => startRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
     'specs.recovery.pause': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => pauseRun(tx, sctx, actor, params.projectId, params.runId)) },
-    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
+    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, { ready: ready(ctx, params.projectId), isModelThere: (row) => isModelBack(recoveryWorkEnv(deps), tx, row, new Date(deps.now())) }, params.projectId, params.runId)) },
     'specs.recovery.stop': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => stopRun(deps.db, tx, sctx, actor, params.projectId, params.runId)) },
     'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
     'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },

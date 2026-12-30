@@ -831,6 +831,7 @@ describe('the specs module sources', () => {
         'specs.recovery.report.weigh specs.document.edit spec_project',
         'specs.recovery.report.change specs.document.edit spec_project',
         'specs.recovery.setBudget specs.project.manage spec_project',
+        'specs.recovery.setModel specs.document.edit spec_project',
         'specs.recovery.start specs.document.edit spec_project',
         'specs.recovery.pause specs.document.edit spec_project',
         'specs.recovery.continue specs.document.edit spec_project',

@@ -1306,6 +1306,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.report.runs` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-reports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.weigh` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/order) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.setBudget` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/budget) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.setModel` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/model) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.sources` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.splitArea` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/split) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |

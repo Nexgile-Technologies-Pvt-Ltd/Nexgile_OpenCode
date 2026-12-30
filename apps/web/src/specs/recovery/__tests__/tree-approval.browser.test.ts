@@ -26,7 +26,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       const faults: string[] = []
       page.on('pageerror', (error) => faults.push(String(error)))
       if (query) await page.goto(new URL(query, page.url()).href)
-      await page.locator(query.startsWith('/?plan') ? '[data-recovery-save]' : '[data-product-tree]').waitFor()
+      await page.locator(/^\/\?(?:plan|model)/.test(query) ? '[data-recovery-save]' : '[data-product-tree]').waitFor()
       await work(page)
       expect(faults).toEqual([])
     }, { viewport: { width: 1200, height: 4000 }, ...options })
@@ -594,6 +594,100 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     expect(areas.said).not.toContain('Read the product')
     expect(tree.sent).toEqual({ filesPerArea: 100, withTests: false, withCovered: false, withUnused: false })
     expect(areas.sent).toEqual(tree.sent)
+  }, 60_000)
+
+  const strength = (page: Page, word: 'quick' | 'recommended' | 'strong') => page.locator(`[data-tree-model="${word}"]`)
+  const press = (page: Page, word: 'quick' | 'recommended' | 'strong') => page.locator('label', { has: strength(page, word) }).click()
+
+  test('TIM-3: how strong the models are, and whether a weaker one may go on, is chosen beside the budget and goes with the approval; the cost and the time follow the word', async () => {
+    await open('/?words', async (page) => {
+      const card = page.locator('[data-tree-card="how"]')
+      const numbers = () => Promise.all(['cost', 'time'].map((name) => page.locator(`[data-tree-will="${name}"]`).innerText()))
+      expect(await strength(page, 'recommended').isChecked()).toBe(true)
+      expect(await card.locator('label', { has: strength(page, 'strong') }).getAttribute('title')).toBe('large-model')
+      const recommended = await numbers()
+      await press(page, 'strong')
+      await card.getByText('Strong reads more slowly and finds more.').waitFor()
+      const strong = await numbers()
+      // with the keys
+      await strength(page, 'strong').press('ArrowLeft')
+      await strength(page, 'recommended').press('ArrowLeft')
+      await card.getByText('Quick is the fastest').waitFor()
+      const quick = await numbers()
+      const high = (words: string[]) => Number(/\$(\d+)(?!.*\$\d+ to)/.exec(words[0]!.split(' to ')[1]!)![1])
+      expect([high(quick) < high(recommended), high(recommended) < high(strong)]).toEqual([true, true])
+      expect(new Set([recommended[1], strong[1], quick[1]]).size).toBeGreaterThan(1)
+      await card.getByLabel('When its model does not answer, a weaker one may go on').check()
+      await page.locator('[data-tree-approve]').click()
+      await page.locator('[data-run-state="running"]').waitFor()
+      expect(await calls(page, 'approve')).toEqual([{ version: 1, model: 'quick', mayBeWeaker: true, budgetUsd: 25 }])
+    })
+    // one model, and somebody who only reads
+    await open('/', async (page) => {
+      expect([await strength(page, 'strong').count(), await page.locator('[data-recovery-weaker]').count()]).toEqual([0, 0])
+    })
+    await open('/?words&as=viewer', async (page) => {
+      expect([await strength(page, 'strong').isDisabled(), await page.locator('[data-recovery-weaker]').count()]).toEqual([true, 0])
+    })
+  }, 60_000)
+
+  test('TIM-3: the dialogs that plan a run and a check have the choice, and send nothing of it where there is none', async () => {
+    const sentBy = async (query: string, choose: (page: Page) => Promise<void> = async () => {}) => {
+      let sent: unknown
+      await open(query, async (page) => {
+        await choose(page)
+        await save(page, query.includes('check') ? 'recovery-check' : 'recovery-plan')
+        await page.locator('[data-plan-sent="1"]').waitFor({ state: 'attached' })
+        sent = JSON.parse((await page.locator('[data-plan-sent]').textContent())!)[0]
+      })
+      return sent
+    }
+    const strong = async (page: Page) => {
+      await press(page, 'strong')
+      await page.locator('[data-recovery-weaker]').check()
+    }
+    expect(await sentBy('/?plan&words', strong)).toMatchObject({ model: 'strong', mayBeWeaker: true })
+    expect(await sentBy('/?plan=check&words', strong)).toEqual({ kind: 'check', model: 'strong', mayBeWeaker: true })
+    expect(await sentBy('/?plan=check&words', async (page) => void (await strength(page, 'recommended').waitFor({ state: 'attached' })))).toEqual({ kind: 'check', model: 'recommended', mayBeWeaker: false })
+    expect(await sentBy('/?plan=check')).toEqual({ kind: 'check' })
+    // with the switch off nobody is asked, whatever the organisation has
+    expect(await sentBy('/?plan=areas&words')).not.toHaveProperty('model')
+  }, 90_000)
+
+  test('TIM-3: another word for what is left: what it costs then, one change for a double press, and a change of somebody else is not lost', async () => {
+    const word = (page: Page) => page.locator('[data-model-word]').evaluate((e) => [(e as HTMLElement).dataset.modelWord, (e as HTMLElement).dataset.modelWeaker])
+    const sent = (page: Page) => page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.recovery.setModel').map((c) => c.body))
+    await open('/?model', async (page) => {
+      const asks = dialog(page, 'recovery-model')
+      expect(await asks.innerText()).toContain('The whole run then costs about $9 to $14. $3 of it is spent.')
+      await press(page, 'quick')
+      await asks.getByText('about $3 to $6').waitFor()
+      await asks.locator('[data-recovery-save]').dblclick()
+      await asks.waitFor({ state: 'detached' })
+      expect(await word(page)).toEqual(['quick', 'false'])
+      expect(await sent(page)).toEqual([{ word: 'quick', mayBeWeaker: false, was: { word: 'recommended', mayBeWeaker: false } }])
+    })
+    await open('/?model', async (page) => {
+      const asks = dialog(page, 'recovery-model')
+      await page.evaluate(() => { const { service } = window as unknown as InPage; service.run = { ...service.run, model: { ...service.run.model!, word: 'strong' } } })
+      await press(page, 'quick')
+      await asks.locator('[data-recovery-save]').click()
+      await asks.getByText('Somebody chose another word for the models meanwhile').waitFor()
+      // what was chosen here stays chosen, and the second press knows of the other word
+      expect([await word(page), await strength(page, 'quick').isChecked()]).toEqual([['strong', 'false'], true])
+      await asks.locator('[data-recovery-save]').click()
+      await asks.waitFor({ state: 'detached' })
+      expect((await sent(page)).at(-1)).toEqual({ word: 'quick', mayBeWeaker: false, was: { word: 'strong', mayBeWeaker: false } })
+      expect(await word(page)).toEqual(['quick', 'false'])
+    })
+    // nothing was changed: nothing is sent; no price is known: no sum is said
+    await open('/?model&unpriced', async (page) => {
+      const asks = dialog(page, 'recovery-model')
+      expect(await asks.innerText()).not.toContain('$')
+      await asks.locator('[data-recovery-save]').click()
+      await asks.waitFor({ state: 'detached' })
+      expect(await sent(page)).toEqual([])
+    })
   }, 60_000)
 
   test('400 features: there within a second, and a key is answered within 50 ms', async () => {

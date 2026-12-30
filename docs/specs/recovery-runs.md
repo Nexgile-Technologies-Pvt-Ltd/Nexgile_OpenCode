@@ -183,6 +183,58 @@ and gives none another name.
   tried again, as an area can.
 - Nothing is looked for under two names at the end: the tree has each feature once.
 
+## Which model does what
+
+With `specs.full_depth` a person says how strong the models of a run are, beside what it may cost: when it is planned, when its tree is approved,
+and as often as they like while it is planned or paused. Without the switch every step takes the default model, as before.
+
+- **Quick** takes the quick model for everything. It is the fastest, costs least and finds less.
+- **Strong** takes the strong model for everything. It reads more slowly and finds more.
+- **Recommended** decides by the step. What has to be understood as a whole, and what is written, goes to the strong model. What is much and
+  simple goes to the quick one.
+
+| Step | With Recommended |
+| --- | --- |
+| Reading the code, file by file, to find features (`read_code`) | quick |
+| Reading what people wrote about the product (`read_documents`) | strong |
+| The tree of the product, and what a person says to the agent about it (`tree`) | strong |
+| Comparing the documents with the code (`compare`) | quick |
+| The map of the system (`map`) | quick |
+| Writing the pages: features, requirements, criteria, designs (`write`) | strong |
+| Reading what no part had read (`read_rest`) | quick |
+| Looking for the same feature twice (`merge`) | quick |
+| The first look at a rule beside its code (`check`) | quick |
+| Writing a wrong rule again (`rewrite`) | strong |
+| The last look at a rule that was written again, or that the first look could not tell of (`last_check`) | strong |
+| Putting the report in order (`weigh`) | quick |
+| Changing a page after the report (`change_page`) | strong |
+| [The second look](second-look.md) (`second_look`) | strong |
+| Sorting the code of a repository (`sort_code`) | quick |
+| Matching tickets with the rules (`match_tickets`) | quick |
+
+The table stands in one place, `packages/platform-client/src/schemas/long-work.ts`, and a test fails for a step that is not in it. Which model
+is the strong one and which the quick one, an owner or admin says under [Settings, AI](../cloud/organisation-ai.md); until then
+Nexgile takes a large and a small one of those that the organisation offers. With one model there is nothing to choose, and with
+Nexgile's own model neither. A check of rules has the same choice, and so has a second look.
+
+**While a run goes on it keeps its models**, also when an admin puts other ones behind the words. Another word counts for what is left: pages that
+are written stay, an answer that is at work ends with the model that it has. A run that was started before there was a choice has no word, and
+goes on with the default model until somebody chooses one in a pause.
+
+**When a model is away**, the run waits for it and never takes a weaker one in silence.
+
+| | |
+| --- | --- |
+| It does not answer (its provider is overloaded or does not answer at all) | The run goes on by itself: one piece of work asks again after a minute, then after two, at the latest every ten. No try is counted and nothing is spent. The page says since when it waits and when it asks again. Steps that take the other model go on. After six hours the run pauses (`model_away`) |
+| The organisation does not allow or offer it any more | The run pauses at once (`model_away`). It looks every quarter of an hour, and goes on by itself when the model is allowed again |
+
+A model that is at least as large takes over at once. A weaker one only when the person allowed that with **When its model does not answer, a
+weaker one may go on**: after five minutes without an answer, or at once when the model is not allowed any more. As soon as the first one answers, it
+takes over again. A run that has the choice never takes a model that the organisation does not allow.
+
+**Which model did what** stands on the page of the run, at each area, in the report and in its file, with the model that it stood in for. The word that
+somebody chose is in the audit log (`specs.recovery_run.changed`, `word` and `may_be_weaker`).
+
 ## What it costs
 
 A run starts only when an owner or admin of the project has said what it may cost: 1 to 10,000 US dollars. The amount can be
@@ -194,6 +246,18 @@ The estimate is a range for the whole run, with what is spent in it, and says wh
 - **measured** after that: what a file cost in the areas that ended, tries that failed included. The range is wide when
   the areas differ much from each other and becomes narrower with each one that ends. Each file that is left counts for at least
   half of what one cost in the cheapest area.
+
+### What it will cost
+
+A run with [a word for its models](#which-model-does-what) is reckoned from its tree instead (`recovery/run-estimate.ts`):
+
+- **Before anything is written:** the tokens that a requirement with its part of the design usually takes, and those of a rule that is checked, at the prices
+  of the models behind the word. The price is what somebody entered for a server of their own, else the list price of the provider, else what the last jobs
+  with that model cost. Where nobody knows a price, the usual cost of a large model counts, and a word makes it less.
+- **With each branch that is finished** the estimate moves towards what the branches cost until now, and its range gets smaller. After one branch half of it is
+  measured, after nine it is nine tenths. A branch that was written with another word counts by what that word costs.
+
+So the three words differ, and the page shows the new range as soon as somebody chooses another one.
 
 ## States
 
@@ -400,6 +464,7 @@ a quarter of an hour after somebody raised it. That is apart from the daily limi
 | --- | --- |
 | `budget` | the budget has no room for another area or for checking more rules. Raise it, then have the run go on |
 | `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
+| `model_away` | a model that the next step needs is not allowed any more, or did not answer for six hours ([which model does what](#which-model-does-what)). It goes on by itself once the model is allowed again. Choose another word or allow a weaker model to go on before |
 | `failures` | five answers failed one after another, of areas or of agents that check rules. Look at the reasons, then have it go on |
 | `part` | what a person approved first of [the tree](#the-tree-of-the-product) is written, and the rest of it waits for them. Approve it, or leave it out and have the run go on |
 | `agent_unavailable` | the agent cannot work: no AI connection, or one whose key the provider refuses, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
@@ -416,6 +481,8 @@ read again only when one of them changed.
 - **Where it is:** its state in a sentence, with what it waits for; how many areas and files are finished; what it cost of its budget.
 - **What the whole run will cost**, as a range. Before three areas are done that is a guess from the number of files; after
   that it is worked out from what each file of the finished areas cost. The page says which of the two it is.
+- **How it works:** the word for its models, and **Change the model** while it is planned or paused, with what the whole run costs with each word. What it
+  waits for while a model is away, and **Which model did what**.
 - **The time that is left**, as a range, once three areas are done: from how long each file of them took, with at most two areas at
   a time and one in each repository. When the limit of the day makes the run wait for another day, that is in it, and the page
   says so. For a paused run the time counts from when it goes on.
@@ -549,7 +616,8 @@ says what is **new since the last one**, and what was decided stays decided.
 
 How many feature and design pages there are, with their requirements and criteria and how many of these are about errors and limits; how long something worked on it and
 what it cost, the order with it; how many rules agree with the code; what is missing (areas that were not written, repositories and files that nobody read, rules that were
-not compared, sections without a word) and what was left out on purpose. A run that was stopped or paused says what ended it.
+not compared, sections without a word) and what was left out on purpose, and [which model did what](#which-model-does-what). A run that was stopped or paused
+says what ended it.
 
 ## For programs
 
@@ -563,6 +631,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `GET /:runId/sources` | what it reads beside the code, as you may see it, and what is only on paper; 404 for a run that reads the code alone |
 | `GET /:runId/areas/:areaId/documents` | what the area proposed, in the order to create it; each names the chat, the answer and the proposal to [apply](ask-the-agent.md) |
 | `PUT /:runId/budget` | what it may cost |
+| `PUT /:runId/model` | [the word for its models](#which-model-does-what), and `mayBeWeaker`; `was` is what you read. 409 `recovery_model_changed` when somebody chose another one meanwhile, 409 `recovery_state` while the run works |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
 | | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part` or `piece`, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |

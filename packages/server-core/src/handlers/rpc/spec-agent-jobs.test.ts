@@ -57,6 +57,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   /** The sessions of the workspace when the runner starts */
   const leftBehind: Array<{ id: string; workspaceId: string; name: string; hidden?: boolean }> = []
   const listeners = new Set<(e: Completion) => void>()
+  const watchers = new Map<string, Set<(e: unknown) => void>>()
   const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
   let n = 0
   const complete = (e: Completion) => { for (const l of [...listeners]) l(e) }
@@ -74,6 +75,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         setUsage: (u) => usage.set(id, { ...usage.get(id)!, ...u }),
         finish: (finalText) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'error' }),
+        activity: (event) => { for (const l of watchers.get(id) ?? []) l(event) },
       })
     },
     async cancelProcessing(id: string) {
@@ -87,9 +89,13 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       return u ? { id, model: 'deepseek-chat', tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
     },
     onSessionComplete(l: (e: Completion) => void) { listeners.add(l); return () => listeners.delete(l) },
-    onSessionActivity() { return () => {} },
+    onSessionActivity(id: string, l: (e: unknown) => void) {
+      const own = watchers.get(id) ?? watchers.set(id, new Set()).get(id)!
+      own.add(l)
+      return () => own.delete(l)
+    },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind, watching: () => [...watchers.values()].reduce((sum, own) => sum + own.size, 0) }
 }
 
 interface FakeTurn {
@@ -97,6 +103,8 @@ interface FakeTurn {
   setUsage(u: Partial<{ inputTokens: number; outputTokens: number; costUsd: number }>): void
   finish(finalText?: string): void
   fail(): void
+  /** An event of the session, as its agent sends it. */
+  activity(event: unknown): void
 }
 
 interface HarnessOptions {
@@ -409,6 +417,21 @@ describe('specs:runAgentJob', () => {
     expect(result).toMatchObject({ ok: false, error: 'turn_failed', detail: 'turn_error' })
     expect(JSON.stringify(result)).not.toContain(FAKE_KEY)
     expect(thrown.logs.join('\n')).not.toContain(FAKE_KEY)
+  })
+
+  it('TIM-3: says when the job ended because its model did not answer, and not when it answered after all or nobody paid the bill', async () => {
+    const endOf = async (...events: unknown[]) => {
+      const h = harness(t => { setTimeout(() => { for (const e of events) t.activity(e); t.fail() }, 5) })
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+      const { error, detail } = await h.finished() as { error?: string; detail?: string }
+      expect(h.watching()).toBe(0)
+      return `${error} ${detail}`
+    }
+    const said = (code: string) => ({ type: 'typed_error', error: { code } })
+    for (const code of ['rate_limited', 'service_error', 'service_unavailable', 'network_error', 'invalid_model']) expect(await endOf(said(code))).toBe('turn_failed model_away')
+    expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here' })).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), said('billing_error'))).toBe('turn_failed turn_error')
   })
 
   it('refuses an answer over 1,000,000 characters', async () => {

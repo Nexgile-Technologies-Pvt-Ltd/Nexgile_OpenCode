@@ -48,7 +48,7 @@ import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeIn
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, noteFiles } from '../../knowledge/labels/kept.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
-import { modelByWord, type NamedModel } from '../agent-chat/models.ts'
+import { modelByWord, namedModel, type NamedModel } from '../agent-chat/models.ts'
 import { askableSystems, systemsForPrompt, systemsOn } from '../../knowledge/systems/service.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
@@ -465,7 +465,12 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
         const onHosted = readiness.hostedModel === 'in_use'
         const modelWords = env.flagEnabled('specs.model_words', { orgId, userId: askedBy })
         // CWK-7: there is one Nexgile model only
-        byWord = job.modelWord && modelWords && !onHosted ? await modelByWord(tx, job.projectId, { word: job.modelWord, work: kind.work ?? 'other' }) : null
+        if (kind.modelOf && modelWords && !onHosted) {
+          const given = await kind.modelOf(tx, job)
+          // TIM-3: whoever gave it finds another one, or waits
+          if (given === 'gone') return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'model_not_offered' }) }
+          byWord = given && namedModel(given)
+        } else byWord = job.modelWord && modelWords && !onHosted ? await modelByWord(tx, job.projectId, { word: job.modelWord, work: kind.work ?? 'other' }) : null
         model = await modelOfConnection(tx, onHosted ? HOSTED_RUNNER_SLUG : byWord?.llmConnection)
         plan = await tx.readForModel(model, () => tx.readFilesAs({ userId: askedBy }, async () => kind.buildRequest(tx, job, {
           repositoryAvailable: facts.repositoryIds.length > 0,

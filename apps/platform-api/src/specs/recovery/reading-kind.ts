@@ -7,9 +7,9 @@
  * - A reader gets the files and documents of its part and nothing else: no tool, no memory, no word of the other parts.
  * - The code is read from the Git host when the prompt is made, at the commit of the plan, with credentials masked, and is kept
  *   nowhere. What is kept of an answer are names, sentences, paths and titles.
- * - The code runs on the quick model of the project, since it is much and simple, and so does the comparison, which sees
- *   sentences and no document; documents run on the default one, which is the model that labels of Knowledge are held
- *   against; so does the tree.
+ * - The model of a piece is the one that the work of the run gave it (TIM-3, step-models.ts). In a run without a word the code runs on
+ *   the quick model of the project, since it is much and simple, and so does the comparison, which sees sentences and no document;
+ *   documents and the tree run on the default one.
  * - No model thinks before it answers (`thinking`). Measured (bench/product-tree): with thinking a part of 54 files took
  *   two minutes and not ten seconds, and a tree of 100 findings did not end within ten minutes. The prompts have the answer
  *   itself hold what has to be weighed, and code checks it.
@@ -40,6 +40,7 @@ import { readingOfJob, readReadings, writeReading, type ReadingAnswer, type Read
 import { countsAs } from './source-lines.ts'
 import { toldOfFiles } from './sources.ts'
 import { comparedOf, lastTree, readProduct, toRepair, type ReadProduct, type ToRepair } from './reading-tree.ts'
+import { givenModel } from './step-models.ts'
 import { readRepositories, readRun } from './store.ts'
 import { keptAnswer, type KeyMeaning, type NamedSource } from './tree-findings.ts'
 
@@ -74,6 +75,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
   return {
     kind,
     automatable: false,
+    modelOf: async (tx, job) => givenModel(tx, job.projectId, (await readingOfJob(tx, job.id))?.model),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])
@@ -114,7 +116,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
         const tree = lastTree(readings)
         context.compared = tree ? comparedOf(tree, readProduct(readings, names), mine.part.features ?? []) : []
         if (context.compared.length === 0) throw new AgentJobTargetGone('nothing_to_ask')
-        const model = await quickModelOf(tx, projectId, modelWords)
+        const model = mine.model ? null : await quickModelOf(tx, projectId, modelWords)
         return { prompt: buildComparePrompt({ features: context.compared, language: name }), context, noFiles: true, thinking: THINKING, ...(model ? { model } : {}) }
       }
 
@@ -146,7 +148,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
           }),
         }
       }
-      const model = await quickModelOf(tx, projectId, modelWords)
+      const model = mine.model ? null : await quickModelOf(tx, projectId, modelWords)
       return {
         prompt: '',
         context,

@@ -14,7 +14,7 @@
  *   the work looked at at once.
  * - DGN-2: a page of the system's design is a row beside the areas, made by the work itself (page-rows.ts): a person can leave it out, or have it written
  *   again, and nothing else. The counts of areas and files leave the pages out.
- * - Audit entries and activity hold ids, codes and counts, never a path, a name or a reason.
+ * - Audit entries and activity hold ids, codes and counts, never a path, a name or a reason. The word for the models is one of three.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import {
@@ -22,6 +22,7 @@ import {
   RECOVERY_LIMITS,
   type CreateRecoveryRunBody,
   type MergeRecoveryAreasBody,
+  type ModelWord,
   type RecoveryAction,
   type RecoveryArea,
   type RecoveryAreaPage,
@@ -36,7 +37,9 @@ import {
   type RecoveryRunSummary,
   type RecoveryShownMerge,
   type RecoveryTimeLeft,
+  type RecoveryWorkModel,
   type RuleVerdictCounts,
+  type SetRecoveryModelBody,
   type SplitRecoveryAreaBody,
   type UpdateRecoveryAreaBody,
 } from '@nexgile/platform-client'
@@ -55,6 +58,8 @@ import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { designIdsOf } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
+import { costsOfWords, pageCosts, ruleRange, treeRunEstimate } from './run-estimate.ts'
+import { modelsOfAreas, runModelJson } from './run-models.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
@@ -90,6 +95,8 @@ export interface RecoveryViewer {
   maySetBudget: boolean
   /** DGN-1, `specs.full_depth`: a run draws the map of the system. */
   hasMap?: boolean
+  /** TIM-3, `specs.full_depth` and `specs.model_words`: a run has a word for its models. */
+  hasWords?: boolean
 }
 
 const ACTIONS: Record<RecoveryAction, readonly RunRow['state'][]> = {
@@ -99,6 +106,7 @@ const ACTIONS: Record<RecoveryAction, readonly RunRow['state'][]> = {
   continue: ['paused'],
   stop: ['planning', 'reading', 'planned', 'running', 'paused'],
   budget: ['planning', 'reading', 'planned', 'running', 'paused'],
+  model: ['planning', 'planned', 'paused'],
 }
 
 const personJson = (p: { id: string; name: string | null } | null) => (p ? { id: p.id, name: p.name } : null)
@@ -165,6 +173,8 @@ async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, left
 }
 
 /** `day`: asked only for a run that works or is paused. */
+const rangeOf = ({ lowUsd, highUsd }: RecoveryEstimate) => ({ lowUsd, highUsd })
+
 export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at: Date, day: () => Promise<DayLimit>): Promise<RecoveryRun> {
   const [summary] = await runList(tx, [run])
   const { areas, pages, files, filesDone } = summary!
@@ -174,8 +184,25 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const left = areas.waiting + areas.running
   const pagesLeft = pages ? pages.waiting + pages.running : 0
   const checks = { open: summary!.rules?.open ?? 0, ended: await verdictCosts(tx, run.id), only: run.kind === 'check' }
-  const ofAreas = going ? withChecks(estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }), run.spentUsd, checks) : null
-  const estimate = ofAreas && pagesLeft > 0 ? withPages(ofAreas, { left: pagesLeft, ended: await readPageCosts(tx, run.id) }) : ofAreas
+  const estimateOfAreas = async () => estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } })
+  /** TIM-3: what the run costs with the models of each word. */
+  const estimateByWord = async (): Promise<(word: ModelWord) => RecoveryEstimate> => {
+    const costs = await costsOfWords(tx, run)
+    const design = pagesLeft > 0 ? await readPageCosts(tx, run.id) : []
+    const written = run.treeVersion > 0 ? await treeRunEstimate(tx, run, checks.open, at, costs) : null
+    const ofAreas = written ? null : await estimateOfAreas()
+    return (word) => {
+      const estimate = written ? written(word) : withChecks(ofAreas!, run.spentUsd, { ...checks, each: ruleRange(costs, checks.ended.words, word) })
+      return pagesLeft > 0 ? withPages(estimate, { left: pagesLeft, ...pageCosts(costs, design, word) }) : estimate
+    }
+  }
+  const estimateBefore = async (): Promise<RecoveryEstimate> => {
+    const estimate = withChecks(await estimateOfAreas(), run.spentUsd, checks)
+    return pagesLeft > 0 ? withPages(estimate, { left: pagesLeft, ended: (await readPageCosts(tx, run.id)).map((p) => p.usd) }) : estimate
+  }
+  const hasWord = viewer.hasWords === true && run.modelWord !== null
+  const byWord = going && hasWord ? await estimateByWord() : null
+  const estimate = !going ? null : byWord ? byWord(run.modelWord!) : await estimateBefore()
   const { uncreated, ...proposed } = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
   const waitsForTree = await waitsForApproval(tx, run)
@@ -197,10 +224,11 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     ...proposed,
     questions,
     ...(map ? { map: mapJson(map) } : {}),
+    ...(viewer.hasWords ? { model: { ...(await runModelJson(tx, run, run.endedAt === null, at)), ...(byWord && ACTIONS.model.includes(run.state) ? { estimates: { recommended: rangeOf(byWord('recommended')), strong: rangeOf(byWord('strong')), quick: rangeOf(byWord('quick')) } } : {}) } } : {}),
     ...(isReading(run) ? { reading: readingJson(await readReadingHeads(tx, run.id)) } : {}),
     areasMark: `${mark}.${proposed.created}`,
     room: checks.only ? null : await runRoom(tx, run.projectId, { areas: (going ? left : 0) + inTree, uncreated }, at.getTime()),
-    allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && !(a === 'continue' && waitsForTree) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
+    allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && !(a === 'continue' && waitsForTree) && (a !== 'model' || viewer.hasWords) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
     enabled: viewer.enabled,
   }
 }
@@ -244,6 +272,7 @@ export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRo
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const created = await countCreated(tx, runId)
   const documents = await designIdsOf(tx, runId, areas.flatMap((a) => (a.page ? [a.page.name] : [])))
+  const models = fullDepthOf(tx.orgId) ? await modelsOfAreas(tx, runId) : new Map<string, RecoveryWorkModel[]>()
   return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, words: _words, branch: _branch, page, suggested, ...rest }) => ({
     ...rest,
     ...(page ? { page: { kind: page.kind, name: page.name, documentId: documents.get(page.name) ?? null, suggested } } : {}),
@@ -253,6 +282,7 @@ export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRo
     chatOf: personJson(names(chats.get(rest.id)?.userId)),
     startedAt: iso(startedAt),
     finishedAt: iso(finishedAt),
+    ...(models.has(rest.id) ? { models: models.get(rest.id)! } : {}),
   }))
 }
 
@@ -307,7 +337,7 @@ export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): P
 // ---- the run ----
 
 /** Writes what happened to a run: who did it, or the service itself without an `actor`. */
-export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor | null, run: Pick<RunRow, 'id' | 'projectId'>, change: RecoveryChange, counts: { areas?: number; files?: number; features?: number; budget_usd?: number } = {}): Promise<void> {
+export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor | null, run: Pick<RunRow, 'id' | 'projectId'>, change: RecoveryChange, counts: { areas?: number; files?: number; features?: number; budget_usd?: number; word?: ModelWord; may_be_weaker?: boolean } = {}): Promise<void> {
   await recordSpecsEvent(tx, ctx, {
     projectId: run.projectId,
     verb: 'specs.recovery_run.changed',
@@ -343,6 +373,7 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
     withUnused: body.withUnused ?? false,
     repositoryIds: chosen,
     budgetUsd: body.budgetUsd ?? null,
+    ...(viewer.hasWords ? { modelWord: body.model ?? 'recommended', mayBeWeaker: body.mayBeWeaker ?? false } : {}),
     createdBy: actor.userId,
     createdAt: at,
   })
@@ -354,7 +385,7 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
   // nothing is stored of a run without work
   else if ((await collectExisting(tx, { id, projectId }, at)) === 0) throw refused('recovery_no_rules', 'Every rule that has lines of code is checked already.')
   const run = (await readRun(tx, id))!
-  await said(tx, ctx, actor, run, 'created', body.budgetUsd === undefined ? {} : { budget_usd: body.budgetUsd })
+  await said(tx, ctx, actor, run, 'created', { ...(body.budgetUsd === undefined ? {} : { budget_usd: body.budgetUsd }), ...(run.modelWord ? { word: run.modelWord } : {}) })
   return run
 }
 
@@ -383,6 +414,20 @@ export async function setBudget(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   const next: RunRow = { ...run, budgetUsd, areaMaxUsd }
   await writeRun(tx, next, new Date(ctx.now()))
   await said(tx, ctx, actor, run, 'budget', { budget_usd: budgetUsd })
+  return next
+}
+
+/** TIM-3: how hard the work is from now on. What is written stays; what works now ends with the model that it has. */
+export async function setModel(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, viewer: RecoveryViewer, projectId: string, runId: string, body: SetRecoveryModelBody): Promise<RunRow> {
+  const run = await openRun(tx, projectId, runId)
+  if (!viewer.hasWords) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.model_words' } })
+  inState(run, 'model')
+  const next: RunRow = { ...run, modelWord: body.word ?? run.modelWord, mayBeWeaker: body.mayBeWeaker ?? run.mayBeWeaker }
+  // the same press again, after its answer was lost
+  if (next.modelWord === run.modelWord && next.mayBeWeaker === run.mayBeWeaker) return run
+  if (body.was.word !== run.modelWord || body.was.mayBeWeaker !== run.mayBeWeaker) throw refused('recovery_model_changed', 'Somebody else changed how the run works. Look at it again.', { word: run.modelWord, mayBeWeaker: run.mayBeWeaker })
+  await writeRun(tx, next, new Date(ctx.now()))
+  await said(tx, ctx, actor, run, 'model', { ...(next.modelWord ? { word: next.modelWord } : {}), may_be_weaker: next.mayBeWeaker })
   return next
 }
 
@@ -430,16 +475,20 @@ export async function pauseRun(tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv,
   return tellPaused(tx, ctx, next, 'person', at, actor.userId)
 }
 
-export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, runId: string): Promise<RunRow> {
+/** `isModelThere`: of a run that paused because a model is not offered any more. */
+export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, o: { ready: () => Promise<unknown>; isModelThere: (run: RunRow) => Promise<boolean> }, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'continue')
+  const gone = run.pause === 'model_away' ? run.away.find((a) => a.why === 'not_offered') : undefined
+  if (gone && !(await o.isModelThere(run))) throw refused('recovery_model_away', 'Your organisation does not offer the model any more. Choose another word, or allow a weaker model.', { model: gone.model })
   if (await waitsForApproval(tx, run)) throw refused('recovery_no_areas', 'Approve the rest of the tree, or leave it out: then the run goes on.')
   const reads = isReading(run)
   // with nothing left to do, its next look ends it. A reading goes on without a budget as far as it may cost by itself
   if (!reads || run.budgetUsd !== null || run.pause === 'budget') hasBudget(run)
-  await ready()
+  await o.ready()
   const at = new Date(ctx.now())
-  const next: RunRow = { ...run, state: reads ? 'reading' : 'running', pause: null, startedBy: actor.userId, failures: 0 }
+  // what did not answer is asked at once
+  const next: RunRow = { ...run, state: reads ? 'reading' : 'running', pause: null, startedBy: actor.userId, failures: 0, away: [] }
   await writeRun(tx, next, at)
   await enqueueWork(tx, run.id, `continued:${at.getTime()}`, at)
   await said(tx, ctx, actor, run, 'continued')

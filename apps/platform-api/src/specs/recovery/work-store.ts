@@ -7,6 +7,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
+import type { WorkModel } from './step-models.ts'
 import type { AreaBranch, AreaPage } from './store.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { AFTER_DOCUMENT_MS, queueGoOn } from '../old-system/queue.ts'
@@ -63,13 +64,15 @@ export interface JobRow {
   costUsd: number | null
   leaseUntil: Date
   commitSha: string | null
+  /** TIM-3: the model that answers; null: the default. */
+  model: WorkModel | null
   startedAt: Date
   finishedAt: Date | null
 }
 
 const JOB = (tx: OrgTx) => tx.fragment`
   id, run_id as "runId", kind, area_id as "areaId", chat_id as "chatId", message_id as "messageId", state, goes_on as "goesOn", began, error, max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd",
-  lease_until as "leaseUntil", commit_sha as "commitSha", started_at as "startedAt", finished_at as "finishedAt"`
+  lease_until as "leaseUntil", commit_sha as "commitSha", model, started_at as "startedAt", finished_at as "finishedAt"`
 
 /** The answer could not begin, because as many workspaces run as the plan allows. It says nothing about the area, so it is no failed try. */
 export const NO_MACHINE = 'running_limit'
@@ -79,10 +82,10 @@ export function withoutMachine(jobs: readonly JobRow[]): JobRow | null {
   return last?.state === 'failed' && last.error === NO_MACHINE ? last : null
 }
 
-export async function insertJob(tx: OrgTx, job: { id: string; projectId: string; runId: string; kind: RecoveryJobKind; areaId: string | null; chatId: string; messageId: string; maxCostUsd: number }, at: Date): Promise<void> {
+export async function insertJob(tx: OrgTx, job: { id: string; projectId: string; runId: string; kind: RecoveryJobKind; areaId: string | null; chatId: string; messageId: string; maxCostUsd: number; model: WorkModel | null }, at: Date): Promise<void> {
   await tx.named('specs.recovery.job_insert')`
-    insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, max_cost_usd, lease_until, started_at)
-    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.kind}, ${job.areaId}, ${job.chatId}, ${job.messageId}, ${job.maxCostUsd}, ${new Date(at.getTime() + LEASE_MS)}, ${at})`
+    insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, max_cost_usd, model, lease_until, started_at)
+    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.kind}, ${job.areaId}, ${job.chatId}, ${job.messageId}, ${job.maxCostUsd}, nullif((${{ v: job.model }}::jsonb) -> 'v', 'null'::jsonb), ${new Date(at.getTime() + LEASE_MS)}, ${at})`
 }
 
 /** The jobs of a run, the oldest first. */
@@ -169,6 +172,12 @@ export interface RecoveryTurn {
  * system, reads what people wrote, or writes a page of the design reads all of the project's (the person's rights are checked elsewhere).
  */
 export const mayReadRepository = (work: Pick<RecoveryTurn, 'kind' | 'area'>, gitRepositoryId: string): boolean => work.kind !== 'area' || !!work.area?.page || work.area?.gitRepositoryId === gitRepositoryId
+
+/** TIM-3: the model that this answer of a run was given; null: the default. */
+export async function modelOfAnswer(tx: OrgTx, messageId: string): Promise<WorkModel | null> {
+  const [row] = await tx.named('specs.recovery.answer_model')<{ model: WorkModel | null }>`select model from recovery_jobs where org_id = ${tx.orgId} and message_id = ${messageId}`
+  return row?.model ?? null
+}
 
 /** The work that this answer is; null: any other answer. */
 export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<RecoveryTurn | null> {

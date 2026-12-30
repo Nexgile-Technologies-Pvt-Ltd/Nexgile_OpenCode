@@ -25,6 +25,7 @@ import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_MISSING, type SpecAgent
 import { treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
 import type { OrgTx } from '@nexgile/db'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
+import { allowModels, HAIKU, offerModels, OPUS, SONNET } from '../../../test/helpers/offered-models.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsRecoveryConfig } from '../../config.ts'
@@ -86,7 +87,8 @@ interface Act {
   docs?: Doc[]
   /** What the answer costs, 1 when left out. */
   costUsd?: number
-  end?: 'done' | 'timeout' | 'cost_limit' | 'turn_failed' | 'never'
+  /** `model_away`: the provider did not answer (TIM-3). */
+  end?: 'done' | 'timeout' | 'cost_limit' | 'turn_failed' | 'model_away' | 'never'
   text?: string
   /** How long it works, on the fake clock. */
   minutes?: number
@@ -182,6 +184,7 @@ function sendHandler(args: unknown[]): unknown {
       await tick(act.minutes ?? 1)
       const end = act.end ?? 'done'
       if (end === 'done') t.push({ kind: 'done', text: act.text ?? 'The documents are proposed.', usage: { ...t.usage }, toolsUnreachable: !req.mcp, ...(req.repositories?.length && act.commit !== false ? { commits: { [req.repositories[0]!]: 'c'.repeat(40) } } : {}) })
+      else if (end === 'model_away') t.push({ kind: 'error', error: 'turn_failed', detail: 'model_away', usage: { ...t.usage }, toolsUnreachable: !req.mcp })
       else t.push({ kind: 'error', error: end as 'timeout', usage: { ...t.usage }, toolsUnreachable: !req.mcp })
     },
   }
@@ -544,6 +547,240 @@ describe('the branches of a tree (WHL-1)', () => {
     const [turn] = turns.filter((t) => t.req.prompt.includes('1. Doing CAT-REV\n'))
     expect(turn!.req.prompt).toContain('- Doing CAT | its page is there: doing-cat | People do CAT.')
     expect((await documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.title)).toEqual(['Doing CAT-REV'])
+  })
+
+  describe('with a word for its models (TIM-3)', () => {
+    const NO_ANSWER: Act = { end: 'model_away', costUsd: 0, minutes: 0 }
+    const allowOnly = (models: string[] | null) => allowModels(w.t.admin, A, models)
+    beforeEach(async () => {
+      await offerModels(w.t.admin, A, connection.slug)
+      script = writes
+    })
+    afterAll(async () => void (await offerModels(w.t.admin, A, connection.slug, ['deepseek-chat'], null)))
+
+    /** As the page of the project makes one: a new run has a word from its start. */
+    const worded = async (features: Feature[], word: 'strong' | 'recommended' | 'quick' = 'recommended') => {
+      const ids = await withTree(features)
+      await w.t.admin`update recovery_runs set model_word = ${word} where id = ${ids.runId}`
+      return ids
+    }
+
+    const writes: Script = (t) => ({ docs: [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z-]+)$/gm)].map((m) => ({ title: m[1]! })) })
+    const FOUR: Feature[] = ['CAT', 'ORD', 'RET', 'PAY'].map((code) => ({ code, at: [[`src/${code.toLowerCase()}/`, 70]] }))
+    /** So many branches are written; the next one may be at work. */
+    const written = (ids: Ids, n: number) => async () => (await run(ids)).areas.done >= n
+    /** The model of each answer, by the feature it wrote; the repository is one, so they come one after another. */
+    const asked = () => turns.map((t) => `${/^1\. Doing ([A-Z-]+)$/m.exec(t.req.prompt)?.[1] ?? 'last'} ${t.req.model ?? 'default'}`)
+    const setModel = (ids: Ids, body: unknown, who = P.editor) => call(who, 'specs.recovery.setModel', ids, body)
+    const told = async (ids: Ids) => ((await w.t.admin`select payload ->> 'reason' as reason from notifications where payload ->> 'runId' = ${ids.runId} and type = 'specs.recovery_run.paused' and user_id = ${P.editor.userId} order by created_at`) as Array<{ reason: string }>).map((r) => r.reason)
+
+    test('Recommended writes with the strong one and reads what is left with the quick one; the page, the areas and the report say so', async () => {
+      const ids = await worded(FOUR.slice(0, 2))
+      ok(await approve(ids))
+      await pass(ids, 60, isOver(ids))
+      expect(problems).toEqual([])
+      const end = await run(ids)
+      expect(end).toMatchObject({ state: 'done', model: { word: 'recommended', mayBeWeaker: false, models: { strong: OPUS }, away: [], did: [{ step: 'write', model: OPUS, insteadOf: null, count: 2 }] } })
+      expect(asked()).toEqual([`CAT ${OPUS}`, `ORD ${OPUS}`])
+      expect(turns.map((t) => t.req.llmConnection)).toEqual([`org-${connection.slug}`, `org-${connection.slug}`])
+      expect((await areas(ids)).map((a) => a.models)).toEqual([[{ model: OPUS, insteadOf: null, word: 'recommended' }], [{ model: OPUS, insteadOf: null, word: 'recommended' }]])
+      const report = ok<{ models?: unknown }>(await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${ids.projectId}/recovery-runs/${ids.runId}/report`))
+      expect(report.models).toEqual(end.model!.did)
+      const entries = (await w.t.admin`select details from audit_events where action = 'specs.recovery_run.changed' and target_id = ${ids.runId} order by seq`) as Array<{ details: Record<string, unknown> }>
+      expect(entries.filter((e) => e.details.word).map((e) => [e.details.change, e.details.word])).toEqual([['tree_approved', 'recommended']])
+    })
+
+    test('the word is changed while it is paused: what is written stays, the rest is written with the other one, and the estimate changes at once', async () => {
+      const ids = await worded(FOUR)
+      ok(await approve(ids, { model: 'strong' }))
+      const before = (await run(ids)).estimate!
+      expect((await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })).body.error.details.reason).toBe('recovery_state')
+      await work(ids, written(ids, 2))
+      ok(await call(P.editor, 'specs.recovery.pause', ids))
+      await pass(ids, 5)
+      const half = await run(ids)
+      expect(half.estimate).toMatchObject({ basis: 'measured' })
+      expect(half.allowed).toContain('model')
+      const there = await documents(ids)
+      const changed = ok(await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } }))
+      expect(changed.model).toMatchObject({ word: 'quick', models: { strong: OPUS } })
+      expect(changed.estimate!.highUsd).toBeLessThan(half.estimate!.highUsd)
+      // what the page said before the press is what comes
+      const range = ({ lowUsd, highUsd }: { lowUsd: number; highUsd: number }) => ({ lowUsd, highUsd })
+      expect([half.model!.estimates!.strong, half.model!.estimates!.quick]).toEqual([range(half.estimate!), range(changed.estimate!)])
+      expect(before.highUsd).toBeGreaterThan(0)
+      // the same press once more, after its answer was lost, and somebody who still saw the word of before
+      ok(await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } }))
+      const late = await setModel(ids, { word: 'recommended', was: { word: 'strong', mayBeWeaker: false } }, P.second)
+      expect([late.status, late.body.error.details]).toEqual([409, { reason: 'recovery_model_changed', word: 'quick', mayBeWeaker: false }])
+      ok(await call(P.editor, 'specs.recovery.continue', ids))
+      await pass(ids, 60, isOver(ids))
+      // an answer that was at work when it was paused ended with the model that it had
+      const strong = asked().filter((a) => a.endsWith(OPUS)).length
+      expect([strong >= 2, strong <= 3]).toEqual([true, true])
+      expect(asked()).toEqual(['CAT', 'ORD', 'RET', 'PAY'].map((code, i) => `${code} ${i < strong ? OPUS : HAIKU}`))
+      expect((await documents(ids)).slice(0, there.length)).toEqual(there)
+      expect((await run(ids)).model!.did.map((d) => [d.model, d.count])).toEqual([[OPUS, strong], [HAIKU, 4 - strong]])
+      expect((await areas(ids)).map((a) => a.models!.map((m) => m.word))).toEqual([0, 1, 2, 3].map((i) => [i < strong ? 'strong' : 'quick']))
+    })
+
+    test('two people change it at the same moment: one wins, and the other one hears of it', async () => {
+      const ids = await worded(FOUR.slice(0, 1))
+      const [a, b] = await Promise.all([setModel(ids, { word: 'quick', was: { word: 'recommended', mayBeWeaker: false } }), setModel(ids, { word: 'strong', was: { word: 'recommended', mayBeWeaker: false } }, P.second)])
+      expect([a.status, b.status].sort()).toEqual([200, 409])
+      const winner = a.status === 200 ? 'quick' : 'strong'
+      expect((await run(ids)).model!.word).toBe(winner)
+      expect((a.status === 200 ? b : a).body.error.details).toMatchObject({ reason: 'recovery_model_changed', word: winner })
+    })
+
+    test('an admin forbids the strong model in the middle: the run pauses, somebody is told, nothing is written with a weaker one, and it goes on by itself once it is allowed again', async () => {
+      const ids = await worded(FOUR)
+      ok(await approve(ids))
+      await work(ids, written(ids, 1))
+      await allowOnly([SONNET, HAIKU])
+      await pass(ids, 5)
+      const paused = await run(ids)
+      expect(paused).toMatchObject({ state: 'paused', pause: 'model_away', areas: { failed: 0 }, model: { word: 'recommended', away: [{ model: OPUS, kind: 'strong', why: 'not_offered', nextAt: null, other: SONNET, isReplaced: false }] } })
+      expect(paused.areas.done + paused.areas.waiting).toBe(4)
+      expect(await told(ids)).toEqual(['model_away'])
+      expect(asked().every((a) => a.endsWith(OPUS))).toBe(true)
+      // nobody can have it go on without the model
+      const no = await call(P.editor, 'specs.recovery.continue', ids)
+      expect([no.status, no.body.error.details]).toEqual([409, { reason: 'recovery_model_away', model: OPUS }])
+      await pass(ids, 40)
+      expect((await run(ids)).state).toBe('paused')
+      await allowOnly(null)
+      await pass(ids, 60, async () => (await run(ids)).state === 'done')
+      expect(asked().every((a) => a.endsWith(OPUS))).toBe(true)
+      expect((await run(ids)).model).toMatchObject({ away: [], did: [{ model: OPUS, count: 4 }] })
+      expect(await told(ids)).toEqual(['model_away'])
+    })
+
+    test('it is forbidden, and a person allows a weaker one: that one writes the rest, and every place says for which one it stood in', async () => {
+      const ids = await worded(FOUR)
+      ok(await approve(ids))
+      await work(ids, written(ids, 1))
+      await allowOnly([SONNET, HAIKU])
+      await pass(ids, 5)
+      const may = ok(await setModel(ids, { mayBeWeaker: true, was: { word: 'recommended', mayBeWeaker: false } }))
+      expect(may.model).toMatchObject({ mayBeWeaker: true, away: [{ model: OPUS, other: SONNET, isReplaced: true }] })
+      ok(await call(P.editor, 'specs.recovery.continue', ids))
+      await pass(ids, 60, async () => (await run(ids)).state === 'done')
+      const strong = asked().filter((a) => a.endsWith(OPUS)).length
+      expect([strong > 0, strong < 4, turns.length]).toEqual([true, true, 4])
+      expect((await run(ids)).model!.did).toEqual([{ step: 'write', model: OPUS, insteadOf: null, count: strong }, { step: 'write', model: SONNET, insteadOf: OPUS, count: 4 - strong }])
+      expect((await areas(ids))[3]!.models).toEqual([{ model: SONNET, insteadOf: OPUS, word: 'recommended' }])
+    })
+
+    test('the strong model answers 529 for twenty minutes: the run waits, says since when, counts no try, and writes no weaker page', async () => {
+      const ids = await worded(FOUR)
+      ok(await approve(ids))
+      await work(ids, written(ids, 1))
+      const from = w.clock.now
+      script = (t) => (w.clock.now < from + 20 * MINUTE ? NO_ANSWER : writes(t))
+      const questions = turns.length
+      await pass(ids, 10)
+      const waits = await run(ids)
+      expect(waits.areas.done).toBeLessThan(4)
+      expect(waits).toMatchObject({ state: 'running', pause: null, areas: { failed: 0 }, model: { away: [{ model: OPUS, kind: 'strong', why: 'no_answer', other: SONNET, isReplaced: false }] } })
+      const [silent] = waits.model!.away
+      expect(Date.parse(silent!.since) - from).toBeLessThanOrEqual(2 * MINUTE)
+      expect(Date.parse(silent!.nextAt!)).toBeGreaterThan(w.clock.now - MINUTE)
+      await pass(ids, 60, isOver(ids))
+      const end = await run(ids)
+      expect(end).toMatchObject({ state: 'done', areas: { done: 4, failed: 0 }, model: { away: [], did: [{ model: OPUS, count: 4 }] } })
+      expect(turns.every((t) => t.req.model === OPUS)).toBe(true)
+      // after 1, 2, 3, 4 and 5 minutes, and then the one that was answered
+      expect(turns.length - questions).toBeLessThanOrEqual(9)
+      expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual([[1, null], [1, null], [1, null], [1, null]])
+      expect(await told(ids)).toEqual([])
+    })
+
+    test('with a weaker one allowed at the start it begins after five minutes of silence, and the strong one takes over again', async () => {
+      const ids = await worded(FOUR)
+      ok(await approve(ids, { mayBeWeaker: true }))
+      expect((await treeOf(ids)).mayBeWeaker).toBe(true)
+      const from = w.clock.now
+      script = (t) => (t.req.model === OPUS && w.clock.now < from + 12 * MINUTE ? NO_ANSWER : { ...(writes(t) as Act), minutes: 4 })
+      await pass(ids, 90, isOver(ids))
+      const { did } = (await run(ids)).model!
+      expect(did.map((d) => [d.model, d.insteadOf])).toEqual(expect.arrayContaining([[OPUS, null], [SONNET, OPUS]]))
+      expect((await run(ids)).areas).toMatchObject({ done: 4, failed: 0 })
+      const first = turns.find((t) => t.req.model === SONNET)!
+      expect(turns.indexOf(first)).toBeGreaterThan(1)
+      expect(turns.at(-1)!.req.model).toBe(OPUS)
+    })
+
+    test('hours without an answer: the run pauses and says so; a person has it go on, and it asks at once', async () => {
+      const ids = await worded(FOUR.slice(0, 1))
+      ok(await approve(ids))
+      script = () => NO_ANSWER
+      await pass(ids, 7 * 60, isOver(ids))
+      expect(await run(ids)).toMatchObject({ state: 'paused', pause: 'model_away', areas: { waiting: 1, failed: 0 }, spentUsd: 0 })
+      expect(await told(ids)).toEqual(['model_away'])
+      // at most every ten minutes
+      expect(turns.length).toBeLessThan(6 * 6 + 12)
+      script = writes
+      ok(await call(P.editor, 'specs.recovery.continue', ids))
+      await pass(ids, 5, isOver(ids))
+      expect((await run(ids)).state).toBe('done')
+    }, 240_000)
+
+    test('a run from before has no word and keeps the default model, also when the switch is on by now', async () => {
+      const ids = await started(areasOf(2))
+      await pass(ids, 60, isOver(ids))
+      expect((await run(ids)).model).toEqual({ word: null, mayBeWeaker: false, models: {}, away: [], did: [] })
+      expect(turns.every((t) => t.req.model === undefined && t.req.llmConnection === undefined)).toBe(true)
+      expect((await areas(ids)).every((a) => a.models === undefined)).toBe(true)
+    })
+
+    test('the switch is off: no answer names a word, the route is closed, and a run with one takes the default', async () => {
+      const ids = await worded(FOUR.slice(0, 1))
+      ok(await approve(ids, { model: 'strong' }))
+      off.add('specs.full_depth')
+      await change(false)
+      try {
+        await pass(ids, 60, isOver(ids))
+        expect(asked()).toEqual(['CAT default'])
+        const shown = await run(ids)
+        expect([shown.model, shown.allowed.includes('model')]).toEqual([undefined, false])
+        expect((await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })).status).toBe(403)
+      } finally {
+        await change(true)
+      }
+    })
+
+    test('one model only: every word is that one, and none costs less', async () => {
+      await offerModels(w.t.admin, A, connection.slug, [SONNET], null)
+      const ids = await worded(FOUR.slice(0, 2))
+      const { factors } = await treeOf(ids)
+      expect(factors).toEqual({ recommended: { usd: 1, minutes: 1 }, strong: { usd: 1, minutes: 1 }, quick: { usd: 1, minutes: 1 } })
+      ok(await approve(ids, { model: 'quick' }))
+      await pass(ids, 60, isOver(ids))
+      expect(asked()).toEqual([`CAT ${SONNET}`, `ORD ${SONNET}`])
+    })
+
+    test('the estimates of the three words differ before the approval, and the price of the models decides', async () => {
+      const ids = await worded(FOUR)
+      const assumed = await treeOf(ids)
+      expect(assumed.rates.basis).toBe('assumed')
+      expect([assumed.factors.quick.usd < assumed.factors.recommended.usd, assumed.factors.recommended.usd < assumed.factors.strong.usd, assumed.factors.strong.usd]).toEqual([true, true, 1])
+      // models of the provider's list, with their prices
+      await offerModels(w.t.admin, A, connection.slug, ['deepseek-v4-pro', 'deepseek-flash'], { strong: 'deepseek-v4-pro', recommended: 'deepseek-flash', quick: 'deepseek-flash' })
+      const priced = await treeOf(ids)
+      expect(priced.factors.quick.usd).not.toBe(assumed.factors.quick.usd)
+      expect(priced.factors.quick.usd).toBeLessThan(priced.factors.recommended.usd)
+    })
+
+    test('who only reads, or is no one here, changes no word', async () => {
+      const ids = await worded(FOUR.slice(0, 1))
+      const body = { word: 'quick', was: { word: 'recommended', mayBeWeaker: false } }
+      expect([(await setModel(ids, body, P.viewer)).status, (await setModel(ids, body, P.outsider)).status]).toEqual([403, 404])
+      expect((await setModel(ids, { was: { word: 'recommended', mayBeWeaker: false } })).status).toBe(400)
+      expect((await setModel(ids, { word: 'cheap', was: { word: 'recommended', mayBeWeaker: false } })).status).toBe(400)
+      expect((await run(ids)).model!.word).toBe('recommended')
+      expect(ok(await call(P.viewer, 'specs.recovery.get', ids)).allowed).toEqual([])
+    })
   })
 })
 

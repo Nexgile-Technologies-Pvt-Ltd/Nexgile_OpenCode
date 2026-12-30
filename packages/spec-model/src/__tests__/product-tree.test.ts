@@ -1,7 +1,7 @@
 /** WHL-2: the tree of a product: its order and codes, each change with what it refuses, what no change may ever break, and the estimate. */
 import { describe, expect, test } from 'bun:test'
 import { ID_PREFIX_REGEX } from '../requirement-ids.ts'
-import { ASSUMED_TREE_RATES, branchOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, partsOf, requirementsOf, treeCount, treeEstimate, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
+import { ASSUMED_TREE_RATES, branchOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeEstimate, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
 
 let ids = 0
 const newId = () => `f${String(++ids).padStart(4, '0')}`
@@ -260,7 +260,7 @@ describe('every file counts once', () => {
 })
 
 describe('what it will be', () => {
-  const o = { rates: ASSUMED_TREE_RATES, shared: 4, model: 'strong' } as const
+  const o = { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS, shared: 4, model: 'strong' } as const
   test('pages, requirements, criteria, designs, time and cost follow each change', () => {
     const tree = shop()
     const all = treeEstimate(tree, o)
@@ -309,7 +309,7 @@ test('1,000 features are changed and counted in less than 50 ms', () => {
   for (let i = 0; i < 20; i++) {
     const from = performance.now()
     const now = make(tree, { do: 'move', id: tree[20]!.id, version: 1, parentId: tree[500]!.parentId === null ? tree[500]!.id : tree[500]!.parentId })
-    treeEstimate(now, { rates: ASSUMED_TREE_RATES, shared: 0, model: 'strong' })
+    treeEstimate(now, { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS, shared: 0, model: 'strong' })
     times.push(performance.now() - from)
   }
   expect(times.toSorted((a, b) => a - b)[10]!).toBeLessThan(50)

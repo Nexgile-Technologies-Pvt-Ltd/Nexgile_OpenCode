@@ -21,7 +21,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelWord, type ModelWork } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelBehindWord, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource, SpecAgentThinking } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
@@ -395,6 +395,11 @@ export interface AgentJobKind {
   automatable?: boolean
   /** CWK-7: what its work is, for the model of an automation's job (absent: `other`). */
   work?: ModelWork
+  /**
+   * TIM-3: the kind is a step of long work, which has a model of its own (`long-work.ts`): this one, `null` for the default, or `gone` when the
+   * one that was given to it is not offered any more: then the job ends, and nothing is asked. Asked only while the words for the models are on.
+   */
+  modelOf?(tx: OrgTx, job: AgentJobRow): Promise<ModelBehindWord | 'gone' | null>
   /** GRN-6.1: the kind takes the person's `sources` (draft and refine); another kind answers 400 for them. */
   takesSources?: boolean
   /** TRC-9: the texts that `onResult` would show to the project; with it, an answer that rests on a restricted file waits for its person first. */

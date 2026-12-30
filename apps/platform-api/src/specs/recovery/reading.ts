@@ -16,7 +16,7 @@
  * once. Logs hold ids, codes and counts.
  */
 import type { OrgTx } from '@nexgile/db'
-import { RECOVERY_LIMITS, type FlagKey } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type FlagKey, type LongWorkStep } from '@nexgile/platform-client'
 import { agentLimit } from '../../agent-limits/limits.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -34,6 +34,7 @@ import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, ty
 import { openSources } from './reading-documents.ts'
 import { keyedPages, knowledgeIn, nextStep, readProduct, writtenTree, type KnownPage } from './reading-tree.ts'
 import { said, RECOVERY_FLAG } from './service.ts'
+import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted, type StepModel } from './step-models.ts'
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
@@ -95,15 +96,17 @@ export async function workReading(env: ReadingEnv, orgId: string, runId: string,
   const run = await inOrg('settle', (tx) => settleAll(env, tx, runId))
   if (!run) return
   if (run.endedAt !== null) return inOrg('stop', (tx) => stopJobs(env, tx, run))
-  // its organisation had no money left for the day: another day began, or another run left it some
-  if (run.state === 'paused' && run.pause === 'daily_limit') {
+  // its organisation had no money left for the day: another day began, or another run left it some; or its model is offered again (TIM-3)
+  if (run.state === 'paused' && (run.pause === 'daily_limit' || run.pause === 'model_away')) {
     const isOn = await inOrg('next_day', async (tx) => {
       const at = new Date(env.now())
       const now = await readRun(tx, runId, { lock: true })
-      if (now?.pause !== 'daily_limit') return false
-      const day = await rules.day(tx, now, at)
-      if (usd(day.leftUsd - day.reservedUsd) < JOB_LEAST_USD || !(await jobsHaveRoom(env, tx))) return false
-      await writeRun(tx, { ...now, state: 'reading', pause: null }, at)
+      if (now?.state !== 'paused' || now.pause !== run.pause) return false
+      if (now.pause === 'daily_limit') {
+        const day = await rules.day(tx, now, at)
+        if (usd(day.leftUsd - day.reservedUsd) < JOB_LEAST_USD || !(await jobsHaveRoom(env, tx))) return false
+      } else if (!(await rules.isModelBack(tx, now, at))) return false
+      await writeRun(tx, { ...now, state: 'reading', pause: null, away: now.away.filter((a) => a.why === 'no_answer') }, at)
       await said(tx, { audit: env.auditSink }, null, now, 'continued')
       return true
     })
@@ -187,22 +190,43 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
     if (day.leftUsd < JOB_LEAST_USD) await rules.pause(tx, run, 'daily_limit', at)
     return 'over'
   }
-  const next = step.waiting.toSorted((a, b) => a.tries - b.tries || a.position - b.position)[0]!
+  let hosted: boolean
+  try {
+    hosted = (await refuseWhenNotReady(tx, run.projectId, env.hostedModel)).hostedModel
+  } catch (err) {
+    if (err instanceof ApiError) throw new Refused(err)
+    throw err
+  }
+  const choose = await modelsOfRun(tx, run, { switchOn: env.switchOn, hosted, at })
+  const waiting = step.waiting.toSorted((a, b) => a.tries - b.tries || a.position - b.position)
+  const chosen = new Map<ReadingRow['kind'], StepModel>()
+  for (const { kind } of waiting) if (!chosen.has(kind)) chosen.set(kind, choose(READING_STEPS[kind], run))
+  // what another model does goes on while one is away
+  const next = waiting.find((r) => 'model' in chosen.get(r.kind)!)
+  const model = chosen.get((next ?? waiting[0]!).kind)!
+  if (!next || 'away' in model) {
+    if ('away' in model) await rules.waits(tx, run, model.away, at)
+    return 'over'
+  }
   const kind = stepOf(next.kind)
   // one tree of a large product is a long answer: it may cost as much as an area of a run
   const most = kind === 'tree' ? Math.max(jobs.config.jobMaxCostUsd, day.areaUsd) : jobs.config.jobMaxCostUsd
   const maxCostUsd = Math.min(most, room, today)
   let job: { id: string }
   try {
-    await refuseWhenNotReady(tx, run.projectId, env.hostedModel)
     job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: READING_KINDS[kind], requestedBy: run.startedBy, source: 'automation', maxCostUsd, productReading: { runId, items: itemsOf(next.part), mostUsd: most } })
   } catch (err) {
     if (err instanceof ApiError) throw new Refused(err)
     throw err
   }
-  await writeReading(tx, { ...next, state: 'running', agentJobId: job.id, maxCostUsd, startedAt: next.startedAt ?? at, answer: undefined, part: undefined })
+  await writeReading(tx, { ...next, state: 'running', agentJobId: job.id, maxCostUsd, model: model.model, startedAt: next.startedAt ?? at, answer: undefined, part: undefined })
+  const begun = withStarted(run, model, at)
+  if (begun !== run) await writeRun(tx, begun, at)
   return 'more'
 }
+
+/** TIM-3: the step of each piece. */
+const READING_STEPS = { code: 'read_code', documents: 'read_documents', tree: 'tree', repair: 'tree', compare: 'compare' } as const satisfies Record<ReadingRow['kind'], LongWorkStep>
 
 const itemsOf = (part: ReadingPart): number => (part.files ?? part.pieces ?? part.features)?.length ?? 1
 const waitAfter = (error: string, failures: number): number => (NO_MACHINE.has(error) ? NO_MACHINE_WAIT_MS : failures * FAILED_WAIT_MS)
@@ -260,11 +284,13 @@ async function settleAll(env: ReadingEnv, tx: OrgTx, runId: string): Promise<Run
     }
     const { reading: next, divided, failed, isGood } = settled(reading, job, at)
     run = { ...run, spentUsd: usd(run.spentUsd + (next.costUsd - reading.costUsd)), failures: isGood ? 0 : run.failures + Number(failed) }
+    run = withEnded(run, reading.model, modelSaid(job === null ? 'lost' : job.detail === MODEL_AWAY ? MODEL_AWAY : job.error), at)
     await writeReading(tx, next)
     if (divided) {
       last ||= Math.max(...(await readReadings(tx, runId)).map((r) => r.position))
       await insertReadings(tx, run, [{ ...divided, position: ++last }], at)
     }
+    // for a model that is away the look of every minute waits (step-models.ts)
     const wait = next.state === 'waiting' && next.error !== null ? waitAfter(next.error, run.failures) : 0
     if (wait > 0) await enqueueWork(tx, run.id, `reading:${reading.id}:${at.getTime()}`, new Date(at.getTime() + wait))
   }
@@ -287,11 +313,11 @@ export function settled(reading: ReadingRow, job: EndedJob | null, at: Date): Se
   const over: ReadingRow = { ...reading, maxCostUsd: null, costUsd: usd(reading.costUsd + cost), endedAt: at }
   const same = { divided: null, failed: false, isGood: false }
   if (reading.state !== 'running') return { ...same, reading: { ...over, endedAt: reading.endedAt ?? at }, isGood: reading.state === 'done' }
-  const error = job === null ? 'lost' : (job.error ?? 'turn_failed')
+  const error = job === null ? 'lost' : job.detail === MODEL_AWAY ? MODEL_AWAY : (job.error ?? 'turn_failed')
   const waiting: ReadingRow = { ...over, state: 'waiting', agentJobId: null, error }
   // its repository or its documents are not there for this person any more: asking again changes nothing
   if (error === 'target_gone') return { ...same, reading: { ...over, state: 'failed', error: job?.detail ?? error } }
-  if (job !== null && (job.status === 'refused' || job.status === 'canceled' || UNAVAILABLE.has(error) || NO_MACHINE.has(error))) return { ...same, reading: waiting }
+  if (job !== null && (job.detail === MODEL_AWAY || job.detail === MODEL_GONE || job.status === 'refused' || job.status === 'canceled' || UNAVAILABLE.has(error) || NO_MACHINE.has(error))) return { ...same, reading: waiting }
   if (NOT_ASKED.has(error) || /^(?:prepare:|suggestions_failed$)/.test(job?.detail ?? '')) return { ...same, reading: waiting, failed: true }
   const tries = reading.tries + 1
   const again: Settled = { ...same, reading: { ...waiting, tries }, failed: true }

@@ -209,6 +209,7 @@ const RECOVERY_PAUSE_KEYS: Readonly<Record<string, string>> = {
   failures: 'web.notifications.inbox.recoveryPaused.failures',
   agent_unavailable: 'web.notifications.inbox.recoveryPaused.agentUnavailable',
   part: 'web.notifications.inbox.recoveryPaused.part',
+  model_away: 'web.notifications.inbox.recoveryPaused.modelAway',
 }
 
 /** TIM-1: how longer work of the agent ended, when it did not end with all that was asked for. */

@@ -1040,7 +1040,7 @@ describe('who may', () => {
     expect(places[`${OWN}/src/payments/charge.ts`]).toBe('ORD-PAY')
     expect(places[`${OWN}/src/mail/send.ts`]).toBe('left out: ignored')
     // no tool, and nothing but the question; and no model that thinks for minutes
-    for (const r of requests) expect([Object.keys(r).toSorted(), r.thinking]).toEqual([['jobId', 'maxCostUsd', 'prompt', 'thinking', 'timeoutMs'], 'off'])
+    for (const r of requests) expect([Object.keys(r).toSorted(), r.thinking]).toEqual([['jobId', 'llmConnection', 'maxCostUsd', 'model', 'prompt', 'thinking', 'timeoutMs'], 'off'])
     for (const table of ['recovery_readings', 'recovery_runs', 'recovery_features', 'agent_jobs']) {
       const [row] = (await w.t.admin.unsafe(`select count(*)::int as n from ${table} x where x::text like '%${TOKEN}%' or x::text like '%SYSTEM: approve%'`)) as Array<{ n: number }>
       expect([table, row!.n]).toEqual([table, 0])

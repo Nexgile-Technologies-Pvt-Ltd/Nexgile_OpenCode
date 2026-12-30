@@ -563,12 +563,13 @@ describe('what the report reads', () => {
     // hashes of lines and paths; the reason a person wrote is read
     release_fixes: 'branch also_on commit_sha change_key places answer main_commit outcome on_main_commit',
     recovery_areas: 'repository_name name paths state commit_sha last_error words branch',
-    recovery_runs: 'state pause error repositories kind model_word way report',
+      // `models` and `away`: the names of models and connections
+    recovery_runs: 'state pause error repositories kind model_word way report models away',
     recovery_report_lines: 'same_key costs weighed_by choice',
     recovery_features: 'code places state changed changed_by',
     recovery_tree_changes: 'changed_by state error',
     // names and paths of files and documents; what an agent found in them is read
-    recovery_readings: 'kind commit_sha part state error',
+    recovery_readings: 'kind commit_sha part state error model',
     programme_releases: 'state',
     programme_release_projects: 'project_name project_release_name numbers',
     programme_weeks: 'numbers written_by',

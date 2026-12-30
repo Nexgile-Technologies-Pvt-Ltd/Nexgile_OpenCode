@@ -49,18 +49,18 @@ export function estimateOf(o: { assumed?: Record<'low' | 'high', { file: number;
 /** OLD-3: US dollars for the check of one rule, writing it again with it, before anything is measured. */
 export const ASSUMED_RULE = { low: 0.003, high: 0.03 } as const
 /** Rules that have to be read before their cost says something. */
-const RULES_MEASURED_FROM = 20
+export const RULES_MEASURED_FROM = 20
 
 /**
  * OLD-3: the cost with that of checking rules: of those that wait (`open`), at what one cost until now (`ended`: jobs, the rules
  * they were asked about, and their cost), and of those that the areas left will bring, as much more as it was until now.
  */
-export function withChecks(estimate: RecoveryEstimate, spentUsd: number, checks: { open: number; ended: { rules: number; costUsd: number }; /** The run has no areas. */ only?: boolean }): RecoveryEstimate {
+export function withChecks(estimate: RecoveryEstimate, spentUsd: number, checks: { open: number; ended: { rules: number; costUsd: number }; /** The run has no areas. */ only?: boolean; /** TIM-3: what one rule costs with the models of the run, thought or measured. */ each?: Record<'low' | 'high', number> }): RecoveryEstimate {
   const { open, ended } = checks
   const isMeasured = ended.rules >= RULES_MEASURED_FROM && ended.costUsd > 0
   const rate = ended.costUsd / Math.max(1, ended.rules)
   // a rule that is wrong is read once more at least
-  const one = isMeasured ? { low: rate, high: rate * 2.5 } : ASSUMED_RULE
+  const one = checks.each ?? (isMeasured ? { low: rate, high: rate * 2.5 } : ASSUMED_RULE)
   const written = spentUsd - ended.costUsd
   const share = isMeasured && written > 0 ? ended.costUsd / written : 0
   const of = (usd: number, each: number) => cents(spentUsd + (usd - spentUsd) * (1 + share) + open * each)
@@ -73,10 +73,10 @@ export const ASSUMED_PAGE = { low: 0.05, high: 0.5 } as const
 const PAGE_RANGE = { low: 0.6, high: 1.6 } as const
 const meanOf = (numbers: readonly number[]) => numbers.reduce((n, x) => n + x, 0) / numbers.length
 
-/** DGN-2: the cost with that of the pages that are left, at what one cost until now (`ended`), or (before three have ended) at the usual cost of one. */
-export function withPages(estimate: RecoveryEstimate, pages: { left: number; ended: readonly number[] }): RecoveryEstimate {
+/** DGN-2: the cost with that of the pages that are left, at what one cost until now (`ended`), or (before three have ended) at the usual cost of one (TIM-3: `assumed`, with the models of a word). */
+export function withPages(estimate: RecoveryEstimate, pages: { left: number; ended: readonly number[]; assumed?: { low: number; high: number } }): RecoveryEstimate {
   const costs = pages.ended.filter((usd) => usd > 0)
-  const each = costs.length >= MEASURED_FROM ? { low: meanOf(costs) * PAGE_RANGE.low, high: meanOf(costs) * PAGE_RANGE.high } : ASSUMED_PAGE
+  const each = costs.length >= MEASURED_FROM ? { low: meanOf(costs) * PAGE_RANGE.low, high: meanOf(costs) * PAGE_RANGE.high } : (pages.assumed ?? ASSUMED_PAGE)
   return { ...estimate, lowUsd: cents(estimate.lowUsd + pages.left * each.low), highUsd: cents(estimate.highUsd + pages.left * each.high) }
 }
 

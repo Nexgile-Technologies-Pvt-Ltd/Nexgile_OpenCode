@@ -27,6 +27,7 @@ import { Card } from './ProductTreeCards'
 import type { RecoveryProblem } from './model'
 import { askable, reportProblem, sayOf, type RunReportStore } from './run-report'
 import type { LinePlace } from './RunReportLines'
+import { ModelsDid } from './WorkModel'
 
 const K = 'specs.recovery.report'
 
@@ -59,6 +60,7 @@ export function WhatWasWritten({ report, place }: { report: RecoveryReport; plac
         ))}
       </dl>
       {w.gone > 0 && <p className="text-label-sm text-foreground/70" data-report-gone={w.gone}>{n('gone', w.gone)}</p>}
+      {report.models && <ModelsDid did={report.models} />}
     </Card>
   )
 }

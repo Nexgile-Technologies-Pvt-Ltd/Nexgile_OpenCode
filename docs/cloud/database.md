@@ -2277,6 +2277,10 @@ The base tables:
   reviewed; `pull_request_reviews`, one row for a pull request and commit with where its work stands, who holds it and what it cost; and
   `pull_request_review_findings`, what was found and where its comment stands. They go with the repository. `workspaces.kind` may be `review_agent` too (the new
   check is `not valid`, so no row is read under the lock). Expand only.
+- `0620_recovery_models.sql` (TIM-3, [which model does what](../specs/recovery-runs.md#which-model-does-what)) adds `recovery_runs.models` (the models that a run
+  began with), `away` (those that it waits for, with since when and when they are asked again) and `may_be_weaker`, the pause `model_away`, and `model` to
+  `recovery_jobs`, `recovery_readings` and `rule_verdict_jobs`: which model did this piece of work, and for which one it stood in. Null is the default model, as
+  in every run from before. Expand only, no new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

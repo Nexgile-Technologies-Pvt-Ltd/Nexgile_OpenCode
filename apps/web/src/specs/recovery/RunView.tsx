@@ -24,6 +24,8 @@ import { ownersAtWork, ownersOfRun, peopleByOwner } from '../code-owners/model'
 import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
 import { USES_LINK } from '../code-uses/UsesResult'
+import { mayChooseModel } from '../model-words/model-words'
+import { useModelWords } from '../model-words/use-model-words'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -34,7 +36,7 @@ import { projectAllows } from '../permissions'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
-import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
+import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
 import { areasOf, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
@@ -42,6 +44,7 @@ import { RulesChecked } from './RulesChecked'
 import { withReport } from './run-report'
 import { RunSources } from './SourcesRead'
 import { TreeApproval } from './TreeApproval'
+import { ModelFact, ModelsAway, ModelsDid } from './WorkModel'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
@@ -160,7 +163,7 @@ export function useStateText(userId: string) {
   }
 }
 
-export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, onReview }: { run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, model = null, onReview }: { /** TIM-3: how strong its models are. */ model?: ReactNode;  run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
   const { t } = useTranslation()
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
@@ -183,6 +186,7 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
           <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
         </Fact>
       )}
+      {model && <Fact label={t('specs.recovery.models.label')} data-recovery-how="">{model}</Fact>}
       {left && timeLeft && (
         <Fact label={t('specs.recovery.facts.timeLeft')} data-recovery-time-left={`${timeLeft.lowMinutes}-${timeLeft.highMinutes}`}>
           {t(left.key, { count: left.high, low: formatNumber(left.low), high: formatNumber(left.high) })}
@@ -335,7 +339,7 @@ function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'p
   )
 }
 
-type Open = { dialog: RunStep | 'budget' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back'>; area: RecoveryArea }
+type Open = { dialog: RunStep | 'budget' | 'model' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back'>; area: RecoveryArea }
 
 export function RunView({ org, project, client, runId, userId, seq, query, isStarting = false, onStarted, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; /** A button above the run asked for its start: the question stands open once the run is there, and `onStarted` says that it was asked. */ isStarting?: boolean; onStarted?(): void; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
   const { t } = useTranslation()
@@ -343,6 +347,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const treeOn = useSetFlag('specs.full_depth', org.orgId)
   const params: RunParams = useMemo(() => ({ orgId: org.orgId, projectId: project.id, runId }), [org.orgId, project.id, runId])
   const isUnpriced = useWithoutPrice(project.id)
+  // TIM-3: how strong the models are
+  const words = useModelWords(client, org.orgId, treeOn ? project.id : null)
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
   const { busy, problem: refused, send } = useSend(readAgain)
@@ -414,6 +420,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => void send(async () => show(await client.call(route, { params })))
   const isCheck = isCheckRun(run)
   const { rules, pages } = run
+  const changesModel = run.model !== undefined && may('model') && mayChooseModel(words)
   const total = areasOf(run)
   const design = pagesOf(run)
   const ended = run.areas.done + run.areas.failed
@@ -459,6 +466,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
         {/* TIM-4: Pause stands above */}
         {run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />}
+        {run.model && <ModelsAway model={run.model} state={run.state} />}
         {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
         {run.reading && run.reading.parts > 0 && (
@@ -484,6 +492,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             run={run}
             isUnpriced={isUnpriced}
             areas={areas}
+            model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} words={words} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
             mapHref={designPath(org.slug, project.key)}
             pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
             onReview={() => {
@@ -493,6 +502,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             }}
           />
         )}
+        {run.model && <ModelsDid did={run.model.did} />}
         {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
       </section>
       {rules && !wasDiscarded(run) && (
@@ -512,6 +522,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         </div>
       )}
       {open?.dialog === 'budget' && <BudgetDialog {...common} />}
+      {open?.dialog === 'model' && run.model && mayChooseModel(words) && <ModelDialog {...common} run={{ spentUsd: run.spentUsd, model: run.model }} words={words} isUnpriced={isUnpriced} />}
       {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} onFirstWeek={(answers) => setFirstWeek({ of: runId, answers })} />}
       {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} readHref={treeOn ? (page) => takeOverPath(org.slug, project.key, { run: runId }, page) : null} onClose={() => setOpen(null)} onChanged={readAgain} />}
       {open?.dialog === 'area' && asked && open.what !== 'create' && (

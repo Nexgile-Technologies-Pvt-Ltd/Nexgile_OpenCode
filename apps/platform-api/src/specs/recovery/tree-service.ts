@@ -26,7 +26,7 @@ import {
   type RecoveryTreeRefusal,
 } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { ASSUMED_TREE_RATES, changeTree, chosenBranches, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
+import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -45,6 +45,7 @@ import type { CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { CutTree } from './cut.ts'
+import { ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
 import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, type TreeBefore, type TreeChangeRow } from './tree-store.ts'
@@ -109,7 +110,7 @@ async function asTold(tx: OrgTx, userId: string, projectId: string, features: re
   }
 }
 
-export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer): Promise<RecoveryTree> {
+export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: Date): Promise<RecoveryTree> {
   if (run.treeVersion === 0) throw refused('tree_missing', 'The run has no tree (yet).', { state: run.state })
   const all = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
   const { features, beside, closed } = await asTold(tx, viewer.userId, run.projectId, all, await readBeside(tx, run.id))
@@ -130,8 +131,9 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer): Prom
     ...beside,
     closed,
     count: treeCount(features, beside),
-    rates: ASSUMED_TREE_RATES,
+    ...(viewer.hasWords ? treeRates((await ratesOfRun(tx, run, at)).rates) : { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS }),
     model: run.modelWord ?? 'recommended',
+    mayBeWeaker: run.mayBeWeaker,
     budgetUsd: run.budgetUsd,
     spentUsd: run.spentUsd,
     ask,
@@ -293,7 +295,7 @@ export async function approveTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
     throw refused('tree_nothing', 'Every feature is left out, so there is nothing to write.')
   }
   if ((await readNewestAsk(tx, run.id))?.state === 'working') throw refused('tree_asked', 'The agent is changing the tree. Approve it once it is done.')
-  const next: RunRow = { ...run, budgetUsd: body.budgetUsd ?? run.budgetUsd, modelWord: body.model ?? run.modelWord }
+  const next: RunRow = { ...run, budgetUsd: body.budgetUsd ?? run.budgetUsd, modelWord: body.model ?? run.modelWord, mayBeWeaker: body.mayBeWeaker ?? run.mayBeWeaker }
   if (body.budgetUsd !== undefined) budgetIsEnough(run, body.budgetUsd)
   hasBudget(next)
   const at = new Date(ctx.now())
@@ -304,7 +306,7 @@ export async function approveTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   Object.assign(next, { state: 'running', pause: null, failures: 0, startedBy: actor.userId, startedAt: run.startedAt ?? at } satisfies Partial<RunRow>)
   await writeRun(tx, next, at)
   await enqueueWork(tx, run.id, `approved:${at.getTime()}`, at)
-  await said(tx, ctx, actor, run, 'tree_approved', { areas, features: open.length, budget_usd: next.budgetUsd! })
+  await said(tx, ctx, actor, run, 'tree_approved', { areas, features: open.length, budget_usd: next.budgetUsd!, ...(next.modelWord ? { word: next.modelWord, may_be_weaker: next.mayBeWeaker } : {}) })
   return next
 }
 

@@ -23,7 +23,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
-import { RECOVERY_LEFT_OUT_REASONS } from './specs-recovery.ts'
+import { RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
 import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
 import { linesOfText } from './specs-open-point-words.ts'
 
@@ -183,7 +183,7 @@ export const RecoveryReportLine = z.strictObject({
 export type RecoveryReportLine = z.infer<typeof RecoveryReportLine>
 
 /** Why a run ended before everything was written: a person, a limit, failures, or some of its areas failed; null: it did all. */
-export const RECOVERY_REPORT_EARLY = ['person', 'budget', 'daily_limit', 'failures', 'agent_unavailable', 'part', 'areas_failed'] as const
+export const RECOVERY_REPORT_EARLY = ['person', 'budget', 'daily_limit', 'failures', 'agent_unavailable', 'part', 'model_away', 'areas_failed'] as const
 export type RecoveryReportEarly = (typeof RECOVERY_REPORT_EARLY)[number]
 
 /** What nobody wrote or checked. */
@@ -243,6 +243,8 @@ export const RecoveryReport = z.strictObject({
     waiting: Count,
     gone: Count,
   }),
+  /** TIM-3: which model did what; absent: the default model did everything. */
+  models: RecoveryRunModel.shape.did.optional(),
   /** Rules beside the code; null: none was compared. */
   checked: RuleVerdictCounts.nullable(),
   missing: z.array(z.strictObject({ what: z.enum(RECOVERY_REPORT_MISSING), count: z.number().int().min(1), names: Named })).max(RECOVERY_REPORT_MISSING.length),
