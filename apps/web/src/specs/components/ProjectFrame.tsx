@@ -39,6 +39,7 @@ import { OnlyRead } from './only-read'
 import { useSpecsTitle, wordsOfHeading } from './page-title'
 import { SkeletonRows } from './parts'
 import { PLACES, type PlaceId } from './project-places'
+import { ScrollPlace } from './ScrollPlace'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffLine, SwitchedOffNote } from './SwitchedOff'
 import { useProjectPlaces } from './use-project-places'
@@ -133,7 +134,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
         {!loading && bar}
         {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} />}
       </header>
-      <div className="project-page-scroll" data-page-scroll="" data-keeps-place="page">
+      <ScrollPlace>
         <div className={SPECS_PAGE}>
           {!loading && project.areas && <PartNote areas={project.areas} />}
           {!loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
@@ -147,7 +148,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
           <PlaceTip />
           {loading ? <SkeletonRows rows={4} label={t('specs.project.loadingProject')} /> : children}
         </div>
-      </div>
+      </ScrollPlace>
       {sheet}
     </div>
   )
