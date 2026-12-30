@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { Columns3, Layers3, ListFilter, Plus } from 'lucide-react'
 import { SPEC_FEATURE_LIMITS, type FeaturesNumbers, type FeatureTreeNode, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
-import { formatNumber } from '../../../format'
+import { formatDateTime, formatNumber } from '../../../format'
 import { PrimaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
@@ -150,7 +150,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
               <span className="in-depth-work" data-work={own?.work}>{numbersSaid?.work}</span>
               <span className="in-depth-flags">{numbersSaid?.flags && <span className="font-medium text-info" data-feature-flags={own!.flags}>{numbersSaid.flags}</span>}</span>
               <span className="in-depth-depth">{own ? <DepthPill depth={own.depth} /> : isWaiting && <Waits />}</span>
-              {shows('changed') && <time className="in-depth-changed" dateTime={f.updatedAt}>{changed}</time>}
+              {shows('changed') && <time className="in-depth-changed" dateTime={f.updatedAt} title={formatDateTime(f.updatedAt)}>{changed}</time>}
             </span>
           </>
         ),

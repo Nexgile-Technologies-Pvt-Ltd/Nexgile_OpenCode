@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Trash2 } from 'lucide-react'
 import type { FeatureTreeNode, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
-import { formatNumber } from '../../../format'
+import { formatDateTime, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { nameProps } from '../../../shell/display'
@@ -103,7 +103,7 @@ export function FeatureDetails({ sheet, feature, facts, below, isReading, number
             )}
             {facts?.isMine && <Fact id="mine" name={t('specs.features.depth.about.owner')}><span>{t('specs.features.depth.about.mine')}</span></Fact>}
             {feature.retireOn && <Fact id="retire" name={t('specs.features.depth.about.end')}><RetireMark day={feature.retireOn} /><span className="sm:sr-only">{t('specs.retirement.tree.mark', { day: day(feature.retireOn) })}</span></Fact>}
-            {changed && <Fact id="changed" name={t('specs.features.depth.show.changed')}><time dateTime={feature.updatedAt}>{changed}</time></Fact>}
+            {changed && <Fact id="changed" name={t('specs.features.depth.show.changed')}><time dateTime={feature.updatedAt} title={formatDateTime(feature.updatedAt)}>{changed}</time></Fact>}
             {facts && (
               <Fact id="code" name={t('specs.features.depth.show.code')}>
                 {facts.code.count === 0 ? <span>{t('specs.features.depth.about.noCode')}</span> : (
