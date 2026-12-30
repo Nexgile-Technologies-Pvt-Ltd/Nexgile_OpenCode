@@ -140,7 +140,7 @@ describe('shellModules', () => {
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
     expect(SPECS_BOUNDARIES).toContain('/apps/web/src/specs/routes.tsx')
-    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx'])
+    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/parts/PartsPage.tsx'])
     const withStudio = new Map<string, GraphModule>([
       ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/studio/routes.tsx'] }],
       ['/repo/apps/web/src/studio/routes.tsx', { importedIds: ['/repo/apps/web/src/studio/home.tsx'], dynamicallyImportedIds: [] }],

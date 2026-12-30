@@ -72,7 +72,7 @@
 }
 
 @media (width >= 80rem) and (pointer: fine) {
-  [data-specs-page]:has(> [data-project-page]) ~ .first-steps > .first-steps-bar {
+  [data-specs-page]:has(> :is(.project-page-whole, .project-page-list)) ~ .first-steps > .first-steps-bar {
     min-height: 2.75rem;
   }
 }

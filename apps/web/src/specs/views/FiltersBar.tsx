@@ -98,7 +98,7 @@ function ChoiceMenu({ name, label, choices, selected, onChange }: { name: string
 /** From where to where a menu in `element` is seen: every box around it that scrolls or cuts off takes its part, as the page below the title of a phone does. */
 function roomAround(element: Element): { top: number; bottom: number } {
   let [top, bottom] = [0, document.documentElement.clientHeight]
-  for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
+  for (let box = element.parentElement; box && !box.matches('body'); box = box.parentElement) {
     if (getComputedStyle(box).overflowY === 'visible') continue
     const edges = box.getBoundingClientRect()
     top = Math.max(top, edges.top)
