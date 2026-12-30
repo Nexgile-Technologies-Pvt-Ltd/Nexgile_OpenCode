@@ -29,6 +29,7 @@ import { followDifferencesInTx } from '../../drift/differences/follow-text.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { followDemandLinksInTx } from '../demands/link-rows.ts'
 import { followGoalLinksInTx, followGoalsInTx, hasGoalDocumentKind, writerOf } from '../goals/follow.ts'
+import { followCaseStatesInTx } from '../requirement-cases/rows.ts'
 import { followScopeInTx } from '../scope/rows.ts'
 import { followSharedInTx } from '../shared-requirements/follow.ts'
 import { followRuleChangesInTx, hasLinkedCriteria } from '../rule-change-rows.ts'
@@ -118,7 +119,7 @@ async function touchSpecInTx(tx: OrgTx, specId: string): Promise<void> {
 
 /** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
-  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null; goaled: string | null; shared: string | null; differs: string | null; built: boolean }>`
+  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null; goaled: string | null; cased: string | null; shared: string | null; differs: string | null; built: boolean }>`
     select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted,
            case when kind in ('product', 'steering') then markdown end as previous,
            (select d.markdown where exists (select 1 from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null)) as sourced,
@@ -126,6 +127,8 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
            (select d.markdown where exists (select 1 from demand_requirements r where r.org_id = d.org_id and r.document_id = d.id and r.status <> 'declined')) as demanded,
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from requirement_scope r where r.org_id = d.org_id and r.document_id = d.id)) as scoped,
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from requirement_goals r where r.org_id = d.org_id and r.document_id = d.id)) as goaled,
+           (select d.markdown where d.kind in ('requirements', 'feature') and (exists (select 1 from requirement_case_states r where r.org_id = d.org_id and r.document_id = d.id)
+             or exists (select 1 from requirement_case_states r where r.org_id = d.org_id and r.project_id = d.project_id and r.gone_sha is not null))) as cased,
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from shared_requirements r where r.org_id = d.org_id and r.document_id = d.id)) as shared,
            (select d.markdown where exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.document_id = d.id)) as differs,
            ${hasKeptWords(tx)} as built
@@ -157,6 +160,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   const who = { source: input.program ?? (input.actorUserId ? ('person' as const) : ('system' as const)), actorUserId: input.actorUserId }
   if (row.scoped !== null) await followScopeInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.scoped, markdown: input.markdown })
   if (row.goaled !== null) await followGoalLinksInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.goaled, markdown: input.markdown })
+  if (row.cased !== null) await followCaseStatesInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.cased, markdown: input.markdown })
   if (hasGoalDocumentKind(row.kind) && (mayHaveGoals(row.previous ?? '') || mayHaveGoals(input.markdown))) await followGoalsInTx(tx, ctx, await writerOf(tx, input.documentId, who), row.projectId)
   if (row.shared !== null) await followSharedInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.shared, markdown: input.markdown })
   if (row.differs !== null) await followDifferencesInTx(tx, ctx, who, { documentId: input.documentId, kind: row.kind, previous: row.differs, markdown: input.markdown, revision, actorUserId: input.actorUserId ?? null, at: new Date() })

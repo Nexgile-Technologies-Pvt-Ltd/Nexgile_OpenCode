@@ -289,6 +289,10 @@ const TermState = z.enum(SPEC_TERM_STATES)
 /** SCP-11: where a requirement stands on the Scope board. */
 const ScopeColumn = z.enum(['must', 'should', 'could', 'not_now', 'unsorted'])
 /** SCP-12: the product's name of a topic, or the id of one of the organisation's own. */
+/** A case of the product, or the id of an own one (DPH-3). */
+const CaseName = z.string().max(60).regex(/^[a-z0-9][a-z0-9_-]{0,59}$/)
+/** The number of a requirement (`3`, `REQ-CHK-003`), which has no word of its text. */
+const RequirementAnchor = z.string().max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]*$/)
 const TopicName = z.string().max(60).regex(/^[a-z0-9][a-z0-9_-]{0,59}$/)
 const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'question', 'sentence', 'blanks', 'usual', 'proof', 'words'])
 /** SCP-1: a list of demands and a project's answers. */
@@ -3207,6 +3211,44 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, topic: TopicName, point: z.number().int().min(1).optional() }),
     description: 'An open point was linked to a topic of a project, or taken away from it (no `point`).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', topic: 'audit', point: 12 },
+  },
+
+  // DPH-3: the cases that every requirement goes through, and how a requirement stands with them (ids and counts; never a case's words, a requirement or a reason).
+  'specs.requirement_cases.updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, cases: Count, on: Count, own: Count, reworded: Count }),
+    description: "A person changed a project's list of cases: how many it has, how many are on, how many are its own and how many of ours have other words.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', cases: 14, on: 12, own: 1, reworded: 0 },
+  },
+  'specs.requirement_cases.reset': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: "A person gave up a project's own list of cases: it follows its organisation's again, or ours.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.org_requirement_cases.updated': {
+    targetType: 'organization',
+    details: z.strictObject({ cases: Count, on: Count, own: Count, reworded: Count }),
+    description: "The organisation's list of cases was changed, which every project without a list of its own follows.",
+    sample: { cases: 15, on: 15, own: 2, reworded: 1 },
+  },
+  'specs.org_requirement_cases.reset': {
+    targetType: 'organization',
+    details: z.strictObject({}),
+    description: "The organisation's list of cases was given up; our list holds again.",
+    sample: {},
+  },
+  'specs.requirement_case.said': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, anchor: RequirementAnchor, case_id: CaseName, state: z.enum(['not_needed', 'question', 'open']) }),
+    description: 'A person said that a case is not needed for a requirement or asked somebody about it, or took that back (`open`). The number of the requirement and the case; never the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', anchor: 'REQ-CHK-003', case_id: 'two_at_once', state: 'not_needed' },
+  },
+  'specs.requirement_case.checked': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, requirements: Count, answered: Count, questions: Count, not_needed: Count, missing: Count }),
+    description: 'An agent looked which cases the requirements of a page answer: how many requirements, and how many of their cases are answered, asked, not needed or missing.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', requirements: 3, answered: 24, questions: 4, not_needed: 9, missing: 2 },
   },
 
   // SCP-10: the variants of a project (counts only: a variant can be a customer, so never a name or a code).

@@ -418,6 +418,8 @@ describe('what the report reads', () => {
     demands: 'number number_key text_key kind heading_path status pending change previous_number source',
     demand_answers: 'state reopened_from',
     demand_requirements: 'anchor status source',
+    requirement_case_lists: '',
+    requirement_case_states: 'anchor case_id state source gone_sha text_sha',
     requirement_scope: 'anchor importance effort_size cut_from',
     project_goals: '',
     goal_changes: '',

@@ -265,6 +265,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'repository_creations.created_by',
     'repository_templates.created_by',
     'repository_templates.updated_by',
+    'requirement_case_lists.updated_by',
+    'requirement_case_states.decided_by',
     'requirement_goals.created_by',
     'requirement_goals.decided_by',
     'requirement_needs.created_by',

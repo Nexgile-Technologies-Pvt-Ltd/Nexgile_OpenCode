@@ -43,7 +43,7 @@ const areWords = (tx: OrgTx) => tx.fragment`not starts_with(f.content, ${NOT_A_T
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
-    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'feature_retirements', 'feature_retirement_work', 'rule_checks', 'rule_check_answers', 'rule_verdicts', 'feature_recheck_items', 'fork_comparison_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope', 'project_goals', 'goal_changes', 'requirement_goals', 'document_mark_removals'],
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'feature_retirements', 'feature_retirement_work', 'rule_checks', 'rule_check_answers', 'rule_verdicts', 'feature_recheck_items', 'fork_comparison_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope', 'requirement_case_states', 'project_goals', 'goal_changes', 'requirement_goals', 'document_mark_removals'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
@@ -63,6 +63,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(t.reason, t.touched, t.told, t.decision_note, t.back_reason, (select jsonb_agg(w.note) from feature_retirement_work w where w.org_id = t.org_id and w.retirement_id = t.id)))
           from feature_retirements t where t.org_id = d.org_id and t.document_id = d.id and t.state not in ('refused', 'withdrawn', 'brought_back')),
         (select jsonb_agg(jsonb_build_array(x.anchor_text, x.said_by)) from requirement_scope x where x.org_id = d.org_id and x.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(q.anchor_text, q.reason, q.criteria)) from requirement_case_states q where q.org_id = d.org_id and q.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(l.anchor_text, l.reason, l.goal_words)) from requirement_goals l where l.org_id = d.org_id and l.document_id = d.id),
         (select jsonb_agg(m.reason) from document_mark_removals m where m.org_id = d.org_id and m.document_id = d.id)) as text,
         jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
@@ -349,6 +350,15 @@ export const SCANS: readonly Scan[] = [
     read: (tx, after, limit) => tx.named('knowledge.places.templates')<ScanRow>`
       select t.id::text as id, t.id::text as object, t.project_id as "projectId", null::uuid as "documentId", to_jsonb(t.markdown) as text
       from spec_templates t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
+  },
+  {
+    // the list of cases stands on the page of the templates
+    kind: 'template',
+    tables: ['requirement_case_lists'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.requirement_cases')<ScanRow>`
+      select t.id::text as id, t.id::text as object, t.project_id as "projectId", null::uuid as "documentId", t.entries as text, t.deleted as old
+      from requirement_case_lists t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {
     kind: 'parity_plan',

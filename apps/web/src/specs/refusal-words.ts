@@ -69,6 +69,7 @@ export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   goals_per_requirement: 'specs.refusals.limits.goalsOfRequirement',
   members_per_project: 'specs.refusals.limits.members',
   needs_per_requirement: 'specs.refusals.limits.needsOfRequirement',
+  own_cases_per_list: 'specs.refusals.limits.ownCases',
   phases_per_project: 'specs.refusals.limits.phases',
   project_documents_per_project: 'specs.refusals.limits.projectDocuments',
   projects_per_org: 'specs.refusals.limits.projects',

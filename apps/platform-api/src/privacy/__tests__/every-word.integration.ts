@@ -170,7 +170,7 @@ const NOT_ITS_WORDS = new Set([
   ...['config_tables', 'cutover_runs', 'expert_questions', 'expert_statements', 'feature_recheck_items', 'feature_retirements', 'feature_rules', 'fork_comparison_items', 'lost_programs', 'lost_program_tries'],
   ...['old_spec_decisions', 'old_spec_findings', 'parity_items', 'parity_plans', 'parity_targets', 'rule_checks', 'rule_sample_layers', 'rule_sample_rules', 'rule_verdicts', 'source_questions', 'spec_api_change_plans', 'word_change_texts'],
   ...['spec_phase_approvals', 'approval_signatures', 'spec_phase_reopens', 'spec_release_documents', 'document_summaries', 'drift_differences', 'drift_difference_places', 'feedback_themes', 'skill_proposals', 'spec_drawings'],
-  ...['demand_requirements', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
+  ...['demand_requirements', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_case_lists', 'requirement_case_states', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
 ])
 
 /** What is in an encrypted value once it is opened: an object of some kind, with its word where the export reads it. */

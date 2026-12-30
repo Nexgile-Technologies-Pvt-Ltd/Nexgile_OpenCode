@@ -889,6 +889,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **Update from the code** on the map of a project's system gives parts the names that people use, says what goes over an arrow, joins parts of
   several repositories, and says which repositories the person may not open and which build files do not read
   ([../specs/design-documents.md](../specs/design-documents.md#in-full-depth)).
+- **The list of cases** that every requirement goes through is offered under Settings, Templates, and the agent writes by it
+  ([../specs/templates.md](../specs/templates.md#the-cases)). Off, changing it, or saying that a case is not needed, is refused
+  (403 `feature_disabled`), and the database goes on following the text, so nothing is missing when the switch is on again.
 
 - **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
 - **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.

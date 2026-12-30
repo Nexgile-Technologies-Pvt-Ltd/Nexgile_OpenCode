@@ -573,7 +573,7 @@ export function casesGuide(cases: readonly ProjectCase[], language: SpecLanguage
   ].join('\n');
 }
 
-export type CaseProblem = 'name_missing' | 'question_missing' | 'name_twice' | 'too_many' | 'unknown';
+export type CaseProblem = 'name_missing' | 'question_missing' | 'name_twice' | 'too_many';
 
 const nameKey = (name: string) => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 

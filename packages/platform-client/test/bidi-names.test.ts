@@ -62,7 +62,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^specs\.knowledge\.speakers\.name names\[\]\.label$/, 'the speaker as the transcript says it'],
       [/^sso\.providers\.(create|update) attributeMap\.name$/, 'the name of a claim'],
       [/^specs\.impact\.look |^specs\.unusedCode\.keep /, 'a name that is looked up in the code'],
-      [/^specs\.(scope\.set|goals\.decide) /, 'the title of a requirement that is there already, to find it again'],
+      [/^specs\.(scope\.set|goals\.decide|caseStates\.put) /, 'the title of a requirement that is there already, to find it again'],
       [/^specs\.demandLists\.fillWorkbook |^specs\.rehearsals\.create checks/, 'a sheet of the file, or a check of the document, that is looked up'],
       [/ expected\./, 'the settings as the person had them: compared with the stored ones, never stored (specs/__tests__/settings-together.integration.ts)'],
       [/^specs\.phases\.update was\./, 'the phase as the person had it: compared with the stored one, never stored (work-items/__tests__/views.integration.ts)'],

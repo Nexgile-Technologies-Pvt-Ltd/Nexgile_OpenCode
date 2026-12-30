@@ -750,6 +750,8 @@ describe('the registry', () => {
       'specs.knowledge.pictures.forget': 'specs.knowledge_drawings',
       // DRD-5: correcting the text of a scanned page (reading it is not behind it)
       'specs.knowledge.pages.correct': 'specs.knowledge_scans',
+      // DPH-3: changing the list of cases and what was said about one (reading them is not behind it)
+      ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']

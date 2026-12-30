@@ -905,6 +905,12 @@
   "repository_trees": {
     "optional": true
   },
+  "requirement_case_lists": {
+    "optional": true
+  },
+  "requirement_case_states": {
+    "optional": true
+  },
   "requirement_goals": {
     "optional": true
   },

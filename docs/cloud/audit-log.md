@@ -694,6 +694,12 @@ audit rows until retention or OPS-07 removes them.
 | `specs.topic.excluded` | `spec_project` | `project_id`, `topic` |  | A person said that a topic does not matter in a project (the topic; never the reason). |
 | `specs.topic.included` | `spec_project` | `project_id`, `topic` |  | A person took back that a topic does not matter in a project. |
 | `specs.topic.point_set` | `spec_project` | `project_id`, `topic`, `point` |  | An open point was linked to a topic of a project, or taken away from it (no `point`). |
+| `specs.requirement_cases.updated` | `spec_project` | `project_id`, `cases`, `on`, `own`, `reworded` |  | A person changed a project's list of cases: how many it has, how many are on, how many are its own and how many of ours have other words. |
+| `specs.requirement_cases.reset` | `spec_project` | `project_id` |  | A person gave up a project's own list of cases: it follows its organisation's again, or ours. |
+| `specs.org_requirement_cases.updated` | `organization` | `cases`, `on`, `own`, `reworded` |  | The organisation's list of cases was changed, which every project without a list of its own follows. |
+| `specs.org_requirement_cases.reset` | `organization` | (none) |  | The organisation's list of cases was given up; our list holds again. |
+| `specs.requirement_case.said` | `spec_document` | `project_id`, `anchor`, `case_id`, `state` |  | A person said that a case is not needed for a requirement or asked somebody about it, or took that back (`open`). The number of the requirement and the case; never the reason. |
+| `specs.requirement_case.checked` | `spec_document` | `project_id`, `requirements`, `answered`, `questions`, `not_needed`, `missing` |  | An agent looked which cases the requirements of a page answer: how many requirements, and how many of their cases are answered, asked, not needed or missing. |
 | `specs.variants.changed` | `spec_project` | `project_id`, `dimensions`, `variants` |  | A person changed for which countries, customers or editions a project is written (in how many ways it differs, and how many variants there are; never their names). |
 | `specs.scope.changed` | `spec_document` | `project_id`, `fields`, `from`, `to` |  | A person changed what stands beside a requirement: its importance (from which to which), value, effort, who said so, or what it needs. |
 | `specs.scope.plan_set` | `spec_project` | `project_id`, `spec_id`, `release_id`, `capacity_days`, `until` |  | A person said how many days there are for a spec or a release, or by when a spec has to be ready. |

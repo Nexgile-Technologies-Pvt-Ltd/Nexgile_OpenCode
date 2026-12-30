@@ -356,6 +356,8 @@ describe('bun run db:migrate', () => {
       'repository_creations',
       'repository_templates',
       'repository_trees',
+      'requirement_case_lists',
+      'requirement_case_states',
       'requirement_goals',
       'requirement_needs',
       'requirement_scope',

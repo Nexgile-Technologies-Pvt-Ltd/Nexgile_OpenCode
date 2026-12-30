@@ -1624,6 +1624,33 @@ function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoO
   }
 }
 
+/** DPH-3: A's list of cases, its project's, and what A said about a requirement of its own. */
+function caseFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const documentId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const cases = (name: string) => JSON.stringify([{ id: crypto.randomUUID(), on: true, name, question: 'A secret question' }])
+          await tx.named('test.cases')`
+            insert into requirement_case_lists (id, org_id, project_id, entries)
+            values (${crypto.randomUUID()}, ${tx.orgId}, null, ${cases('A secret case of the organisation')}::text::jsonb), (${crypto.randomUUID()}, ${tx.orgId}, ${p.projectId}, ${cases('A secret case')}::text::jsonb)
+            on conflict (org_id) where project_id is null do nothing`
+          const [row] = await tx.named('test.case_state')<{ documentId: string }>`
+            insert into requirement_case_states (id, org_id, project_id, document_id, anchor, anchor_text, case_id, state, reason, source, decided_by)
+            select ${crypto.randomUUID()}, d.org_id, d.project_id, d.id, '1', 'A secret requirement', 'limits', 'not_needed', 'A secret reason', 'person', ${ctx.members.A.owner.userId} from spec_documents d
+            where d.org_id = ${tx.orgId} and d.spec_id = ${p.specId} and d.kind = 'requirements' returning document_id as "documentId"`
+          return row!.documentId
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ ...p, documentId }, ctx)
+      return { input, ids: [...p.ids, 'A secret case', 'A secret question', 'A secret requirement', 'A secret reason'], ...(input.params.projectId || input.params.documentId ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
 /** SCP-14: a goal of A's project, why it changed, and the requirement of A that serves it. */
 function goalFixture(make: (p: ASpecProject & { documentId: string; goalId: string; changeId: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -6496,6 +6523,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  // DPH-3: A's list of cases (B's caller is not A's member), its project's, and what A said about a requirement (B gets 404 for them)
+  'specs.requirementCases.get': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.requirementCases.put': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { version: 'project:1', cases: [{ id: 'limits', on: false }] } })),
+  'specs.requirementCases.reset': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.orgRequirementCases.get': caseFixture((_p, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.orgRequirementCases.put': caseFixture((_p, ctx) => ({ params: { orgId: A(ctx) }, body: { version: 'organisation:1', cases: [{ id: 'limits', on: false }] } })),
+  'specs.orgRequirementCases.reset': caseFixture((_p, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.caseStates.get': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  'specs.caseStates.put': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId, caseId: 'limits' }, body: { requirement: { anchor: '1', title: 'A secret requirement' }, state: null, from: null } })),
   // SCP-14: the goals of A's project and what serves them (B gets 404 for A's project and document)
   'specs.goals.get': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.goals.requirements': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { view: 'open', goalId: p.goalId } })),

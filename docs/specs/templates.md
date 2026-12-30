@@ -93,6 +93,55 @@ in an open question when no source answers it, or in the words "not needed" with
 The list is data, `packages/spec-model/src/requirement-cases.ts`, in English, German and French. A project whose documents
 are in German or French has it in that language.
 
+### Whose list it is
+
+Nobody has to choose: without a change every project has our list. With the switch `specs.full_depth` on, a project's
+Admins and Owners change it under Settings, Templates: switch a case off, put the cases in another order, write a name,
+a question, an example or "not needed when" anew, and add up to 20 cases of their own (a name of at most 200 characters
+that no other case has, and a question). The Owners and Admins of the organisation do the same for the organisation's list.
+
+- A project without a list of its own follows its organisation's, and an organisation without one follows ours.
+  `from` of the answer says which list it is, `above` which one the project gave up for its own.
+- What nobody rewrote stays ours: it follows the language of the documents, and a better wording of ours arrives by itself.
+- An own case that is deleted is kept beside the list (`deleted`, the last 40) and comes back with its id, so what
+  requirements answered to it is there again. The same holds for a case that is switched off.
+- A project can give its list to the organisation (`fromProjectId`). It follows the organisation's list from then on, and
+  everything said about its own cases stays.
+- Two people who change it at once: the second gets 409 `stale_revision` with the `version` that holds now. The same
+  change sent twice changes it once.
+- A copied project gets the list too, and "Export data" of the organisation writes every list and what was said.
+
+### How a requirement stands with a case
+
+For each requirement of a requirements document and each rule of a feature document, and for each case that is on
+(`requirement_case_states`, `apps/platform-api/src/specs/requirement-cases/`):
+
+| State | It means | Who says so |
+|---|---|---|
+| `unchecked` | Nobody looked yet. `applies` says whether the case is likely to matter for it, worked out from its words. | |
+| `answered` | These criteria answer it. | An agent |
+| `question` | No source answers it, and somebody is asked. | An agent or a person |
+| `not_needed` | It does not matter here, with the reason. | An agent or a person |
+| `missing` | It matters and nothing answers it; also when the criteria that answered it were taken out of the text. | An agent |
+
+- **An agent never overwrites a person.** What each of them said stands in a row of its own. A person's "not needed" always
+  counts; a person's question counts until an agent finds the criteria that answer it; taken back, what the agent found
+  is there again. Nobody can say "answered" by hand.
+- **It follows the text**, also when the requirement gets another number or title, or is cut out of one page and pasted
+  into another page of the project. A copy gets nothing. `isOutdated` says that the requirement reads differently than
+  when the agent looked.
+
+| Route | Who |
+|---|---|
+| `GET`, `PUT`, `DELETE /spec-projects/:projectId/requirement-cases` | reads: everybody of the project; changes: its Admins and Owners |
+| `GET`, `PUT`, `DELETE /spec-requirement-cases` | reads: every member; changes: Owners and Admins of the organisation |
+| `GET /spec-documents/:documentId/cases` | everybody who may read the page |
+| `PUT /spec-documents/:documentId/cases/:caseId` | Editors: "not needed" with a reason, a question, or `null` to take it back |
+
+While the switch is off the reads answer `enabled: false`, every change answers 403 `feature_disabled`, and what was said
+stays. The records (`specs.requirement_cases.*`, `specs.org_requirement_cases.*`, `specs.requirement_case.*`) have ids
+and numbers, never the words of a case, a requirement or a reason.
+
 ## Placeholders
 
 A template may hold these placeholders, filled in when a document is made from it:
