@@ -958,11 +958,19 @@ export class StoredWorkbenches {
       const files = await store.inArea(areaId, async (tx) => Promise.all((await filesOfComputer(tx, { runId, field: benchSignal(row.step), keys: [row.step] })).map((id) => getFile(tx, id))), 'workbenches.files')
       const { step, title, image, times, acts, commands, mostCommands, mostMs, mostUsd, costUsd, allowed, refused, entries, bytes, startedAt, endedAt, keepUntil, keepMs, takenBy, approvalId } = row
       return {
-        step, title, image, state: stateOfWorkbench(row), sites: [...(work.bench.network?.sites ?? [])], packages: Object.entries(work.bench.network?.packages ?? {}).map(([from, names]) => ({ from: from as PackagesFrom, names: [...names] })), allowed, refused,
+        step, title, image, state: stateOfWorkbench(row), ...(await this.reachOf({ areaId, runId }, work.bench, row.endedAt !== null)), allowed, refused,
         times, acts, commands, mostCommands, activeMs: activeMsOf(row, now), mostMs, costUsd, mostUsd, processors: work.bench.processors ?? USUAL_WORKBENCH.processors, memoryMb: mbOf(work.bench).memory, diskMb: mbOf(work.bench).disk,
         ...live, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])),
       }
     }))
+  }
+
+  /** What its commands may reach and load, for people: of what the package names, what the area allows now. When nobody can say it any more, what the package names. */
+  private async reachOf(scope: Pick<RunScope, 'areaId' | 'runId'>, bench: Workbench, isOver: boolean): Promise<Pick<WorkbenchNow, 'sites' | 'packages'>> {
+    const rules = await this.rulesFor(scope, bench, [])
+    if (!('problem' in rules)) return { sites: [...rules.sites], packages: rules.packages.flatMap(({ kind, only }) => (only?.length === 0 ? [] : [{ from: kind, names: only === null ? ['*'] : [...only] }])) }
+    if (!isOver) return { sites: [], packages: [] }
+    return { sites: [...(bench.network?.sites ?? [])], packages: Object.entries(bench.network?.packages ?? {}).map(([from, names]) => ({ from: from as PackagesFrom, names: [...names] })) }
   }
 
   /** Whether this person may look at this one. */

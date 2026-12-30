@@ -3,8 +3,11 @@
  * boxes and the program that stands in the box. The walls of the box are tried in infra/tests/agent-workbench.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { dataTeam, filesOfDelivery, REPAIR, zipOf } from '../../../../infra/dev/made-up-data-clerk.ts'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { DeliveryDesk, deliveriesWith, deliveryIn, hasOwnBenches, shell, uses, walk } from './delivery-desk.ts'
@@ -111,6 +114,8 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     // a link leads nowhere here, and no name leads out of the folder
     for (const path of ['out', 'short', 'a folder', '../given/few.zip', '/etc/passwd', 'nothing.txt']) expect([path, (await file(path)).status]).toEqual([path, 404])
 
+    const inStore = () => readdirSync(join(t.folder, 'objects'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && join(one.parentPath, one.name).includes(run)).map(({ parentPath }) => parentPath.slice(t.folder.length)).filter((path) => path.includes('workbench'))
+    expect(inStore().length).toBeGreaterThan(0)
     const parts = async () => (await t.owner.unsafe<Array<{ count: number }>>(`select count(*)::int as count from workbench_parts where run_id = $1 and step = 'repair'`, [run]))[0]!.count
     expect(await parts()).toBeGreaterThan(0)
     /** What is deleted when so much time has passed. */
@@ -128,7 +133,7 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect((await folder()).status).toBe(200)
     expect(await after(14 * DAY + 60_000)).toBeGreaterThan(0)
     expect(await after(14 * DAY + 60_000)).toBe(0)
-    expect([(await folder()).status, (await folder()).body.error.reason, (await file('given/few.zip')).status, await parts()]).toEqual([404, 'no_folder', 404, 0])
+    expect([(await folder()).status, (await folder()).body.error.reason, (await file('given/few.zip')).status, await parts(), inStore()]).toEqual([404, 'no_folder', 404, 0, []])
     expect(await runs.bench(run)).toMatchObject({ isFolderGone: true })
     expect((await runs.events(run, 'workbench.folder_deleted')).filter(({ step }) => step === 'repair')).toHaveLength(1)
     // what was done stays in the record
@@ -282,6 +287,31 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect((await runs.ended(run)).state).toBe('done')
     expect(told().at(-1)).toContain('deep\none\ntwo\n')
     expect(await runs.bench(run)).toMatchObject({ times: 2, commands: 3 })
+  })
+
+  test('the program loses the answer of a finished command, and the box with it: the answer comes again, and the command does not run again', async () => {
+    const benches = program.runtime.workbenches as unknown as StoredWorkbenches
+    const act = benches.act
+    const twice: unknown[][] = []
+    benches.act = async (call, signal) => {
+      const did = await act.call(benches, call, signal)
+      if (call.wanted.do !== 'run' || !call.wanted.command.includes('once.txt') || did.is !== 'over') return did
+      desk.benches.crash()
+      const again = await act.call(benches, call, signal)
+      twice.push([did.text, again.is === 'over' && again.text])
+      return again
+    }
+    try {
+      desk.clerk(walk(few, shell('echo once >> once.txt; echo done'), shell('wc -l < once.txt')))
+      const run = await runs.start({ number: 'C-3', archive: few })
+      expect((await runs.ended(run)).state).toBe('done')
+      expect(told()[1]).toMatch(/\n1\n/)
+      expect(await acts(run)).toEqual(['run echo once >> once.txt; echo done done', 'run wc -l < once.txt done'])
+      expect(twice.every(([first, second]) => first === second)).toBe(true)
+      expect(twice.length).toBeGreaterThan(0)
+    } finally {
+      benches.act = act
+    }
   })
 
   test('the box ends while a command is at work: the agent hears that nobody knows how far it came, and that the folder is the one of before', async () => {
