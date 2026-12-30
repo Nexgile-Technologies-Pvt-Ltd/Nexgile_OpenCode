@@ -100,7 +100,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     if (!project) throw new ApiError('not_found')
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId) }
+    return { userId, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId) }
   }
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')

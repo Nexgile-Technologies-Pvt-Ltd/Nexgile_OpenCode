@@ -79,6 +79,10 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       // the badge says it in the words of the source, not only that there is something
       expect(await row(page, 'ORD-C').locator('[data-tree-differs]').textContent()).toBe('handbook says allowed')
       expect(await row(page, 'BSK').locator('[data-tree-differs]').textContent()).toBe('2 differ')
+      expect(await page.locator('[data-tree-read-closed]').count()).toBe(0)
+      // what somebody may not open is a number, never a name
+      await put(page, { closed: 2, version: 2 })
+      expect(await page.locator('[data-tree-read-closed]').textContent()).toBe('And 2 documents that you may not open. What differs from them is not shown to you.')
     })
   }, 60_000)
 
@@ -112,6 +116,35 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await page.waitForFunction(() => document.activeElement?.closest('[data-tree-code]')?.getAttribute('data-tree-code') === 'CAT-S')
       await page.keyboard.press('Tab')
       expect(await page.evaluate(() => document.activeElement?.closest('[data-product-tree]') ?? null)).toBeNull()
+    })
+  }, 60_000)
+
+  test('the row that gets the focus keeps it, also in the moment in which something of the page has just been drawn', async () => {
+    await open('', async (page) => {
+      await page.addInitScript(() => {
+        const seen = { times: 0, lost: [] as string[] }
+        Object.assign(window, { seen })
+        // now one row and now another, at once after each drawing: before React has run the effects of it
+        const next = () => document.querySelector<HTMLElement>(`[data-tree-code="${seen.times % 2 ? 'ORD' : 'BSK'}"]`)
+        let isLooking = false
+        new MutationObserver(() => {
+          const row = next()
+          if (!row || isLooking) return
+          isLooking = true
+          seen.times++
+          row.focus()
+          setTimeout(() => {
+            if (document.activeElement !== row) seen.lost.push(`${row.dataset.treeCode} to ${(document.activeElement as HTMLElement).dataset.treeCode}`)
+            isLooking = false
+          }, 30)
+        }).observe(document, { subtree: true, childList: true })
+      })
+      await page.reload()
+      await row(page, 'BSK').waitFor()
+      await page.waitForTimeout(1_000)
+      const seen = await page.evaluate(() => (window as unknown as { seen: { times: number; lost: string[] } }).seen)
+      expect(seen.times).toBeGreaterThan(1)
+      expect(seen.lost).toEqual([])
     })
   }, 60_000)
 

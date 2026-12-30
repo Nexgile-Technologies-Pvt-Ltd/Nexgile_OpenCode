@@ -33,7 +33,7 @@ export function Card({ title, children, className = '', ...data }: { title: Reac
 
 const iconOf = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig }[kind])
 
-export function WhatWasRead({ read, addHref }: { read: readonly RecoveryTreeRead[]; /** Null for who may add nothing. */ addHref: string | null }) {
+export function WhatWasRead({ read, closed, addHref }: { read: readonly RecoveryTreeRead[]; /** Documents that the person may not open. */ closed: number; /** Null for who may add nothing. */ addHref: string | null }) {
   const { t } = useTranslation()
   const line = (r: RecoveryTreeRead, i: number) => {
     const Icon = iconOf(r)
@@ -56,6 +56,7 @@ export function WhatWasRead({ read, addHref }: { read: readonly RecoveryTreeRead
           <ul className="flex min-w-0 flex-col divide-y divide-border">{read.slice(SHOWN).map(line)}</ul>
         </details>
       )}
+      {closed > 0 && <p className="text-label-sm text-secondary" data-tree-read-closed={closed}>{t('specs.recovery.tree.read.closed', { count: closed, number: formatNumber(closed) })}</p>}
       {addHref && <ShellLink href={addHref} className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md border border-border px-3 text-label-sm font-medium hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11" data-tree-add-source=""><Plus aria-hidden="true" className="size-4" />{t('specs.recovery.tree.read.add')}</ShellLink>}
     </Card>
   )

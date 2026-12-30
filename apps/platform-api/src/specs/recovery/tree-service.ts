@@ -29,6 +29,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ASSUMED_TREE_RATES, changeTree, chosenBranches, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import { findLiveProject, projectPeople, type SpecsAction } from '../authz.ts'
@@ -60,6 +61,7 @@ export const isOpen = (run: Pick<RunRow, 'state'>): boolean => OPEN.includes(run
 export const refused = (reason: RecoveryTreeRefusal | RecoveryRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 
 export interface TreeViewer extends RecoveryViewer {
+  userId: string
   /** `specs.full_depth` is on for the person. */
   treeOn: boolean
 }
@@ -92,10 +94,27 @@ async function withConnections(tx: OrgTx, projectId: string, features: readonly 
   return features.map((f) => (f.places.some((p) => gone(p.repositoryId)) ? { ...f, places: f.places.map((p) => (gone(p.repositoryId) ? { ...p, repositoryId: null } : p)) } : f))
 }
 
+type Beside = Awaited<ReturnType<typeof readBeside>>
+
+/** Without what rests on a file that this person may not open: its name, where in it something is, and what it says otherwise. */
+async function asTold(tx: OrgTx, userId: string, projectId: string, features: readonly ProductFeature[], beside: Beside): Promise<{ features: ProductFeature[]; beside: Beside; closed: number }> {
+  const isFile = (r: Beside['read'][number]) => r.kind === 'knowledge' && r.id !== null
+  const ids = new Set([...features.flatMap((f) => f.sources.flatMap((s) => s.fileId ?? [])), ...beside.read.flatMap((r) => (isFile(r) ? r.id! : []))])
+  if (ids.size === 0) return { features: [...features], beside, closed: 0 }
+  const open = await readableKnowledgeFiles(tx, userId, [...ids], { inProject: projectId })
+  if (open.size === ids.size) return { features: [...features], beside, closed: 0 }
+  const isOpen = (s: { fileId: string | null }) => s.fileId === null || open.has(s.fileId)
+  return {
+    features: features.map((f) => (f.sources.every(isOpen) ? f : { ...f, sources: f.sources.filter(isOpen), differences: [] })),
+    beside: { ...beside, read: beside.read.filter((r) => !isFile(r) || open.has(r.id!)) },
+    closed: ids.size - open.size,
+  }
+}
+
 export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer): Promise<RecoveryTree> {
   if (run.treeVersion === 0) throw refused('tree_missing', 'The run has no tree (yet).', { state: run.state })
-  const features = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
-  const beside = await readBeside(tx, run.id)
+  const all = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
+  const { features, beside, closed } = await asTold(tx, viewer.userId, run.projectId, all, await readBeside(tx, run.id))
   const ask = await askJson(tx, run.id)
   const mayChange = viewer.treeOn && viewer.mayPlan && OPEN.includes(run.state)
   const approved = new Set(features.filter((f) => f.approvedAt !== null).map((f) => f.id))
@@ -111,6 +130,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer): Prom
     version: run.treeVersion,
     features,
     ...beside,
+    closed,
     count: treeCount(features, beside),
     rates: ASSUMED_TREE_RATES,
     model: run.modelWord ?? 'recommended',

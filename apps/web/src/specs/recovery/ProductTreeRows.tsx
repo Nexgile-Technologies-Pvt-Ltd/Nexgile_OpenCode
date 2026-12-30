@@ -69,7 +69,8 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
   const [at, setAt] = useState<string | null>(null)
   const [menuOf, setMenuOf] = useState<string | null>(null)
   const items = useRef<HTMLUListElement>(null)
-  const wantsFocus = useRef(false)
+  /** The row that shall get the focus. By its id: what was drawn before it was asked for has another stop, and would send the focus there. */
+  const wanted = useRef<string | null>(null)
   const lastIndex = useRef(0)
   const index = rows.findIndex((r) => r.feature.id === at)
   // the row where somebody was is gone (left out, joined): the one that has its place now
@@ -82,15 +83,15 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
   }, [index])
   useEffect(() => {
     const isGone = at !== null && index < 0 && isFocusLost()
-    if (!wantsFocus.current && !isGone) return
-    wantsFocus.current = false
+    if (!isGone && (wanted.current === null || wanted.current !== at)) return
+    wanted.current = null
     if (stop !== null) rowOf(items.current, stop)?.focus()
   })
 
   const hands = useMemo<Hands>(
     () => ({
       focus(id) {
-        wantsFocus.current = true
+        wanted.current = id
         setAt(id)
       },
       toggle: (id) =>
@@ -121,7 +122,7 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
     if (done.is === 'open' || done.is === 'close') return hands.toggle(done.id)
     if (done.is === 'move') {
       // the row keeps the focus where it goes
-      wantsFocus.current = true
+      wanted.current = stop
       setAt(stop)
       return props.onArrow(feature, done.arrow)
     }

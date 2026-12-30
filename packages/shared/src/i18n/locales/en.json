@@ -31220,6 +31220,8 @@
   "specs.recovery.tree.place.text": "Text of {{path}}",
   "specs.recovery.tree.read.add": "Add a source",
   "specs.recovery.tree.read.all": "All read",
+  "specs.recovery.tree.read.closed_one": "And {{number}} document that you may not open. What differs from it is not shown to you.",
+  "specs.recovery.tree.read.closed_other": "And {{number}} documents that you may not open. What differs from them is not shown to you.",
   "specs.recovery.tree.read.failed": "The rest could not be read.",
   "specs.recovery.tree.read.minutes_one": "{{number}} min",
   "specs.recovery.tree.read.minutes_other": "{{number}} min",

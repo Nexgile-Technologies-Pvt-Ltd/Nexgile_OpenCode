@@ -226,6 +226,8 @@ export const RecoveryTree = z.strictObject({
   /** Every feature after the one it is under, in the order of the tree. */
   features: z.array(RecoveryFeature).max(L.features),
   read: z.array(RecoveryTreeRead).max(L.read),
+  /** Documents that were read and that this person may not open: `read` and `sources` do not name them, and a feature that rests on one says nothing of its `differences`. */
+  closed: Count,
   leftOut: z.array(RecoveryTreeLeftOut).max(L.leftOut),
   shared: z.array(RecoveryTreeShared).max(L.shared),
   count: RecoveryTreeCount,

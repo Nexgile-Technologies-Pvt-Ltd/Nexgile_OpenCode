@@ -232,7 +232,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
       <p id={`${id}-will`} className="text-label-sm text-secondary @3xl:sr-only" data-tree-will-words="">{willWords(plan.estimate, !isUnpriced)}{budget !== null && fault === null && ` ${t('specs.recovery.tree.will.atMost', { budget: money(budget) })}`}</p>
       <div className="grid min-w-0 items-start gap-3.5 @3xl:grid-cols-[minmax(0,1fr)_18rem] @min-[68rem]:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <div className="order-last grid min-w-0 gap-3 @xl:grid-cols-2 @3xl:col-span-2 @min-[68rem]:order-none @min-[68rem]:col-span-1 @min-[68rem]:grid-cols-1">
-          <WhatWasRead read={tree.read} addHref={may('change') ? knowledgePath(org.slug, project.key) : null} />
+          <WhatWasRead read={tree.read} closed={tree.closed} addHref={may('change') ? knowledgePath(org.slug, project.key) : null} />
           <ToDo isMine={may('approve')} />
         </div>
         <TreeCard
@@ -260,8 +260,8 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             {mayApprove && <div className="flex min-w-0 flex-col pointer-coarse:[&>button]:min-h-11 gap-2 @3xl:hidden">{whyNot !== null && <p aria-hidden="true" className="text-label-sm text-secondary wrap-anywhere">{whyNot}</p>}{approveButton('below')}</div>}
           </WhatItWillBe>
           <HowItWorks helpers={tree.rates.helpers} words={words} model={word} onModel={may('approve') ? setModel : null} />
-          <FirstWeek lines={firstWeek} chosen={automations} busy={approval.busy} onChoose={setAutomations} />
           <WhereTheyDiffer found={found} onShow={(one) => openSheet(featureSheet(one))} />
+          <FirstWeek lines={firstWeek} chosen={automations} busy={approval.busy} onChoose={setAutomations} />
           {onDiscard && <button type="button" className={`w-fit text-label-sm text-secondary ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={onDiscard} data-recovery-press="stop">{t('specs.recovery.tree.discard')}</button>}
         </div>
       </div>

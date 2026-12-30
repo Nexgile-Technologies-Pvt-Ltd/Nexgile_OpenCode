@@ -331,7 +331,7 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
-  // WHL-2: the tree of features that people changed and approved, and what they asked the agent for
+  // WHL-2: the tree of features that people changed and approved, and what they asked the agent for; not of a page that is closed to who asks
   recovery_features: {
     columns: [
       'id', 'org_id', 'project_id', 'run_id', 'parent_id', 'position', 'code', 'name', 'sentence', 'places', 'sources', 'differences', 'files',
@@ -344,6 +344,7 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
         from recovery_features t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
+          and (t.document_id is null or exists (select 1 from spec_documents d where d.org_id = t.org_id and d.id = t.document_id and (d.kind <> 'knowledge' or exists (select 1 from knowledge_files f where f.org_id = d.org_id and f.document_id = d.id))))
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },

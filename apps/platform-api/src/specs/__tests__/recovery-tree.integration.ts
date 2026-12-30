@@ -201,6 +201,29 @@ describe('reading a tree (WHL-2)', () => {
     expect(named(await get(ids), 'Returns').places).toEqual([{ repositoryId: null, repository: ALPHA, path: 'src/returns/', files: 8 }])
   })
 
+  test('a document that the reader may not open: neither its name nor what differs from it, only that there is one', async () => {
+    const [open, shut] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const from = (fileId: string, title: string) => ({ sources: [{ kind: 'document' as const, fileId, title, at: 'page 3' }], differences: [{ kind: 'differs' as const, short: `${title} says 14 days`, text: `${title} says 14 days, the code takes 30.` }] })
+    const tree = await aTree([{ name: 'Returns', code: 'RET', files: 8, ...from(open, 'Shop handbook') }, { name: 'Wages', code: 'WAG', files: 4, ...from(shut, 'Payroll rules') }])
+    for (const [id, name] of [[open, 'Shop handbook'], [shut, 'Payroll rules']]) await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status) values (${id}, ${A}, ${tree.projectId}, ${name}, 'note', 'ready')`
+    const read = [open, shut].map((id, i) => ({ kind: 'knowledge', id, name: i === 0 ? 'Shop handbook' : 'Payroll rules', files: 1, read: 1, why: null }))
+    await w.t.admin`update recovery_runs set tree = jsonb_set(tree, '{read}', ${read}::jsonb) where id = ${tree.runId}`
+    const all = await get(tree)
+    expect([all.closed, all.read.map((r) => r.name), all.features.map((f) => f.differences.length)]).toEqual([0, ['Shop handbook', 'Payroll rules'], [1, 1]])
+    await w.t.admin`update knowledge_files set access_state = 'unknown' where id = ${shut}`
+    for (const who of [P.editor, P.viewer]) {
+      const answer = await call(who, 'specs.recovery.tree.get', tree)
+      const { closed, read: told, features } = ok(answer)
+      expect([closed, told.map((r) => r.name), features.map((f) => [f.name, f.sources.length, f.differences.length])]).toEqual([1, ['Shop handbook'], [['Returns', 1, 1], ['Wages', 0, 0]]])
+      expect(answer.text).not.toContain('Payroll')
+      expect(answer.text).not.toContain(shut)
+    }
+    // a change by who does not see it leaves it for those who do
+    const wages = all.features.find((f) => f.code === 'WAG')!
+    ok(await change(tree, [{ do: 'rename', id: wages.id, version: wages.version, name: 'Wages and hours' }]))
+    await w.t.admin`update knowledge_files set access_state = 'open' where id = ${shut}`
+    expect((await get(tree)).features.find((f) => f.code === 'WAG')).toMatchObject({ name: 'Wages and hours', sources: [{ title: 'Payroll rules' }], differences: [{ short: 'Payroll rules says 14 days' }] })
+  })
   test('BIG-1: before it is approved the run says how many of its features fit into the project, and stops saying it when enough are left out', async () => {
     const ids = await aTree()
     expect((await runOf(ids)).room).toBeNull()

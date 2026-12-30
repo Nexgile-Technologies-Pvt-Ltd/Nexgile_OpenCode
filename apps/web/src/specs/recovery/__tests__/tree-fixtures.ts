@@ -76,6 +76,7 @@ export const tree = (over: Partial<RecoveryTree> = {}): RecoveryTree => {
     leftOut,
     shared,
     count: treeCount(features, { leftOut, shared }),
+    closed: 0,
     rates: ASSUMED_TREE_RATES,
     model: 'recommended',
     budgetUsd: 25,
