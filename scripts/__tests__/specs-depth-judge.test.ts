@@ -439,6 +439,11 @@ describe('the command', () => {
       const other = mkdtempSync(join(folder, 'other-'))
       writeFileSync(join(other, 'export.json'), JSON.stringify({ ...run(), commit: 'def5678' }))
       expect(await main(['count', folder, other])).toBe(2)
+      // the same commit with this plan switched on is another application
+      writeFileSync(join(other, 'export.json'), JSON.stringify({ ...run(), switches: ['specs.full_depth'] }))
+      printed.length = 0
+      expect(await main(['count', folder, other])).toBe(2)
+      expect(printed.join('\n')).toContain('written with other switches on (none / specs.full_depth)')
     } finally {
       ;[console.log, console.error] = [log, error]
       if (key !== undefined) process.env.DEEPSEEK_API_KEY = key

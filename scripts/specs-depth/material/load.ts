@@ -15,6 +15,7 @@ import { platformClient } from '../../../apps/web/e2e/support/platform.ts'
 import { stack } from '../../../apps/web/e2e/support/stack.ts'
 import { stackPaths } from '../../cloud-dev/paths.ts'
 import { answersOf } from '../answers.ts'
+import { all } from '../all-pages.ts'
 import { MATERIAL_DIR, type ProductId } from './places.ts'
 import { buildShopRepository, git } from './shop-repository.ts'
 
@@ -104,7 +105,7 @@ async function until<T>(what: string, seconds: number, look: () => Promise<T | u
 }
 
 /** The local stack, or an error that says how to start it. Nothing is loaded before this. */
-async function hostsAreThere(product: ProductId, wanted: GitHost | undefined): Promise<GitHost | null> {
+export async function hostsAreThere(product: ProductId, wanted: GitHost | undefined): Promise<GitHost | null> {
   if (!['localhost', '127.0.0.1'].includes(new URL(stack.web).hostname)) throw new LoadError(`${stack.web} is not on this machine`)
   const record = join(stackPaths().dataDir, 'local-dev.json')
   if (existsSync(record) && (JSON.parse(readFileSync(record, 'utf8')) as { database?: string }).database === 'staging') throw new LoadError("local:dev runs on staging's database: stop it, and start it with --local-db")
@@ -157,17 +158,6 @@ interface At {
   projectId: string
   did: (line: string) => void
   leftAlone: string[]
-}
-
-/** Every item of a list that comes in pages. */
-async function all<T>(page: (cursor: string | undefined) => Promise<{ items: T[]; nextCursor: string | null }>): Promise<T[]> {
-  const items: T[] = []
-  for (let cursor: string | undefined; ;) {
-    const next = await page(cursor)
-    items.push(...next.items)
-    if (!next.nextCursor) return items
-    cursor = next.nextCursor
-  }
 }
 
 async function features({ api, orgId, projectId, did }: At, product: ProductId): Promise<void> {

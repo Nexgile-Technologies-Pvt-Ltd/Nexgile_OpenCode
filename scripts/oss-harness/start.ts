@@ -27,13 +27,13 @@ export interface Place {
 
 export const placeFile = (dataDir: string, dev: string): string => join(dataDir, 'oss-harness', `${dev}.json`)
 
-/** The recorder's models as the organisation's AI connection, and the default one. */
-export async function connectModels(api: PlatformClient, orgId: string): Promise<void> {
+/** The recorder's models as the organisation's AI connection, and the default one, which every question gets. */
+export async function connectModels(api: Pick<PlatformClient, 'call'>, orgId: string, defaultModel: string = MODELS[0].id): Promise<void> {
   const params = { orgId }
   await api.call('ai.connections.create', {
     params,
     body: {
-      slug: 'deepseek', name: 'DeepSeek', presetId: 'custom', providerType: 'pi_compat', baseUrl: MODEL_URL, models: MODELS.map(m => m.id), defaultModel: MODELS[0].id,
+      slug: 'deepseek', name: 'DeepSeek', presetId: 'custom', providerType: 'pi_compat', baseUrl: MODEL_URL, models: MODELS.map(m => m.id), defaultModel,
       modelDetails: Object.fromEntries(MODELS.map(({ id, prices, limits }) => [id, {
         contextWindow: limits.context, maxOutputTokens: limits.output, readsImages: limits.images, inputPrice: prices.input, cachedInputPrice: prices.cached, outputPrice: prices.output,
       }])),

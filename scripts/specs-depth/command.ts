@@ -103,6 +103,8 @@ async function count({ words, options }: Arguments): Promise<number> {
   const runs = words.map((folder) => readExport(resolve(folder)))
   const commits = new Set(runs.map((r) => r.commit))
   if (commits.size > 1) throw new UsageError(`these exports are of ${commits.size} commits (${[...commits].join(', ')}): count them one by one`)
+  const switches = new Set(runs.map((r) => r.switches.toSorted().join(', ') || 'none'))
+  if (switches.size > 1) throw new UsageError(`these exports were written with other switches on (${[...switches].join(' / ')}): count them one by one`)
   const budgetUsd = options.budget === undefined ? BUDGET_USD : Number(options.budget)
   if (!(budgetUsd > 0)) throw new UsageError('--budget is a number of dollars')
   const file = options.sheet ? resolve(options.sheet) : ANSWERS

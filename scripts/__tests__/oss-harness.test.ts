@@ -8,7 +8,8 @@ import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/sch
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, isOfOtherPlan, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
 import { buildOrKeep, imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
-import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
+import { clearRunLimit, purse, readMeter, readRunLimit, setRunLimit } from '../oss-harness/meter.ts'
+import { addUsage, MODELS, modelServer, mostUsd, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
 import { ASSIGNMENTS, assignmentOf, DEVS, projectKeys } from '../oss-harness/repositories.ts'
 import { allCoverage, readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, withCoverage, type Results } from '../oss-harness/results.ts'
 import { parseArguments } from '../oss-harness.ts'
@@ -221,6 +222,87 @@ describe('the recorder', () => {
       expect(counted).toMatchObject({ requests: 1, failed: 0, input: 10, output: 2 })
       expect((await ask()).status).toBe(402)
       expect(seen).toHaveLength(1)
+    } finally {
+      server.stop()
+      void provider.stop(true)
+    }
+  })
+})
+
+describe('the money of one run (MSR-2)', () => {
+  const nothing = (): Spent => ({ requests: 0, failed: 0, input: 0, cached: 0, output: 0, usd: 0 })
+  const enc = new TextEncoder()
+  const word = 'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'
+  const dirs: string[] = []
+  const newDir = () => dirs[dirs.push(mkdtempSync(join(tmpdir(), 'meter-'))) - 1]!
+  afterAll(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
+
+  it('puts the most that a request can cost aside, and refuses one that could end above the limit', () => {
+    const dataDir = newDir()
+    let spent = 1
+    const money = purse({ dataDir, spentUsd: () => spent })
+    // without a run there is no limit
+    money.take(100)!()
+    setRunLimit(dataDir, { pid: process.pid, upToUsd: 1.5 })
+    const first = money.take(0.3)
+    expect(money.take(0.3)).toBeNull()
+    spent = 1.05
+    first!()
+    first!()
+    expect(money.take(0.3)).not.toBeNull()
+    expect(readMeter(dataDir)).toMatchObject({ pid: process.pid, spentUsd: 1.05, refused: 1 })
+    clearRunLimit(dataDir)
+    expect(money.take(100)).not.toBeNull()
+    // of a program that was killed
+    setRunLimit(dataDir, { pid: 2 ** 22 + 1, upToUsd: 0 })
+    expect(readRunLimit(dataDir)).toBeNull()
+  })
+
+  it('knows the most that a request can cost by its length and by the longest answer that it asks for', () => {
+    expect(mostUsd('x'.repeat(2_500_000), MODELS[0])).toBeCloseTo(0.3 + 64_000 * 1.2 / 1_000_000, 3)
+    expect(mostUsd('{"max_completion_tokens": 1000}', MODELS[1])).toBeCloseTo(0.004, 3)
+  })
+
+  it('a limit refuses before anything is asked, and what somebody stops in the middle is counted', async () => {
+    const dataDir = newDir()
+    const counted = nothing()
+    let asked = 0
+    const provider = Bun.serve({ port: 0, fetch: () => {
+      asked++
+      return new Response(new ReadableStream({ start(c) { for (let i = 0; i < 20; i++) c.enqueue(enc.encode(word)) } }), { headers: { 'content-type': 'text/event-stream' } })
+    } })
+    const money = purse({ dataDir, spentUsd: () => counted.usd })
+    const server = modelServer({ apiKey: 'made-up', model: MODELS[0], spent: counted, overBudget: () => false, money, url: `http://127.0.0.1:${provider.port}` })
+    const ask = (signal?: AbortSignal) => fetch(`http://127.0.0.1:${server.port}/v1/chat/completions`, { method: 'POST', body: JSON.stringify({ stream: true, max_tokens: 1000, messages: 'x'.repeat(2_500) }), signal })
+    try {
+      setRunLimit(dataDir, { pid: process.pid, upToUsd: 0.0001 })
+      const no = await ask()
+      expect([no.status, asked, readMeter(dataDir)!.refused]).toEqual([402, 0, 1])
+      setRunLimit(dataDir, { pid: process.pid, upToUsd: 1 })
+      const stop = new AbortController()
+      const answer = await ask(stop.signal)
+      await answer.body!.getReader().read()
+      stop.abort()
+      for (let i = 0; i < 100 && counted.usd === 0; i++) await Bun.sleep(20)
+      expect(counted.input).toBeGreaterThan(900)
+      expect(counted.output).toBeGreaterThan(0)
+      expect(readMeter(dataDir)!.spentUsd).toBe(counted.usd)
+    } finally {
+      server.stop()
+      void provider.stop(true)
+    }
+  })
+
+  it('tells what the model answered instead of an answer, and takes no money for it', async () => {
+    const dataDir = newDir()
+    const counted = nothing()
+    const states = [402, 429, 500]
+    const provider = Bun.serve({ port: 0, fetch: () => Response.json({ error: { message: 'no' } }, { status: states.shift()! }) })
+    const server = modelServer({ apiKey: 'made-up', model: MODELS[0], spent: counted, overBudget: () => false, money: purse({ dataDir, spentUsd: () => counted.usd }), url: `http://127.0.0.1:${provider.port}` })
+    try {
+      for (const status of [402, 429, 500]) expect((await fetch(`http://127.0.0.1:${server.port}/v1/chat/completions`, { method: 'POST', body: '{}' })).status).toBe(status)
+      expect(readMeter(dataDir)!.trouble.map(t => [t.model, t.status])).toEqual([['deepseek-flash', 402], ['deepseek-flash', 429], ['deepseek-flash', 500]])
+      expect(counted).toMatchObject({ requests: 3, failed: 3, usd: 0 })
     } finally {
       server.stop()
       void provider.stop(true)

@@ -2,7 +2,7 @@
  * A whole night, counted (MSR-3): what rules count (`count.ts`) and what a second model judges (`judge.ts`), over one run
  * or several. The result is the JSON that the page of numbers (MSR-4) is made of.
  */
-import { claimsOf, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, type Counted, type DepthNumber, type Evidence } from './count.ts'
+import { claimsOf, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
 import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
 import type { AnswerSheet, RunExport, RunPage } from './shape.ts'
 import { TARGETS, type NumberId, type Target } from './targets.ts'
@@ -85,7 +85,8 @@ function notJudged(rows: readonly Row[]): string | undefined {
 }
 
 /** Everything that is counted of a night: the numbers by rules, and those that a second model judges. */
-export async function countRuns(runs: readonly RunExport[], options: CountOptions = {}): Promise<Counted> {
+export async function countRuns(all: readonly RunExport[], options: CountOptions = {}): Promise<Counted> {
+  const runs = all.map(withoutStarters)
   const started = performance.now()
   const targets = options.targets ?? TARGETS
   const rules = countByRules(runs, targets)

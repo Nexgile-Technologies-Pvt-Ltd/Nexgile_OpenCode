@@ -11,6 +11,11 @@ import { COUNT_COMMANDS, COUNT_HELP, parseArguments, UsageError } from './specs-
 import { makeFiles } from './specs-depth/material/files.ts'
 import { PRODUCT_IDS } from './specs-depth/material/places.ts'
 import { buildShopRepository } from './specs-depth/material/shop-repository.ts'
+import { parseFrom, STEPS, SWITCHES } from './specs-depth/run/state.ts'
+import { RUN_PARTS, type RunPart } from './specs-depth/shape.ts'
+
+/** US dollars that a run may cost, when nobody says otherwise */
+const DEFAULT_BUDGET_USD = 5
 
 export const HELP = `Usage: bun run specs:depth <command>
 
@@ -23,6 +28,14 @@ export const HELP = `Usage: bun run specs:depth <command>
       --host=github   or bitbucket, which local:dev has too
       --without=meeting-10-december.vtt,...   files that come later
       --features      also the features of the answer sheet, as pages without text
+  new | existing | change | page | all
+                      a real model writes the products through the application, as a person has it do that: Get started with
+                      its questions, a long run over the shop's code, a meeting that changes values, and one deep page. What
+                      it wrote is exported into infra/.data/specs-depth/runs. It needs \`bun run oss:harness up\`.
+      --budget=${DEFAULT_BUDGET_USD}        the most that the run may cost, in US dollars
+      --model=quick   or strong
+      --switches=none the application as every customer has it. Without it: ${SWITCHES.join(', ')}
+      --from=existing:write   goes on with the newest run from this step. Steps: ${RUN_PARTS.map((p) => `${p}: ${STEPS[p].join(', ')}`).join('; ')}
   check               opens every place of the answer sheet and compares the words
   lines               writes the lines of today into the answer sheet, after an edit of the material
   make-files          makes limits.xlsx and sketch.png again, from limits.json and sketch.html
@@ -47,6 +60,34 @@ function check(): number {
   }
   for (const problem of problems) console.error(problem)
   return problems.length === 0 ? 0 : 1
+}
+
+const RUN_OPTIONS = ['budget', 'model', 'from', 'switches'] as const
+
+async function depth(which: RunPart | 'all', args: readonly string[]): Promise<number> {
+  const { words, options } = parseArguments(args, RUN_OPTIONS)
+  if (words.length > 0) throw new UsageError(`${which} takes no "${words[0]}"`)
+  const parts = which === 'all' ? RUN_PARTS : [which]
+  const budgetUsd = options.budget === undefined ? DEFAULT_BUDGET_USD : Number(options.budget || Number.NaN)
+  if (!(budgetUsd > 0)) throw new UsageError('--budget is an amount in US dollars, such as 2.50')
+  // both bring Playwright along, which the other commands do not need
+  const [{ runDepth, sayResult, exitCodeOf }, { thisMachine, RUN_MODELS }] = await Promise.all([import('./specs-depth/run/run.ts'), import('./specs-depth/run/here.ts')])
+  if (options.model !== undefined && !Object.hasOwn(RUN_MODELS, options.model)) throw new UsageError('--model is quick or strong')
+  let isInterrupted = false
+  const stop = () => {
+    if (isInterrupted) process.exit(130)
+    isInterrupted = true
+    console.log('Stopping: what is written by now is exported. Ctrl+C again ends it at once.')
+  }
+  process.on('SIGINT', stop).on('SIGTERM', stop)
+  const say = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`)
+  const switches = options.switches === undefined ? {} : { switches: options.switches === 'none' ? [] : options.switches.split(',').map((s) => s.trim()) }
+  const result = await runDepth(
+    { parts, budgetUsd, ...switches, ...(options.from === undefined ? {} : { from: parseFrom(options.from, parts) }), ...(options.model ? { model: RUN_MODELS[options.model as keyof typeof RUN_MODELS] } : {}) },
+    thisMachine({ say, isInterrupted: () => isInterrupted }),
+  )
+  console.log(`\n${sayResult(result, parts)}`)
+  return exitCodeOf(result, parts)
 }
 
 const LOAD_OPTIONS = ['org', 'project', 'name', 'as', 'host', 'without', 'features'] as const
@@ -83,6 +124,8 @@ async function pastWork(args: readonly string[]): Promise<number> {
 async function run([command, ...words]: readonly string[]): Promise<number> {
   const counts = command !== undefined && Object.hasOwn(COUNT_COMMANDS, command) ? COUNT_COMMANDS[command] : undefined
   if (counts) return counts(parseArguments(words))
+  const part = command === 'all' ? command : RUN_PARTS.find((p) => p === command)
+  if (part) return depth(part, words)
   switch (command) {
     case 'load':
       return load(words)

@@ -110,9 +110,10 @@ An export is a folder with `export.json`. `scripts/specs-depth/shape.ts` holds t
 }
 ```
 
-`part` is `new`, `existing`, `change` or `page`. Several exports of one commit are counted together, and each number also
-holds its value for each run (`parts`). The answer sheet of the made-up products is `docs/test-scenarios/depth/answers.json`;
-`--sheet=<file>` names another one. An export of a product without a sheet has no "mistakes found".
+`part` is `new`, `existing`, `change` or `page`. Several exports of one commit, with the same `switches`, are counted
+together, and each number also holds its value for each run (`parts`). A page with `"starter": true` still holds only the text
+that every new page begins with: it is exported, and nothing is counted of it. The answer sheet of the made-up products is
+`docs/test-scenarios/depth/answers.json`; `--sheet=<file>` names another one. An export of a product without a sheet has no "mistakes found".
 
 ## For other programs
 

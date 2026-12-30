@@ -11,6 +11,7 @@ import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { countLine, emptyCoverage, readJson, writeJson, type Coverage } from './coverage.ts'
 import { exec } from '../cloud-dev/exec.ts'
+import { purse, type Pay } from './meter.ts'
 
 const DEEPSEEK_URL = 'https://api.deepseek.com/v1'
 
@@ -89,8 +90,30 @@ export function upstreamBody(raw: string, model: string): string {
 
 /** Newest text kept to read the usage from, which comes last. */
 const TAIL = 64 * 1024
+/** Characters of a request for one token, at the least: prose has about four, code and other languages fewer. */
+const CHARS_PER_TOKEN = 2.5
+/** After so many seconds without a word of an answer, whoever gave up waiting met a model that says nothing. */
+const SILENT_SECONDS = 60
 
-export function modelServer(o: { apiKey: string; model: (typeof MODELS)[number]; spent: Spent; overBudget: () => boolean; url?: string }): { port: number; stop(): void } {
+/** The most that a request can cost, in US dollars: all of it read anew, and the longest answer that it asks for. */
+export function mostUsd(body: string, model: Pick<(typeof MODELS)[number], 'prices' | 'limits'>): number {
+  const asked = Number(/"max_(?:completion_)?tokens":\s*(\d+)/.exec(body)?.[1] ?? model.limits.output)
+  return ((body.length / CHARS_PER_TOKEN) * model.prices.input + asked * model.prices.output) / 1_000_000
+}
+
+const LIMIT_REACHED = { error: { message: 'The limit of this run is reached: the next request could cost more than what is left of it (--budget).', code: 'insufficient_balance' } }
+/** The events of a stream, of which each holds about one token of the answer. */
+const eventsIn = (text: string): number => text.split('\ndata: ').length - 1
+
+export function modelServer(o: {
+  apiKey: string
+  model: (typeof MODELS)[number]
+  spent: Spent
+  overBudget: () => boolean
+  /** The money of a run with a limit, and where trouble with the model is told (`meter.ts`) */
+  money?: Pick<ReturnType<typeof purse>, 'take' | 'trouble'>
+  url?: string
+}): { port: number; stop(): void } {
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -99,26 +122,81 @@ export function modelServer(o: { apiKey: string; model: (typeof MODELS)[number];
       const path = new URL(request.url).pathname.replace(/^\/v1/, '')
       if (request.method !== 'POST' || path !== '/chat/completions') return Response.json({ object: 'list', data: [{ id: o.model.id, object: 'model' }] })
       if (o.overBudget()) return Response.json({ error: { message: 'The budget of this test run is used up (NEXGILE_OSS_BUDGET_USD).', code: 'insufficient_balance' } }, { status: 402 })
+      const sent = await request.text()
+      const pay: Pay | null = o.money ? o.money.take(mostUsd(sent, o.model)) : () => {}
+      if (!pay) return Response.json(LIMIT_REACHED, { status: 402 })
       o.spent.requests++
-      const answer = await fetch(`${o.url ?? DEEPSEEK_URL}${path}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${o.apiKey}` },
-        body: upstreamBody(await request.text(), o.model.upstream),
-        signal: request.signal,
-      }).catch((error: unknown) => Response.json({ error: { message: `DeepSeek did not answer: ${String(error)}` } }, { status: 502 }))
-      if (!answer.ok) o.spent.failed++
+      const started = performance.now()
+      const failed = (status: number): void => {
+        o.spent.failed++
+        o.money?.trouble({ model: o.model.upstream, status, seconds: Math.round((performance.now() - started) / 1_000) })
+      }
+      let events = 0
+      let isPaid = false
+      /** Without a word of the provider, which says it at the end only, what was read and written until now is worked out. */
+      const settle = (usage: Usage | null): void => {
+        if (isPaid) return
+        isPaid = true
+        addUsage(o.spent, usage ?? { prompt_tokens: Math.ceil(sent.length / CHARS_PER_TOKEN), completion_tokens: events }, o.model.prices)
+        pay()
+      }
+      const free = (): void => {
+        isPaid = true
+        pay()
+      }
+      /** Whoever asked does not wait any longer. */
+      const left = (): void => {
+        if (!isPaid && events === 0 && performance.now() - started > SILENT_SECONDS * 1_000) failed(0)
+        settle(null)
+      }
+      let answer: Response
+      try {
+        answer = await fetch(`${o.url ?? DEEPSEEK_URL}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${o.apiKey}` },
+          body: upstreamBody(sent, o.model.upstream),
+          signal: request.signal,
+        })
+      } catch (error) {
+        if (request.signal.aborted) left()
+        else {
+          failed(0)
+          free()
+        }
+        return Response.json({ error: { message: `DeepSeek did not answer: ${String(error)}` } }, { status: 502 })
+      }
+      const head = { status: answer.status, headers: { 'content-type': answer.headers.get('content-type') ?? 'application/json' } }
+      if (!answer.ok) failed(answer.status)
+      if (!answer.ok || !answer.body) {
+        free()
+        return new Response(answer.body, head)
+      }
       let tail = ''
       const text = new TextDecoder()
-      const counted = new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, out) {
-          tail = (tail + text.decode(chunk, { stream: true })).slice(-TAIL)
-          out.enqueue(chunk)
+      const reader = answer.body.getReader()
+      // read by hand: a TransformStream is not told when whoever reads it goes away, and the provider wants its money all the same
+      return new Response(new ReadableStream<Uint8Array>({
+        async pull(out) {
+          try {
+            const { done, value } = await reader.read()
+            if (done) {
+              settle(usageIn(tail))
+              return out.close()
+            }
+            const more = text.decode(value, { stream: true })
+            events += eventsIn(`\n${more}`)
+            tail = (tail + more).slice(-TAIL)
+            out.enqueue(value)
+          } catch (error) {
+            left()
+            out.error(error)
+          }
         },
-        flush() {
-          addUsage(o.spent, usageIn(tail), o.model.prices)
+        cancel(reason) {
+          left()
+          return reader.cancel(reason)
         },
-      })
-      return new Response(answer.body?.pipeThrough(counted) ?? null, { status: answer.status, headers: { 'content-type': answer.headers.get('content-type') ?? 'application/json' } })
+      }), head)
     },
   })
   return { port: server.port!, stop: () => void server.stop(true) }
@@ -161,9 +239,11 @@ async function readContainers(state: RecorderState): Promise<void> {
 export async function record(o: { dataDir: string; fakeModel: string; apiKey: string; budgetUsd: number }): Promise<never> {
   const state = readState(o.dataDir)
   const log = join(o.dataDir, 'logs', 'platform-api.log')
+  const money = purse({ dataDir: o.dataDir, spentUsd: () => spentUsd(state) })
+  money.write()
   const servers = MODELS.map((model) => {
     const spent = (state.spent[model.upstream] ??= { requests: 0, failed: 0, input: 0, cached: 0, output: 0, usd: 0 })
-    return { model, server: modelServer({ apiKey: o.apiKey, model, spent, overBudget: () => spentUsd(state) >= o.budgetUsd }) }
+    return { model, server: modelServer({ apiKey: o.apiKey, model, spent, overBudget: () => spentUsd(state) >= o.budgetUsd, money }) }
   })
   for (;;) {
     try {

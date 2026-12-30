@@ -74,6 +74,51 @@ versions raised by a robot, in about ten seconds: to measure how long a history 
 
 **Never give the answer sheet or this page to an agent that writes a specification.** It then finds everything.
 
+## Let a model write the products
+
+One command makes a real model write both products through the application, as a person has it do that, and exports what it
+wrote. That is what [numbers.md](numbers.md) is counted of.
+
+```sh
+export DEEPSEEK_API_KEY=...                  # of the model that writes; never written into a file
+NEXGILE_OSS_BUDGET_USD=20 bun run oss:harness up
+bun run specs:depth all                      # the four parts below, for at most 5 US dollars
+bun run specs:depth count infra/.data/specs-depth/runs/<run>/new infra/.data/specs-depth/runs/<run>/existing
+bun run oss:harness down
+```
+
+| Part | What the model does | Time | Cost |
+| --- | --- | --- | --- |
+| `new` | "Get started" with the brief, the email, the limits and the sketch, up to the requirements of every feature. | 5 minutes | $0.26 |
+| `existing` | A long run over the code of the shop, with its handbook, interview and tickets. | 30 minutes | $0.95 |
+| `change` | Reads the meeting of 10 December into the product of `new`, and changes what it decided. | 2 minutes | $0.05 |
+| `page` | One deep page: matching an invoice with its purchase order, from the same files. | 5 minutes | $0.14 |
+
+These are the times and costs of the run of 30 December 2026 with the quick model, 42 minutes and $1.40 in all. They depend on
+the model and on what the agent does that day. Counting it afterwards costs about $0.45 more.
+
+- **Every run has an organisation of its own**, `depth-<number>`, with `owner@acme.test` as its owner. Open it in the browser to
+  read, comment and compare: the command prints its address. Nothing of it is approved, and no run touches another one.
+- **The questions of the agent get answers from a fixed list** ([`answers.ts`](../../../scripts/specs-depth/run/answers.ts)), else
+  the one that the agent recommends, else "I do not know. Write it down as an open point." Each question about the product
+  is an open question of the export, with the answer it was told.
+- **`--budget=2.50`** is the most that a run may cost, in US dollars, with what it spent before it was stopped. The program
+  between the application and the provider refuses the request that would cost more, so no dollar goes beyond it.
+- **`--from=existing:write`** goes on where a run ended: after Ctrl+C, a limit, a mistake or a machine that went off. It takes the
+  newest run on this machine, and the command prints the line to type. The steps are `load`, `write` and `export` for
+  `new`; `load`, `plan`, `write`, `take-over` and `export` for `existing`; `load`, `read`, `take-over` and `export` for `change`; `load`, `ask` and
+  `export` for `page`.
+- **`--switches=none`** measures the application as every customer has it. Without it, the run switches `specs.full_depth` on for
+  its own organisation. An export names what was on (`switches`), and `count` refuses to put two kinds together.
+- **`--model=strong`** takes the larger model of the same provider. Without it, the quick one.
+- **The export is written whatever happens**, into `infra/.data/specs-depth/runs/<run>/<part>`: `export.json`, one file for each
+  page, one for each file of the material, and which request failed and why (`requests[].code`: `rate_limited`, `billing_error`,
+  `service_error`, `timeout` and so on). A second run on the same machine waits for nobody: it says that one goes on already.
+- The command ends with 0 when everything was written, 3 when a limit or a person stopped it, and 1 when something failed.
+- In a program: `runDepth(options, thisMachine({ say, isInterrupted }))` of
+  [`run/run.ts`](../../../scripts/specs-depth/run/run.ts) and [`run/here.ts`](../../../scripts/specs-depth/run/here.ts) does the same
+  and returns the folders of the exports.
+
 ## The invoice product
 
 | File | What it is |

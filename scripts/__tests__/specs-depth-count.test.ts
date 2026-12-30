@@ -54,6 +54,12 @@ describe('languages and forms', () => {
     expect([numbers.criteriaForErrors.n, numbers.criteriaForLimits.n]).toEqual([2, 1])
   })
 
+  test('numbers that the model typed itself make no list, and are criteria all the same', () => {
+    const typed = ['### Requirement 1: Match an invoice', '', '#### Acceptance Criteria', '1.1. WHEN an invoice arrives, THEN THE system SHALL compare it.', '1.2. IF it has no order, THEN THE system SHALL say so.', '', '2.5 percent is what the brief allows.'].join('\n')
+    const [r] = requirementsOf(page('abgleich.md', 'Match', { markdown: typed }))
+    expect(r!.criteria.map((c) => [c.id, c.line, c.ears?.pattern])).toEqual([['1.1', 4, 'event'], ['1.2', 5, 'unwanted']])
+  })
+
   test('the page of a feature: rules of one line, lines below a rule, criteria below a heading without a number, a table', () => {
     const read = requirementsOf(page('feature.md', 'Discounts', { kind: 'feature' }))
     expect(read.map((r) => [r.id, r.title.slice(0, 12), r.criteria.length, r.oneLine])).toEqual([
@@ -65,6 +71,16 @@ describe('languages and forms', () => {
       ['REQ-DIS-007', 'IF a discoun', 1, true],
     ])
     expect(read[3]!.story).toStartWith('As a customer')
+  })
+
+  test('the line of Get started that the requirements come later is neither a requirement nor a statement', () => {
+    const says = 'The requirements come from its spec once it is done.'
+    const feature = page('feature.md', 'Approving', { kind: 'feature', markdown: `## Requirements\n\n${says}\n\n## Behaviour and rules\n\n- Up to 5,000 euros one approval is enough.` })
+    expect(requirementsOf(feature).map((r) => r.title)).toEqual(['Up to 5,000 euros one approval is enough.'])
+    expect(statementsOf(feature.markdown as string).map((s) => s.text)).not.toContain(says)
+    // the skill that has the agent write it
+    const skill = readFileSync(join(import.meta.dir, '../../packages/spec-model/src/skills/builtin/get-started.md'), 'utf8')
+    expect(skill).toContain('the requirements come from its spec once it is done')
   })
 
   test('criteria in a table count, and a table that is an example does not', () => {
