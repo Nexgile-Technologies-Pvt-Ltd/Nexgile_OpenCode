@@ -43,6 +43,11 @@ export async function graph({ ask }: Asks, query: string, variables: JsonObject 
   const { value } = await ask({ method: 'POST', path: '/graphql', body: { query: '${input.query}', variables: '${input.variables}' } }, { query, variables }, { prepares: true, mayRepeat: true })
   return (value as JsonObject).data as JsonObject
 }
+/** What this way of asking changes, and the other one does not have. */
+export async function changeGraph({ ask }: Asks, query: string, variables: JsonObject): Promise<JsonObject> {
+  const { value } = await ask({ method: 'POST', path: '/graphql', body: { query: '${input.query}', variables: '${input.variables}' } }, { query, variables })
+  return (value as JsonObject).data as JsonObject
+}
 /** Whose account this is. A program that is installed has one too, and only this way of asking tells it. */
 export const ownLogin = async (parts: Asks): Promise<string> => loginOf((await graph(parts, '{ viewer { login } }')).viewer)!
 
@@ -117,8 +122,8 @@ export function titleOf(value: Json | undefined): string {
   return value.trim()
 }
 /** What was there before our call, written down so that no other one with the same words is taken for ours. A number that is not there yet is a newer one. */
-export async function noteLast({ ask, writeDown }: Pick<FunctionParts, 'ask' | 'writeDown'>, path: string, repo: Repo, number: 'id' | 'number'): Promise<void> {
-  const { value } = await ask({ method: 'GET', path, query: { ...(number === 'number' && { state: 'all' }), sort: 'created', direction: 'desc', per_page: 1 } }, { ...repo }, { prepares: true, mayRepeat: true })
+export async function noteLast({ ask, writeDown }: Pick<FunctionParts, 'ask' | 'writeDown'>, path: string, values: JsonObject, number: 'id' | 'number'): Promise<void> {
+  const { value } = await ask({ method: 'GET', path, query: { ...(number === 'number' && { state: 'all' }), sort: 'created', direction: 'desc', per_page: 1 } }, values, { prepares: true, mayRepeat: true })
   await writeDown({ after: Number(list<JsonObject>(value)[0]?.[number] ?? 0) })
 }
 /** Whether it can be ours: it came after what was there before. If that was not written down, its time has to do. */

@@ -1022,28 +1022,58 @@ actions:
     - input: { repo: acme/shop, pull: 5 }
       request: { method: GET, path: /repos/acme/shop/pulls/5/reviews, query: { per_page: "100", page: "1" } }
       answer:
-        - id: 5000004
-          user: { id: 1002, login: adam, type: User }
+        - user: { login: adam }
           state: CHANGES_REQUESTED
           body: Please add a test.
-          html_url: https://github.com/acme/shop/pull/5#pullrequestreview-5000004
-          submitted_at: 2027-03-26T11:00:01Z
+          html_url: https://github.com/acme/shop/pull/5#pullrequestreview-5000001
+          submitted_at: "2027-03-26T11:00:01Z"
       output:
-        - { by: adam, verdict: changes_wanted, text: Please add a test., path: null, line: null, at: 2027-03-26T11:00:01Z, link: https://github.com/acme/shop/pull/5#pullrequestreview-5000004 }
-        - { by: adam, verdict: null, text: Why 100?, path: src/checkout.ts, line: 1, at: 2027-03-26T11:00:01Z, link: https://github.com/acme/shop/pull/5#discussion_r5000005 }
+        - by: adam
+          verdict: changes_wanted
+          text: Please add a test.
+          path: null
+          line: null
+          comment: null
+          answers: null
+          isSettled: null
+          at: "2027-03-26T11:00:01Z"
+          link: https://github.com/acme/shop/pull/5#pullrequestreview-5000001
+        - by: adam
+          verdict: null
+          text: Why 100?
+          path: src/checkout.ts
+          line: 1
+          comment: "5000002"
+          answers: null
+          isSettled: false
+          at: "2027-03-26T11:00:01Z"
+          link: https://github.com/acme/shop/pull/5#discussion_r5000002
       then:
         - request: { method: GET, path: /repos/acme/shop/pulls/5/comments, query: { per_page: "100", page: "1" } }
           answer:
-            - id: 5000005
-              user: { id: 1002, login: adam, type: User }
+            - id: 5000002
+              user: { login: adam }
               path: src/checkout.ts
               line: 1
-              original_line: 1
               body: Why 100?
-              created_at: 2027-03-26T11:00:01Z
-              updated_at: 2027-03-26T11:00:01Z
-              html_url: https://github.com/acme/shop/pull/5#discussion_r5000005
-    - title: Nobody has said anything
+              created_at: "2027-03-26T11:00:01Z"
+              html_url: https://github.com/acme/shop/pull/5#discussion_r5000002
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $pull: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $pull) {\n  reviewThreads(first: 100, after: $after) { nodes { isResolved comments(first: 1) { nodes { fullDatabaseId } } } pageInfo { hasNextPage endCursor } } } } }"
+              variables: { owner: acme, name: shop, pull: 5, after: null }
+          answer:
+            data:
+              repository:
+                pullRequest:
+                  reviewThreads:
+                    nodes: [ { isResolved: false, comments: { nodes: [ { fullDatabaseId: "5000002" } ] } } ]
+                    pageInfo: { hasNextPage: false, endCursor: MA== }
+          prepares: true
+          repeats: true
+    - title: Nobody has said anything yet
       input: { repo: acme/shop, pull: 6 }
       request: { method: GET, path: /repos/acme/shop/pulls/6/reviews, query: { per_page: "100", page: "1" } }
       answer: []
@@ -3077,6 +3107,587 @@ actions:
       request: { method: GET, path: /repos/acme/shop/tags, query: { per_page: "100", page: "1" } }
       answer: []
       output: []
+  make-pull-request:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, from: agent/price, title: Round the price, text: "Closes #2.", draft: true }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $from: String!, $into: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } from: ref(qualifiedName: $from) { target { oid } associatedPullRequests(states: [OPEN], first: 50) { nodes { number baseRefName headRepository { nameWithOwner } } } } into: ref(qualifiedName: $into) { target { oid } } } }"
+          variables: { owner: acme, name: shop, from: refs/heads/agent/price, into: refs/heads/agent/price }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            from: { associatedPullRequests: { nodes: [] } }
+            into: {}
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, pull: 6, commit: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, link: https://github.com/acme/shop/pull/6 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls, query: { state: all, sort: created, direction: desc, per_page: "1" } }
+          answer: [ { number: 5 } ]
+          prepares: true
+          repeats: true
+        - request: { method: POST, path: /repos/acme/shop/pulls, body: { title: Round the price, head: agent/price, base: main, body: "Closes #2.", draft: true } }
+          status: 201
+          answer: { html_url: https://github.com/acme/shop/pull/6, number: 6, head: { sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf } }
+      known: { after: 5 }
+      written: { after: 5 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request:
+              method: GET
+              path: /repos/acme/shop/pulls
+              query: { state: all, head: acme:agent/price, sort: created, direction: desc, per_page: "100", page: "1" }
+            answer:
+              - html_url: https://github.com/acme/shop/pull/6
+                number: 6
+                title: Round the price
+                user: { login: eddie }
+                head: { ref: agent/price, sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf }
+        output: { repo: acme/shop, pull: 6, commit: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, link: https://github.com/acme/shop/pull/6 }
+    - title: Into another branch
+      input: { repo: acme/shop, from: agent/price, into: round, title: Round the price }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $from: String!, $into: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } from: ref(qualifiedName: $from) { target { oid } associatedPullRequests(states: [OPEN], first: 50) { nodes { number baseRefName headRepository { nameWithOwner } } } } into: ref(qualifiedName: $into) { target { oid } } } }"
+          variables: { owner: acme, name: shop, from: refs/heads/agent/price, into: refs/heads/round }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            from: { associatedPullRequests: { nodes: [] } }
+            into: {}
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, pull: 6, commit: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, link: https://github.com/acme/shop/pull/6 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls, query: { state: all, sort: created, direction: desc, per_page: "1" } }
+          answer: [ { number: 5 } ]
+          prepares: true
+          repeats: true
+        - request: { method: POST, path: /repos/acme/shop/pulls, body: { title: Round the price, head: agent/price, base: round, body: "", draft: false } }
+          status: 201
+          answer: { html_url: https://github.com/acme/shop/pull/6, number: 6, head: { sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf } }
+      written: { after: 5 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request:
+              method: GET
+              path: /repos/acme/shop/pulls
+              query: { state: all, head: acme:agent/price, sort: created, direction: desc, per_page: "100", page: "1" }
+            answer:
+              - html_url: https://github.com/acme/shop/pull/6
+                number: 6
+                title: Round the price
+                user: { login: eddie }
+                head: { ref: agent/price, sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf }
+                base: { ref: round }
+        output: { repo: acme/shop, pull: 6, commit: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, link: https://github.com/acme/shop/pull/6 }
+  change-pull-request:
+    - input: { repo: acme/shop, pull: 6, title: Round each price, addText: "Tested with 1,000 prices.", addLabels: [ checkout ], draft: true }
+      version: "2027-03-30T11:00:01Z"
+      request: { method: GET, path: /repos/acme/shop/issues/6 }
+      answer: { body: "See #2.", labels: [], updated_at: "2027-03-30T11:00:01Z", pull_request: {} }
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {\n  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }\n  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }\n  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+              variables: { owner: acme, name: shop, after: null }
+          answer:
+            data:
+              repository:
+                nameWithOwner: acme/shop
+                description: null
+                isPrivate: true
+                hasIssuesEnabled: true
+                viewerPermission: WRITE
+                defaultBranchRef: { name: main }
+                labels:
+                  nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ]
+                  pageInfo: { hasNextPage: false, endCursor: NA== }
+                milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                planningStatuses:
+                  nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ]
+                issueFields:
+                  nodes:
+                    - __typename: IssueFieldSingleSelect
+                      fullDatabaseId: "501"
+                      name: Severity
+                      description: null
+                      options: [ { name: Low }, { name: High }, { name: Critical } ]
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - __typename: IssueFieldMultiSelect
+                      fullDatabaseId: "505"
+                      name: Regions
+                      description: null
+                      options: [ { name: Nord }, { name: Süd }, { name: West } ]
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $pull: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pull) { id isDraft state baseRefName } } }"
+              variables: { owner: acme, name: shop, pull: 6 }
+          answer: { data: { repository: { pullRequest: { id: PR_9001039, isDraft: false, state: OPEN } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: PATCH
+            path: /repos/acme/shop/pulls/6
+            body:
+              title: Round each price
+              body: "See #2.\n\nTested with 1,000 prices."
+          answer: {}
+        - { request: { method: PATCH, path: /repos/acme/shop/issues/6, body: { labels: [ checkout ] } }, answer: { labels: [ { name: checkout } ] } }
+        - request:
+            method: POST
+            path: /graphql
+            body: { query: "mutation ($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }", variables: { id: PR_9001039 } }
+          answer: { data: {} }
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/6 }
+        answer:
+          title: Round each price
+          body: "See #2.\n\nTested with 1,000 prices."
+          labels: [ { name: checkout } ]
+          pull_request: {}
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {\n  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }\n  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }\n  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+                variables: { owner: acme, name: shop, after: null }
+            answer:
+              data:
+                repository:
+                  nameWithOwner: acme/shop
+                  description: null
+                  isPrivate: true
+                  hasIssuesEnabled: true
+                  viewerPermission: WRITE
+                  defaultBranchRef: { name: main }
+                  labels:
+                    nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ]
+                    pageInfo: { hasNextPage: false, endCursor: NA== }
+                  milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                  issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                  planningStatuses:
+                    nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ]
+                  issueFields:
+                    nodes:
+                      - __typename: IssueFieldSingleSelect
+                        fullDatabaseId: "501"
+                        name: Severity
+                        description: null
+                        options: [ { name: Low }, { name: High }, { name: Critical } ]
+                      - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                      - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                      - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                      - __typename: IssueFieldMultiSelect
+                        fullDatabaseId: "505"
+                        name: Regions
+                        description: null
+                        options: [ { name: Nord }, { name: Süd }, { name: West } ]
+            prepares: true
+            repeats: true
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $pull: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pull) { id isDraft state baseRefName } } }"
+                variables: { owner: acme, name: shop, pull: 6 }
+            answer: { data: { repository: { pullRequest: { isDraft: true } } } }
+            prepares: true
+            repeats: true
+        output: {}
+    - title: Ready for a review, and into another branch
+      input: { repo: acme/shop, pull: 6, draft: false, into: round }
+      version: null
+      request: { method: GET, path: /repos/acme/shop/issues/6 }
+      answer: { pull_request: {} }
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $pull: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pull) { id isDraft state baseRefName } } }"
+              variables: { owner: acme, name: shop, pull: 6 }
+          answer: { data: { repository: { pullRequest: { id: PR_9001039, isDraft: true, state: OPEN } } } }
+          prepares: true
+          repeats: true
+        - { request: { method: PATCH, path: /repos/acme/shop/pulls/6, body: { base: round } }, answer: {} }
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }"
+              variables: { id: PR_9001039 }
+          answer: { data: {} }
+      look:
+        request: { method: GET, path: /repos/acme/shop/issues/6 }
+        answer: { pull_request: {} }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $pull: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pull) { id isDraft state baseRefName } } }"
+                variables: { owner: acme, name: shop, pull: 6 }
+            answer: { data: { repository: { pullRequest: { isDraft: false, baseRefName: round } } } }
+            prepares: true
+            repeats: true
+        output: {}
+  close-pull-request:
+    - input: { repo: acme/shop, pull: 6 }
+      request: { method: GET, path: /repos/acme/shop/pulls/6 }
+      answer: { state: open, merged: false }
+      output: {}
+      then: [ { request: { method: PATCH, path: /repos/acme/shop/pulls/6, body: { state: closed } }, answer: {} } ]
+      look: { request: { method: GET, path: /repos/acme/shop/pulls/6 }, answer: { state: closed }, output: {} }
+  reopen-pull-request:
+    - input: { repo: acme/shop, pull: 6 }
+      request: { method: GET, path: /repos/acme/shop/pulls/6 }
+      answer: { state: closed, merged: false }
+      output: {}
+      then: [ { request: { method: PATCH, path: /repos/acme/shop/pulls/6, body: { state: open } }, answer: {} } ]
+      look: { request: { method: GET, path: /repos/acme/shop/pulls/6 }, answer: { state: open }, output: {} }
+  bring-up-to-date:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, pull: 6 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $pull: Int!) { repository(owner: $owner, name: $name) { nameWithOwner defaultBranchRef { name } pullRequest(number: $pull) { state mergeable headRefName headRefOid baseRefName headRepository { nameWithOwner } } } }"
+          variables: { owner: acme, name: shop, pull: 6 }
+      answer:
+        data:
+          repository:
+            nameWithOwner: acme/shop
+            defaultBranchRef: { name: main }
+            pullRequest:
+              state: OPEN
+              mergeable: MERGEABLE
+              headRefName: agent/price
+              headRefOid: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf
+              baseRefName: main
+              headRepository: { nameWithOwner: acme/shop }
+      prepares: true
+      repeats: true
+      output: { branch: agent/price, commit: "78ba16c55024104405c7c612374ceb5354d20c95", before: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, taken: 1 }
+      then:
+        - { request: { method: GET, path: /repos/acme/shop/compare/main...agent%2Fprice, query: { per_page: "1" } }, answer: { behind_by: 1 } }
+        - request: { method: PUT, path: /repos/acme/shop/pulls/6/update-branch, body: { expected_head_sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf } }
+          status: 202
+          answer: {}
+        - request: { method: GET, path: /repos/acme/shop/git/ref/heads/agent%2Fprice }
+          answer: { object: { sha: "78ba16c55024104405c7c612374ceb5354d20c95" } }
+          repeats: true
+      known: { before: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, taken: 1 }
+      written: { before: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, taken: 1 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $pull: Int!) { repository(owner: $owner, name: $name) { nameWithOwner defaultBranchRef { name } pullRequest(number: $pull) { state mergeable headRefName headRefOid baseRefName headRepository { nameWithOwner } } } }"
+            variables: { owner: acme, name: shop, pull: 6 }
+        answer:
+          data:
+            repository:
+              nameWithOwner: acme/shop
+              defaultBranchRef: { name: main }
+              pullRequest:
+                headRefName: agent/price
+                headRefOid: "78ba16c55024104405c7c612374ceb5354d20c95"
+                baseRefName: main
+                headRepository: { nameWithOwner: acme/shop }
+        then: [ { request: { method: GET, path: /repos/acme/shop/compare/main...agent%2Fprice, query: { per_page: "1" } }, answer: { behind_by: 0 } } ]
+        output: { branch: agent/price, commit: "78ba16c55024104405c7c612374ceb5354d20c95", before: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, taken: 1 }
+    - title: It has everything already
+      input: { repo: acme/shop, pull: 6 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $pull: Int!) { repository(owner: $owner, name: $name) { nameWithOwner defaultBranchRef { name } pullRequest(number: $pull) { state mergeable headRefName headRefOid baseRefName headRepository { nameWithOwner } } } }"
+          variables: { owner: acme, name: shop, pull: 6 }
+      answer:
+        data:
+          repository:
+            nameWithOwner: acme/shop
+            defaultBranchRef: { name: main }
+            pullRequest:
+              state: OPEN
+              headRefName: agent/price
+              headRefOid: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf
+              baseRefName: main
+              headRepository: { nameWithOwner: acme/shop }
+      prepares: true
+      repeats: true
+      output: { branch: agent/price, commit: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, before: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, taken: 0 }
+      then: [ { request: { method: GET, path: /repos/acme/shop/compare/main...agent%2Fprice, query: { per_page: "1" } }, answer: { behind_by: 0 } } ]
+  ask-for-review:
+    - input: { repo: acme/shop, pull: 6, people: [ adam, acme/reviewers ] }
+      request: { method: POST, path: /repos/acme/shop/pulls/6/requested_reviewers, body: { reviewers: [ adam ], team_reviewers: [ reviewers ] } }
+      status: 201
+      answer: { requested_reviewers: [ { login: adam } ], requested_teams: [ { slug: reviewers } ] }
+      output: {}
+      look:
+        request: { method: GET, path: /repos/acme/shop/pulls/6/requested_reviewers }
+        answer: { users: [ { login: adam } ], teams: [ { slug: reviewers } ] }
+        output: {}
+  take-back-review-request:
+    - input: { repo: acme/shop, pull: 5, people: [ adam, acme/checkout ] }
+      request: { method: DELETE, path: /repos/acme/shop/pulls/5/requested_reviewers, body: { reviewers: [ adam ], team_reviewers: [ checkout ] } }
+      answer: {}
+      output: {}
+      look: { request: { method: GET, path: /repos/acme/shop/pulls/5/requested_reviewers }, answer: { users: [], teams: [] }, output: {} }
+  write-review-comment:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, pull: 6, path: src/checkout.ts, line: 1, text: "This rounds the **sum**, and not each price." }
+      request: { method: GET, path: /repos/acme/shop/pulls/6 }
+      answer: { head: { sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf } }
+      output: { repo: acme/shop, comment: "5000003", link: https://github.com/acme/shop/pull/6#discussion_r5000003 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls/6/files, query: { per_page: "100", page: "1" } }
+          answer:
+            - filename: src/checkout.ts
+              patch: "@@ -1 +1 @@\n-export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n+export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100"
+        - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "1" } }
+          answer: []
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /repos/acme/shop/pulls/6/comments
+            body: { path: src/checkout.ts, body: "This rounds the **sum**, and not each price.", line: 1, side: RIGHT, commit_id: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf }
+          status: 201
+          answer: { id: 5000003, html_url: https://github.com/acme/shop/pull/6#discussion_r5000003 }
+      known: { after: 0 }
+      written: { after: 0 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "100", page: "1" } }
+            answer:
+              - id: 5000003
+                user: { login: eddie }
+                path: src/checkout.ts
+                line: 1
+                body: This rounds the **sum**, and not each price.
+                created_at: "2027-03-30T11:00:01Z"
+                html_url: https://github.com/acme/shop/pull/6#discussion_r5000003
+        output: { repo: acme/shop, comment: "5000003", link: https://github.com/acme/shop/pull/6#discussion_r5000003 }
+    - title: To the whole file
+      input: { repo: acme/shop, pull: 6, path: src/checkout.ts, text: This file has no test. }
+      request: { method: GET, path: /repos/acme/shop/pulls/6 }
+      answer: { head: { sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf } }
+      output: { repo: acme/shop, comment: "5000003", link: https://github.com/acme/shop/pull/6#discussion_r5000003 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls/6/files, query: { per_page: "100", page: "1" } }
+          answer:
+            - filename: src/checkout.ts
+              patch: "@@ -1 +1 @@\n-export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n+export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100"
+        - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "1" } }
+          answer: []
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /repos/acme/shop/pulls/6/comments
+            body: { path: src/checkout.ts, body: This file has no test., subject_type: file, commit_id: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf }
+          status: 201
+          answer: { id: 5000003, html_url: https://github.com/acme/shop/pull/6#discussion_r5000003 }
+      written: { after: 0 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "100", page: "1" } }
+            answer:
+              - id: 5000003
+                user: { login: eddie }
+                path: src/checkout.ts
+                body: This file has no test.
+                created_at: "2027-03-30T11:00:01Z"
+                html_url: https://github.com/acme/shop/pull/6#discussion_r5000003
+        output: { repo: acme/shop, comment: "5000003", link: https://github.com/acme/shop/pull/6#discussion_r5000003 }
+  answer-review-comment:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, pull: 6, comment: "5000003", text: Because a cent is the hundredth part. }
+      request: { method: GET, path: /repos/acme/shop/pulls/comments/5000003 }
+      answer: { id: 5000003, pull_request_url: https://api.github.com/repos/acme/shop/pulls/6 }
+      output: { repo: acme/shop, comment: "5000004", link: https://github.com/acme/shop/pull/6#discussion_r5000004 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "1" } }
+          answer: [ { id: 5000003 } ]
+          prepares: true
+          repeats: true
+        - request: { method: POST, path: /repos/acme/shop/pulls/6/comments/5000003/replies, body: { body: Because a cent is the hundredth part. } }
+          status: 201
+          answer: { id: 5000004, html_url: https://github.com/acme/shop/pull/6#discussion_r5000004 }
+      known: { after: 5000003 }
+      written: { after: 5000003 }
+      look:
+        request: { method: GET, path: /repos/acme/shop/pulls/comments/5000003 }
+        answer: { id: 5000003, pull_request_url: https://api.github.com/repos/acme/shop/pulls/6 }
+        then:
+          - request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+            answer: { data: { viewer: { login: eddie } } }
+            prepares: true
+            repeats: true
+          - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "100", page: "1" } }
+            answer:
+              - id: 5000004
+                user: { login: eddie }
+                body: Because a cent is the hundredth part.
+                created_at: "2027-03-30T11:00:01Z"
+                html_url: https://github.com/acme/shop/pull/6#discussion_r5000004
+                in_reply_to_id: 5000003
+              - { id: 5000003, created_at: "2027-03-30T11:00:01Z" }
+        output: { repo: acme/shop, comment: "5000004", link: https://github.com/acme/shop/pull/6#discussion_r5000004 }
+    - title: For the first time
+      input: { repo: acme/shop, pull: 6, comment: "5000003", text: It is changed now. }
+      request: { method: GET, path: /repos/acme/shop/pulls/comments/5000003 }
+      answer: { id: 5000003, pull_request_url: https://api.github.com/repos/acme/shop/pulls/6 }
+      output: { repo: acme/shop, comment: "5000004", link: https://github.com/acme/shop/pull/6#discussion_r5000004 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "1" } }
+          answer: [ { id: 5000003 } ]
+          prepares: true
+          repeats: true
+        - request: { method: POST, path: /repos/acme/shop/pulls/6/comments/5000003/replies, body: { body: It is changed now. } }
+          status: 201
+          answer: { id: 5000004, html_url: https://github.com/acme/shop/pull/6#discussion_r5000004 }
+      written: { after: 5000003 }
+      look:
+        request: { method: GET, path: /repos/acme/shop/pulls/comments/5000003 }
+        answer: { id: 5000003, pull_request_url: https://api.github.com/repos/acme/shop/pulls/6 }
+        then:
+          - request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+            answer: { data: { viewer: { login: eddie } } }
+            prepares: true
+            repeats: true
+          - request: { method: GET, path: /repos/acme/shop/pulls/6/comments, query: { sort: created, direction: desc, per_page: "100", page: "1" } }
+            answer:
+              - id: 5000004
+                user: { login: eddie }
+                body: It is changed now.
+                created_at: "2027-03-30T11:00:01Z"
+                html_url: https://github.com/acme/shop/pull/6#discussion_r5000004
+                in_reply_to_id: 5000003
+              - { id: 5000003, created_at: "2027-03-30T11:00:01Z" }
+        output: { repo: acme/shop, comment: "5000004", link: https://github.com/acme/shop/pull/6#discussion_r5000004 }
+  delete-review-comment:
+    - input: { repo: acme/shop, comment: "5000003" }
+      request: { method: GET, path: /repos/acme/shop/pulls/comments/5000003 }
+      answer: { user: { login: eddie } }
+      output: {}
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+          answer: { data: { viewer: { login: eddie } } }
+          prepares: true
+          repeats: true
+        - { request: { method: DELETE, path: /repos/acme/shop/pulls/comments/5000003 }, status: 204 }
+      look: { request: { method: GET, path: /repos/acme/shop/pulls/comments/5000003 }, status: 404, answer: {}, output: {} }
+  write-review:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, pull: 6, text: Two things to look at., remarks: [ { path: src/checkout.ts, line: 1, text: Is this right for a price below zero? } ] }
+      request: { method: GET, path: /repos/acme/shop/pulls/6 }
+      answer: { head: { sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf } }
+      output: { repo: acme/shop, review: "5000003", link: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/pulls/6/files, query: { per_page: "100", page: "1" } }
+          answer:
+            - filename: src/checkout.ts
+              patch: "@@ -1 +1 @@\n-export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n+export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100"
+        - { request: { method: GET, path: /repos/acme/shop/pulls/6/reviews, query: { per_page: "100", page: "1" } }, answer: [], prepares: true, repeats: true }
+        - request:
+            method: POST
+            path: /repos/acme/shop/pulls/6/reviews
+            body:
+              event: COMMENT
+              commit_id: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf
+              body: Two things to look at.
+              comments: [ { path: src/checkout.ts, body: Is this right for a price below zero?, line: 1, side: RIGHT } ]
+          answer: { id: 5000003, html_url: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 }
+      known: { after: 0 }
+      written: { after: 0 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/pulls/6/reviews, query: { per_page: "100", page: "1" } }
+            answer: [ { id: 5000003, user: { login: eddie }, body: Two things to look at., html_url: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 } ]
+            prepares: true
+            repeats: true
+        output: { repo: acme/shop, review: "5000003", link: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 }
+    - title: Without a comment to a line
+      input: { repo: acme/shop, pull: 6, text: I have read all of it. }
+      request: { method: GET, path: /repos/acme/shop/pulls/6 }
+      answer: { head: { sha: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf } }
+      output: { repo: acme/shop, review: "5000003", link: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 }
+      then:
+        - { request: { method: GET, path: /repos/acme/shop/pulls/6/reviews, query: { per_page: "100", page: "1" } }, answer: [], prepares: true, repeats: true }
+        - request:
+            method: POST
+            path: /repos/acme/shop/pulls/6/reviews
+            body: { event: COMMENT, commit_id: cdf42a8a2a4c7cba6d286bb34d38ef7e3927b7bf, body: I have read all of it., comments: [] }
+          answer: { id: 5000003, html_url: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 }
+      written: { after: 0 }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+        answer: { data: { viewer: { login: eddie } } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/pulls/6/reviews, query: { per_page: "100", page: "1" } }
+            answer: [ { id: 5000003, user: { login: eddie }, body: I have read all of it., html_url: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 } ]
+            prepares: true
+            repeats: true
+        output: { repo: acme/shop, review: "5000003", link: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 }
 starts:
   issue-made:
     - input: { repo: acme/shop }
@@ -3643,3 +4254,17 @@ tasks:
   - { language: de, text: Welche Branches gibt es?, finds: list-branches }
   - { language: de, text: Lösche den Branch wieder, finds: delete-own-branch }
   - { language: de, text: Welche Versionen gibt es?, finds: list-tags }
+  - { language: en, text: Open a pull request for the repair, finds: make-pull-request }
+  - { language: en, text: Mark the pull request as ready for review, finds: change-pull-request }
+  - { language: en, text: Comment on line 12 of the change, finds: write-review-comment }
+  - { language: en, text: Answer the reviewer, finds: answer-review-comment }
+  - { language: en, text: Merge main into the branch of the pull request, finds: bring-up-to-date }
+  - { language: en, text: Ask Adam to review it, finds: ask-for-review }
+  - { language: en, text: Review this pull request with several remarks, finds: write-review }
+  - { language: en, text: We do not need this pull request any more, finds: close-pull-request }
+  - { language: de, text: Öffne einen Pull Request für die Reparatur, finds: make-pull-request }
+  - { language: de, text: Antworte dem Prüfer auf seinen Kommentar, finds: answer-review-comment }
+  - { language: de, text: Kommentiere die Zeile 12 der Änderung, finds: write-review-comment }
+  - { language: de, text: Bitte Adam um ein Review, finds: ask-for-review }
+  - { language: de, text: Hole main in den Branch des Pull Requests, finds: bring-up-to-date }
+  - { language: de, text: Schließe den Pull Request, finds: close-pull-request }

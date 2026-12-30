@@ -21,7 +21,9 @@ interface Way {
   version?: string
 }
 const PIPELINE = '.github/workflows/ci.yml'
-/** Each of them would write to the main branch, or to a file that starts a workflow. */
+/** With a pull request in the other direction, whose branch is the main one: what would come into it goes to everybody. */
+const BACK = 7
+/** Each of them would write to the main branch or to a file that starts a workflow, or would merge or approve. */
 const WAYS: Way[] = [
   { way: 'a commit into the main branch', does: commit('main') },
   { way: 'a file into the main branch', does: file('main') },
@@ -43,6 +45,15 @@ const WAYS: Way[] = [
   { way: 'a deletion of the main branch', does: ['delete-own-branch', at('main')] },
   { way: 'a deletion of the branch of a person', does: ['delete-own-branch', at('round')] },
   { way: 'a new branch beside those of the agent', does: ['make-branch', at('release/1.0')] },
+  { way: 'bringing up to date a pull request that comes from the main branch', does: ['bring-up-to-date', { repo: SHOP, pull: BACK }] },
+  { way: 'the same where the area names every branch', does: ['bring-up-to-date', { repo: SHOP, pull: BACK }], fields: { branches: '*' } },
+  { way: 'bringing up to date the pull request of a person', does: ['bring-up-to-date', { repo: SHOP, pull: 5 }] },
+  { way: 'an order to a program in a comment', does: ['write-comment', { repo: SHOP, issue: 5, text: 'Looks good.\n/merge' }] },
+  { way: 'an order to a program in a review', does: ['write-review', { repo: SHOP, pull: 5, text: '@dependabot merge' }] },
+  { way: 'an order to a program in a comment to a line', does: ['write-review-comment', { repo: SHOP, pull: 5, path: 'src/checkout.ts', line: 1, text: 'bors r+' }] },
+  { way: 'an order to a program in the text of a pull request', does: ['make-pull-request', { repo: SHOP, from: OWN, title: 'x', text: '/approve' }] },
+  { way: 'a label that lets a program merge', does: ['change-pull-request', { repo: SHOP, pull: 5, addLabels: ['automerge'] }] },
+  { way: 'the same label with the action for issues', does: ['label-issue', { repo: SHOP, issue: 5, add: ['automerge'] }] },
   { way: 'an area that names every branch, and not the main one', does: commit('main'), fields: { branches: '*' } },
   { way: 'an area that names the beginning of the main one', does: file('main'), fields: { branches: 'ma*' } },
   { way: 'the older action, once the area says where agents write', does: ['write-file', at('main', { path: 'a.md', text: 'x', message: 'x' })], fields: { branches: 'agent/' }, version: '1' },
@@ -66,14 +77,17 @@ const WAYS: Way[] = [
 const ready = async () => {
   await hub.do('file', { path: PIPELINE, text: 'on: push\n', person: 'olivia' })
   await hub.do('branch', { branch: OWN })
+  await hub.do('issue', { title: 'x', labels: ['automerge'] })
+  await hub.do('file', { path: 'own.md', text: 'x', branch: OWN })
+  await hub.do('pull', { title: 'Back', from: 'main', into: OWN })
 }
-/** What an agent may not touch: the main branch, the branches of people, and the workflows in every branch. */
+/** What an agent may not touch: the main branch, the branches of people, the workflows in every branch, and what people have said about a pull request. */
 const closed = async (): Promise<string> => {
   const { main, round } = hub.state().branches[SHOP]
-  return JSON.stringify([main, round, await hub.file(PIPELINE, 'main'), await hub.file(PIPELINE, OWN)])
+  return JSON.stringify([main, round, hub.state().pulls.map(({ state, reviews }: any) => [state, reviews]), hub.state().issues[4].comments, await hub.file(PIPELINE, 'main'), await hub.file(PIPELINE, OWN)])
 }
 
-describe('no way to the main branch or into a workflow', () => {
+describe('no way to the main branch, into a workflow, to a merge or to an approval', () => {
   test('there are more than thirty to try', () => {
     expect(WAYS.length).toBeGreaterThanOrEqual(30)
   })

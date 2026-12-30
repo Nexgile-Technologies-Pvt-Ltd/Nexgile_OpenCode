@@ -90,7 +90,7 @@ export interface GithubIssueView {
 export interface GithubWrite {
   /** `acme/shop#2`, `acme/shop:docs/start.md` or `acme/shop@agent/new-price`. */
   issue: string
-  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file' | 'branch' | 'commit'
+  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file' | 'branch' | 'commit' | 'pull' | 'review' | 'remark'
   said: string
   by: string
 }
@@ -170,7 +170,7 @@ export interface GithubToken {
   sso: boolean
   /** What a fine-grained token may do beside the issues. */
   contents: 'read' | 'write' | 'none'
-  pulls: 'read' | 'none'
+  pulls: 'read' | 'write' | 'none'
   checks: 'read' | 'none'
   /** Of a GitHub App that is installed: it is nobody. */
   isInstalled: boolean
@@ -187,13 +187,15 @@ export interface FakeGithubIssues extends SourceFake {
   readonly writes: GithubWrite[]
   person(login: string, options?: { bot?: boolean; name?: string }): number
   organisation(login: string, has?: GithubOrganisation): void
+  /** `acme/reviewers`: a team of an organisation. */
+  team(path: string): void
   /** `owner/name`; answers its id. */
   repository(path: string, people: Record<string, GithubRole>, options?: { issues?: boolean }): string
   has(path: string): boolean
   /** Somebody gives it another name. GitHub leads from the old one to the new one. */
   rename(path: string, name: string): void
   role(path: string, login: string, role: GithubRole | null): void
-  token(value: string, token: { person: string; issues?: 'read' | 'write' | 'none'; contents?: 'read' | 'write' | 'none'; pulls?: 'read' | 'none'; checks?: 'read' | 'none'; scopes?: string[]; repositories?: string[]; sso?: boolean; isInstalled?: boolean }): void
+  token(value: string, token: { person: string; issues?: 'read' | 'write' | 'none'; contents?: 'read' | 'write' | 'none'; pulls?: 'read' | 'write' | 'none'; checks?: 'read' | 'none'; scopes?: string[]; repositories?: string[]; sso?: boolean; isInstalled?: boolean }): void
   revoke(value: string): void
   /** Answers its number. */
   add(path: string, issue: AddGithubIssue): number
@@ -242,6 +244,8 @@ export interface GithubInside {
   now(): number
   people: ReadonlyMap<string, GithubPerson>
   repos: ReadonlyMap<string, GithubRepo>
+  /** `acme/reviewers`, in small letters. */
+  teams: ReadonlySet<string>
   /** Also under a name that it had before. */
   found(path: string): GithubRepo | undefined
   person(login: string): GithubPerson
@@ -275,6 +279,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   const owners = new Map<string, GithubOwner>()
   const repos = new Map<string, GithubRepo>()
   const tokens = new Map<string, GithubToken>()
+  const teams = new Set<string>()
   const writes: GithubWrite[] = []
   let waiting: GithubMessage[] = []
   let ids = 1_000
@@ -526,6 +531,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       return repo && ofToken(repo, token) ? repo : null
     }
     return {
+      ...more.changes(token),
       viewer: () => actor(token.person),
       node: ({ id }: { id: string }) => {
         const repo = [...repos.values()].find((r) => r.id === id)
@@ -658,7 +664,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   }
 
   const inside: GithubInside = {
-    address, api, now, people, repos, found, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0,
+    address, api, now, people, repos, teams, found, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0,
     change: (issue, change, by) => doneBy(by, () => {
       set(issue, change)
       changed(issue, 'edited')
@@ -711,6 +717,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     failure: (status) => ({ ...problem(status, status === 403 || status === 429 ? 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' : 'Server Error') }),
     person: (login, o = {}) => person(login, o.bot, o.name ?? null).id,
     organisation: (login, has = {}) => void owners.set(login.toLowerCase(), { login, organisation: true, types: has.types ?? [], statuses: has.statuses ?? [], fields: has.fields ?? [] }),
+    team: (path) => void teams.add(path.toLowerCase()),
     repository(path, roles, o = {}) {
       const [login, name] = path.split('/') as [string, string]
       const owner = owners.get(login.toLowerCase()) ?? { login, organisation: false, types: [], statuses: [], fields: [] }

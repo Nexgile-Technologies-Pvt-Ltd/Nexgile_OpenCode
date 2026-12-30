@@ -10,6 +10,31 @@ type Query implements Node {
   id: ID!
 }
 
+type Mutation {
+  convertPullRequestToDraft(input: ConvertPullRequestToDraftInput!): ConvertPullRequestToDraftPayload
+  markPullRequestReadyForReview(input: MarkPullRequestReadyForReviewInput!): MarkPullRequestReadyForReviewPayload
+}
+
+input ConvertPullRequestToDraftInput {
+  clientMutationId: String
+  pullRequestId: ID!
+}
+
+type ConvertPullRequestToDraftPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input MarkPullRequestReadyForReviewInput {
+  clientMutationId: String
+  pullRequestId: ID!
+}
+
+type MarkPullRequestReadyForReviewPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
 interface Node {
   id: ID!
 }
@@ -27,6 +52,7 @@ type Repository implements Node {
   ref(qualifiedName: String!): Ref
   object(expression: String, oid: GitObjectID): GitObject
   pullRequests(after: String, baseRefName: String, first: Int, headRefName: String, states: [PullRequestState!]): PullRequestConnection!
+  pullRequest(number: Int!): PullRequest
   hasIssuesEnabled: Boolean!
   owner: RepositoryOwner!
   issues(after: String, filterBy: IssueFilters, first: Int, orderBy: IssueOrder): IssueConnection!
@@ -109,7 +135,45 @@ type PullRequest implements Node {
   state: PullRequestState!
   url: URI!
   headRefName: String!
+  headRefOid: GitObjectID!
   baseRefName: String!
+  headRepository: Repository
+  isCrossRepository: Boolean!
+  mergeable: MergeableState!
+  reviewThreads(after: String, first: Int): PullRequestReviewThreadConnection!
+}
+
+enum MergeableState {
+  CONFLICTING
+  MERGEABLE
+  UNKNOWN
+}
+
+type PullRequestReviewThreadConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [PullRequestReviewThread]
+}
+
+type PullRequestReviewThread implements Node {
+  id: ID!
+  isResolved: Boolean!
+  path: String!
+  line: Int
+  comments(after: String, first: Int): PullRequestReviewCommentConnection!
+}
+
+type PullRequestReviewCommentConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [PullRequestReviewComment]
+}
+
+type PullRequestReviewComment implements Node {
+  id: ID!
+  fullDatabaseId: BigInt
+  body: String!
+  url: URI!
 }
 
 enum MilestoneState {

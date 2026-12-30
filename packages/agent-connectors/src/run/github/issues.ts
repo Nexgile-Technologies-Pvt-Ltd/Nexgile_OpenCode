@@ -6,6 +6,7 @@ import { attemptAt, CLOCKS_MS, isSameText, isText } from '../common.ts'
 import { type FieldType, type RecordField, seenFields, writtenFields } from '../fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
 import { type Asks, commentFrom, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, madeSince, MOST_PAGES, named, nameOf, nodesIn, noteLast, numberIn, ownLogin, PAGE, pagesOf, personFor, refIn, type Repo, REPO_PATH, repoIn, repoOf, since, textOf, textsIn, titleOf, wordOf } from './common.ts'
+import { mergeLabelIn, noMergeLabels, noOrders } from './guard.ts'
 
 function ownFields(one: JsonObject, own: readonly RecordField[]): JsonObject {
   const values = new Map(list<JsonObject>(one.issue_field_values).map((value) => [String(value.issue_field_id), value]))
@@ -245,7 +246,7 @@ function chosen(value: string, all: readonly string[], field: string, repo: stri
 
 /** What only somebody with a role may set, by the name of the input and of GitHub's field. */
 const SET: Readonly<Record<string, string>> = { labels: 'labels', addLabels: 'labels', removeLabels: 'labels', assignees: 'assignees', milestone: 'milestone', kind: 'type', status: 'status', more: 'issue_field_values', parent: 'parent_issue_id' }
-const isGiven = (value: Json | undefined): boolean => value !== undefined && !(isObject(value) && Object.keys(value).length === 0)
+export const isGiven = (value: Json | undefined): boolean => value !== undefined && !(isObject(value) && Object.keys(value).length === 0)
 
 const moreIn = (input: JsonObject): JsonObject => (isObject(input.more) ? input.more : {})
 /** A field that nobody has is refused before anything is asked. Whether the organisation of this repository has it comes afterwards. */
@@ -254,7 +255,7 @@ async function checkFields({ input, fields }: Pick<FunctionParts, 'input' | 'fie
   if (Object.keys(more).length > 0) writtenFields(await fields('issue', Object.keys(more)), more, { isNew: false })
 }
 /** The part of an issue that only somebody with a role may set. `gone`: the fields that the change empties, by their numbers. */
-async function setBy(parts: Asks, input: JsonObject, repo: Repo, before: JsonObject | null): Promise<{ body: JsonObject; gone: string[] }> {
+export async function setBy(parts: Asks, input: JsonObject, repo: Repo, before: JsonObject | null): Promise<{ body: JsonObject; gone: string[] }> {
   const given = Object.keys(SET).filter((one) => isGiven(input[one]))
   if (given.length === 0) return { body: {}, gone: [] }
   const there = await thereIn(parts, repo)
@@ -264,6 +265,7 @@ async function setBy(parts: Asks, input: JsonObject, repo: Repo, before: JsonObj
     const gone = new Set(textsIn(input.removeLabels).map((one) => one.toLowerCase()))
     const kept = input.labels === undefined ? (before ? labelsOf(before) : []) : []
     const wanted = [...textsIn(input.labels), ...textsIn(input.addLabels)].map((one) => chosen(one, there.labels, 'labels', there.repo))
+    if (before && isPull(before)) noMergeLabels(wanted)
     body.labels = [...new Set([...kept.filter((one) => !gone.has(one.toLowerCase())), ...wanted])]
   }
   if (isGiven(input.assignees)) {
@@ -297,7 +299,7 @@ async function numberOver({ ask }: Asks, ref: string, repo: Repo, field = 'paren
 }
 
 /** What GitHub has left out although it said yes. */
-function leftOut(body: JsonObject, there: JsonObject): string[] {
+export function leftOut(body: JsonObject, there: JsonObject): string[] {
   const has = (field: string): boolean => {
     const wanted = body[field]!
     switch (field) {
@@ -313,7 +315,7 @@ function leftOut(body: JsonObject, there: JsonObject): string[] {
   const names = Object.keys(body).filter((field) => !has(field))
   return [...new Set(names.map((field) => (field === 'issue_field_values' ? 'more' : field === 'type' ? 'kind' : field)))]
 }
-const tellLeftOut = (note: FunctionParts['note'], body: JsonObject, there: JsonObject): void => {
+export const tellLeftOut = (note: FunctionParts['note'], body: JsonObject, there: JsonObject): void => {
   const names = leftOut(body, there)
   if (names.length > 0) note(`GitHub has done it without ${named(names)}: the account may not set this.`)
 }
@@ -336,13 +338,13 @@ const madeIssue: AppFunction = async ({ input, run, ask, known }) => {
   return { found: all.filter(isAfter({ known, run }, 'number')).filter((one) => !isPull(one) && isSamePerson(loginOf(one.user), me) && one.title === title && isSameText('text', text, one.body)).map((one) => ({ repo: nameOf(repo), issue: one.number!, link: one.html_url! })) }
 }
 
-async function issueAt({ ask }: Asks, input: JsonObject): Promise<JsonObject> {
+export async function issueAt({ ask }: Asks, input: JsonObject): Promise<JsonObject> {
   return (await ask({ method: 'GET', path: ISSUE_PATH }, { ...repoOf(input.repo), issue: numberIn(input, 'issue') })).value as JsonObject
 }
 const addedTo = (before: string, text: string): string => (before.trim() === '' ? text : `${before.trimEnd()}\n\n${text}`)
 
 /** The fields of a change that need no role, as whoever has made the issue may write them. */
-function plainChange(input: JsonObject, before: JsonObject): JsonObject {
+export function plainChange(input: JsonObject, before: JsonObject): JsonObject {
   if (isText(input.addText) && input.text !== undefined) throw new BadInput('Give "text" or "addText", and not both.')
   const text = isText(input.addText) ? textOf(addedTo(String(before.body ?? ''), textOf(input.addText, 'addText')), 'addText') : input.text === undefined ? null : isText(input.text) ? textOf(input.text) : ''
   return { ...(input.title !== undefined && { title: titleOf(input.title) }), ...(text !== null && { body: text }) }
@@ -353,6 +355,7 @@ const changeIssue: AppFunction = async ({ input, run, ask, note, fields }) => {
   if (Object.keys(input).every((name) => name === 'repo' || name === 'issue' || !isGiven(input[name]))) throw new BadInput('Say what to change: nothing here does.')
   const before = await issueAt({ ask }, input)
   if (isText(run.version) && before.updated_at !== run.version) throw new ChangedThere('Somebody has changed this issue since it was read, or written a comment. Read it again.')
+  if (isPull(before)) for (const field of ['text', 'addText'] as const) if (isText(input[field])) noOrders(input[field], field)
   const { body: set, gone } = await setBy({ ask }, input, repo, before)
   const body = { ...plainChange(input, before), ...set }
   if (Object.keys(body).length > 0) {
@@ -376,7 +379,7 @@ const changedIssue: AppFunction = async ({ input, ask, fields }) => {
     && leftOut(set, there).length === 0 && valuesAre(set, there) && !list<JsonObject>(there.issue_field_values).some((one) => gone.includes(String(one.issue_field_id)))
   return { found: isThere ? [{}] : [] }
 }
-const squeezedEnd = (text: string, end: string): boolean => text.replaceAll('\r\n', '\n').trimEnd().endsWith(end.replaceAll('\r\n', '\n').trimEnd())
+export const squeezedEnd = (text: string, end: string): boolean => text.replaceAll('\r\n', '\n').trimEnd().endsWith(end.replaceAll('\r\n', '\n').trimEnd())
 function valuesAre(set: JsonObject, there: JsonObject): boolean {
   const wanted = list<{ field_id: number; value: Json }>(set.issue_field_values)
   const now = ownFields(there, wanted.map(({ field_id: id }) => ({ name: String(id), key: String(id), title: '', type: 'text' })))
@@ -389,6 +392,7 @@ const labelIssue: AppFunction = async ({ input, ask }) => {
   const [add, remove] = [textsIn(input.add), textsIn(input.remove)]
   if (add.length + remove.length === 0) throw new BadInput('Say which labels to add ("add") or to take away ("remove").')
   const { body } = await setBy({ ask }, { addLabels: add }, repoOf(input.repo), null)
+  if (mergeLabelIn(add) !== undefined && isPull(await issueAt({ ask }, input))) noMergeLabels(add)
   if (add.length > 0) await ask({ method: 'POST', path: `${ISSUE_PATH}/labels`, body: { labels: '${input.labels}' } }, { ...values, labels: body.labels! })
   for (const label of remove) await ask({ method: 'DELETE', path: `${ISSUE_PATH}/labels/{label}` }, { ...values, label }, { takes: [404] })
   return {}
@@ -423,13 +427,13 @@ const readComments: AppFunction = async ({ input, ask, limit }) => {
   for (let page = Math.max(1, Math.ceil(Number(count) / PAGE)); page > 0 && all.length <= limit; page--) all.push(...list<JsonObject>((await pageOf(page)).value).reverse())
   return { comments: all.slice(0, limit + 1).map(commentFrom) }
 }
-const commentOf = (input: JsonObject): string => {
+export const commentOf = (input: JsonObject): string => {
   if (!/^\d+$/.test(String(input.comment))) throw new BadInput('"comment" has to be the number of a comment.')
   return String(input.comment)
 }
 const writeComment: AppFunction = async ({ input, ask, writeDown }) => {
   if (!isText(input.text)) throw new BadInput('The text is empty.')
-  const [repo, issue, text] = [repoOf(input.repo), numberIn(input, 'issue'), textOf(input.text)]
+  const [repo, issue, text] = [repoOf(input.repo), numberIn(input, 'issue'), noOrders(textOf(input.text))]
   await noteLast({ ask, writeDown }, `${REPO_PATH}/issues/comments`, repo, 'id')
   const { value } = await ask({ method: 'POST', path: `${ISSUE_PATH}/comments`, body: { body: '${input.text}' } }, { ...repo, issue, text })
   return { repo: nameOf(repo), comment: String((value as JsonObject).id), link: (value as JsonObject).html_url! }

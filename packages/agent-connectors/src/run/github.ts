@@ -4,6 +4,7 @@
  * - Issues: https://docs.github.com/en/rest/issues/issues
  * - The search: https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests
  * - Files: https://docs.github.com/en/rest/repos/contents
+ * - Pull requests and their reviews: https://docs.github.com/en/rest/pulls
  * - What a repository lets somebody choose, and what was changed: https://docs.github.com/en/graphql/reference
  *
  * GitHub knows no key against repeats and takes no version of an issue. A text of ours is found by who wrote it, when, and what it says. Whoever has
@@ -17,9 +18,11 @@ import { FILES } from './github/files.ts'
 import { BRANCHES } from './github/branches.ts'
 import { COMMITS } from './github/commit.ts'
 import { ISSUES } from './github/issues.ts'
+import { PULL_CHANGES } from './github/pull-changes.ts'
 import { PULLS } from './github/pulls.ts'
+import { REVIEWS } from './github/reviews.ts'
 import { STARTS } from './github/starts.ts'
 
 export { CHOICES, FIELDS } from './github/issues.ts'
 
-export const RUN: Readonly<Record<string, AppFunction>> = { ...ISSUES, ...FILES, ...BRANCHES, ...COMMITS, ...PULLS, ...STARTS }
+export const RUN: Readonly<Record<string, AppFunction>> = { ...ISSUES, ...FILES, ...BRANCHES, ...COMMITS, ...PULLS, ...PULL_CHANGES, ...REVIEWS, ...STARTS }

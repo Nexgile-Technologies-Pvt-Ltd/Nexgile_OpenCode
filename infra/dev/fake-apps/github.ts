@@ -18,7 +18,7 @@ const SITE = 'github.com'
 /** The app of the company, as it stands on its page and where it is installed. */
 export const DEV_GITHUB = { clientId: 'made-up-github-app', clientSecret: 'made-up-github-secret', installation: '40010001', login: 'acme-agents[bot]' } as const
 /** What the tokens of the app may do. An administrator has chosen it, and the sign-in names no scopes. */
-const WHOLE = { issues: 'write', contents: 'write', pulls: 'read', checks: 'read' } as const
+const WHOLE = { issues: 'write', contents: 'write', pulls: 'write', checks: 'read' } as const
 
 /** "It takes some time until the search knows what is new." How long that is, no page says. */
 const INDEX_MS = 60_000
@@ -75,6 +75,8 @@ class Company {
     hub.more.check('acme/shop', pull, { name: 'build', conclusion: 'success', at: at(5) })
     hub.more.check('acme/shop', pull, { name: 'tests', conclusion: 'failure', at: at(5) })
 
+    for (const team of ['acme/checkout', 'acme/reviewers']) hub.team(team)
+
     // its main branch takes a change by a pull request only
     hub.repository('acme/handbook', { olivia: 'ADMIN', adam: 'WRITE', eddie: 'WRITE', mia: 'READ', grace: 'WRITE', victor: 'READ', ...app })
     hub.more.commit('acme/handbook', { by: 'olivia', at: at(200), message: 'How we work', files: { 'README.md': '# Handbook\n', 'holidays.md': '# Holidays\n\nAsk your lead two weeks before.\n' } })
@@ -117,6 +119,7 @@ class Company {
       issues: REPOSITORIES.flatMap((repository) => hub.all(repository).map(({ number, isPull, title, body, ...one }) => ({ issue: `${repository}#${number}`, ...(isPull && { is_pull: true }), title, text: body, ...one }))),
       files: Object.fromEntries(REPOSITORIES.filter((repository) => repository !== 'mia/notes' && repository !== 'acme/payroll').map((repository) => [repository, Object.fromEntries(Object.entries(hub.more.files(repository)).map(([path, text]) => [path, text.length > 2_000 ? `${text.length} signs` : text]))])),
       commits: Object.fromEntries(REPOSITORIES.map((repository) => [repository, hub.more.commits(repository)])),
+      pulls: REPOSITORIES.flatMap((repository) => hub.more.pulls(repository).map(({ number, ...one }) => ({ pull: `${repository}#${number}`, ...one }))),
       branches: Object.fromEntries(REPOSITORIES.map((repository) => [repository, hub.more.branches(repository)])),
       changes: [...hub.writes],
       webhooks: this.hooks.map(({ repository, url }) => ({ repository, url })),
@@ -195,12 +198,12 @@ export function createGithub(around: Around): AppService {
     const ends = installed.get(token)
     if (ends !== undefined) {
       if (ends <= now().getTime()) return false
-      hub.token(token, { person: DEV_GITHUB.login, ...may, pulls: may.pulls === 'none' ? 'none' : 'read', checks: may.checks === 'none' ? 'none' : 'read', isInstalled: true })
+      hub.token(token, { person: DEV_GITHUB.login, ...may, checks: may.checks === 'none' ? 'none' : 'read', isInstalled: true })
       return true
     }
     const who = signIn.who(call)
     if (typeof who === 'string') return false
-    hub.token(token, { person: who.person.key, ...may, pulls: may.pulls === 'none' ? 'none' : 'read', checks: may.checks === 'none' ? 'none' : 'read' })
+    hub.token(token, { person: who.person.key, ...may, checks: may.checks === 'none' ? 'none' : 'read' })
     return true
   }
 
@@ -269,9 +272,9 @@ export function createGithub(around: Around): AppService {
     state: () => ({ ...here().state(), sign_ins: signIn.state() }),
     signIns: () => ({ ...signIn.signIns(), app: { client_id: DEV_GITHUB.clientId, installation: DEV_GITHUB.installation, login: DEV_GITHUB.login, key: 'POST /_dev/github/app_key' } }),
     guide: {
-      follows: [`${DOCS}/rest/issues/issues`, `${DOCS}/rest/search/search`, `${DOCS}/rest/repos/contents`, `${DOCS}/rest/git/trees`, `${DOCS}/rest/git/refs`, `${DOCS}/rest/commits/commits`, `${DOCS}/rest/pulls/pulls`, `${DOCS}/graphql/overview/about-the-graphql-api`, `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app`, `${DOCS}/webhooks/webhook-events-and-payloads`],
+      follows: [`${DOCS}/rest/issues/issues`, `${DOCS}/rest/search/search`, `${DOCS}/rest/repos/contents`, `${DOCS}/rest/git/trees`, `${DOCS}/rest/git/refs`, `${DOCS}/rest/commits/commits`, `${DOCS}/rest/pulls/pulls`, `${DOCS}/rest/pulls/reviews`, `${DOCS}/rest/pulls/comments`, `${DOCS}/graphql/overview/about-the-graphql-api`, `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app`, `${DOCS}/webhooks/webhook-events-and-payloads`],
       read: '2026-12-30',
-      notPlayed: ['discussions, projects, releases, workflows and packages', 'a review or a merge by a call', 'the points of a question in GraphQL', 'emoji that people give, and texts as HTML', 'GitHub Enterprise Server, which an address of its own has'],
+      notPlayed: ['discussions, projects, releases, workflows and packages', 'a merge by a call', 'the points of a question in GraphQL', 'emoji that people give, and texts as HTML', 'GitHub Enterprise Server, which an address of its own has'],
       refusals: [
         { what: 'A token that ended or is unknown', answer: '401 Bad credentials', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api` },
         { what: 'A call without the header "User-Agent"', answer: '403', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api#user-agent-required` },
@@ -283,6 +286,10 @@ export function createGithub(around: Around): AppService {
         { what: 'A file in a branch that takes a change by a pull request only', answer: '409', document: `${DOCS}/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets` },
         { what: 'A branch that is there already, a commit that is not there, or a branch that somebody has moved on in the meantime', answer: '422', document: `${DOCS}/rest/git/refs#update-a-reference` },
         { what: 'A commit into a repository that nobody has written into yet', answer: '409 Git Repository is empty', document: `${DOCS}/rest/git/trees#create-a-tree` },
+        { what: 'A second pull request for the same two branches, or one in which nothing differs', answer: '422 Validation Failed', document: `${DOCS}/rest/pulls/pulls#create-a-pull-request` },
+        { what: 'A comment at a line that the pull request does not show', answer: '422 Validation Failed', document: `${DOCS}/rest/pulls/comments#create-a-review-comment-for-a-pull-request` },
+        { what: 'A review by somebody who does not work there, or by whoever has made the pull request', answer: '422', document: `${DOCS}/rest/pulls/review-requests#request-reviewers-for-a-pull-request` },
+        { what: 'The two branches of a pull request have changed the same file, or its branch has moved on', answer: '422', document: `${DOCS}/rest/pulls/pulls#update-a-pull-request-branch` },
         { what: 'A search with more than 256 characters, more than five AND, OR and NOT, or in a repository that this account may not see', answer: '422', document: `${DOCS}/rest/search/search#limitations-on-query-length` },
         { what: 'More than 30 searches in a minute', answer: '403 with X-RateLimit-Reset', document: `${DOCS}/rest/search/search#rate-limit` },
         { what: 'More than 80 changes in a minute', answer: '403 with Retry-After', document: `${DOCS}/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits` },
@@ -352,13 +359,15 @@ export function createGithub(around: Around): AppService {
         }),
       },
       pull: {
-        takes: '{ "title": "…", "from": "round", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "draft"?: true } asks to take a branch over',
+        takes: '{ "title": "…", "from": "round", "into"?: "main", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "draft"?: true, "owner"?: "mia" } asks to take a branch over. "owner": it comes from the copy of somebody else, and has the files of the branch with this name',
         run: does(({ hub }, input) => {
-          onlyFields(input, 'repository', 'title', 'text', 'from', 'person', 'draft')
-          return { pull: `${repositoryIn(input)}#${hub.more.pull(repositoryIn(input), { title: textIn(input, 'title'), body: maybeText(input, 'text') ?? '', from: textIn(input, 'from'), by: who(input, 'eddie'), isDraft: input.draft === true })}` }
+          onlyFields(input, 'repository', 'title', 'text', 'from', 'into', 'person', 'draft', 'owner')
+          const [into, owner] = [maybeText(input, 'into'), maybeText(input, 'owner')]
+          return { pull: `${repositoryIn(input)}#${hub.more.pull(repositoryIn(input), { title: textIn(input, 'title'), body: maybeText(input, 'text') ?? '', from: textIn(input, 'from'), by: who(input, 'eddie'), isDraft: input.draft === true, ...(into !== undefined && { into }), ...(owner !== undefined && { owner }) })}` }
         }),
       },
       merge: { takes: '{ "pull": "acme/shop#5", "person"?: "adam" } takes a pull request over', run: does(({ hub }, input) => (onlyFields(input, 'pull', 'person'), hub.more.merge(...numbered(input, 'pull'), who(input, 'adam')), undefined)) },
+      close: { takes: '{ "pull": "acme/shop#5", "person"?: "eddie" } closes a pull request without taking it over', run: does(({ hub }, input) => (onlyFields(input, 'pull', 'person'), hub.more.close(...numbered(input, 'pull'), who(input, 'eddie')), undefined)) },
       review: {
         takes: '{ "pull": "acme/shop#5", "verdict": "APPROVED", "text"?, "person"?: "adam" } says what somebody thinks of a pull request: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED or PENDING',
         run: does(({ hub }, input) => {
@@ -366,6 +375,16 @@ export function createGithub(around: Around): AppService {
           const verdict = textIn(input, 'verdict')
           if (!isOneOf<GithubVerdict>(['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'], verdict)) throw new BadCommand('verdict is one of APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING')
           hub.more.review(...numbered(input, 'pull'), { by: who(input, 'adam'), verdict, body: maybeText(input, 'text') ?? '' })
+        }),
+      },
+      remark: {
+        takes: '{ "pull": "acme/shop#5", "path": "src/checkout.ts", "line": 1, "text": "…", "answers"?: "5000003", "person"?: "adam", "settled"?: true } writes something to a line of a pull request. "settled": and says that this talk is over',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'pull', 'path', 'line', 'text', 'answers', 'person', 'settled')
+          const answers = maybeText(input, 'answers')
+          const remark = hub.more.remark(...numbered(input, 'pull'), { by: who(input, 'adam'), path: textIn(input, 'path'), line: Number(input.line ?? 1), body: textIn(input, 'text'), ...(answers !== undefined && { answers: Number(answers) }) })
+          if (input.settled === true) hub.more.settle(...numbered(input, 'pull'), answers === undefined ? remark : Number(answers))
+          return { remark: String(remark) }
         }),
       },
       check: {

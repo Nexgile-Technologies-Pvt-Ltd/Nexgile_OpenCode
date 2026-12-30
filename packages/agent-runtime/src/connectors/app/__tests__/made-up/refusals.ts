@@ -165,6 +165,7 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'does not match', status: 409, body: { message: 'README.md does not match 95b966ae1c166bd92f8ae7d1c313e738c731dfc3', status: '409' }, means: 'version_changed' },
     { entry: "wasn't supplied", status: 422, body: { message: 'Invalid request.\n\n"sha" wasn\'t supplied.', status: '422' }, means: 'version_changed' },
     { entry: 'not a fast forward', status: 422, body: { message: 'Update is not a fast forward', status: '422' }, means: 'version_changed' },
+    { entry: 'expected head sha', status: 422, body: { message: "expected head sha didn't match current head ref.", status: '422' }, means: 'version_changed' },
     { entry: 'Not Found', status: 404, body: { message: 'Not Found', status: '404' }, means: 'not_allowed', read: 'not_found' },
     { entry: 'says_no.NOT_FOUND', ...graph('NOT_FOUND', "Could not resolve to a node with the global id of 'x'."), means: 'not_found' },
     { entry: 'says_no.FORBIDDEN', ...graph('FORBIDDEN', 'Resource not accessible by personal access token'), means: 'not_allowed' },

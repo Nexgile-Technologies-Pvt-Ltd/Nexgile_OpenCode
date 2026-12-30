@@ -185,6 +185,7 @@ code:
 | Makes and changes issues, writes comments | "Issues": read and write |
 | Reads files, branches and commits, or writes them | "Contents": read, or read and write |
 | Reads pull requests, their changes and reviews | "Pull requests": read, and "Issues": read |
+| Makes and changes pull requests, comments at their lines | "Pull requests": read and write, "Contents": read, and "Issues": read and write for labels and people |
 | Sees whether the checks pass | also "Checks" and "Commit statuses": read |
 
 GitHub does not tell the Runtime which rights a token has. A missing one shows when an action needs it, and the step then says which one it is.
@@ -196,7 +197,8 @@ A program that can write into a repository could write into its main branch, or 
 - **Branches.** Agents write only into branches whose name begins with `agent/`. The main branch, and every branch of a person, is refused.
 - **Workflows.** Files in `.github/workflows` are closed, in every branch, because GitHub runs them with secrets of the repository.
 - **Secrets.** A file that holds something that looks like a key or a token is not written, and the step names its line.
-- **To merge a pull request and to approve one** stays with people. There is no action for it, and no setting that opens it.
+- **To merge a pull request and to approve one** stays with people. There is no action for it, and no setting that opens it. The reason: a text that somebody else has written, such as an issue or a file, can lead an agent astray. Then the worst that it can do is a proposal that a person turns down. Changing who may do what, the secrets of a repository and the protection of a branch are missing for the same reason.
+- **Orders to other programs.** In many repositories a program merges when a comment says `/merge` or a label says "automerge". A text with a line like this is refused, and so is such a label at a pull request. If a program of yours listens to other words, let it take them from people only.
 
 The step is refused before GitHub is asked. Two fields of the connection open more:
 
@@ -224,7 +226,8 @@ A package from before 30 December 2026 uses version 1 of "Write a file" and "Del
 - **Files.** Each write is a commit in the branch that the step names. When the branch takes changes by pull request only, GitHub refuses it. A read gives the text of a file, and the file itself up to 50 MB.
 - **A commit with several files** takes up to 100 of them, new ones, changed ones and those that go away, and the branch gets all of them or none. When somebody else has written into the branch in the meantime, the step is refused and says so, and nothing is laid over the work of others.
 - **A repository that got another name** is still found by its old one. The answer of the step then names the new one. When the old name leads to another owner, the step is refused.
-- **Pull requests are to read.** To merge or to approve stays with people.
+- **Pull requests.** An agent makes one, also as a draft, changes it, asks for a review, comments at single lines, answers there, and takes in what has come into its target since. "Read the reviews of a pull request" gives the number of each comment, and says whether somebody has settled the talk. A review of an agent is always a comment. For a second pull request between the same two branches, the step says which one is open already.
+- **A comment stands at a line that the pull request shows**: a changed one, or one of the three around it. For another line the step is refused, and names those that can be taken.
 - **Starts** ask every five minutes: a new issue, a changed one, one that was closed or opened again, a new comment, a new pull request. When GitHub should tell at once, open "Settings", "Webhooks" of the repository, enter the address that the Console shows, choose **`application/json`** as "Content type", the same secret as in `events` with at least 24 characters, and "Issues", "Issue comments" and "Pull requests" as events. A new value of a status alone starts nothing: GitHub writes it into no history, so nobody could ask for one that was missed.
 
 ### When something is refused
@@ -235,6 +238,8 @@ A package from before 30 December 2026 uses version 1 of "Write a file" and "Del
 | It needs the right "Make and change issues" | The token or the app does not have it. GitHub says "Not Found" for a file or an issue that the account may see and not change | Add the right. For an app, an owner of the organisation has to accept it on the page of the installation |
 | The account may not set "labels" in … | It may only read this repository | Give it the role "Triage" there, or leave the field out |
 | The settings let an agent write only to these branches: … | The branch is not one of those that this connection opens | Let the package work in a branch below `agent/`. Or name the branch in `branches` of the connection |
+| "text" holds the line "/merge" … | A program that listens there could merge because of it | Nothing. A person merges |
+| "main" and "agent/…" have changed the same lines | GitHub cannot put them together by itself | Let the agent write what shall stand there into its branch, or do it yourself |
 | … belongs to the workflows that GitHub runs by itself | Such a file gets the secrets of the repository | Let a person change it. Or name the file in `workflows` of the connection |
 | The system does not have this | There is no such repository, issue or file, or the token was not given this repository | Look at the repositories of the token or of the installation |
 | Somebody has changed this issue since it was read | A colleague was faster, or has commented | Nothing. The step can read it again and decide anew |

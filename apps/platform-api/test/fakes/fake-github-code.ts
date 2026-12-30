@@ -41,6 +41,8 @@ interface More {
   writes(repo: GithubRepo, who: GithubPerson): boolean
   /** What differs between two states of the files. */
   changesOf(base: ReadonlyMap<string, File>, head: ReadonlyMap<string, File>): object[]
+  /** Those of a repository, as GraphQL gives them. */
+  pullsOf(repo: GithubRepo, token: GithubToken, asked: object, isWanted: (pull: Pull) => boolean): object
 }
 
 const NOBODY = '0'.repeat(40)
@@ -280,24 +282,18 @@ export function codeOfGithub(inside: GithubInside, more: More) {
 
   function nodes(repo: GithubRepo, token: GithubToken): Record<string, unknown> {
     const { code } = repo
-    const looks = <T>(what: 'contents' | 'pulls', give: () => T): T => {
+    const looks = <T>(what: 'contents', give: () => T): T => {
       if (!more.mayRead(token, what)) throw refusal('FORBIDDEN', `Resource not accessible by ${token.isInstalled ? 'integration' : 'personal access token'}`)
       return give()
     }
     const treeNode = (files: ReadonlyMap<string, File>, folder: string) => ({ __typename: 'Tree', id: `T_${treeSha(files, folder)}`, oid: treeSha(files, folder), entries: entriesOf(files, folder) })
     const commitNode = (commit: Commit) => ({ __typename: 'Commit', id: `C_${commit.sha}`, oid: commit.sha, message: commit.message, committedDate: stamp(commit.at), tree: () => treeNode(commit.files, '') })
-    const pullNode = ([number, pull]: [number, Pull]) => {
-      const issue = repo.issues.find((one) => one.number === number)!
-      return { id: `PR_${issue.id}`, number, title: issue.title, isDraft: pull.isDraft, state: pull.mergedAt !== null ? 'MERGED' : issue.state.toUpperCase(), url: `${address}/${pathOf(repo)}/pull/${number}`, headRefName: pull.from, baseRefName: pull.into }
-    }
-    const pullsOf = ({ states, baseRefName, headRefName, ...page }: { states?: string[]; baseRefName?: string; headRefName?: string }, isWanted = (_: Pull) => true) => looks('pulls', () =>
-      pageOf([...code.pulls].filter(([, pull]) => isWanted(pull) && (baseRefName === undefined || pull.into === baseRefName) && (headRefName === undefined || pull.from === headRefName)).map(pullNode).filter(({ state }) => states === undefined || states.includes(state)), page))
     const refNode = (name: string) => {
       const commit = code.branches.get(name)
-      return commit ? { id: `REF_${name}`, name, target: commitNode(commit), associatedPullRequests: (a: object) => pullsOf(a, (pull) => pull.from === name && pull.label.startsWith(`${repo.owner.login}:`)) } : null
+      return commit ? { id: `REF_${name}`, name, target: commitNode(commit), associatedPullRequests: (a: object) => more.pullsOf(repo, token, a, (pull) => pull.from === name && pull.label.startsWith(`${repo.owner.login}:`)) } : null
     }
     return {
-      url: `${address}/${pathOf(repo)}`, isArchived: code.isArchived, isEmpty: code.branches.size === 0, defaultBranchRef: () => refNode(code.branch), pullRequests: (a: object) => pullsOf(a),
+      url: `${address}/${pathOf(repo)}`, isArchived: code.isArchived, isEmpty: code.branches.size === 0, defaultBranchRef: () => refNode(code.branch),
       ref: ({ qualifiedName }: { qualifiedName: string }) => looks('contents', () => refNode(plain(qualifiedName))),
       object: ({ expression = '', oid }: { expression?: string; oid?: string }) => looks('contents', () => {
         const [, ref = '', path] = /^([^:]*)(?::(.*))?$/s.exec(oid ?? expression) ?? []

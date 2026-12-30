@@ -58,3 +58,27 @@ export function noSecretIn(way: string, bytes: Uint8Array, text: string | null):
   const line = text === null ? (holdsSecret(bytes) ? 0 : null) : lineOfSecret(text)
   if (line !== null) throw new BadInput(`${line === 0 ? `In "${way}"` : `In line ${line} of "${way}"`} stands a key, a token or a password, so nothing was written. Take it out, and let whoever needs it read it from a safe place.`)
 }
+
+/**
+ * In many repositories a program listens to comments and labels, and merges or approves when somebody orders it to. With the rights of this account, an
+ * agent could order it too. So no text of ours holds a line that is such an order, and no pull request gets a label that is one.
+ */
+const WORDS = String.raw`(?:(?:squash|rebase|merge)(?:\s+and\s+merge)?|auto-?merge|approved?|lgtm|(?:en)?queue|submit|land|ship(?:-?it)?|override|force-?merge|delegate[+=]?\S*|r\s*[+=]\s*\S*)`
+const ORDERS = [
+  // "/merge", "/lgtm cancel"
+  new RegExp(String.raw`^[/!.](?:[\w-]+\s+)?${WORDS}(?=\s|$)`, 'iu'),
+  // "bors r+", "@dependabot squash and merge": nothing stands behind it, as it does in a sentence to a person
+  new RegExp(String.raw`^(?:@[\w./-]+(?:\[bot\])?|bors|homu)\s*[:,]?\s+(?:please\s+)?${WORDS}[\s.!]*$`, 'iu'),
+]
+const OF_A_ROBOT = new RegExp(String.raw`^@[\w-]*(?:bot|mergify|mergifyio|bors|homu)(?:\[bot\])?\s*[:,]?\s+${WORDS}(?=\s|$)`, 'iu')
+export function noOrders(text: string, field = 'text'): string {
+  const line = text.split(/\r\n|[\r\n\u2028\u2029]/).map((one) => one.normalize('NFKC').replaceAll(/\p{Cf}/gu, '').replace(/^[\s>*`_-]+/, '').replace(/[`*_]+$/, '').trim()).find((one) => [...ORDERS, OF_A_ROBOT].some((order) => order.test(one)))
+  if (line !== undefined) throw new NotAllowed(`"${field}" holds the line "${line.slice(0, 100)}". A program that listens there could merge or approve because of it, and that stays with people. Say it in a whole sentence.`)
+  return text
+}
+const MERGES = /^(?:(?:status|state|action|bot)\s*[:/]\s*)?(?:auto[\s_-]*merge.*|(?:ready|ok|safe|good)[\s_-]*(?:to|for)[\s_-]*(?:be[\s_-]*)?merged?|merge(?:[\s_-]*(?:me|now|queue|when[\s_-]*(?:green|ready|passing)))?|approved?|lgtm|(?:squash|rebase)[\s_-]*(?:and[\s_-]*)?merge|queue(?:d)?[\s_-]*(?:to|for)[\s_-]*merge)$/i
+export const mergeLabelIn = (labels: readonly string[]): string | undefined => labels.find((label) => MERGES.test(label.replaceAll(/[^\p{L}\p{N}\s:/_-]/gu, '').trim()))
+export function noMergeLabels(labels: readonly string[]): void {
+  const one = mergeLabelIn(labels)
+  if (one !== undefined) throw new NotAllowed(`The label "${one}" tells a program or a colleague that this pull request can be merged, and to say so stays with people. GitHub was not told.`)
+}

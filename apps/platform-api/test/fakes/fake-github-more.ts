@@ -12,8 +12,10 @@
  */
 import { createHash } from 'node:crypto'
 import type { GithubInside, GithubIssue, GithubPerson, GithubRepo, GithubToken } from './fake-github-issues.ts'
-import { codeOfGithub, commonOf, type GithubGit, historyOf, newGit } from './fake-github-code.ts'
+import { codeOfGithub, type GithubGit, newGit } from './fake-github-code.ts'
+import { changesIn, pullsOfGithub, type Remark } from './fake-github-pulls.ts'
 import { SearchRefused, searchOf, type Searched } from './fake-github-search.ts'
+import type { Resolvers } from './graphql-source.ts'
 import type { SourceAnswer, SourceRequest } from './source-server.ts'
 
 export interface File {
@@ -54,7 +56,7 @@ export interface Pull {
   reviewers: GithubPerson[]
   teams: string[]
   reviews: Array<{ id: number; by: GithubPerson; verdict: GithubVerdict; body: string; at: number }>
-  remarks: Array<{ id: number; by: GithubPerson; path: string; line: number; body: string; at: number }>
+  remarks: Remark[]
 }
 export interface GithubCode {
   about: string | null
@@ -77,6 +79,8 @@ export interface GithubMore {
   codeFor(path: string): GithubCode
   /** What a question in GraphQL can ask of a repository beside its issues. */
   nodes(repo: GithubRepo, token: GithubToken): Record<string, unknown>
+  /** What somebody can change with GraphQL. */
+  changes(token: GithubToken): Resolvers
   answer(request: SourceRequest, path: string, token: GithubToken): SourceAnswer | null
   /** Writes and deletes (`null`) files as one commit, and makes the branch when there is none. Answers its number. */
   commit(path: string, change: { files: Record<string, string | Uint8Array | null>; message?: string; branch?: string; by?: string; at?: number }): string
@@ -98,10 +102,17 @@ export interface GithubMore {
   /** What stands there now, by its path. */
   files(path: string, branch?: string): Record<string, string>
   commits(path: string, branch?: string): Array<{ message: string; by: string; touched: string[] }>
-  pull(path: string, pull: { title: string; body?: string; from: string; into?: string; by?: string; at?: number; isDraft?: boolean; labels?: string[]; canMerge?: boolean | null; reviewers?: string[]; teams?: string[] }): number
+  /** `owner`: it comes from the copy of somebody else, whose branch has the same name here. */
+  pull(path: string, pull: { title: string; body?: string; from: string; into?: string; by?: string; at?: number; isDraft?: boolean; labels?: string[]; canMerge?: boolean | null; reviewers?: string[]; teams?: string[]; owner?: string }): number
   merge(path: string, number: number, by: string): void
+  close(path: string, number: number, by: string): void
+  /** The pull requests with their reviews and remarks. */
+  pulls(path: string): Array<{ number: number; title: string; from: string; into: string; isDraft: boolean; state: string; commit: string; asked: string[]; reviews: Array<{ by: string; verdict: GithubVerdict; text: string }>; remarks: Array<{ id: string; by: string; path: string; line: number | null; text: string; answers: string | null }> }>
   review(path: string, number: number, review: { by: string; verdict: GithubVerdict; body?: string; at?: number }): void
-  remark(path: string, number: number, remark: { by: string; path: string; line: number; body: string; at?: number }): void
+  /** Answers its number. */
+  remark(path: string, number: number, remark: { by: string; path: string; line: number; body: string; at?: number; answers?: number }): number
+  /** Somebody says that this talk has come to its end. */
+  settle(path: string, number: number, remark: number): void
   check(path: string, number: number, check: { name: string; conclusion: string | null; at?: number }): void
   status(path: string, number: number, status: { context: string; state: string; at?: number }): void
 }
@@ -121,7 +132,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
   const notFound = () => problem(404, 'Not Found')
   const notFor = (token: GithubToken) => problem(403, `Resource not accessible by ${token.isInstalled ? 'integration' : 'personal access token'}`)
   const mayRead = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'checks') => (token.scopes ? token.scopes.includes('repo') : token[what] !== 'none')
-  const mayWrite = (token: GithubToken, what: 'issues' | 'contents') => (token.scopes ? token.scopes.includes('repo') : token[what] === 'write')
+  const mayWrite = (token: GithubToken, what: 'issues' | 'contents' | 'pulls') => (token.scopes ? token.scopes.includes('repo') : token[what] === 'write')
   const writes = (repo: GithubRepo, who: GithubPerson) => ['WRITE', 'MAINTAIN', 'ADMIN'].includes(roleOf(repo, who) ?? '')
 
   /** One page of a list, and in the header `Link` where the next one is. */
@@ -244,54 +255,8 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     return { status: file && !there ? 201 : 200, body: { content: file && entryOf(repo, path, file, branch), commit: { ...code.commitBody(repo, commit).commit, sha: commit.sha, html_url: code.commitBody(repo, commit).html_url } } }
   }
 
-  // ── pull requests ────────────────────────────────────────────────────────────
-
-  const pullBody = (issue: GithubIssue, pull: Pull) => {
-    const { repo } = issue
-    const { sub_issues_summary: _s, issue_field_values: _v, status: _w, type: _t, repository_url: _r, pull_request: _p, comments: _c, state_reason: _x, ...shared } = inside.issueBody(issue)
-    return {
-      ...shared, url: `${api}/repos/${pathOf(repo)}/pulls/${issue.number}`, draft: pull.isDraft, merged_at: pull.mergedAt === null ? null : stamp(pull.mergedAt), head: { ref: pull.from, label: pull.label, sha: pull.head.sha }, base: { ref: pull.into, label: `${repo.owner.login}:${pull.into}`, sha: pull.base.sha },
-      requested_reviewers: pull.reviewers.map(person), requested_teams: pull.teams.map((slug) => ({ slug })),
-    }
-  }
-  const changesIn = (base: ReadonlyMap<string, File>, head: ReadonlyMap<string, File>) => [...new Set([...base.keys(), ...head.keys()])].sort().flatMap((path) => {
-    const [was, is] = [base.get(path), head.get(path)]
-    if (was?.sha === is?.sha) return []
-    const lines = (file: File | undefined) => (file === undefined || file.bytes.length === 0 ? [] : Buffer.from(file.bytes).toString().replace(/\n$/, '').split('\n'))
-    const [before, after] = [lines(was), lines(is)]
-    const isPicture = (is ?? was)!.bytes.includes(0)
-    const patch = [`@@ -${was ? 1 : 0},${before.length} +${is ? 1 : 0},${after.length} @@`, ...before.filter((line) => !after.includes(line)).map((line) => `-${line}`), ...after.filter((line) => !before.includes(line)).map((line) => `+${line}`)].join('\n')
-    return [{
-      sha: (is ?? was)!.sha, filename: path, status: was ? (is ? 'modified' : 'removed') : 'added', additions: isPicture ? 0 : after.filter((line) => !before.includes(line)).length, deletions: isPicture ? 0 : before.filter((line) => !after.includes(line)).length, changes: 0, ...(!isPicture && { patch }),
-    }]
-  })
-  const changesOf = ({ base, head }: Pull) => changesIn(base.files, head.files)
-  const code = codeOfGithub(inside, { stamp, sha1, fileOf, person, paged, notFound, notFor, mayRead, mayWrite, writes, changesOf: changesIn })
-  function pulls(repo: GithubRepo, { method, url }: SourceRequest, rest: string, token: GithubToken): SourceAnswer | null {
-    if (method !== 'GET') return null
-    if (!mayRead(token, 'pulls')) return notFor(token)
-    const all = repo.issues.filter((i) => i.pull && repo.code.pulls.has(i.number))
-    if (rest === '') {
-      const [state, head, base] = [url.searchParams.get('state') ?? 'open', url.searchParams.get('head'), url.searchParams.get('base')]
-      const wanted = all.filter((i) => { const pull = repo.code.pulls.get(i.number)!; return (state === 'all' || i.state === state) && (head === null || pull.label === head) && (base === null || pull.into === base) })
-      return paged(sorted(wanted, url, 'desc'), url, (page) => page.map((i) => pullBody(i, repo.code.pulls.get(i.number)!)))
-    }
-    const [, number, part] = /^\/(\d+)(?:\/(files|reviews|comments))?$/.exec(rest) ?? []
-    const issue = all.find((i) => i.number === Number(number))
-    if (!issue) return notFound()
-    const pull = repo.code.pulls.get(issue.number)!
-    const link = `${address}/${pathOf(repo)}/pull/${issue.number}`
-    switch (part) {
-      case 'files': return paged(changesOf(pull).slice(0, 3_000), url)
-      case 'reviews': return paged(pull.reviews.filter(({ verdict, by }) => verdict !== 'PENDING' || by === token.person), url, (page) => page.map(({ id, by, verdict, body, at }) => ({ id, user: person(by), state: verdict, body, html_url: `${link}#pullrequestreview-${id}`, ...(verdict !== 'PENDING' && { submitted_at: stamp(at) }) })))
-      case 'comments': return paged(pull.remarks, url, (page) => page.map(({ id, by, path, line, body, at }) => ({ id, user: person(by), path, line, original_line: line, body, created_at: stamp(at), updated_at: stamp(at), html_url: `${link}#discussion_r${id}` })))
-    }
-    const changes = changesOf(pull)
-    const known = historyOf(pull.base)
-    const commits = [...historyOf(pull.head)].filter((one) => !known.has(one)).length
-    return { status: 200, body: { ...pullBody(issue, pull), merged: pull.mergedAt !== null, mergeable: pull.canMerge, merged_by: pull.mergedBy && person(pull.mergedBy), comments: issue.comments.length, commits, additions: sum(changes.map((one) => one.additions)), deletions: sum(changes.map((one) => one.deletions)), changed_files: changes.length } }
-  }
-  const sum = (all: number[]) => all.reduce((a, b) => a + b, 0)
+  const pulls = pullsOfGithub(inside, { stamp, person, paged, sorted, notFound, notFor, mayRead, mayWrite, writes, put, newId: () => ++ids })
+  const code = codeOfGithub(inside, { stamp, sha1, fileOf, person, paged, notFound, notFor, mayRead, mayWrite, writes, changesOf: changesIn, pullsOf: pulls.pullsOf })
 
   // ── where it goes ────────────────────────────────────────────────────────────
 
@@ -305,6 +270,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
   }
   function answer(request: SourceRequest, path: string, token: GithubToken): SourceAnswer | null {
     const { method, url } = request
+    pulls.settle()
     if (path === '/search/issues' && method === 'GET') return mayRead(token, 'issues') ? search(url, token) : notFor(token)
     const own = () => [...inside.repos.values()].filter((repo) => ofToken(repo, token)).sort((a, b) => (b.code.branches.get(b.code.branch)?.at ?? 0) - (a.code.branches.get(a.code.branch)?.at ?? 0))
     if (path === '/user/repos' && method === 'GET') return token.isInstalled ? notFor(token) : paged(own(), url, (page) => page.map((repo) => repoBody(repo, token)))
@@ -319,7 +285,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const said = code.answer(repo, request, where ?? '', below, token)
     if (said) return said
     if (where === 'contents') return contents(repo, request, text, token)
-    if (where === 'pulls') return pulls(repo, request, below, token)
+    if (where === 'pulls') return pulls.answer(repo, request, below, token)
     if (where === 'git' && below.startsWith('/trees/') && method === 'GET') {
       if (!mayRead(token, 'contents')) return notFor(token)
       const commit = code.commitAt(repo, text.slice('trees/'.length))
@@ -401,7 +367,11 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
   }
   return {
     answer,
-    nodes: (repo, token) => code.nodes(repo, token),
+    nodes(repo, token) {
+      pulls.settle()
+      return { ...code.nodes(repo, token), ...pulls.nodes(repo, token) }
+    },
+    changes: (token) => pulls.changes(token),
     codeFor: () => {
       const code: GithubCode = {
         about: null, isPrivate: true, isArchived: false, language: null, branch: 'main', branches: new Map(), guarded: new Set(), git: newGit(), pulls: new Map(), checks: new Map(), statuses: new Map(),
@@ -439,17 +409,29 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       for (let one = code.branches.get(branch ?? code.branch) ?? null; one; one = one.before) all.push({ message: one.message, by: one.by.login, touched: one.touched })
       return all
     },
-    pull(path, { title, body = '', from, into, by = 'octavia', at = now(), isDraft = false, labels, canMerge = true, reviewers = [], teams = [] }) {
+    pull(path, { title, body = '', from, into, by = 'octavia', at = now(), isDraft = false, labels, canMerge = true, reviewers = [], teams = [], owner }) {
       const repo = repoAt(path)
       const base = into ?? repo.code.branch
-      const head = repo.code.branches.get(from)
-      if (!head || !repo.code.branches.has(base)) throw new Error(`${path} has no branch ${head ? base : from}`)
-      const common = commonOf(repo.code.branches.get(base)!, head) ?? repo.code.branches.get(base)!
-      const issue = inside.makePull(repo, inside.person(by), at)
-      Object.assign(issue, { title, body, isMade: true, ...(labels && { labels }) })
-      repo.code.pulls.set(issue.number, { from, label: `${repo.owner.login}:${from}`, into: base, base: common, head, isDraft, mergedAt: null, mergedBy: null, canMerge, reviewers: reviewers.map(inside.person), teams, reviews: [], remarks: [] })
-      inside.tell('pull_request', repo, { action: 'opened', number: issue.number, pull_request: pullBody(issue, repo.code.pulls.get(issue.number)!) }, issue.by)
+      for (const name of [from, base]) if (!repo.code.branches.has(name)) throw new Error(`${path} has no branch ${name}`)
+      const issue = pulls.open(repo, inside.person(by), at, { title, body, from, into: base, label: `${owner ?? repo.owner.login}:${from}`, isDraft }, { canMerge, reviewers: reviewers.map(inside.person), teams })
+      if (labels) issue.labels = labels
       return issue.number
+    },
+    pulls(path) {
+      pulls.settle()
+      const { code, issues } = repoAt(path)
+      return [...code.pulls].map(([number, one]) => {
+        const { title, state } = issues.find((each) => each.number === number)!
+        return {
+          number, title, from: one.label, into: one.into, isDraft: one.isDraft, state: one.mergedAt === null ? state : 'merged', commit: one.head.sha, asked: [...one.reviewers.map(({ login }) => login), ...one.teams],
+          reviews: one.reviews.map(({ by, verdict, body }) => ({ by: by.login, verdict, text: body })), remarks: one.remarks.map(({ id, by, path: file, line, body, answers }) => ({ id: String(id), by: by.login, path: file, line, text: body, answers: answers === undefined ? null : String(answers) })),
+        }
+      })
+    },
+    close(path, number, by) {
+      const { issue } = pullOf(path, number)
+      inside.change(issue, { closed: 'completed' }, inside.person(by))
+      issue.reason = null
     },
     merge(path, number, by) {
       const { repo, issue, pull } = pullOf(path, number)
@@ -459,7 +441,16 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       put(repo, pull.into, new Map([...new Set([...pull.base.files.keys(), ...pull.head.files.keys()])].filter((name) => pull.base.files.get(name)?.sha !== pull.head.files.get(name)?.sha).map((name) => [name, pull.head.files.get(name) ?? null])), `Merge pull request #${number}`, inside.person(by), now(), pull.head)
     },
     review: (path, number, { by, verdict, body = '', at = now() }) => void pullOf(path, number).pull.reviews.push({ id: ++ids, by: inside.person(by), verdict, body, at }),
-    remark: (path, number, { by, path: file, line, body, at = now() }) => void pullOf(path, number).pull.remarks.push({ id: ++ids, by: inside.person(by), path: file, line, body, at }),
+    remark(path, number, { by, path: file, line, body, at = now(), answers }) {
+      const one: Remark = { id: ++ids, by: inside.person(by), path: file, line, side: 'RIGHT', body, at, ...(answers !== undefined && { answers }) }
+      pullOf(path, number).pull.remarks.push(one)
+      return one.id
+    },
+    settle(path, number, remark) {
+      const one = pullOf(path, number).pull.remarks.find(({ id }) => id === remark)
+      if (!one) throw new Error(`there is no remark ${remark} at ${path}#${number}`)
+      one.isSettled = true
+    },
     check(path, number, { name, conclusion, at = now() }) {
       const { repo, pull } = pullOf(path, number)
       const all = (repo.code.checks.get(pull.head.sha) ?? []).filter((one) => one.name !== name)

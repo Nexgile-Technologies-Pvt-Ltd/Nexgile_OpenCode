@@ -58,6 +58,7 @@ rights:
   "contents:read": { title: { en: Read files, de: Dateien lesen } }
   "contents:write": { title: { en: Change files and branches, de: Dateien und Branches ändern }, includes: ["contents:read"] }
   "pull_requests:read": { title: { en: Read pull requests, de: Pull Requests lesen } }
+  "pull_requests:write": { title: { en: Make pull requests and comment on them, de: Pull Requests anlegen und kommentieren }, includes: ["pull_requests:read"] }
   "checks:read": { title: { en: Read the results of checks, de: Ergebnisse von Prüfungen lesen } }
   "statuses:read": { title: { en: Read the states of commits, de: Status von Commits lesen } }
   "metadata:read": { title: { en: "See repositories, people and labels", de: "Repositorys, Personen und Labels sehen" } }
@@ -78,11 +79,13 @@ refusals:
     - { status: 422, says: "wasn't supplied", means: version_changed }
     # somebody has written to the branch since we have looked
     - { status: 422, says: not a fast forward, means: version_changed }
+    - { status: 422, says: expected head sha, means: version_changed }
     - { status: 404, says: Not Found, means: not_allowed, only_changes: true }
   # the way of asking with GraphQL answers 200 to everything
   says_no: { at: [errors, 0], code: type, codes: { NOT_FOUND: not_found, FORBIDDEN: not_allowed, INSUFFICIENT_SCOPES: not_allowed, RATE_LIMITED: too_many_calls }, words: message }
   resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]
-  details: [{ at: [errors, "*"], says: "{field}: {message}" }]
+  # an entry can be without a field, or only a text
+  details: [{ at: [errors, "*"], says: "{field}: {message}" }, { at: [errors, "*", message] }, { at: [errors, "*"] }]
 
 fields_of:
   docs: https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields-in-an-organization
@@ -430,7 +433,7 @@ actions:
       required: [repo, pull, title, state, isDraft, assignees, labels, madeAt, changedAt, link, from, into, commit, commits, files, added, removed, askedForReview]
     record: pull/{repo}/{pull}
     code: read-pull
-    answer: { fields: *pull_from }
+    answer: { fields: *pull_from, version: changedAt }
 
   read-changes:
     version: "1"
@@ -461,10 +464,10 @@ actions:
     answer: { list: files }
 
   read-reviews:
-    version: "1"
+    version: "2"
     part: pulls
     title: { en: Read the reviews of a pull request, de: Die Reviews eines Pull Requests lesen }
-    about: { en: "Also the remarks to single lines. The oldest first.", de: "Auch die Anmerkungen zu einzelnen Zeilen. Die ältesten zuerst." }
+    about: { en: "Also the comments to single lines, with the number that an answer needs. The oldest first.", de: "Auch die Kommentare zu einzelnen Zeilen, mit der Nummer für eine Antwort. Die ältesten zuerst." }
     words:
       en: [review comments, who has approved it, changes requested, remarks to the code]
       de: [Review-Kommentare, wer hat zugestimmt, Änderungen verlangt, Anmerkungen zum Code]
@@ -483,6 +486,9 @@ actions:
           text: { type: string, title: "Text, as Markdown" }
           path: { type: string, title: "File, for a remark to a line", nullable: true }
           line: { type: integer, title: Line in the file, nullable: true }
+          comment: { type: string, title: "Number of the comment to a line. Empty for a whole review", nullable: true }
+          answers: { type: string, title: Number of the comment that it answers, nullable: true }
+          isSettled: { type: boolean, title: "Somebody has marked this talk as settled. Empty for a whole review", nullable: true }
           at: { type: string, title: Written at, format: date-time }
           link: *link
         required: [text, at, link]
@@ -1015,7 +1021,341 @@ actions:
     code: list-tags
     answer: { list: tags }
 
+  make-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Make a pull request, de: Einen Pull Request anlegen }
+    about: { en: 'Also as a draft. Name the issue in the text: "Closes #12" closes it when a person merges. No action merges or approves.', de: 'Auch als Entwurf. Nenne im Text das Issue: „Closes #12“ schließt es, sobald ein Mensch übernimmt. Keine Aktion übernimmt oder stimmt zu.' }
+    words:
+      en: [open a pull request, create a PR, propose a change, offer a repair, hand in the code for a review]
+      de: [Pull Request öffnen, PR erstellen, Änderung vorschlagen, Reparatur anbieten, Code zur Prüfung geben]
+    docs: https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request
+    changes: true
+    undo: close-pull-request
+    repeat: look
+    right: &pullwrites ["pull_requests:write", "contents:read", *issues, *meta]
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        from: { type: string, title: "Branch with the change, such as agent/new-price", minLength: 1, maxLength: 250 }
+        into: { type: string, title: "Branch that it goes into. Without it, the main branch", minLength: 1, maxLength: 250 }
+        title: *title
+        text: &pulltext { type: string, title: "What it changes and why, as Markdown", maxLength: 60000 }
+        draft: { type: boolean, title: "As a draft: nobody is asked for a review yet" }
+      required: [repo, from, title]
+    output: { type: object, properties: { repo: *inrepo, pull: { type: integer, title: Number of the pull request }, commit: { type: string, title: Its newest commit }, link: *link }, required: [repo, pull, commit, link] }
+    bounds: { repo: { of: values }, from: { of: values }, into: { of: values } }
+    record: pulls/{repo}/{from}
+    code: make-pull
+    look: { code: made-pull, answer: { list: found } }
+
+  change-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Change a pull request, de: Einen Pull Request ändern }
+    about:
+      en: '"text" replaces the whole text, and "addText" only adds something at the end. "draft" makes it a draft or ready for a review. A label that says that it can be merged is refused.'
+      de: '„text“ ersetzt den ganzen Text, „addText“ fügt nur am Ende etwas an. „draft“ macht ihn zum Entwurf oder bereit zur Prüfung. Ein Label, das zum Übernehmen auffordert, wird abgelehnt.'
+    words:
+      en: [edit a pull request, new title of a PR, ready for review, back to draft, other target branch, label a pull request, assign a pull request]
+      de: [Pull Request bearbeiten, neuer Titel eines PR, bereit zur Prüfung, zurück zum Entwurf, anderer Zielbranch, Pull Request mit Label versehen, Pull Request zuweisen]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
+    changes: true
+    undo: null
+    repeat: look
+    right: ["pull_requests:write", "issues:write", "contents:read", *meta]
+    choices: { repo: repo, labels: label, addLabels: label, milestone: milestone }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        pull: &pullnumber { type: integer, title: Number of the pull request, minimum: 1 }
+        title: *title
+        text: { type: string, title: "Text, as Markdown", maxLength: 60000, nullable: true }
+        addText: { type: string, title: "Text to add at the end, as Markdown", minLength: 1, maxLength: 60000 }
+        into: { type: string, title: Another branch that it goes into, minLength: 1, maxLength: 250 }
+        draft: { type: boolean, title: "true: a draft. false: ready for a review" }
+        labels: { type: array, title: "Labels in place of those that are there", items: { type: string, maxLength: 100 }, maxItems: 50 }
+        addLabels: { type: array, title: Labels to add, items: { type: string, maxLength: 100 }, maxItems: 50 }
+        removeLabels: { type: array, title: Labels to take away, items: { type: string, maxLength: 100 }, maxItems: 50 }
+        assignees: { type: array, title: "Who has it, in place of those who have it now", items: { type: string, maxLength: 100 }, maxItems: 10 }
+        milestone: { type: string, title: Milestone, maxLength: 256, nullable: true }
+      required: [repo, pull]
+    output: *nothing
+    bounds: { repo: { of: values }, into: { of: values } }
+    record: pull/{repo}/{pull}
+    holds_version: true
+    code: change-pull
+    look: { code: changed-pull, answer: { list: found } }
+
+  close-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Close a pull request, de: Einen Pull Request schließen }
+    about: { en: "Without merging it. Its branch stays.", de: "Ohne ihn zu übernehmen. Sein Branch bleibt." }
+    words:
+      en: [give up a pull request, take a PR back, it is not needed any more]
+      de: [Pull Request aufgeben, PR zurückziehen, er wird nicht mehr gebraucht]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
+    changes: true
+    undo: reopen-pull-request
+    repeat: look
+    right: &onlypulls ["pull_requests:write", *meta]
+    choices: { repo: repo }
+    input: *onepull
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: close-pull
+    look: { code: closed-pull, answer: { list: found } }
+
+  reopen-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Open a pull request again, de: Einen Pull Request wieder öffnen }
+    about: { en: "Only one that nobody has merged, and whose branch is still there.", de: "Nur einen, den niemand übernommen hat und dessen Branch noch da ist." }
+    words:
+      en: [reopen a PR, it is needed after all, go on with a pull request]
+      de: [PR erneut öffnen, er wird doch gebraucht, mit einem Pull Request weitermachen]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
+    changes: true
+    undo: close-pull-request
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: *onepull
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: reopen-pull
+    look: { code: open-pull, answer: { list: found } }
+
+  bring-up-to-date:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Bring a pull request up to date, de: Einen Pull Request auf den neuen Stand bringen }
+    about:
+      en: "Takes into its branch what has come into its target since. Only where an agent may write. When both have changed the same lines, it says so and changes nothing. Nothing takes the commit back."
+      de: "Holt in seinen Branch, was inzwischen in sein Ziel kam. Nur dort, wo ein Agent schreiben darf. Haben beide dieselben Zeilen geändert, sagt es das und ändert nichts."
+    words:
+      en: [update the branch, merge main into the branch, the branch is behind, take in the changes of the target]
+      de: [Branch aktualisieren, main in den Branch holen, der Branch hinkt hinterher, Änderungen des Ziels übernehmen]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch
+    changes: true
+    undo: null
+    repeat: look
+    right: ["pull_requests:write", "contents:write", *meta]
+    choices: { repo: repo }
+    input: *onepull
+    output:
+      type: object
+      properties:
+        branch: *isbranch
+        commit: { type: string, title: "Its new last commit. Empty while GitHub is still at it", nullable: true }
+        before: { type: string, title: Its last commit before }
+        taken: { type: integer, title: How many commits came in }
+      required: [branch, before, taken]
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: bring-up-to-date
+    look: { code: is-up-to-date, answer: { list: found } }
+
+  ask-for-review:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Ask for a review, de: Um ein Review bitten }
+    about: { en: 'GitHub tells them. Whoever has made the pull request cannot be asked.', de: 'GitHub sagt ihnen Bescheid. Wer den Pull Request angelegt hat, kann nicht gefragt werden.' }
+    words:
+      en: [request a review, choose a reviewer, who shall look at it, ask a team for a review]
+      de: [Review anfordern, Prüfer auswählen, wer soll es ansehen, ein Team um Prüfung bitten]
+    docs: https://docs.github.com/en/rest/pulls/review-requests#request-reviewers-for-a-pull-request
+    changes: true
+    undo: take-back-review-request
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: &asked
+      type: object
+      properties:
+        repo: *repo
+        pull: *pullnumber
+        people: { type: array, title: "Names with which they sign in, such as octocat, or a team such as acme/reviewers", items: { type: string, maxLength: 140 }, minItems: 1, maxItems: 15 }
+      required: [repo, pull, people]
+    output: *nothing
+    bounds: { repo: { of: values }, people: { of: values } }
+    record: pull/{repo}/{pull}
+    code: ask-for-review
+    look: { code: asked-for-review, answer: { list: found } }
+
+  take-back-review-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Ask somebody for a review no longer, de: Die Bitte um ein Review zurücknehmen }
+    words:
+      en: [remove a reviewer, somebody else shall look at it, cancel a review request]
+      de: [Prüfer entfernen, jemand anders soll es ansehen, Review-Anfrage zurückziehen]
+    docs: https://docs.github.com/en/rest/pulls/review-requests#remove-requested-reviewers-from-a-pull-request
+    changes: true
+    undo: ask-for-review
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: *asked
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: take-back-ask
+    look: { code: took-back-ask, answer: { list: found } }
+
+  write-review-comment:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Comment at a line of a pull request, de: Eine Zeile eines Pull Requests kommentieren }
+    about: { en: "At a line that the pull request shows, at several, or without a line to the whole file. Never an approval.", de: "Zu einer Zeile, die der Pull Request zeigt, zu mehreren oder ohne Zeile zur ganzen Datei. Nie eine Zustimmung." }
+    words:
+      en: [review comment, remark to the code, comment on a line, point at a mistake in a change]
+      de: [Review-Kommentar, Anmerkung zum Code, Zeile kommentieren, auf einen Fehler in einer Änderung hinweisen]
+    docs: https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request
+    changes: true
+    undo: delete-review-comment
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        pull: *pullnumber
+        path: *way
+        line: &atline { type: integer, title: "Line, as read-changes shows it", minimum: 1 }
+        fromLine: &fromline { type: integer, title: "First line, for a comment to several", minimum: 1 }
+        side: &side { type: string, title: "Which file the line is of. Without it, the new one", enum: [new, old] }
+        text: &remarktext { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 60000 }
+      required: [repo, pull, path, text]
+    output: &remark { type: object, properties: { repo: *inrepo, comment: { type: string, title: Number of the comment }, link: *link }, required: [repo, comment, link] }
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: write-remark
+    look: { code: remarked, answer: { list: found } }
+
+  answer-review-comment:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Answer a comment at a line, de: Auf einen Kommentar zu einer Zeile antworten }
+    about: { en: "The answer stands below it, at the same line. Whether the talk is settled stays with people.", de: "Die Antwort steht darunter, an derselben Zeile. Ob das Gespräch erledigt ist, entscheiden Menschen." }
+    words:
+      en: [reply to a review, answer the reviewer, say what was changed]
+      de: [auf ein Review antworten, dem Prüfer antworten, sagen was geändert wurde]
+    docs: https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment
+    changes: true
+    undo: delete-review-comment
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, pull: *pullnumber, comment: &remarknumber { type: string, title: "Number of the comment, as read-reviews gives it", maxLength: 20 }, text: *remarktext }, required: [repo, pull, comment, text] }
+    output: *remark
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: answer-remark
+    look: { code: answered-remark, answer: { list: found } }
+
+  delete-review-comment:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Delete a comment at a line, de: Einen Kommentar zu einer Zeile löschen }
+    about: { en: "Only one that this account has written.", de: "Nur einen, den dieses Konto geschrieben hat." }
+    words:
+      en: [remove a review comment, take a remark back]
+      de: [Review-Kommentar entfernen, Anmerkung zurücknehmen]
+    docs: https://docs.github.com/en/rest/pulls/comments#delete-a-review-comment-for-a-pull-request
+    changes: true
+    undo: null
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, comment: *remarknumber }, required: [repo, comment] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: delete-remark
+    look: { code: gone-remark, answer: { list: found } }
+
+  write-review:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Write a review, de: Ein Review schreiben }
+    about:
+      en: "A text and comments to lines, which arrive together. It never approves and never asks for changes: it is a comment, and a person decides. GitHub does not delete a review that was sent."
+      de: "Ein Text und Kommentare zu Zeilen, die zusammen ankommen. Es stimmt nie zu und verlangt nie Änderungen: Entscheiden bleibt bei Menschen. GitHub löscht kein gesendetes Review."
+    words:
+      en: [review a pull request, look through a change, several remarks at once, summary of a review]
+      de: [Pull Request prüfen, Änderung durchsehen, mehrere Anmerkungen auf einmal, Zusammenfassung eines Reviews]
+    docs: https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request
+    changes: true
+    undo: null
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        pull: *pullnumber
+        text: *remarktext
+        remarks:
+          type: array
+          title: Comments to lines
+          maxItems: 50
+          items: { type: object, properties: { path: *way, line: *atline, fromLine: *fromline, side: *side, text: *remarktext }, required: [path, line, text] }
+      required: [repo, pull, text]
+    output: { type: object, properties: { repo: *inrepo, review: { type: string, title: Number of the review }, link: *link }, required: [repo, review, link] }
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: write-review
+    look: { code: reviewed, answer: { list: found } }
+
 older:
+  read-reviews:
+    - version: "1"
+      part: pulls
+      title: { en: Read the reviews of a pull request, de: Die Reviews eines Pull Requests lesen }
+      about: { en: "Also the remarks to single lines. The oldest first.", de: "Auch die Anmerkungen zu einzelnen Zeilen. Die ältesten zuerst." }
+      words:
+        en: [review comments, who has approved it, changes requested, remarks to the code]
+        de: [Review-Kommentare, wer hat zugestimmt, Änderungen verlangt, Anmerkungen zum Code]
+      docs: https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request
+      changes: false
+      right: *pulls
+      choices: { repo: repo }
+      input: *onepull
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            by: { type: string, title: Who wrote it, nullable: true }
+            verdict: { type: string, title: "What the review says. Empty for a remark to a line", enum: [approved, changes_wanted, commented, dismissed], nullable: true }
+            text: { type: string, title: "Text, as Markdown" }
+            path: { type: string, title: "File, for a remark to a line", nullable: true }
+            line: { type: integer, title: Line in the file, nullable: true }
+            at: { type: string, title: Written at, format: date-time }
+            link: *link
+          required: [text, at, link]
+      code: read-reviews-before
+      answer: { list: reviews, fields: { at: { time: at } } }
+
   # these wrote to any branch, also to the main one, when nobody named another one
   write-file:
     - version: "1"
