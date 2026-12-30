@@ -96,7 +96,7 @@ Email and other server-rendered text (PLT-12) calls `setupI18n()` in the service
 
 ## Loading the locale in the web app
 
-`setupI18n` stays synchronous and imports `en.json` statically, and the desktop build is unchanged. The web build puts the locale in a chunk of its own with `localeChunk()` from `@nexgile/shared/i18n/vite`:
+`setupI18n` stays synchronous and imports `en.json` statically. The desktop build leaves out the keys of `web.*`, `studio.*` and the Specs product that none of its modules names (`apps/electron/vite/desktop-strings.ts`). The web build puts the locale in a chunk of its own with `localeChunk()` from `@nexgile/shared/i18n/vite`:
 
 ```ts
 // apps/web/vite.config.ts (WEB-01)
