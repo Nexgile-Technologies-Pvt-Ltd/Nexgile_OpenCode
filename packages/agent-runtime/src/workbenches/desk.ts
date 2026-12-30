@@ -262,7 +262,11 @@ export class StoredWorkbenches {
       const at = { areaId, runId, step }
       await this.settles(at, row, { isForced: true })
       await benches.close(this.boxOf(at, row))
-      await this.change(at, (_tx, now) => waits(now, clock.now()))
+      await this.change(at, (_tx, now) => {
+        // a command that began meanwhile has another box
+        if (now.begun === null && now.box === row.box) now.box = null
+        waits(now, clock.now())
+      })
       rested++
     }
     return rested

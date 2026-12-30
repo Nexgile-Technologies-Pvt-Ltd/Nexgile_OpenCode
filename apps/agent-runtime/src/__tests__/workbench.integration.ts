@@ -183,11 +183,11 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect((await runs.post(run, 'take', { step: 'repair' }, who.dora)).body.error).toMatchObject({ reason: 'over' })
   })
 
-  test('a stop ends the command that is at work and its box. When it is lifted, another box goes on with the same folder', async () => {
+  test.each(['run', 'area', 'agent'] as const)('a stop of the %s ends the command that is at work and its box. When it is lifted, another box goes on with the same folder', async (covers) => {
     desk.clerk(walk(few, shell('echo first > done.txt'), shell('echo second >> done.txt; sleep 100'), shell('cat done.txt')))
-    const run = await runs.start({ number: 'S-1', archive: few })
+    const run = await runs.start({ number: `S-1-${covers}`, archive: few })
     await until('the long command is at work', () => isAtWork(run, 'sleep 100'))
-    const stop = await call(program, who.olga, 'POST', `${AREA}/stops`, { covers: 'run', id: run, form: 'pause', reason: 'I look at it first' })
+    const stop = await call(program, who.olga, 'POST', `${AREA}/stops`, { covers, ...(covers !== 'area' && { id: covers === 'run' ? run : 'data-clerk' }), form: 'pause', reason: 'I look at it first' })
     expect(stop.status).toBeLessThan(300)
     await until('it waits, and no box is left', async () => (await runs.bench(run)).state === 'waits' && desk.benches.count() === 0, 20_000)
     expect(await acts(run)).toEqual(['run echo first > done.txt done', 'run echo second >> done.txt; sleep 100 stopped'])
