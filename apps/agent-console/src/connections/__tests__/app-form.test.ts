@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
-import { asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, rulesIn, sharedBy, waitingIn, withList, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { allowedBy, asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, rulesIn, sharedBy, toBeNamed, waitingIn, withList, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -208,4 +208,20 @@ test('no page has a box for each of a hundred actions', async () => {
     const bounds = boundsOf(app, { actions: null, starts: null })
     expect(new Set(bounds.map((bound) => sharedBy(app, bound) ?? `${bound.id}/${bound.field}`)).size, `${id}, of ${bounds.length}`).toBeLessThanOrEqual(35)
   }
+})
+
+test('what is more private than the rest is allowed only when somebody ticks it, and holds no other action back', async () => {
+  const office = (await loadApp('microsoft-365'))!
+  const everything = { actions: null, starts: null }
+  const all = Object.keys(office.actions)
+  expect(toBeNamed(office)).toEqual(['read-meeting-notes'])
+  expect(allowedBy(office, everything)).toEqual(all.filter((id) => id !== 'read-meeting-notes'))
+  expect(allowedBy(office, { actions: set('read-meeting-notes', 'read-cells'), starts: set() })).toEqual(['read-cells', 'read-meeting-notes'].sort((one, other) => all.indexOf(one) - all.indexOf(other)))
+  expect([toBeNamed(todoist), allowedBy(todoist, everything)]).toEqual([[], Object.keys(todoist.actions)])
+  // the same holds for the yes of a person and for the lists
+  const strict = { ...office, actions: { ...office.actions, 'read-meeting-notes': { ...office.actions['read-meeting-notes']!, asks_first: [{ because: 'many' as const }], bounds: { meeting: { of: 'values' as const } } } } }
+  expect(waitingIn(strict, everything)).toEqual(waitingIn(office, everything))
+  expect(boundsOf(strict, everything)).toEqual(boundsOf(office, everything))
+  const named = { actions: set('read-meeting-notes'), starts: set() }
+  expect([waitingIn(strict, named), boundsOf(strict, named).map(({ id, field }) => [id, field])]).toEqual([['read-meeting-notes'], [['read-meeting-notes', 'meeting']]])
 })

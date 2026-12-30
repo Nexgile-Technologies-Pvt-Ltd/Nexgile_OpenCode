@@ -15,10 +15,12 @@ import { fieldNameOf } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Meaning, type Place, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
 import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
+import { sentData } from '@nexgile/agent-spec/schema'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ShownBefore, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { givenToUndo } from '../../../gateway/undo-input.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
 import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 
@@ -164,7 +166,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
 
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
-    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
+    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null }) }), seen, url, settings }
   }
 
@@ -268,6 +270,15 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       })
     }
     const isSentAgain = !action.changes || action.repeat === 'key' || goesAgain(example)
+
+    if (action.undo) test('what takes it back can be asked with what each example took and gave', () => {
+      const { input: wanted } = app.actions[action.undo!]!
+      for (const { input: took, output: gave } of examples.actions[id]!.map((one) => withRun(one, RUN))) {
+        const known = { ...(took as JsonObject), ...(typeof gave === 'object' && gave !== null && !Array.isArray(gave) ? (gave as JsonObject) : {}) }
+        const sent = sentData(wanted, givenToUndo(wanted, known))
+        expect({ took, problems: sent.ok ? [] : sent.problems }).toEqual({ took, problems: [] })
+      }
+    })
     const call = (more: Partial<ToolCall> = {}, known?: JsonObject | null) => callFor(id, action, example, more, known)
     /** Only a function makes requests that change nothing on the way to a change. */
     const isChange = (one: ExchangeExample): boolean => action.changes && !isQuestion(one) && one.prepares !== true && (one.status ?? 200) < 400

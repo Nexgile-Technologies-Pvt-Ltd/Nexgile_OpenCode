@@ -68,6 +68,8 @@ export interface FilesArea extends Area {
   write(item: Item, bytes: Uint8Array, by: By): void
   site(c: GraphCall, need: 'read' | 'write'): Site
   sites(): readonly Site[]
+  /** Where the files of a channel lie: a folder with its name in the library of the site of its team. A new team has a site of its own. */
+  folderFor(team: { groupId: string; name: string }, channel: string, members: readonly string[]): Record<string, unknown>
   /** Takes resource units of SharePoint: null, or the seconds to wait. */
   pay(units: number): number | null
   who(by: By): Record<string, unknown>
@@ -371,6 +373,17 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     speaks: 'files',
     item, itemRoutes, write, site, who, pay,
     sites: () => sites,
+    folderFor(team, channel, members) {
+      const key = `team-${team.groupId.slice(0, 8)}`
+      let found = sites.find(s => s.name === team.name || s.key === key)
+      if (!found) {
+        found = { id: `${FILE_HOSTS[1]},${uuidOf(`site/${key}`)},${uuidOf(`web/${key}`)}`, key, name: team.name, members: [...members], visitors: [], drives: [], app: null }
+        found.drives = [driveOf(`b!${uuidOf(`drive/site/${key}`)}`, 'Documents', null, found)]
+        sites.push(found)
+      }
+      const { root } = found.drives[0]!
+      return shown(named(root, channel) ?? add(root, channel, null, { person: null }))
+    },
     put(input, bytes) {
       const { item: _item, ...where } = put(input, bytes)
       return where
@@ -388,7 +401,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         const i = item(c, 'read')
         if (c.call.headers['if-none-match'] === etag(i)) return { status: 304 }
         const children = /(^|,)\s*children/i.test(c.query.get('$expand') ?? '')
-        return base.one(c, { '@odata.context': `${GRAPH}/v1.0/$metadata#drives('${i.drive.id}')/items/$entity`, ...shown(i), ...(children ? { children: inFolder(i).map(inner => shown(inner)) } : {}) })
+        return base.one(c, { '@odata.context': `${GRAPH}/v1.0/$metadata#drives('${i.drive.id}')/items/$entity`, ...shown(i), ...(children ? { children: inFolder(i).map(inner => shown(inner)) } : {}), ...(/(^|,)\s*webDavUrl/i.test(c.query.get('$select') ?? '') ? { webDavUrl: webUrl(i) } : {}) })
       } }),
       ...itemRoutes({ on: 'GET /children', ...READ, run(c) {
         const i = item(c, 'read')

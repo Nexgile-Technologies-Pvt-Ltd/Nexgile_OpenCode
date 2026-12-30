@@ -287,7 +287,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
     return system.ask(request, take, {
-      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
+      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: (body, status, headers, now) => {
         heard(status, body)

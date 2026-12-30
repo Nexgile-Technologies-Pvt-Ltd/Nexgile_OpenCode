@@ -62,6 +62,7 @@ import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSi
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
 import { type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
+import { givenToUndo } from './undo-input.ts'
 
 export interface GatewayOptions {
   /** Aborted when the program ends: calls that are out get their answer, and nothing new begins. */
@@ -1796,7 +1797,7 @@ function undoInput(first: LedgerAttempt, undo: PreparedTool | null): JsonObject 
   const ofPerson = new Set(undo.person?.fields.map(([name]) => name))
   const missing = (undo.input.required ?? []).filter((name) => !Object.hasOwn(known, name) && !ofPerson.has(name))
   if (missing.length > 0) throw cannotUndo('missing_field', `To take it back, "${undo.id}" needs ${missing.map((name) => `"${name}"`).join(' and ')}, and neither the input nor the answer of the action has it.`)
-  return Object.fromEntries(Object.entries(known).filter(([name]) => Object.hasOwn(undo.input.properties, name)))
+  return givenToUndo(undo.input, known)
 }
 
 /**

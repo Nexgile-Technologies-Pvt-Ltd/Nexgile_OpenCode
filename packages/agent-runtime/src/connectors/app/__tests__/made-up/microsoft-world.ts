@@ -17,7 +17,8 @@ export function microsoftWorld(app: AppDescription = APPS[APP]!, code: Pick<AppC
   /** All rights that a person can agree to. */
   const everything = Object.keys(app.rights)
   const world = officeWorld(app, async () => {
-    Object.assign(world.settings, { fields: { tenant: DEV_ENTRA.tenantId } })
+    // some of them are closed until an area names them
+    Object.assign(world.settings, { fields: { tenant: DEV_ENTRA.tenantId }, actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) })
     return asPerson('mia', [INVOICES], ...everything)
   }, code, ([method, { pathname }]) => method !== 'GET' && !/\/(create|close)Session$/.test(pathname))
   const graph = graphOf(() => world.apps)

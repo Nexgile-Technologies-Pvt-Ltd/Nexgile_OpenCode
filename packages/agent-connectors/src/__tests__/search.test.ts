@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
-import { missingRights, ofProgram, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
+import { missingRights, ofProgram, openIn, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
 import { isProgram } from '../settings/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
@@ -226,6 +226,18 @@ describe('rights', () => {
     expect([rightsFor(mail, {}), rightsFor(mail, { mailbox: null }), rightsFor(mail, { mailbox: '' })]).toEqual(Array(3).fill(['Mail.ReadWrite', 'Mail.Send']))
     expect(rightsFor(mail, { mailbox: 'invoices@example.com' })).toEqual(['Mail.ReadWrite.Shared', 'Mail.Send.Shared'])
     expect([ofProgram(office, 'Mail.Send.Shared'), ofProgram(office, 'Mail.Send'), ofProgram({ rights: { own: { title: { en: 'x', de: 'x' }, of_program: null } } }, 'own')]).toEqual(['Mail.Send', 'Mail.Send', null])
+  })
+  test('what has to be named is not open with everything, and asks for no right until it is', () => {
+    const office = readApp('microsoft-365')
+    const everything = { actions: null, starts: null }
+    const open = openIn(office, everything)
+    expect([open.actions!.has('read-meeting-notes'), open.actions!.size, open.starts]).toEqual([false, Object.keys(office.actions).length - 1, null])
+    expect(rightsNeeded(office)).not.toContain('OnlineMeetingTranscript.Read.All')
+    expect(rightsNeeded(office)).toContain('OnlineMeetings.ReadWrite')
+    const named = { actions: new Set(['read-meeting-notes']), starts: new Set<string>() }
+    expect([openIn(office, named), rightsNeeded(office, named)]).toEqual([named, ['OnlineMeetingTranscript.Read.All', 'OnlineMeetings.Read']])
+    // where nothing has to be named, everything stays everything
+    expect(openIn(app, everything)).toEqual(everything)
   })
   test('the bot of a channel is a program too: no page asks for what only a person can have', () => {
     const slack = readApp('slack')

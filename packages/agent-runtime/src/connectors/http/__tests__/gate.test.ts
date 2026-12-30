@@ -28,6 +28,41 @@ describe('the gate of a system', () => {
     expect(inside).toEqual([0, 1, 2, 3, 4])
   })
 
+  test('of a thing that it takes only once in some time, the next call waits for its turn, also of other work, and what is asked beside it does not', async () => {
+    const gate = new Gate('the system')
+    const begun: [string, number][] = []
+    const from = performance.now()
+    const enter = async (name: string, of: string | null) => {
+      const leave = await gate.enter(open, never, Infinity, {}, '', of === null ? null : { of, ms: 60 })
+      begun.push([name, performance.now() - from])
+      leave()
+    }
+    await Promise.all([enter('a1', 'a'), enter('a2', 'a'), enter('b1', 'b'), enter('a3', 'a'), enter('other', null)])
+    expect(begun.map(([name]) => name)).toEqual(['a1', 'b1', 'other', 'a2', 'a3'])
+    const at = new Map(begun)
+    for (const one of ['a1', 'b1', 'other']) expect(at.get(one)!).toBeLessThan(50)
+    expect(at.get('a2')! - at.get('a1')!).toBeGreaterThanOrEqual(59)
+    expect(at.get('a3')! - at.get('a2')!).toBeGreaterThanOrEqual(59)
+    // it is the beginning that counts, and after the time nobody waits
+    await Bun.sleep(70)
+    const again = performance.now()
+    await enter('a4', 'a')
+    expect(performance.now() - again).toBeLessThan(30)
+  })
+
+  test('whoever cannot wait so long for that thing hears it, and its turn goes to the next', async () => {
+    const gate = new Gate('the system')
+    const spaced = { of: 'a', ms: 120 }
+    ;(await gate.enter(open, never, Infinity, {}, '', spaced))()
+    const short = gate.enter(open, never, 20, {}, '', spaced).catch((error: unknown) => error)
+    const from = performance.now()
+    const long = gate.enter(open, never, Infinity, {}, '', spaced)
+    expect(await short).toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })
+    ;(await long)()
+    expect(performance.now() - from).toBeLessThan(200)
+    expect(performance.now() - from).toBeGreaterThan(90)
+  })
+
   /** Several pieces of work at once, each with so many calls one after the other. The names of the calls, in the order in which they had their turn. */
   async function turnsOf(calls: readonly number[]): Promise<string[]> {
     const gate = new Gate('the system')

@@ -24,6 +24,8 @@ interface Listing {
   headers?: Record<string, string>
   /** Ends the search after so many pages, also when it has not found enough. */
   stop?(pages: number): boolean
+  /** For a list that takes only so many questions in a second. */
+  spaced?: AskHow['spaced']
 }
 interface Page<One> {
   value: One[]
@@ -31,13 +33,13 @@ interface Page<One> {
 }
 
 /** The entries of a list, page by page, until `enough` of them are there. `choose` says which of a page count. */
-export async function listed<One>(parts: Asks, path: string, enough: number, { values = {}, query = {}, page = 100, isSome = false, asFile, headers, stop }: Listing = {}, choose: (page: One[]) => One[] | Promise<One[]> = (page) => page): Promise<{ all: One[]; more: boolean; seen: number }> {
+export async function listed<One>(parts: Asks, path: string, enough: number, { values = {}, query = {}, page = 100, isSome = false, asFile, headers, stop, spaced }: Listing = {}, choose: (page: One[]) => One[] | Promise<One[]> = (page) => page): Promise<{ all: One[]; more: boolean; seen: number }> {
   const all: One[] = []
   let seen = 0
   let pages = 0
   for (let link: string | undefined; ; ) {
     const asked = valuesFor({ ...query, ...(page !== null && { $top: isSome ? page : Math.min(page, Math.max(enough, 1)) }) })
-    const answer = await parts.ask({ method: 'GET', path: link === undefined ? path : '/', ...(link === undefined && { query: asked.places }), ...(headers && { headers }) }, { ...values, ...asked.values }, { ...(link !== undefined && { link }), ...(asFile !== undefined && { asFile }) })
+    const answer = await parts.ask({ method: 'GET', path: link === undefined ? path : '/', ...(link === undefined && { query: asked.places }), ...(headers && { headers }) }, { ...values, ...asked.values }, { ...(link !== undefined && { link }), ...(asFile !== undefined && { asFile }), ...(spaced && { spaced }) })
     const { value, '@odata.nextLink': next } = (asFile === undefined ? answer.value : jsonIn(answer)) as unknown as Page<One>
     if (!Array.isArray(value)) throw new TypeError('This is no list.')
     if (value.length > 0) all.push(...(await choose(value)))

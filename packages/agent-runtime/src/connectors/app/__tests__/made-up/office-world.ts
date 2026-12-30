@@ -103,16 +103,19 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
     },
     /**
      * Does an action many times. Each time the line breaks for good at another of its requests, before it arrives or after it was done, and then the
-     * same action is asked for once more with the same key, as the gateway does it. `check` looks what is there in the end.
+     * same action is asked for once more with the same key, as the gateway does it. `check` looks what is there in the end. `pause`: so many
+     * milliseconds later, for a system that takes one request a second.
      */
-    async broken(action: string, setUp: () => Promise<JsonObject>, check: (output: any, where: string) => Promise<void> | void): Promise<number> {
+    async broken(action: string, setUp: () => Promise<JsonObject>, check: (output: any, where: string) => Promise<void> | void, pause = 0): Promise<number> {
       let runs = 0
       for (const isDone of [false, true]) {
         for (let at = 0; ; at++) {
           const kept = { ...settings }
           await fresh()
           Object.assign(settings, kept)
-          const { call, written } = callOf(action, await setUp())
+          const input = await setUp()
+          world.later(pause)
+          const { call, written } = callOf(action, input)
           let [passed, isBroken] = [0, false]
           onTheWay = async (_, send) => {
             if (!isBroken && passed++ < at) return send()
@@ -131,6 +134,7 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
             continue
           }
           if (first.kind === 'refused' || first.kind === 'done') throw new Error(`${where}: ${JSON.stringify(first)}`)
+          world.later(pause)
           const second = await connector.write({ ...call, memory: { ...call.memory!, known: written() } })
           if (second.kind !== 'done') throw new Error(`${where}: ${JSON.stringify(second)}`)
           await check(second.output, where)

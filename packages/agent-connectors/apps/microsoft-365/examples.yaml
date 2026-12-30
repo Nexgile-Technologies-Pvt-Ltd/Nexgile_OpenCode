@@ -2756,50 +2756,49 @@ actions:
         reach: people
         people: []
   read-file:
-    - input: {file: Invoices/2026/Offer Müller.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
-      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026/Offer%20M%C3%BCller.pdf}
+    - title: by its address
+      input: {address: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/4711.txt}
+      request: {method: GET, path: /shares/u!aHR0cHM6Ly9mYWJyaWthbS5zaGFyZXBvaW50LmNvbS9zaXRlcy9maW5hbmNlL1NoYXJlZCUyMERvY3VtZW50cy9JbnZvaWNlcy80NzExLnR4dA/driveItem}
       answer:
-        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
-        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=hDZA1Ikpxb3jqeALtdg8Ob6j&Translate=false&ApiVersion=2.0&tempauth=made-up
-        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
-        createdDateTime: 2027-03-22T09:00:00Z
-        eTag: '"{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
-        id: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
-        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
-        lastModifiedDateTime: 2027-03-22T09:00:00Z
-        name: Offer Müller.pdf
+        "@microsoft.graph.downloadUrl": "https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=nmcWtXHjQo9Sngcte_u0723E&Translate=false&ApiVersion=2.0&tempauth=made-up"
+        createdBy: {user: {email: owner@acme.test, id: cc5f0c98-a5ab-41db-a859-72afbf63b6c0, displayName: Olivia Owner}}
+        createdDateTime: "2027-03-22T09:00:00Z"
+        eTag: "\"{CA3BAD04-5A6F-4CEA-AB1F-1B395CACB6DE},1\""
+        id: "017WCYEDACTRVETXRBL7ZBCFVNQZOYAKJP"
+        lastModifiedBy: {user: {email: owner@acme.test, id: cc5f0c98-a5ab-41db-a859-72afbf63b6c0, displayName: Olivia Owner}}
+        lastModifiedDateTime: "2027-03-22T09:00:00Z"
+        name: "4711.txt"
         parentReference:
           driveType: documentLibrary
           driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
-          id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
-          name: "2026"
-          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026
-          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
-        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
-        cTag: '"c:{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
-        file: {mimeType: application/pdf}
-        size: 14
-      takes: [404]
+          id: "01MBHCGXLXDZPZYIRZIMIBQBIIT2G7NVX6"
+          name: Invoices
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+          siteId: "fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1"
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/4711.txt
+        cTag: "\"c:{CA3BAD04-5A6F-4CEA-AB1F-1B395CACB6DE},1\""
+        file: {mimeType: text/plain}
+        size: 12
       then:
         - request:
             method: GET
             path: /sites/finance/_layouts/15/download.aspx
-            query: {UniqueId: hDZA1Ikpxb3jqeALtdg8Ob6j, Translate: "false", ApiVersion: "2.0", tempauth: made-up}
-          answer: "%PDF-1.4 offer"
+            query: {UniqueId: nmcWtXHjQo9Sngcte_u0723E, Translate: "false", ApiVersion: "2.0", tempauth: made-up}
+          answer: Invoice 4711
       output:
-        file: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
-        name: Offer Müller.pdf
+        file: "017WCYEDACTRVETXRBL7ZBCFVNQZOYAKJP"
+        name: "4711.txt"
         kind: file
-        type: application/pdf
-        size: 14
-        path: Invoices/2026/Offer Müller.pdf
-        folder: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+        type: text/plain
+        size: 12
+        path: Invoices/4711.txt
+        folder: "01MBHCGXLXDZPZYIRZIMIBQBIIT2G7NVX6"
         library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
-        changedAt: 2027-03-22T09:00:00Z
-        changedBy: admin@acme.test
-        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
-        content: Offer Müller.pdf
-      kept: {Offer Müller.pdf: {type: application/pdf, text: "%PDF-1.4 offer"}}
+        changedAt: "2027-03-22T09:00:00Z"
+        changedBy: owner@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/4711.txt
+        content: "4711.txt"
+      kept: {"4711.txt": {type: text/plain, text: Invoice 4711}}
   make-folder:
     - input: {name: "2027", folder: Invoices, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
       request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices}
@@ -10201,33 +10200,55 @@ actions:
         channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
         subject: Month end
         text: "**Done**, [@Eddie](mention:editor@acme.test) & all"
+        call: channel
+        card: {title: March, facts: [{name: Open, value: "0"}], link: https://books.acme.test/march, linkTitle: Open the books}
+      agreed: {parts: [{title: Month end, text: "@Invoices\n\n**Done**, @Eddie Editor & all\n\n> March\n>\n> Open: 0"}]}
       request:
         method: GET
         path: /users
         query: {$filter: mail in ('editor@acme.test') or userPrincipalName in ('editor@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
       answer:
-        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users
-        value: [{id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, mail: editor@acme.test, userPrincipalName: editor@acme.test}]
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value: [{id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor, mail: editor@acme.test, userPrincipalName: editor@acme.test}]
       then:
+        - request:
+            method: GET
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2
+            query: {$select: "id,displayName"}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+            id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+            displayName: Invoices
         - request:
             method: POST
             path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages
             body:
-              body: {contentType: html, content: '<p><strong>Done</strong>, <at id="0">Eddie Editor</at> &amp; all</p>'}
+              body:
+                contentType: html
+                content: "<p><at id=\"1\">Invoices</at></p><p><strong>Done</strong>, <at id=\"0\">Eddie Editor</at> &amp; all</p><attachment id=\"card\"></attachment>"
               mentions:
                 - id: 0
                   mentionText: Eddie Editor
-                  mentioned: {user: {displayName: Eddie Editor, id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, userIdentityType: aadUser}}
+                  mentioned: {user: {displayName: Eddie Editor, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", userIdentityType: aadUser}}
+                - id: 1
+                  mentionText: Invoices
+                  mentioned: {conversation: {id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2", displayName: Invoices, conversationIdentityType: channel}}
+              attachments:
+                - id: card
+                  contentType: application/vnd.microsoft.card.adaptive
+                  contentUrl: null
+                  content: "{\"type\":\"AdaptiveCard\",\"$schema\":\"http://adaptivecards.io/schemas/adaptive-card.json\",\"version\":\"1.4\",\"body\":[{\"type\":\"TextBlock\",\"text\":\"March\",\"weight\":\"Bolder\",\"size\":\"Medium\",\"wrap\":true},{\"type\":\"FactSet\",\"facts\":[{\"title\":\"Open\",\"value\":\"0\"}]}],\"actions\":[{\"type\":\"Action.OpenUrl\",\"title\":\"Open the books\",\"url\":\"https://books.acme.test/march\"}]}"
+                  name: null
               subject: Month end
           status: 201
           answer:
-            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity
-            id: "1805706004000"
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+            id: "1806404401000"
             replyToId: null
-            etag: "1805706004000"
+            etag: "1806404401000"
             messageType: message
-            createdDateTime: 2027-03-22T09:00:04.000Z
-            lastModifiedDateTime: 2027-03-22T09:00:04.000Z
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
             lastEditedDateTime: null
             deletedDateTime: null
             subject: Month end
@@ -10235,8 +10256,8 @@ actions:
             chatId: null
             importance: normal
             locale: en-us
-            webUrl: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805706004000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805706004000&parentMessageId=1805706004000
-            channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: 19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
+            webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1806404401000"
+            channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
             policyViolation: null
             eventDetail: null
             from:
@@ -10244,36 +10265,133 @@ actions:
               device: null
               user:
                 "@odata.type": "#microsoft.graph.teamworkUserIdentity"
-                id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
+                id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
                 displayName: Mia Member
                 userIdentityType: aadUser
-            body: {contentType: html, content: '<p><strong>Done</strong>, <at id="0">Eddie Editor</at> &amp; all</p>'}
-            attachments: []
+            body:
+              contentType: html
+              content: "<p><at id=\"1\">Invoices</at></p><p><strong>Done</strong>, <at id=\"0\">Eddie Editor</at> &amp; all</p><attachment id=\"card\"></attachment>"
+            attachments:
+              - id: card
+                contentType: application/vnd.microsoft.card.adaptive
+                contentUrl: null
+                content: "{\"type\":\"AdaptiveCard\",\"$schema\":\"http://adaptivecards.io/schemas/adaptive-card.json\",\"version\":\"1.4\",\"body\":[{\"type\":\"TextBlock\",\"text\":\"March\",\"weight\":\"Bolder\",\"size\":\"Medium\",\"wrap\":true},{\"type\":\"FactSet\",\"facts\":[{\"title\":\"Open\",\"value\":\"0\"}]}],\"actions\":[{\"type\":\"Action.OpenUrl\",\"title\":\"Open the books\",\"url\":\"https://books.acme.test/march\"}]}"
+                name: null
             mentions:
-              - id: 0
-                mentionText: Eddie Editor
-                mentioned: {user: {displayName: Eddie Editor, id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, userIdentityType: aadUser}}
+              - {id: 0, mentionText: Eddie Editor, mentioned: {user: {displayName: Eddie Editor, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", userIdentityType: aadUser}}}
+              - id: 1
+                mentionText: Invoices
+                mentioned: {conversation: {id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2", displayName: Invoices, conversationIdentityType: channel}}
             reactions: []
+      written: {files: [], begunAt: "2027-03-30T11:00:01Z"}
       output:
-        message: "1805706004000"
+        message: "1806404401000"
         channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
         answerTo: null
-        writtenAt: 2027-03-22T09:00:04Z
-        link: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805706004000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805706004000&parentMessageId=1805706004000
-    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: "1805706004000", text: Thanks}
+        writtenBy: Mia Member
+        writtenAt: "2027-03-30T11:00:01Z"
+        text: "@Invoices\n\n**Done**, @Eddie Editor & all\n\n> March\n>\n> Open: 0"
+        files: []
+        link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1806404401000"
+    - input:
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        subject: Month end
+        text: "**Done**, [@Eddie](mention:editor@acme.test) & all"
+        call: channel
+        card: {title: March, facts: [{name: Open, value: "0"}], link: https://books.acme.test/march, linkTitle: Open the books}
+      known: {files: [], begunAt: "2027-03-30T11:00:01Z"}
+      agreed: {parts: [{title: Month end, text: "@Invoices\n\n**Done**, @Eddie Editor & all\n\n> March\n>\n> Open: 0"}]}
+      request:
+        method: GET
+        path: /users
+        query: {$filter: mail in ('editor@acme.test') or userPrincipalName in ('editor@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value: [{id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor, mail: editor@acme.test, userPrincipalName: editor@acme.test}]
+      then:
+        - request:
+            method: GET
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2
+            query: {$select: "id,displayName"}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+            id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+            displayName: Invoices
+        - request:
+            method: GET
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages
+            query: {$top: "50"}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+            "@odata.count": 1
+            value:
+              - id: "1806404401000"
+                replyToId: null
+                etag: "1806404401000"
+                messageType: message
+                createdDateTime: "2027-03-30T11:00:01.000Z"
+                lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
+                lastEditedDateTime: null
+                deletedDateTime: null
+                subject: Month end
+                summary: null
+                chatId: null
+                importance: normal
+                locale: en-us
+                webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1806404401000"
+                channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+                policyViolation: null
+                eventDetail: null
+                from:
+                  application: null
+                  device: null
+                  user:
+                    "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                    id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                    displayName: Mia Member
+                    userIdentityType: aadUser
+                body:
+                  contentType: html
+                  content: "<p><at id=\"1\">Invoices</at></p><p><strong>Done</strong>, <at id=\"0\">Eddie Editor</at> &amp; all</p><attachment id=\"card\"></attachment>"
+                attachments:
+                  - id: card
+                    contentType: application/vnd.microsoft.card.adaptive
+                    contentUrl: null
+                    content: "{\"type\":\"AdaptiveCard\",\"$schema\":\"http://adaptivecards.io/schemas/adaptive-card.json\",\"version\":\"1.4\",\"body\":[{\"type\":\"TextBlock\",\"text\":\"March\",\"weight\":\"Bolder\",\"size\":\"Medium\",\"wrap\":true},{\"type\":\"FactSet\",\"facts\":[{\"title\":\"Open\",\"value\":\"0\"}]}],\"actions\":[{\"type\":\"Action.OpenUrl\",\"title\":\"Open the books\",\"url\":\"https://books.acme.test/march\"}]}"
+                    name: null
+                mentions:
+                  - id: 0
+                    mentionText: Eddie Editor
+                    mentioned: {user: {displayName: Eddie Editor, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", userIdentityType: aadUser}}
+                  - id: 1
+                    mentionText: Invoices
+                    mentioned: {conversation: {id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2", displayName: Invoices, conversationIdentityType: channel}}
+                reactions: []
+      output:
+        message: "1806404401000"
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        answerTo: null
+        writtenBy: Mia Member
+        writtenAt: "2027-03-30T11:00:01Z"
+        text: "@Invoices\n\n**Done**, @Eddie Editor & all\n\n> March\n>\n> Open: 0"
+        files: []
+        link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1806404401000"
+  answer-in-thread:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", text: It goes back **today**.}
+      agreed: {parts: [{text: It goes back **today**.}]}
       request:
         method: POST
-        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805706004000/replies
-        body: {body: {contentType: html, content: <p>Thanks</p>}}
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/replies
+        body: {body: {contentType: html, content: "<p>It goes back <strong>today</strong>.</p>"}}
       status: 201
       answer:
-        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity
-        id: "1805706006000"
-        replyToId: "1805706004000"
-        etag: "1805706006000"
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1806404401000"
+        replyToId: "1805702700000"
+        etag: "1806404401000"
         messageType: message
-        createdDateTime: 2027-03-22T09:00:06.000Z
-        lastModifiedDateTime: 2027-03-22T09:00:06.000Z
+        createdDateTime: "2027-03-30T11:00:01.000Z"
+        lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
         lastEditedDateTime: null
         deletedDateTime: null
         subject: null
@@ -10281,80 +10399,164 @@ actions:
         chatId: null
         importance: normal
         locale: en-us
-        webUrl: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805706006000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805706006000&parentMessageId=1805706004000
-        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: 19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
         policyViolation: null
         eventDetail: null
         from:
           application: null
           device: null
-          user:
-            "@odata.type": "#microsoft.graph.teamworkUserIdentity"
-            id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
-            displayName: Mia Member
-            userIdentityType: aadUser
-        body: {contentType: html, content: <p>Thanks</p>}
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>It goes back <strong>today</strong>.</p>"}
         attachments: []
         mentions: []
         reactions: []
+      written: {files: [], begunAt: "2027-03-30T11:00:01Z"}
       output:
-        message: "1805706006000"
+        message: "1806404401000"
         channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
-        answerTo: "1805706004000"
-        writtenAt: 2027-03-22T09:00:06Z
-        link: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805706006000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805706006000&parentMessageId=1805706004000
-  write-in-chat:
-    - input: {person: editor@acme.test, text: The invoice is paid.}
+        answerTo: "1805702700000"
+        writtenBy: Mia Member
+        writtenAt: "2027-03-30T11:00:01Z"
+        text: It goes back **today**.
+        files: []
+        link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1805702700000"
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", text: It goes back **today**.}
+      known: {files: [], begunAt: "2027-03-30T11:00:01Z"}
+      agreed: {parts: [{text: It goes back **today**.}]}
       request:
         method: GET
-        path: /users
-        query: {$filter: mail in ('editor@acme.test') or userPrincipalName in ('editor@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/replies
+        query: {$top: "50"}
       answer:
-        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users
-        value: [{id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, mail: editor@acme.test, userPrincipalName: editor@acme.test}]
-      then:
-        - request:
-            method: POST
-            path: /chats
-            body:
-              chatType: oneOnOne
-              members:
-                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
-                  roles: [owner]
-                  user@odata.bind: https://graph.microsoft.com/v1.0/users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')
-                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
-                  roles: [owner]
-                  user@odata.bind: https://graph.microsoft.com/v1.0/users('030b79d1-b3b9-4769-a4de-9a1c328e31a6')
-          status: 201
-          answer:
-            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#chats/$entity
-            id: 19:030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500@unq.gbl.spaces
-            topic: null
-            createdDateTime: 2026-01-01T00:00:00Z
-            lastUpdatedDateTime: 2026-01-01T00:00:00.000Z
-            chatType: oneOnOne
-            webUrl: https://teams.microsoft.com/l/chat/19%3A030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500%40unq.gbl.spaces/0?tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
-            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
-          prepares: true
-          repeats: true
-        - request:
-            method: POST
-            path: /chats/19%3A030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500%40unq.gbl.spaces/messages
-            body: {body: {contentType: html, content: <p>The invoice is paid.</p>}}
-          status: 201
-          answer:
-            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#chats('19%3A030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500%40unq.gbl.spaces')/messages/$entity
-            id: "1805706008000"
-            replyToId: null
-            etag: "1805706008000"
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+        "@odata.count": 2
+        value:
+          - id: "1806404401000"
+            replyToId: "1805702700000"
+            etag: "1806404401000"
             messageType: message
-            createdDateTime: 2027-03-22T09:00:08.000Z
-            lastModifiedDateTime: 2027-03-22T09:00:08.000Z
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
             lastEditedDateTime: null
             deletedDateTime: null
             subject: null
             summary: null
-            chatId: 19:030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500@unq.gbl.spaces
+            chatId: null
+            importance: normal
+            locale: en-us
+            webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1805702700000"
+            channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+            policyViolation: null
+            eventDetail: null
+            from:
+              application: null
+              device: null
+              user:
+                "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                displayName: Mia Member
+                userIdentityType: aadUser
+            body: {contentType: html, content: "<p>It goes back <strong>today</strong>.</p>"}
+            attachments: []
+            mentions: []
+            reactions: []
+          - id: "1805702940000"
+            replyToId: "1805702700000"
+            etag: "1805702940000"
+            messageType: message
+            createdDateTime: "2027-03-22T08:09:00.000Z"
+            lastModifiedDateTime: "2027-03-22T08:09:00.000Z"
+            lastEditedDateTime: null
+            deletedDateTime: null
+            subject: null
+            summary: null
+            chatId: null
+            importance: normal
+            locale: en-us
+            webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702940000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702940000&parentMessageId=1805702700000"
+            channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+            policyViolation: null
+            eventDetail: null
+            from:
+              application: null
+              device: null
+              user:
+                "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                id: e2e1180f-2dfd-4465-adb8-2973c9976cab
+                displayName: Nora Nobody
+                userIdentityType: aadUser
+            body: {contentType: html, content: "<p>I send it back</p>"}
+            attachments: []
+            mentions: []
+            reactions: []
+      output:
+        message: "1806404401000"
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        answerTo: "1805702700000"
+        writtenBy: Mia Member
+        writtenAt: "2027-03-30T11:00:01Z"
+        text: It goes back **today**.
+        files: []
+        link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806404401000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806404401000&parentMessageId=1805702700000"
+  write-in-chat:
+    - input: {chat: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2", text: "Yes, today"}
+      request: {method: POST, path: /chats/19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2/messages, body: {body: {contentType: html, content: "<p>Yes, today</p>"}}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#chats('19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2')/messages/$entity"
+        id: "1806404401000"
+        replyToId: null
+        etag: "1806404401000"
+        messageType: message
+        createdDateTime: "2027-03-30T11:00:01.000Z"
+        lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
+        lastEditedDateTime: null
+        deletedDateTime: null
+        subject: null
+        summary: null
+        chatId: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2"
+        importance: normal
+        locale: en-us
+        webUrl: null
+        channelIdentity: null
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Yes, today</p>"}
+        attachments: []
+        mentions: []
+        reactions: []
+      written: {files: [], begunAt: "2027-03-30T11:00:01Z"}
+      output:
+        message: "1806404401000"
+        chat: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2"
+        writtenBy: Mia Member
+        writtenAt: "2027-03-30T11:00:01Z"
+        text: "Yes, today"
+        files: []
+        link: "https://teams.microsoft.com/l/message/19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2/1806404401000?context=%7B%22contextType%22%3A%22chat%22%7D"
+    - input: {chat: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2", text: "Yes, today"}
+      known: {files: [], begunAt: "2027-03-30T11:00:01Z"}
+      request: {method: GET, path: /chats/19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2/messages, query: {$top: "50"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#chats('19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2')/messages"
+        "@odata.count": 1
+        value:
+          - id: "1806404401000"
+            replyToId: null
+            etag: "1806404401000"
+            messageType: message
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
+            lastEditedDateTime: null
+            deletedDateTime: null
+            subject: null
+            summary: null
+            chatId: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2"
             importance: normal
             locale: en-us
             webUrl: null
@@ -10366,60 +10568,1625 @@ actions:
               device: null
               user:
                 "@odata.type": "#microsoft.graph.teamworkUserIdentity"
-                id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
+                id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
                 displayName: Mia Member
                 userIdentityType: aadUser
-            body: {contentType: html, content: <p>The invoice is paid.</p>}
+            body: {contentType: html, content: "<p>Yes, today</p>"}
             attachments: []
             mentions: []
             reactions: []
       output:
-        message: "1805706008000"
-        chat: 19:030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500@unq.gbl.spaces
-        writtenAt: 2027-03-22T09:00:08Z
-        link: null
-    - input: {chat: 19:030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500@unq.gbl.spaces, text: And *filed*.}
-      request:
-        method: POST
-        path: /chats/19%3A030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500%40unq.gbl.spaces/messages
-        body: {body: {contentType: html, content: <p>And <em>filed</em>.</p>}}
-      status: 201
+        message: "1806404401000"
+        chat: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2"
+        writtenBy: Mia Member
+        writtenAt: "2027-03-30T11:00:01Z"
+        text: "Yes, today"
+        files: []
+        link: "https://teams.microsoft.com/l/message/19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2/1806404401000?context=%7B%22contextType%22%3A%22chat%22%7D"
+  change-message:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", text: Paid on **Tuesday**}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
       answer:
-        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#chats('19%3A030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500%40unq.gbl.spaces')/messages/$entity
-        id: "1805706010000"
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
         replyToId: null
-        etag: "1805706010000"
+        etag: "1805702700000"
         messageType: message
-        createdDateTime: 2027-03-22T09:00:10.000Z
-        lastModifiedDateTime: 2027-03-22T09:00:10.000Z
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-22T08:05:00.000Z"
         lastEditedDateTime: null
         deletedDateTime: null
         subject: null
         summary: null
-        chatId: 19:030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500@unq.gbl.spaces
+        chatId: null
         importance: normal
         locale: en-us
-        webUrl: null
-        channelIdentity: null
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
         policyViolation: null
         eventDetail: null
         from:
           application: null
           device: null
-          user:
-            "@odata.type": "#microsoft.graph.teamworkUserIdentity"
-            id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
-            displayName: Mia Member
-            userIdentityType: aadUser
-        body: {contentType: html, content: <p>And <em>filed</em>.</p>}
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Paid on <strong>Monday</strong></p>"}
+        attachments: []
+        mentions: []
+        reactions: []
+      then:
+        - request:
+            method: PATCH
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000
+            body: {body: {contentType: html, content: "<p>Paid on <strong>Tuesday</strong></p>"}}
+          status: 204
+          repeats: true
+      written: {before: Paid on **Monday**}
+      output:
+        message: "1805702700000"
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        answerTo: null
+        before: Paid on **Monday**
+        now: Paid on **Tuesday**
+        link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", text: Paid on **Tuesday**}
+      known: {before: Paid on **Monday**}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1806404401000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
+        lastEditedDateTime: "2027-03-30T11:00:01.000Z"
+        deletedDateTime: null
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Paid on <strong>Tuesday</strong></p>"}
         attachments: []
         mentions: []
         reactions: []
       output:
-        message: "1805706010000"
-        chat: 19:030b79d1-b3b9-4769-a4de-9a1c328e31a6_61533a9f-ced7-4f1b-a36d-8f0ce14f5500@unq.gbl.spaces
-        writtenAt: 2027-03-22T09:00:10Z
-        link: null
+        message: "1805702700000"
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        answerTo: null
+        before: Paid on **Monday**
+        now: Paid on **Tuesday**
+        link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+  put-message-back:
+    - input:
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        message: "1805702700000"
+        before: Paid on **Tuesday**
+        now: Paid on **Monday**
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1805702700000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-22T08:05:00.000Z"
+        lastEditedDateTime: null
+        deletedDateTime: null
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Paid on <strong>Monday</strong></p>"}
+        attachments: []
+        mentions: []
+        reactions: []
+      then:
+        - request:
+            method: PATCH
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000
+            body: {body: {contentType: html, content: "<p>Paid on <strong>Tuesday</strong></p>"}}
+          status: 204
+          repeats: true
+      written: {before: Paid on **Monday**}
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null}
+    - input:
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        message: "1805702700000"
+        before: Paid on **Tuesday**
+        now: Paid on **Monday**
+      known: {before: Paid on **Monday**}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1806404401000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
+        lastEditedDateTime: "2027-03-30T11:00:01.000Z"
+        deletedDateTime: null
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Paid on <strong>Tuesday</strong></p>"}
+        attachments: []
+        mentions: []
+        reactions: []
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null}
+  take-message-back:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000"}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1805702700000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-22T08:05:00.000Z"
+        lastEditedDateTime: null
+        deletedDateTime: null
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Paid on <strong>Monday</strong></p>"}
+        attachments: []
+        mentions: []
+        reactions: []
+      then:
+        - request:
+            method: POST
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/softDelete
+          status: 204
+          repeats: true
+      written: {begun: true}
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null}
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000"}
+      known: {begun: true}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1806404401000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
+        lastEditedDateTime: null
+        deletedDateTime: "2027-03-30T11:00:01.000Z"
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: ""}
+        attachments: []
+        mentions: []
+        reactions: []
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null}
+  bring-message-back:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000"}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1805706000000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-22T09:00:00.000Z"
+        lastEditedDateTime: null
+        deletedDateTime: "2027-03-22T09:00:00.000Z"
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: ""}
+        attachments: []
+        mentions: []
+        reactions: []
+      then:
+        - request:
+            method: POST
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/undoSoftDelete
+          status: 204
+          repeats: true
+      written: {begun: true}
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null}
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000"}
+      known: {begun: true}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1806404401000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-30T11:00:01.000Z"
+        lastEditedDateTime: null
+        deletedDateTime: null
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Paid on <strong>Monday</strong></p>"}
+        attachments: []
+        mentions: []
+        reactions: []
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null}
+  react-to-message:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", sign: "👍"}
+      request:
+        method: POST
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/setReaction
+        body: {reactionType: "👍"}
+      status: 204
+      repeats: true
+      written: {begun: true}
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null, sign: "👍"}
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", sign: "👍"}
+      known: {begun: true}
+      request:
+        method: POST
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/setReaction
+        body: {reactionType: "👍"}
+      status: 204
+      repeats: true
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null, sign: "👍"}
+  take-reaction-back:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", sign: "👍"}
+      request:
+        method: POST
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/unsetReaction
+        body: {reactionType: "👍"}
+      status: 204
+      repeats: true
+      written: {begun: true}
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null, sign: "👍"}
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000", sign: "👍"}
+      known: {begun: true}
+      request:
+        method: POST
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/unsetReaction
+        body: {reactionType: "👍"}
+      status: 400
+      answer:
+        error:
+          code: BadRequest
+          message: This person has not set this reaction.
+          innerError: {date: "2027-03-30T11:00:11", request-id: d86bc1e0-ab3c-47a1-ad71-7a0198a10412, client-request-id: d86bc1e0-ab3c-47a1-ad71-7a0198a10412}
+      repeats: true
+      takes: [400]
+      output: {message: "1805702700000", channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, answerTo: null, sign: "👍"}
+  make-team:
+    - input: {name: Adatum, about: Everything about Adatum, firstChannel: Orders}
+      request: {method: GET, path: /me/joinedTeams}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams"
+        value:
+          - id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+            createdDateTime: null
+            displayName: Finance
+            description: Finance
+            internalId: null
+            classification: null
+            specialization: null
+            visibility: null
+            webUrl: null
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+          - id: "29ffcb98-1f8b-482e-ab20-9aaa17f1cef5"
+            createdDateTime: null
+            displayName: Everybody
+            description: Everybody
+            internalId: null
+            classification: null
+            specialization: null
+            visibility: null
+            webUrl: null
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+      then:
+        - request:
+            method: POST
+            path: /teams
+            body:
+              "template@odata.bind": https://graph.microsoft.com/v1.0/teamsTemplates('standard')
+              displayName: Adatum
+              description: Everything about Adatum
+              visibility: private
+              firstChannelName: Orders
+          status: 202
+          headers:
+            content-location: /teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')
+            location: /teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')/operations('9f1f4809-821f-44e6-99c5-5a9840c87e5f')
+        - request: {method: GET, path: /teams/afcb2dba-64d7-48f1-a5b4-b396830099e1/operations/9f1f4809-821f-44e6-99c5-5a9840c87e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')/operations/$entity"
+            id: "9f1f4809-821f-44e6-99c5-5a9840c87e5f"
+            operationType: createTeam
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            status: succeeded
+            lastActionDateTime: "2027-03-30T11:00:01.000Z"
+            attemptsCount: 1
+            targetResourceId: afcb2dba-64d7-48f1-a5b4-b396830099e1
+            targetResourceLocation: /teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')
+            Value: "{\"apps\":[],\"channels\":[],\"WorkflowId\":\"made-up\"}"
+            error: null
+          takes: [404]
+        - request: {method: GET, path: /teams/afcb2dba-64d7-48f1-a5b4-b396830099e1}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+            id: afcb2dba-64d7-48f1-a5b4-b396830099e1
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            displayName: Adatum
+            description: Everything about Adatum
+            internalId: "19:8d8eb59b7a0a4359820b9ce1e82ac7dd@thread.tacv2"
+            classification: null
+            specialization: none
+            visibility: private
+            webUrl: "https://teams.microsoft.com/l/team/19%3A8d8eb59b7a0a4359820b9ce1e82ac7dd%40thread.tacv2/conversations?groupId=afcb2dba-64d7-48f1-a5b4-b396830099e1&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            memberSettings:
+              allowCreateUpdateChannels: true
+              allowCreatePrivateChannels: true
+              allowDeleteChannels: true
+              allowAddRemoveApps: true
+              allowCreateUpdateRemoveTabs: true
+              allowCreateUpdateRemoveConnectors: true
+            guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+            messagingSettings:
+              allowUserEditMessages: true
+              allowUserDeleteMessages: true
+              allowOwnerDeleteMessages: true
+              allowTeamMentions: true
+              allowChannelMentions: true
+            funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+            summary: {ownersCount: 1, membersCount: 0, guestsCount: 0}
+      written:
+        others: []
+        begunAt: "2027-03-30T11:00:01Z"
+        team: afcb2dba-64d7-48f1-a5b4-b396830099e1
+        location: /teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')/operations('9f1f4809-821f-44e6-99c5-5a9840c87e5f')
+      output:
+        team: afcb2dba-64d7-48f1-a5b4-b396830099e1
+        name: Adatum
+        isPublic: false
+        link: "https://teams.microsoft.com/l/team/19%3A8d8eb59b7a0a4359820b9ce1e82ac7dd%40thread.tacv2/conversations?groupId=afcb2dba-64d7-48f1-a5b4-b396830099e1&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+    - input: {name: Adatum, about: Everything about Adatum, firstChannel: Orders}
+      known:
+        others: []
+        begunAt: "2027-03-30T11:00:01Z"
+        team: afcb2dba-64d7-48f1-a5b4-b396830099e1
+        location: /teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')/operations('9f1f4809-821f-44e6-99c5-5a9840c87e5f')
+      request: {method: GET, path: /teams/afcb2dba-64d7-48f1-a5b4-b396830099e1/operations/9f1f4809-821f-44e6-99c5-5a9840c87e5f}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')/operations/$entity"
+        id: "9f1f4809-821f-44e6-99c5-5a9840c87e5f"
+        operationType: createTeam
+        createdDateTime: "2027-03-30T11:00:01.000Z"
+        status: succeeded
+        lastActionDateTime: "2027-03-30T11:00:11.000Z"
+        attemptsCount: 1
+        targetResourceId: afcb2dba-64d7-48f1-a5b4-b396830099e1
+        targetResourceLocation: /teams('afcb2dba-64d7-48f1-a5b4-b396830099e1')
+        Value: "{\"apps\":[],\"channels\":[],\"WorkflowId\":\"made-up\"}"
+        error: null
+      takes: [404]
+      then:
+        - request: {method: GET, path: /teams/afcb2dba-64d7-48f1-a5b4-b396830099e1}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+            id: afcb2dba-64d7-48f1-a5b4-b396830099e1
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            displayName: Adatum
+            description: Everything about Adatum
+            internalId: "19:8d8eb59b7a0a4359820b9ce1e82ac7dd@thread.tacv2"
+            classification: null
+            specialization: none
+            visibility: private
+            webUrl: "https://teams.microsoft.com/l/team/19%3A8d8eb59b7a0a4359820b9ce1e82ac7dd%40thread.tacv2/conversations?groupId=afcb2dba-64d7-48f1-a5b4-b396830099e1&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            memberSettings:
+              allowCreateUpdateChannels: true
+              allowCreatePrivateChannels: true
+              allowDeleteChannels: true
+              allowAddRemoveApps: true
+              allowCreateUpdateRemoveTabs: true
+              allowCreateUpdateRemoveConnectors: true
+            guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+            messagingSettings:
+              allowUserEditMessages: true
+              allowUserDeleteMessages: true
+              allowOwnerDeleteMessages: true
+              allowTeamMentions: true
+              allowChannelMentions: true
+            funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+            summary: {ownersCount: 1, membersCount: 0, guestsCount: 0}
+      output:
+        team: afcb2dba-64d7-48f1-a5b4-b396830099e1
+        name: Adatum
+        isPublic: false
+        link: "https://teams.microsoft.com/l/team/19%3A8d8eb59b7a0a4359820b9ce1e82ac7dd%40thread.tacv2/conversations?groupId=afcb2dba-64d7-48f1-a5b4-b396830099e1&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+  change-team:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, about: Invoices and month end, may: {guestsMakeChannels: false, membersMakeChannels: false}}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Finance
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: false
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      then:
+        - request:
+            method: PATCH
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+            body: {description: Invoices and month end, memberSettings: {allowCreateUpdateChannels: false}, guestSettings: {allowCreateUpdateChannels: false}}
+          status: 204
+          repeats: true
+      written: {before: {about: Finance, may: {membersMakeChannels: true, guestsMakeChannels: false}}}
+      output:
+        team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        before: {about: Finance, may: {membersMakeChannels: true, guestsMakeChannels: false}}
+        now: {about: Invoices and month end, may: {membersMakeChannels: false, guestsMakeChannels: false}}
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, about: Invoices and month end, may: {guestsMakeChannels: false, membersMakeChannels: false}}
+      known: {before: {about: Finance, may: {membersMakeChannels: true, guestsMakeChannels: false}}}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Invoices and month end
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: false
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: false
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      output:
+        team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        before: {about: Finance, may: {membersMakeChannels: true, guestsMakeChannels: false}}
+        now: {about: Invoices and month end, may: {membersMakeChannels: false, guestsMakeChannels: false}}
+  put-team-back:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, before: {about: Money}, now: {about: Finance}}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Finance
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: false
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      then: [{request: {method: PATCH, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, body: {description: Money}}, status: 204, repeats: true}]
+      written: {before: {about: Finance}}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, before: {about: Money}, now: {about: Finance}}
+      known: {before: {about: Finance}}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Money
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: false
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+  archive-team:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      agreed: {parts: [{title: Finance, text: Finance, raw: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}}], records: 1}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Finance
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: false
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      then:
+        - request: {method: POST, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/archive, body: {shouldSetSpoSiteReadOnlyForMembers: false}}
+          status: 202
+          headers:
+            content-location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')
+            location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations('a1f5466d-222d-4e7a-90fb-870868ed1cc3')
+          repeats: true
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/operations/a1f5466d-222d-4e7a-90fb-870868ed1cc3}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations/$entity"
+            id: a1f5466d-222d-4e7a-90fb-870868ed1cc3
+            operationType: archiveTeam
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            status: succeeded
+            lastActionDateTime: "2027-03-30T11:00:01.000Z"
+            attemptsCount: 1
+            targetResourceId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+            targetResourceLocation: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')
+            Value: "{\"apps\":[],\"channels\":[],\"WorkflowId\":\"made-up\"}"
+            error: null
+          takes: [404]
+      written: {location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations('a1f5466d-222d-4e7a-90fb-870868ed1cc3')}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, name: Finance}
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      known: {location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations('a1f5466d-222d-4e7a-90fb-870868ed1cc3')}
+      agreed: {parts: [{title: Finance, text: Finance, raw: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}}], records: 1}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Finance
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: true
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, name: Finance}
+  bring-team-back:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Finance
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: true
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      then:
+        - request: {method: POST, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/unarchive}
+          status: 202
+          headers:
+            content-location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')
+            location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations('250af845-1706-4922-a223-f02cefff037c')
+          repeats: true
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/operations/250af845-1706-4922-a223-f02cefff037c}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations/$entity"
+            id: "250af845-1706-4922-a223-f02cefff037c"
+            operationType: unarchiveTeam
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            status: succeeded
+            lastActionDateTime: "2027-03-30T11:00:01.000Z"
+            attemptsCount: 1
+            targetResourceId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+            targetResourceLocation: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')
+            Value: "{\"apps\":[],\"channels\":[],\"WorkflowId\":\"made-up\"}"
+            error: null
+          takes: [404]
+      written: {location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations('250af845-1706-4922-a223-f02cefff037c')}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, name: Finance}
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      known: {location: /teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/operations('250af845-1706-4922-a223-f02cefff037c')}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Finance
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: false
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, name: Finance}
+  make-channel:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, name: Northwind, about: The new customer}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#channels"
+        value:
+          - id: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+            createdDateTime: "2026-01-01T00:00:00.000Z"
+            displayName: General
+            description: null
+            isFavoriteByDefault: null
+            email: ""
+            membershipType: standard
+            isArchived: false
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            webUrl: "https://teams.microsoft.com/l/channel/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/General?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            layoutType: post
+          - id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+            createdDateTime: "2026-01-01T00:00:00.000Z"
+            displayName: Invoices
+            description: null
+            isFavoriteByDefault: null
+            email: ""
+            membershipType: standard
+            isArchived: false
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Invoices?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            layoutType: post
+      then:
+        - request:
+            method: POST
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels
+            body: {displayName: Northwind, membershipType: standard, description: The new customer}
+          status: 201
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+            id: "19:13715a35d0854f7583820e79b4e4943f@thread.tacv2"
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            displayName: Northwind
+            description: The new customer
+            isFavoriteByDefault: null
+            email: ""
+            membershipType: standard
+            isArchived: false
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            webUrl: "https://teams.microsoft.com/l/channel/19%3A13715a35d0854f7583820e79b4e4943f%40thread.tacv2/Northwind?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            layoutType: post
+      written: {begunAt: "2027-03-30T11:00:01Z"}
+      output:
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13715a35d0854f7583820e79b4e4943f@thread.tacv2
+        name: Northwind
+        kind: open
+        about: The new customer
+        link: "https://teams.microsoft.com/l/channel/19%3A13715a35d0854f7583820e79b4e4943f%40thread.tacv2/Northwind?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, name: Northwind, about: The new customer}
+      known: {begunAt: "2027-03-30T11:00:01Z"}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#channels"
+        value:
+          - id: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+            createdDateTime: "2026-01-01T00:00:00.000Z"
+            displayName: General
+            description: null
+            isFavoriteByDefault: null
+            email: ""
+            membershipType: standard
+            isArchived: false
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            webUrl: "https://teams.microsoft.com/l/channel/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/General?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            layoutType: post
+          - id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+            createdDateTime: "2026-01-01T00:00:00.000Z"
+            displayName: Invoices
+            description: null
+            isFavoriteByDefault: null
+            email: ""
+            membershipType: standard
+            isArchived: false
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Invoices?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            layoutType: post
+          - id: "19:13715a35d0854f7583820e79b4e4943f@thread.tacv2"
+            createdDateTime: "2027-03-30T11:00:01.000Z"
+            displayName: Northwind
+            description: The new customer
+            isFavoriteByDefault: null
+            email: ""
+            membershipType: standard
+            isArchived: false
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            webUrl: "https://teams.microsoft.com/l/channel/19%3A13715a35d0854f7583820e79b4e4943f%40thread.tacv2/Northwind?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            layoutType: post
+      output:
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13715a35d0854f7583820e79b4e4943f@thread.tacv2
+        name: Northwind
+        kind: open
+        about: The new customer
+        link: "https://teams.microsoft.com/l/channel/19%3A13715a35d0854f7583820e79b4e4943f%40thread.tacv2/Northwind?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+  change-channel:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, name: Bills}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+        id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Invoices
+        description: null
+        isFavoriteByDefault: null
+        email: ""
+        membershipType: standard
+        isArchived: false
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Invoices?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        layoutType: post
+      then:
+        - request:
+            method: PATCH
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2
+            body: {displayName: Bills}
+          status: 204
+          repeats: true
+      written: {before: {name: Invoices}}
+      output: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, before: {name: Invoices}, now: {name: Bills}}
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, name: Bills}
+      known: {before: {name: Invoices}}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+        id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Bills
+        description: null
+        isFavoriteByDefault: null
+        email: ""
+        membershipType: standard
+        isArchived: false
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Bills?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        layoutType: post
+      output: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, before: {name: Invoices}, now: {name: Bills}}
+  put-channel-back:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, before: {name: Bills}, now: {name: Invoices}}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+        id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Invoices
+        description: null
+        isFavoriteByDefault: null
+        email: ""
+        membershipType: standard
+        isArchived: false
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Invoices?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        layoutType: post
+      then:
+        - request:
+            method: PATCH
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2
+            body: {displayName: Bills}
+          status: 204
+          repeats: true
+      written: {before: {name: Invoices}}
+      output: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, before: {name: Bills}, now: {name: Invoices}}
+      known: {before: {name: Invoices}}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+        id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Bills
+        description: null
+        isFavoriteByDefault: null
+        email: ""
+        membershipType: standard
+        isArchived: false
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Bills?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        layoutType: post
+      output: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
+  delete-channel:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
+      agreed:
+        parts: [{title: Invoices, raw: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}}]
+        records: 1
+        facts: [{kind: stands_in, value: Finance}]
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels/$entity"
+        id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Invoices
+        description: null
+        isFavoriteByDefault: null
+        email: ""
+        membershipType: standard
+        isArchived: false
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Invoices?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        layoutType: post
+      then:
+        - request: {method: DELETE, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2}
+          status: 204
+          repeats: true
+          takes: [404]
+      written: {name: Invoices}
+      output: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, name: Invoices}
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
+      known: {name: Invoices}
+      agreed:
+        parts: [{title: Invoices, raw: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}}]
+        records: 1
+        facts: [{kind: stands_in, value: Finance}]
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2}
+      status: 404
+      answer:
+        error:
+          code: NotFound
+          message: "NotFound: the channel is not in this team."
+          innerError: {date: "2027-03-30T11:00:11", request-id: "4cebf662-5ef5-41ea-bcb5-94e9312a2a60", client-request-id: "4cebf662-5ef5-41ea-bcb5-94e9312a2a60"}
+      takes: [404]
+      output: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, name: Invoices}
+  make-chat:
+    - input: {people: [editor@acme.test, admin@acme.test], name: Audit}
+      request:
+        method: GET
+        path: /users
+        query:
+          $filter: "mail in ('editor@acme.test','admin@acme.test') or userPrincipalName in ('editor@acme.test','admin@acme.test')"
+          $select: "id,displayName,mail,userPrincipalName"
+          $top: "30"
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value:
+          - {id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin, mail: admin@acme.test, userPrincipalName: admin@acme.test}
+          - {id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor, mail: editor@acme.test, userPrincipalName: editor@acme.test}
+      then:
+        - request:
+            method: POST
+            path: /chats
+            body:
+              chatType: group
+              topic: Audit
+              members:
+                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                  roles: [owner]
+                  "user@odata.bind": https://graph.microsoft.com/v1.0/users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')
+                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                  roles: [owner]
+                  "user@odata.bind": https://graph.microsoft.com/v1.0/users('030b79d1-b3b9-4769-a4de-9a1c328e31a6')
+                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                  roles: [owner]
+                  "user@odata.bind": https://graph.microsoft.com/v1.0/users('a0f5274e-4870-44dd-a359-5b4962028b43')
+          status: 201
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#chats/$entity"
+            id: "19:e09d8c9ced89421586fc4cac491546c3@thread.v2"
+            topic: Audit
+            createdDateTime: "2026-01-01T00:00:00.000Z"
+            lastUpdatedDateTime: "2026-01-01T00:00:00.000Z"
+            chatType: group
+            webUrl: "https://teams.microsoft.com/l/chat/19%3Ae09d8c9ced89421586fc4cac491546c3%40thread.v2/0?tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            onlineMeetingInfo: null
+            viewpoint: null
+            isHiddenForAllMembers: false
+      written: {begunAt: "2027-03-30T11:00:01Z"}
+      output: {chat: "19:e09d8c9ced89421586fc4cac491546c3@thread.v2", name: Audit, people: [editor@acme.test, admin@acme.test]}
+    - input: {people: [editor@acme.test, admin@acme.test], name: Audit}
+      known: {begunAt: "2027-03-30T11:00:01Z"}
+      request:
+        method: GET
+        path: /users
+        query:
+          $filter: "mail in ('editor@acme.test','admin@acme.test') or userPrincipalName in ('editor@acme.test','admin@acme.test')"
+          $select: "id,displayName,mail,userPrincipalName"
+          $top: "30"
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value:
+          - {id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin, mail: admin@acme.test, userPrincipalName: admin@acme.test}
+          - {id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor, mail: editor@acme.test, userPrincipalName: editor@acme.test}
+      then:
+        - request: {method: GET, path: /me/chats, query: {$expand: members, $top: "50"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#chats"
+            value:
+              - id: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2"
+                topic: Refunds
+                createdDateTime: "2026-01-01T00:00:00.000Z"
+                lastUpdatedDateTime: "2026-01-01T00:00:00.000Z"
+                chatType: group
+                webUrl: "https://teams.microsoft.com/l/chat/19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2/0?tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                onlineMeetingInfo: null
+                viewpoint: null
+                isHiddenForAllMembers: false
+                members:
+                  - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                    id: MTk6YmRjYTk2NjM1ZWIzZWVjZDEyM2QxYzZjNGIxMjQ2ZDdAdGhyZWFkLnYyL2NjNWYwYzk4LWE1YWItNDFkYi1hODU5LTcyYWZiZjYzYjZjMA==
+                    roles: [owner]
+                    displayName: Olivia Owner
+                    userId: cc5f0c98-a5ab-41db-a859-72afbf63b6c0
+                    email: owner@acme.test
+                    tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                    visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+                  - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                    id: MTk6YmRjYTk2NjM1ZWIzZWVjZDEyM2QxYzZjNGIxMjQ2ZDdAdGhyZWFkLnYyLzAzMGI3OWQxLWIzYjktNDc2OS1hNGRlLTlhMWMzMjhlMzFhNg==
+                    roles: [owner]
+                    displayName: Eddie Editor
+                    userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                    email: editor@acme.test
+                    tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                    visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+                  - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                    id: MTk6YmRjYTk2NjM1ZWIzZWVjZDEyM2QxYzZjNGIxMjQ2ZDdAdGhyZWFkLnYyLzYxNTMzYTlmLWNlZDctNGYxYi1hMzZkLThmMGNlMTRmNTUwMA==
+                    roles: [owner]
+                    displayName: Mia Member
+                    userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                    email: member@acme.test
+                    tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                    visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+                  - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                    id: MTk6YmRjYTk2NjM1ZWIzZWVjZDEyM2QxYzZjNGIxMjQ2ZDdAdGhyZWFkLnYyL2UyZTExODBmLTJkZmQtNDQ2NS1hZGI4LTI5NzNjOTk3NmNhYg==
+                    roles: [owner]
+                    displayName: Nora Nobody
+                    userId: e2e1180f-2dfd-4465-adb8-2973c9976cab
+                    email: nora@acme.test
+                    tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                    visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - id: "19:e09d8c9ced89421586fc4cac491546c3@thread.v2"
+                topic: Audit
+                createdDateTime: "2026-01-01T00:00:00.000Z"
+                lastUpdatedDateTime: "2026-01-01T00:00:00.000Z"
+                chatType: group
+                webUrl: "https://teams.microsoft.com/l/chat/19%3Ae09d8c9ced89421586fc4cac491546c3%40thread.v2/0?tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                onlineMeetingInfo: null
+                viewpoint: null
+                isHiddenForAllMembers: false
+                members:
+                  - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                    id: MTk6ZTA5ZDhjOWNlZDg5NDIxNTg2ZmM0Y2FjNDkxNTQ2YzNAdGhyZWFkLnYyLzYxNTMzYTlmLWNlZDctNGYxYi1hMzZkLThmMGNlMTRmNTUwMA==
+                    roles: [owner]
+                    displayName: Mia Member
+                    userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                    email: member@acme.test
+                    tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                    visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+                  - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                    id: MTk6ZTA5ZDhjOWNlZDg5NDIxNTg2ZmM0Y2FjNDkxNTQ2YzNAdGhyZWFkLnYyLzAzMGI3OWQxLWIzYjktNDc2OS1hNGRlLTlhMWMzMjhlMzFhNg==
+                    roles: [owner]
+                    displayName: Eddie Editor
+                    userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                    email: editor@acme.test
+                    tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                    visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+                  - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                    id: MTk6ZTA5ZDhjOWNlZDg5NDIxNTg2ZmM0Y2FjNDkxNTQ2YzNAdGhyZWFkLnYyL2EwZjUyNzRlLTQ4NzAtNDRkZC1hMzU5LTViNDk2MjAyOGI0Mw==
+                    roles: [owner]
+                    displayName: Adam Admin
+                    userId: a0f5274e-4870-44dd-a359-5b4962028b43
+                    email: admin@acme.test
+                    tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                    visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+        - request:
+            method: POST
+            path: /chats
+            body:
+              chatType: group
+              topic: Audit
+              members:
+                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                  roles: [owner]
+                  "user@odata.bind": https://graph.microsoft.com/v1.0/users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')
+                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                  roles: [owner]
+                  "user@odata.bind": https://graph.microsoft.com/v1.0/users('030b79d1-b3b9-4769-a4de-9a1c328e31a6')
+                - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                  roles: [owner]
+                  "user@odata.bind": https://graph.microsoft.com/v1.0/users('a0f5274e-4870-44dd-a359-5b4962028b43')
+          status: 201
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#chats/$entity"
+            id: "19:7bc2e1c98342491fad001c47d4d7e87f@thread.v2"
+            topic: Audit
+            createdDateTime: "2026-01-01T00:00:00.000Z"
+            lastUpdatedDateTime: "2026-01-01T00:00:00.000Z"
+            chatType: group
+            webUrl: "https://teams.microsoft.com/l/chat/19%3A7bc2e1c98342491fad001c47d4d7e87f%40thread.v2/0?tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            onlineMeetingInfo: null
+            viewpoint: null
+            isHiddenForAllMembers: false
+      output: {chat: "19:7bc2e1c98342491fad001c47d4d7e87f@thread.v2", name: Audit, people: [editor@acme.test, admin@acme.test]}
+  add-member:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: nora@acme.test}
+      agreed: {parts: [{to: "Nora Nobody, nora@acme.test", raw: {person: e2e1180f-2dfd-4465-adb8-2973c9976cab}}], people: 1, facts: [{kind: stands_in, value: Finance}]}
+      request:
+        method: GET
+        path: /users
+        query: {$filter: mail in ('nora@acme.test') or userPrincipalName in ('nora@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value: [{id: e2e1180f-2dfd-4465-adb8-2973c9976cab, displayName: Nora Nobody, mail: nora@acme.test, userPrincipalName: nora@acme.test}]
+      then:
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members, query: {$top: "999"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#members"
+            value:
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNjYzVmMGM5OC1hNWFiLTQxZGItYTg1OS03MmFmYmY2M2I2YzA=
+                roles: [owner]
+                displayName: Olivia Owner
+                userId: cc5f0c98-a5ab-41db-a859-72afbf63b6c0
+                email: owner@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNhMGY1Mjc0ZS00ODcwLTQ0ZGQtYTM1OS01YjQ5NjIwMjhiNDM=
+                roles: [owner]
+                displayName: Adam Admin
+                userId: a0f5274e-4870-44dd-a359-5b4962028b43
+                email: admin@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMzBiNzlkMS1iM2I5LTQ3NjktYTRkZS05YTFjMzI4ZTMxYTY=
+                roles: []
+                displayName: Eddie Editor
+                userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                email: editor@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyM2MTUzM2E5Zi1jZWQ3LTRmMWItYTM2ZC04ZjBjZTE0ZjU1MDA=
+                roles: []
+                displayName: Mia Member
+                userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                email: member@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMTczZjE1NC00MDgzLTQyZDQtYTNhMC1mYjZlZDU0NTMwMzQ=
+                roles: []
+                displayName: Victor Viewer
+                userId: "0173f154-4083-42d4-a3a0-fb6ed5453034"
+                email: viewer@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+        - request:
+            method: POST
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members
+            body:
+              "@odata.type": "#microsoft.graph.aadUserConversationMember"
+              roles: []
+              "user@odata.bind": https://graph.microsoft.com/v1.0/users('e2e1180f-2dfd-4465-adb8-2973c9976cab')
+          status: 201
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#members/$entity"
+            "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNlMmUxMTgwZi0yZGZkLTQ0NjUtYWRiOC0yOTczYzk5NzZjYWI=
+            roles: []
+            displayName: Nora Nobody
+            userId: e2e1180f-2dfd-4465-adb8-2973c9976cab
+            email: nora@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+      written: {begun: true}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: nora@acme.test, name: Nora Nobody, isOwner: false}
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: nora@acme.test}
+      known: {begun: true}
+      agreed: {parts: [{to: "Nora Nobody, nora@acme.test", raw: {person: e2e1180f-2dfd-4465-adb8-2973c9976cab}}], people: 1, facts: [{kind: stands_in, value: Finance}]}
+      request:
+        method: GET
+        path: /users
+        query: {$filter: mail in ('nora@acme.test') or userPrincipalName in ('nora@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value: [{id: e2e1180f-2dfd-4465-adb8-2973c9976cab, displayName: Nora Nobody, mail: nora@acme.test, userPrincipalName: nora@acme.test}]
+      then:
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members, query: {$top: "999"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#members"
+            value:
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNjYzVmMGM5OC1hNWFiLTQxZGItYTg1OS03MmFmYmY2M2I2YzA=
+                roles: [owner]
+                displayName: Olivia Owner
+                userId: cc5f0c98-a5ab-41db-a859-72afbf63b6c0
+                email: owner@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNhMGY1Mjc0ZS00ODcwLTQ0ZGQtYTM1OS01YjQ5NjIwMjhiNDM=
+                roles: [owner]
+                displayName: Adam Admin
+                userId: a0f5274e-4870-44dd-a359-5b4962028b43
+                email: admin@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMzBiNzlkMS1iM2I5LTQ3NjktYTRkZS05YTFjMzI4ZTMxYTY=
+                roles: []
+                displayName: Eddie Editor
+                userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                email: editor@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyM2MTUzM2E5Zi1jZWQ3LTRmMWItYTM2ZC04ZjBjZTE0ZjU1MDA=
+                roles: []
+                displayName: Mia Member
+                userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                email: member@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMTczZjE1NC00MDgzLTQyZDQtYTNhMC1mYjZlZDU0NTMwMzQ=
+                roles: []
+                displayName: Victor Viewer
+                userId: "0173f154-4083-42d4-a3a0-fb6ed5453034"
+                email: viewer@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNlMmUxMTgwZi0yZGZkLTQ0NjUtYWRiOC0yOTczYzk5NzZjYWI=
+                roles: []
+                displayName: Nora Nobody
+                userId: e2e1180f-2dfd-4465-adb8-2973c9976cab
+                email: nora@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: nora@acme.test, name: Nora Nobody, isOwner: false}
+  remove-member:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: viewer@acme.test}
+      agreed:
+        parts: [{to: "Victor Viewer, viewer@acme.test", raw: {person: "0173f154-4083-42d4-a3a0-fb6ed5453034"}}]
+        people: 1
+        facts: [{kind: stands_in, value: Finance}]
+      request:
+        method: GET
+        path: /users
+        query: {$filter: mail in ('viewer@acme.test') or userPrincipalName in ('viewer@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value: [{id: "0173f154-4083-42d4-a3a0-fb6ed5453034", displayName: Victor Viewer, mail: viewer@acme.test, userPrincipalName: viewer@acme.test}]
+      then:
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members, query: {$top: "999"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#members"
+            value:
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNjYzVmMGM5OC1hNWFiLTQxZGItYTg1OS03MmFmYmY2M2I2YzA=
+                roles: [owner]
+                displayName: Olivia Owner
+                userId: cc5f0c98-a5ab-41db-a859-72afbf63b6c0
+                email: owner@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNhMGY1Mjc0ZS00ODcwLTQ0ZGQtYTM1OS01YjQ5NjIwMjhiNDM=
+                roles: [owner]
+                displayName: Adam Admin
+                userId: a0f5274e-4870-44dd-a359-5b4962028b43
+                email: admin@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMzBiNzlkMS1iM2I5LTQ3NjktYTRkZS05YTFjMzI4ZTMxYTY=
+                roles: []
+                displayName: Eddie Editor
+                userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                email: editor@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyM2MTUzM2E5Zi1jZWQ3LTRmMWItYTM2ZC04ZjBjZTE0ZjU1MDA=
+                roles: []
+                displayName: Mia Member
+                userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                email: member@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMTczZjE1NC00MDgzLTQyZDQtYTNhMC1mYjZlZDU0NTMwMzQ=
+                roles: []
+                displayName: Victor Viewer
+                userId: "0173f154-4083-42d4-a3a0-fb6ed5453034"
+                email: viewer@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+        - request:
+            method: DELETE
+            path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members/YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMTczZjE1NC00MDgzLTQyZDQtYTNhMC1mYjZlZDU0NTMwMzQ%3D
+          status: 204
+          repeats: true
+          takes: [404]
+      written: {isOwner: false}
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: viewer@acme.test, name: Victor Viewer, isOwner: false}
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: viewer@acme.test}
+      known: {isOwner: false}
+      agreed:
+        parts: [{to: "Victor Viewer, viewer@acme.test", raw: {person: "0173f154-4083-42d4-a3a0-fb6ed5453034"}}]
+        people: 1
+        facts: [{kind: stands_in, value: Finance}]
+      request:
+        method: GET
+        path: /users
+        query: {$filter: mail in ('viewer@acme.test') or userPrincipalName in ('viewer@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+        value: [{id: "0173f154-4083-42d4-a3a0-fb6ed5453034", displayName: Victor Viewer, mail: viewer@acme.test, userPrincipalName: viewer@acme.test}]
+      then:
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members, query: {$top: "999"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#members"
+            value:
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNjYzVmMGM5OC1hNWFiLTQxZGItYTg1OS03MmFmYmY2M2I2YzA=
+                roles: [owner]
+                displayName: Olivia Owner
+                userId: cc5f0c98-a5ab-41db-a859-72afbf63b6c0
+                email: owner@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNhMGY1Mjc0ZS00ODcwLTQ0ZGQtYTM1OS01YjQ5NjIwMjhiNDM=
+                roles: [owner]
+                displayName: Adam Admin
+                userId: a0f5274e-4870-44dd-a359-5b4962028b43
+                email: admin@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMzBiNzlkMS1iM2I5LTQ3NjktYTRkZS05YTFjMzI4ZTMxYTY=
+                roles: []
+                displayName: Eddie Editor
+                userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                email: editor@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+              - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+                id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyM2MTUzM2E5Zi1jZWQ3LTRmMWItYTM2ZC04ZjBjZTE0ZjU1MDA=
+                roles: []
+                displayName: Mia Member
+                userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+                email: member@acme.test
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+      output: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, person: viewer@acme.test, name: Victor Viewer, isOwner: false}
+  make-online-meeting:
+    - input: {title: Refund 4711, start: "2027-03-23T10:00:00+01:00", people: [editor@acme.test]}
+      request:
+        method: POST
+        path: /me/onlineMeetings/createOrGet
+        body:
+          externalId: "${run.uuid}"
+          subject: Refund 4711
+          startDateTime: "2027-03-23T09:00:00Z"
+          endDateTime: "2027-03-23T09:30:00Z"
+          participants: {attendees: [{upn: editor@acme.test, role: attendee}]}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/onlineMeetings/$entity"
+        id: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfNjhkODY2Y2EtZjk2OS00YmViLTgxMTktNDQwM2ZlMTEzMTBiQHRocmVhZC52Mg
+        creationDateTime: "2027-03-30T11:00:01.000Z"
+        startDateTime: "2027-03-23T09:00:00.000Z"
+        endDateTime: "2027-03-23T09:30:00.000Z"
+        joinWebUrl: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_932fa6c1279b1d7a4b84696247dec805%40thread.v2/0?context=%7b%22Tid%22%3a%22aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd%22%2c%22Oid%22%3a%2261533a9f-ced7-4f1b-a36d-8f0ce14f5500%22%7d"
+        joinMeetingIdSettings: {isPasscodeRequired: true, joinMeetingId: "4142921482814", passcode: "696247de"}
+        subject: Refund 4711
+        isBroadcast: false
+        autoAdmittedUsers: everyoneInCompany
+        isEntryExitAnnounced: false
+        allowedPresenters: everyone
+        externalId: "${run.uuid}"
+        participants:
+          organizer:
+            upn: member@acme.test
+            role: presenter
+            identity: {user: {id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd}}
+          attendees:
+            - upn: editor@acme.test
+              role: attendee
+              identity: {user: {id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: null, tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd}}
+        chatInfo: {threadId: "19:meeting_932fa6c1279b1d7a4b84696247dec805@thread.v2", messageId: "0", replyChainMessageId: null}
+        allowTranscription: true
+        recordAutomatically: false
+      repeats: true
+      output:
+        meeting: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfNjhkODY2Y2EtZjk2OS00YmViLTgxMTktNDQwM2ZlMTEzMTBiQHRocmVhZC52Mg
+        title: Refund 4711
+        start: "2027-03-23T09:00:00Z"
+        end: "2027-03-23T09:30:00Z"
+        joinLink: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_932fa6c1279b1d7a4b84696247dec805%40thread.v2/0?context=%7b%22Tid%22%3a%22aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd%22%2c%22Oid%22%3a%2261533a9f-ced7-4f1b-a36d-8f0ce14f5500%22%7d"
+        chat: "19:meeting_932fa6c1279b1d7a4b84696247dec805@thread.v2"
+        code: "4142921482814"
+        passcode: "696247de"
+  cancel-online-meeting:
+    - input: {meeting: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfZTJkMzZkMjEtZTVlNi00ZDQzLWI1OTYtNGIyYmQ2MTBhMWExQHRocmVhZC52Mg}
+      request:
+        method: DELETE
+        path: /me/onlineMeetings/MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfZTJkMzZkMjEtZTVlNi00ZDQzLWI1OTYtNGIyYmQ2MTBhMWExQHRocmVhZC52Mg
+      status: 204
+      repeats: true
+      takes: [404]
+      output: {meeting: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfZTJkMzZkMjEtZTVlNi00ZDQzLWI1OTYtNGIyYmQ2MTBhMWExQHRocmVhZC52Mg}
+  read-meeting-notes:
+    - input: {meeting: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg}
+      request:
+        method: GET
+        path: /me/onlineMeetings/MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg
+      answer:
+        id: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg
+        creationDateTime: "2027-03-22T09:00:00.000Z"
+        startDateTime: "2027-03-23T09:00:00.000Z"
+        endDateTime: "2027-03-23T09:30:00.000Z"
+        joinWebUrl: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_1f4e4204c1a0d923ba744dcb76f6addf%40thread.v2/0?context=%7b%22Tid%22%3a%22aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd%22%2c%22Oid%22%3a%2261533a9f-ced7-4f1b-a36d-8f0ce14f5500%22%7d"
+        joinMeetingIdSettings: {isPasscodeRequired: true, joinMeetingId: "8811769732636", passcode: "4dcb76f6"}
+        subject: Refund 4711
+        isBroadcast: false
+        autoAdmittedUsers: everyoneInCompany
+        isEntryExitAnnounced: false
+        allowedPresenters: everyone
+        externalId: "73b3931b-cdd7-5a3d-91d7-6dae9db5d969"
+        participants:
+          organizer:
+            upn: member@acme.test
+            role: presenter
+            identity: {user: {id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd}}
+          attendees: []
+        chatInfo: {threadId: "19:meeting_1f4e4204c1a0d923ba744dcb76f6addf@thread.v2", messageId: "0", replyChainMessageId: null}
+        allowTranscription: true
+        recordAutomatically: false
+      then:
+        - request:
+            method: GET
+            path: /me/onlineMeetings/MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg/transcripts
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#transcripts"
+            value:
+              - id: MSMjYjExNTU2YzctZDg0MS00NzljLThmNTQtMjM2OTM2NTdlOWUw
+                meetingId: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg
+                callId: "7ccbb0e03821c3d8bdd754efb1a2ccc6"
+                contentCorrelationId: null
+                createdDateTime: "2027-03-23T09:00:00.000Z"
+                endDateTime: "2027-03-23T09:00:12.000Z"
+                transcriptContentUrl: https://graph.microsoft.com/v1.0/users/61533a9f-ced7-4f1b-a36d-8f0ce14f5500/onlineMeetings/MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg/transcripts/MSMjYjExNTU2YzctZDg0MS00NzljLThmNTQtMjM2OTM2NTdlOWUw/content
+                meetingOrganizer:
+                  application: null
+                  device: null
+                  user: {id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: null, tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd}
+          takes: [403]
+        - request:
+            method: GET
+            path: /me/onlineMeetings/MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg/transcripts/MSMjYjExNTU2YzctZDg0MS00NzljLThmNTQtMjM2OTM2NTdlOWUw/content
+            query: {$format: text/vtt}
+          answer: "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\n<v Mia Member>Is it paid?</v>\n\n00:00:06.000 --> 00:00:11.000\n<v Eddie Editor>Yes, today.</v>\n"
+          takes: [403]
+      output:
+        meeting: MSoNjE1MzNhOWYtY2VkNy00ZjFiLWEzNmQtOGYwY2UxNGY1NTAwKjAqKjE5Om1lZXRpbmdfMzM4ODM3ZWYtYmE0OC00ODkxLWEzZWYtZDYyYjYxZmI2NWIzQHRocmVhZC52Mg
+        title: Refund 4711
+        note: MSMjYjExNTU2YzctZDg0MS00NzljLThmNTQtMjM2OTM2NTdlOWUw
+        startedAt: "2027-03-23T09:00:00Z"
+        endedAt: "2027-03-23T09:00:12Z"
+        hasNames: true
+        text: "Mia Member: Is it paid?\nEddie Editor: Yes, today."
+        others: []
   find-chats:
     - input: {words: eddie}
       request: {method: GET, path: /me/chats, query: {$expand: members, $top: "50"}}
@@ -10500,6 +12267,709 @@ actions:
     - input: {words: eddie}
       request: {method: GET, path: /me/chats, query: {$expand: members, $top: "50"}}
       answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#chats, value: []}
+      output: []
+  list-teams:
+    - input: {}
+      request: {method: GET, path: /me/joinedTeams}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams"
+        value:
+          - id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+            createdDateTime: null
+            displayName: Finance
+            description: Finance
+            internalId: null
+            classification: null
+            specialization: null
+            visibility: null
+            webUrl: null
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+          - id: "29ffcb98-1f8b-482e-ab20-9aaa17f1cef5"
+            createdDateTime: null
+            displayName: Everybody
+            description: Everybody
+            internalId: null
+            classification: null
+            specialization: null
+            visibility: null
+            webUrl: null
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+      output:
+        - {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, name: Finance, about: Finance, isArchived: false}
+        - {team: "29ffcb98-1f8b-482e-ab20-9aaa17f1cef5", name: Everybody, about: Everybody, isArchived: false}
+    - input: {words: nobody knows it}
+      request: {method: GET, path: /me/joinedTeams}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams"
+        value:
+          - id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+            createdDateTime: null
+            displayName: Finance
+            description: Finance
+            internalId: null
+            classification: null
+            specialization: null
+            visibility: null
+            webUrl: null
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+          - id: "29ffcb98-1f8b-482e-ab20-9aaa17f1cef5"
+            createdDateTime: null
+            displayName: Everybody
+            description: Everybody
+            internalId: null
+            classification: null
+            specialization: null
+            visibility: null
+            webUrl: null
+            isArchived: false
+            isMembershipLimitedToOwners: null
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+      output: []
+  read-team:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams/$entity"
+        id: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        createdDateTime: "2026-01-01T00:00:00.000Z"
+        displayName: Finance
+        description: Finance
+        internalId: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+        classification: null
+        specialization: none
+        visibility: private
+        webUrl: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        isArchived: false
+        isMembershipLimitedToOwners: null
+        tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+        memberSettings:
+          allowCreateUpdateChannels: true
+          allowCreatePrivateChannels: true
+          allowDeleteChannels: true
+          allowAddRemoveApps: true
+          allowCreateUpdateRemoveTabs: true
+          allowCreateUpdateRemoveConnectors: true
+        guestSettings: {allowCreateUpdateChannels: false, allowDeleteChannels: false}
+        messagingSettings:
+          allowUserEditMessages: true
+          allowUserDeleteMessages: true
+          allowOwnerDeleteMessages: true
+          allowTeamMentions: true
+          allowChannelMentions: true
+        funSettings: {allowGiphy: true, giphyContentRating: moderate, allowStickersAndMemes: true, allowCustomMemes: true}
+        summary: {ownersCount: 2, membersCount: 3, guestsCount: 0}
+      then:
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#channels"
+            value:
+              - id: "19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2"
+                createdDateTime: "2026-01-01T00:00:00.000Z"
+                displayName: General
+                description: null
+                isFavoriteByDefault: null
+                email: ""
+                membershipType: standard
+                isArchived: false
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                webUrl: "https://teams.microsoft.com/l/channel/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/General?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+                layoutType: post
+              - id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"
+                createdDateTime: "2026-01-01T00:00:00.000Z"
+                displayName: Invoices
+                description: null
+                isFavoriteByDefault: null
+                email: ""
+                membershipType: standard
+                isArchived: false
+                tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+                webUrl: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Invoices?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+                layoutType: post
+        - request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/incomingChannels}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#channels"
+            value:
+              - "@odata.id": https://graph.microsoft.com/v1.0/tenants/94f8e1ec-f68c-4c9c-a2a6-1432599b55f9/teams/08f6e54b-2beb-4563-ae3e-799e41f90eb6/channels/19:20e8d6da65ea4a86a8c91e119ce8f5ed@thread.tacv2
+                id: "19:20e8d6da65ea4a86a8c91e119ce8f5ed@thread.tacv2"
+                createdDateTime: "2026-01-01T00:00:00.000Z"
+                displayName: Joint delivery
+                description: null
+                email: ""
+                membershipType: shared
+                isArchived: false
+                tenantId: "94f8e1ec-f68c-4c9c-a2a6-1432599b55f9"
+                webUrl: "https://teams.microsoft.com/l/channel/19%3A20e8d6da65ea4a86a8c91e119ce8f5ed%40thread.tacv2/Joint%20delivery?groupId=08f6e54b-2beb-4563-ae3e-799e41f90eb6&tenantId=94f8e1ec-f68c-4c9c-a2a6-1432599b55f9"
+          takes: [403, 404]
+      output:
+        team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc
+        name: Finance
+        about: Finance
+        isPublic: false
+        isArchived: false
+        madeAt: "2026-01-01T00:00:00Z"
+        link: "https://teams.microsoft.com/l/team/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/conversations?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+        may:
+          membersMakeChannels: true
+          membersMakePrivateChannels: true
+          membersDeleteChannels: true
+          guestsMakeChannels: false
+          guestsDeleteChannels: false
+          peopleChangeMessages: true
+          peopleDeleteMessages: true
+          ownersDeleteMessages: true
+          callTeam: true
+          callChannel: true
+        channels:
+          - channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:f5b57bb0f0da5c09ad6baf4821584252@thread.tacv2
+            name: General
+            kind: open
+            about: null
+            link: "https://teams.microsoft.com/l/channel/19%3Af5b57bb0f0da5c09ad6baf4821584252%40thread.tacv2/General?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            isOfOthers: false
+          - channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+            name: Invoices
+            kind: open
+            about: null
+            link: "https://teams.microsoft.com/l/channel/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/Invoices?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd"
+            isOfOthers: false
+          - channel: "08f6e54b-2beb-4563-ae3e-799e41f90eb6/19:20e8d6da65ea4a86a8c91e119ce8f5ed@thread.tacv2"
+            name: Joint delivery
+            kind: shared
+            about: null
+            link: "https://teams.microsoft.com/l/channel/19%3A20e8d6da65ea4a86a8c91e119ce8f5ed%40thread.tacv2/Joint%20delivery?groupId=08f6e54b-2beb-4563-ae3e-799e41f90eb6&tenantId=94f8e1ec-f68c-4c9c-a2a6-1432599b55f9"
+            isOfOthers: true
+  list-members:
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, words: e}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members, query: {$top: "999"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#members"
+        value:
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNjYzVmMGM5OC1hNWFiLTQxZGItYTg1OS03MmFmYmY2M2I2YzA=
+            roles: [owner]
+            displayName: Olivia Owner
+            userId: cc5f0c98-a5ab-41db-a859-72afbf63b6c0
+            email: owner@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNhMGY1Mjc0ZS00ODcwLTQ0ZGQtYTM1OS01YjQ5NjIwMjhiNDM=
+            roles: [owner]
+            displayName: Adam Admin
+            userId: a0f5274e-4870-44dd-a359-5b4962028b43
+            email: admin@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMzBiNzlkMS1iM2I5LTQ3NjktYTRkZS05YTFjMzI4ZTMxYTY=
+            roles: []
+            displayName: Eddie Editor
+            userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+            email: editor@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyM2MTUzM2E5Zi1jZWQ3LTRmMWItYTM2ZC04ZjBjZTE0ZjU1MDA=
+            roles: []
+            displayName: Mia Member
+            userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+            email: member@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMTczZjE1NC00MDgzLTQyZDQtYTNhMC1mYjZlZDU0NTMwMzQ=
+            roles: []
+            displayName: Victor Viewer
+            userId: "0173f154-4083-42d4-a3a0-fb6ed5453034"
+            email: viewer@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+      output:
+        - {name: Olivia Owner, email: owner@acme.test, person: cc5f0c98-a5ab-41db-a859-72afbf63b6c0, role: owner}
+        - {name: Adam Admin, email: admin@acme.test, person: a0f5274e-4870-44dd-a359-5b4962028b43, role: owner}
+        - {name: Eddie Editor, email: editor@acme.test, person: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", role: member}
+        - {name: Mia Member, email: member@acme.test, person: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", role: member}
+        - {name: Victor Viewer, email: viewer@acme.test, person: "0173f154-4083-42d4-a3a0-fb6ed5453034", role: member}
+    - input: {team: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, words: zzz}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/members, query: {$top: "999"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#members"
+        value:
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNjYzVmMGM5OC1hNWFiLTQxZGItYTg1OS03MmFmYmY2M2I2YzA=
+            roles: [owner]
+            displayName: Olivia Owner
+            userId: cc5f0c98-a5ab-41db-a859-72afbf63b6c0
+            email: owner@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyNhMGY1Mjc0ZS00ODcwLTQ0ZGQtYTM1OS01YjQ5NjIwMjhiNDM=
+            roles: [owner]
+            displayName: Adam Admin
+            userId: a0f5274e-4870-44dd-a359-5b4962028b43
+            email: admin@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMzBiNzlkMS1iM2I5LTQ3NjktYTRkZS05YTFjMzI4ZTMxYTY=
+            roles: []
+            displayName: Eddie Editor
+            userId: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+            email: editor@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyM2MTUzM2E5Zi1jZWQ3LTRmMWItYTM2ZC04ZjBjZTE0ZjU1MDA=
+            roles: []
+            displayName: Mia Member
+            userId: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+            email: member@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+          - "@odata.type": "#microsoft.graph.aadUserConversationMember"
+            id: YzZlNzk4OWMtMmQ2Zi00ZDJlLWE5ODUtM2JkNjBjZjVjNmRjIyMwMTczZjE1NC00MDgzLTQyZDQtYTNhMC1mYjZlZDU0NTMwMzQ=
+            roles: []
+            displayName: Victor Viewer
+            userId: "0173f154-4083-42d4-a3a0-fb6ed5453034"
+            email: viewer@acme.test
+            tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+            visibleHistoryStartDateTime: "0001-01-01T00:00:00Z"
+      output: []
+  read-channel-messages:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, since: "2027-03-21T09:00:00Z"}
+      request:
+        method: GET
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages
+        query: {$expand: replies, $top: "50"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+        "@odata.count": 2
+        value:
+          - id: "1805703600000"
+            replyToId: null
+            etag: "1805703600000"
+            messageType: message
+            createdDateTime: "2027-03-22T08:20:00.000Z"
+            lastModifiedDateTime: "2027-03-22T08:20:00.000Z"
+            lastEditedDateTime: null
+            deletedDateTime: null
+            subject: null
+            summary: null
+            chatId: null
+            importance: normal
+            locale: en-us
+            webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805703600000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805703600000&parentMessageId=1805703600000"
+            channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+            policyViolation: null
+            eventDetail: null
+            from:
+              application: null
+              device: null
+              user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin, userIdentityType: aadUser}
+            body: {contentType: html, content: "<p>Month end is on Friday</p>"}
+            attachments: []
+            mentions: []
+            reactions: []
+            "replies@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages('1805703600000')/replies"
+            "replies@odata.count": 0
+            replies: []
+          - id: "1805702700000"
+            replyToId: null
+            etag: "1805702700000"
+            messageType: message
+            createdDateTime: "2027-03-22T08:05:00.000Z"
+            lastModifiedDateTime: "2027-03-22T08:05:00.000Z"
+            lastEditedDateTime: null
+            deletedDateTime: null
+            subject: Double payment
+            summary: null
+            chatId: null
+            importance: normal
+            locale: en-us
+            webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+            channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+            policyViolation: null
+            eventDetail: null
+            from:
+              application: null
+              device: null
+              user:
+                "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                displayName: Eddie Editor
+                userIdentityType: aadUser
+            body: {contentType: html, content: "<p>Invoice <strong>4711</strong> is paid twice</p><attachment id=\"4b1f3c52-7f1f-4b3a-9a6e-2f5f0f3f7a11\"></attachment>"}
+            attachments:
+              - id: "4b1f3c52-7f1f-4b3a-9a6e-2f5f0f3f7a11"
+                contentType: reference
+                contentUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/4711.pdf
+                name: "4711.pdf"
+            mentions: []
+            reactions: []
+            "replies@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages('1805702700000')/replies"
+            "replies@odata.count": 1
+            replies:
+              - id: "1805702940000"
+                replyToId: "1805702700000"
+                etag: "1805702940000"
+                messageType: message
+                createdDateTime: "2027-03-22T08:09:00.000Z"
+                lastModifiedDateTime: "2027-03-22T08:09:00.000Z"
+                lastEditedDateTime: null
+                deletedDateTime: null
+                subject: null
+                summary: null
+                chatId: null
+                importance: normal
+                locale: en-us
+                webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702940000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702940000&parentMessageId=1805702700000"
+                channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+                policyViolation: null
+                eventDetail: null
+                from:
+                  application: null
+                  device: null
+                  user:
+                    "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                    id: e2e1180f-2dfd-4465-adb8-2973c9976cab
+                    displayName: Nora Nobody
+                    userIdentityType: aadUser
+                body: {contentType: html, content: "<p>I send it back</p>"}
+                attachments: []
+                mentions: []
+                reactions: []
+      output:
+        - message: "1805702700000"
+          answerTo: null
+          writtenBy: Eddie Editor
+          writer: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+          isBot: false
+          writtenAt: "2027-03-22T08:05:00Z"
+          changedAt: null
+          isDeleted: false
+          subject: Double payment
+          text: Invoice **4711** is paid twice
+          files: [{name: "4711.pdf", address: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/4711.pdf}]
+          pictures: []
+          mentions: []
+          reactions: []
+          link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        - message: "1805702940000"
+          answerTo: "1805702700000"
+          writtenBy: Nora Nobody
+          writer: e2e1180f-2dfd-4465-adb8-2973c9976cab
+          isBot: false
+          writtenAt: "2027-03-22T08:09:00Z"
+          changedAt: null
+          isDeleted: false
+          subject: null
+          text: I send it back
+          files: []
+          pictures: []
+          mentions: []
+          reactions: []
+          link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702940000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702940000&parentMessageId=1805702700000"
+        - message: "1805703600000"
+          answerTo: null
+          writtenBy: Adam Admin
+          writer: a0f5274e-4870-44dd-a359-5b4962028b43
+          isBot: false
+          writtenAt: "2027-03-22T08:20:00Z"
+          changedAt: null
+          isDeleted: false
+          subject: null
+          text: Month end is on Friday
+          files: []
+          pictures: []
+          mentions: []
+          reactions: []
+          link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805703600000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805703600000&parentMessageId=1805703600000"
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, since: "2027-03-21T09:00:00Z"}
+      request:
+        method: GET
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages
+        query: {$expand: replies, $top: "50"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+        "@odata.count": 0
+        value: []
+      output: []
+  read-answers:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000"}
+      request:
+        method: GET
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/replies
+        query: {$top: "50"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+        "@odata.count": 1
+        value:
+          - id: "1805702940000"
+            replyToId: "1805702700000"
+            etag: "1805702940000"
+            messageType: message
+            createdDateTime: "2027-03-22T08:09:00.000Z"
+            lastModifiedDateTime: "2027-03-22T08:09:00.000Z"
+            lastEditedDateTime: null
+            deletedDateTime: null
+            subject: null
+            summary: null
+            chatId: null
+            importance: normal
+            locale: en-us
+            webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702940000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702940000&parentMessageId=1805702700000"
+            channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+            policyViolation: null
+            eventDetail: null
+            from:
+              application: null
+              device: null
+              user:
+                "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                id: e2e1180f-2dfd-4465-adb8-2973c9976cab
+                displayName: Nora Nobody
+                userIdentityType: aadUser
+            body: {contentType: html, content: "<p>I send it back</p>"}
+            attachments: []
+            mentions: []
+            reactions: []
+      output:
+        - message: "1805702940000"
+          answerTo: "1805702700000"
+          writtenBy: Nora Nobody
+          writer: e2e1180f-2dfd-4465-adb8-2973c9976cab
+          isBot: false
+          writtenAt: "2027-03-22T08:09:00Z"
+          changedAt: null
+          isDeleted: false
+          subject: null
+          text: I send it back
+          files: []
+          pictures: []
+          mentions: []
+          reactions: []
+          link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702940000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702940000&parentMessageId=1805702700000"
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000"}
+      request:
+        method: GET
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/replies
+        query: {$top: "50"}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+        "@odata.count": 0
+        value: []
+      output: []
+  read-chat-messages:
+    - input: {chat: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2", since: "2027-03-21T09:00:00Z"}
+      request: {method: GET, path: /chats/19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2/messages, query: {$orderby: createdDateTime desc, $top: "50"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#chats('19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2')/messages"
+        "@odata.count": 2
+        value:
+          - id: "1805702760000"
+            replyToId: null
+            etag: "1805702760000"
+            messageType: message
+            createdDateTime: "2027-03-22T08:06:00.000Z"
+            lastModifiedDateTime: "2027-03-22T08:06:00.000Z"
+            lastEditedDateTime: null
+            deletedDateTime: null
+            subject: null
+            summary: null
+            chatId: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2"
+            importance: normal
+            locale: en-us
+            webUrl: null
+            channelIdentity: null
+            policyViolation: null
+            eventDetail: null
+            from:
+              application: null
+              device: null
+              user:
+                "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                displayName: Eddie Editor
+                userIdentityType: aadUser
+            body: {contentType: html, content: "<p>Yes, today</p>"}
+            attachments: []
+            mentions: []
+            reactions: []
+          - id: "1805702700000"
+            replyToId: null
+            etag: "1805702700000"
+            messageType: message
+            createdDateTime: "2027-03-22T08:05:00.000Z"
+            lastModifiedDateTime: "2027-03-22T08:05:00.000Z"
+            lastEditedDateTime: null
+            deletedDateTime: null
+            subject: null
+            summary: null
+            chatId: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2"
+            importance: normal
+            locale: en-us
+            webUrl: null
+            channelIdentity: null
+            policyViolation: null
+            eventDetail: null
+            from:
+              application: null
+              device: null
+              user:
+                "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                id: e2e1180f-2dfd-4465-adb8-2973c9976cab
+                displayName: Nora Nobody
+                userIdentityType: aadUser
+            body: {contentType: text, content: "Is 4711 paid back?"}
+            attachments: []
+            mentions: []
+            reactions: []
+      output:
+        - message: "1805702700000"
+          answerTo: null
+          writtenBy: Nora Nobody
+          writer: e2e1180f-2dfd-4465-adb8-2973c9976cab
+          isBot: false
+          writtenAt: "2027-03-22T08:05:00Z"
+          changedAt: null
+          isDeleted: false
+          subject: null
+          text: "Is 4711 paid back?"
+          files: []
+          pictures: []
+          mentions: []
+          reactions: []
+          link: "https://teams.microsoft.com/l/message/19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2/1805702700000?context=%7B%22contextType%22%3A%22chat%22%7D"
+        - message: "1805702760000"
+          answerTo: null
+          writtenBy: Eddie Editor
+          writer: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+          isBot: false
+          writtenAt: "2027-03-22T08:06:00Z"
+          changedAt: null
+          isDeleted: false
+          subject: null
+          text: "Yes, today"
+          files: []
+          pictures: []
+          mentions: []
+          reactions: []
+          link: "https://teams.microsoft.com/l/message/19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2/1805702760000?context=%7B%22contextType%22%3A%22chat%22%7D"
+    - input: {chat: "19:bdca96635eb3eecd123d1c6c4b1246d7@thread.v2", since: "2027-03-21T09:00:00Z"}
+      request: {method: GET, path: /chats/19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2/messages, query: {$orderby: createdDateTime desc, $top: "50"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#chats('19%3Abdca96635eb3eecd123d1c6c4b1246d7%40thread.v2')/messages"
+        "@odata.count": 0
+        value: []
+      output: []
+  read-message:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, message: "1805702700000"}
+      request: {method: GET, path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages/$entity"
+        id: "1805702700000"
+        replyToId: null
+        etag: "1805702700000"
+        messageType: message
+        createdDateTime: "2027-03-22T08:05:00.000Z"
+        lastModifiedDateTime: "2027-03-22T08:05:00.000Z"
+        lastEditedDateTime: null
+        deletedDateTime: null
+        subject: null
+        summary: null
+        chatId: null
+        importance: normal
+        locale: en-us
+        webUrl: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+        policyViolation: null
+        eventDetail: null
+        from:
+          application: null
+          device: null
+          user: {"@odata.type": "#microsoft.graph.teamworkUserIdentity", id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member, userIdentityType: aadUser}
+        body: {contentType: html, content: "<p>Paid on <strong>Monday</strong></p>"}
+        attachments: []
+        mentions: []
+        reactions: []
+      output:
+        message: "1805702700000"
+        answerTo: null
+        writtenBy: Mia Member
+        writer: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500"
+        isBot: false
+        writtenAt: "2027-03-22T08:05:00Z"
+        changedAt: null
+        isDeleted: false
+        subject: null
+        text: Paid on **Monday**
+        files: []
+        pictures: []
+        mentions: []
+        reactions: []
+        link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1805702700000&parentMessageId=1805702700000"
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        chat: null
+  read-message-picture:
+    - input:
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        message: "1805702700000"
+        picture: aWQ9eF8wLXdldS1kMS0xODA1NzAyNzAwMDAwLTAsdHlwZT0xLHVybD1odHRwczovL2V1LWFwaS5hc20uc2t5cGUuY29tL3YxL29iamVjdHMvMC92aWV3cy9pbWdv
+      request:
+        method: GET
+        path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages/1805702700000/hostedContents/aWQ9eF8wLXdldS1kMS0xODA1NzAyNzAwMDAwLTAsdHlwZT0xLHVybD1odHRwczovL2V1LWFwaS5hc20uc2t5cGUuY29tL3YxL29iamVjdHMvMC92aWV3cy9pbWdv/$value
+      answer: base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+      output: {picture: picture-1805702700000.png}
+      kept:
+        "picture-1805702700000.png":
+          type: image/png
+          text: "�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0006\u0000\u0000\u0000\u001f\u0015ĉ\u0000\u0000\u0000\rIDATx�cd��P\u000f\u0000\u0003�\u0001�Z4}k\u0000\u0000\u0000\u0000IEND�B`�"
+  find-messages:
+    - input: {words: "4711"}
+      request: {method: POST, path: /search/query, body: {requests: [{entityTypes: [chatMessage], query: {queryString: "\"4711\""}, from: 0, size: 25}]}}
+      answer:
+        value:
+          - searchTerms: ["4711"]
+            hitsContainers:
+              - hits:
+                  - hitId: MTk6MTM2NjRhNWVjNDIxYWQ5OTg5MzRjZDQ5ZDE3YzA1MjlAdGhyZWFkLnRhY3YyLzE4MDU3MDI3MDAwMDA=
+                    rank: 1
+                    summary: Invoice  4711  is paid twice
+                    resource:
+                      "@odata.type": "#microsoft.graph.chatMessage"
+                      id: "1805702700000"
+                      etag: "1805702700000"
+                      createdDateTime: "2027-03-22T08:05:00.000Z"
+                      lastModifiedDateTime: "2027-03-22T08:05:00.000Z"
+                      subject: Double payment
+                      importance: normal
+                      webLink: "https://outlook.office365.com/owa/?ItemID=1805702700000"
+                      from: {emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+                      channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+                total: 1
+                moreResultsAvailable: false
+      repeats: true
+      output:
+        - message: "1805702700000"
+          answerTo: null
+          channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+          chat: null
+          writtenBy: Eddie Editor
+          writtenAt: "2027-03-22T08:05:00Z"
+          subject: Double payment
+          text: Invoice 4711 is paid twice
+          link: "https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1805702700000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&parentMessageId=1805702700000"
+    - input: {words: "4712"}
+      request: {method: POST, path: /search/query, body: {requests: [{entityTypes: [chatMessage], query: {queryString: "\"4712\""}, from: 0, size: 25}]}}
+      answer: {value: [{searchTerms: ["4712"], hitsContainers: [{hits: [], total: 0, moreResultsAvailable: false}]}]}
+      repeats: true
       output: []
 starts:
   workbook-changed:
@@ -10983,6 +13453,239 @@ starts:
         hasFiles: false
         text: Here is our invoice.
         files: []
+  message-came:
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
+      ask:
+        request:
+          method: GET
+          path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages
+          query: {$expand: replies, $top: "50"}
+        answer:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+          "@odata.count": 1
+          value:
+            - id: "1806403200000"
+              replyToId: null
+              etag: "1806403200000"
+              messageType: message
+              createdDateTime: "2027-03-30T10:40:00.000Z"
+              lastModifiedDateTime: "2027-03-30T10:40:00.000Z"
+              lastEditedDateTime: null
+              deletedDateTime: null
+              subject: Order
+              summary: null
+              chatId: null
+              importance: normal
+              locale: en-us
+              webUrl: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806403200000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806403200000&parentMessageId=1806403200000
+              channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+              policyViolation: null
+              eventDetail: null
+              from:
+                application: null
+                device: null
+                user:
+                  "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                  id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                  displayName: Eddie Editor
+                  userIdentityType: aadUser
+              body: {contentType: html, content: "<p>Order <strong>4711</strong> is there</p><attachment id=\"4b1f3c52-7f1f-4b3a-9a6e-2f5f0f3f7a11\"></attachment>"}
+              attachments:
+                - id: "4b1f3c52-7f1f-4b3a-9a6e-2f5f0f3f7a11"
+                  contentType: reference
+                  contentUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Orders/4711.pdf
+                  name: "4711.pdf"
+              mentions: []
+              reactions: []
+              "replies@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages('1806403200000')/replies"
+              "replies@odata.count": 0
+              replies: []
+        nothing: {value: []}
+      output:
+        message: "1806403200000"
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        talk: "1806403200000"
+        answerTo: null
+        writtenBy: Eddie Editor
+        writer: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+        isBot: false
+        writtenAt: "2027-03-30T10:40:00Z"
+        subject: Order
+        text: Order **4711** is there
+        files: [{name: "4711.pdf", address: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Orders/4711.pdf}]
+        pictures: []
+        mentions: []
+        link: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806403200000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806403200000&parentMessageId=1806403200000
+    - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2, words: order, from: editor@acme.test, names: channel}
+      ask:
+        request:
+          method: GET
+          path: /users
+          query: {$filter: mail in ('editor@acme.test') or userPrincipalName in ('editor@acme.test'), $select: "id,displayName,mail,userPrincipalName", $top: "30"}
+        answer:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users"
+          value: [{id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor, mail: editor@acme.test, userPrincipalName: editor@acme.test}]
+        then:
+          - request:
+              method: GET
+              path: /teams/c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/channels/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/messages
+              query: {$expand: replies, $top: "50"}
+            answer:
+              "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages"
+              "@odata.count": 4
+              value:
+                - id: "1806403200000"
+                  replyToId: null
+                  etag: "1806403200000"
+                  messageType: message
+                  createdDateTime: "2027-03-30T10:40:00.000Z"
+                  lastModifiedDateTime: "2027-03-30T10:40:00.000Z"
+                  lastEditedDateTime: null
+                  deletedDateTime: null
+                  subject: null
+                  summary: null
+                  chatId: null
+                  importance: normal
+                  locale: en-us
+                  webUrl: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806403200000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806403200000&parentMessageId=1806403200000
+                  channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+                  policyViolation: null
+                  eventDetail: null
+                  from:
+                    application: null
+                    device: null
+                    user:
+                      "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                      id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                      displayName: Eddie Editor
+                      userIdentityType: aadUser
+                  body: {contentType: html, content: "<p><at id=\"0\">Invoices</at> order 4711 is there</p>"}
+                  attachments: []
+                  mentions:
+                    - id: 0
+                      mentionText: Invoices
+                      mentioned:
+                        application: null
+                        device: null
+                        user: null
+                        tag: null
+                        conversation: {id: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2", displayName: Invoices, conversationIdentityType: channel}
+                  reactions: []
+                  "replies@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages('1806403200000')/replies"
+                  "replies@odata.count": 0
+                  replies: []
+                - id: "1806402300000"
+                  replyToId: null
+                  etag: "1806402300000"
+                  messageType: message
+                  createdDateTime: "2027-03-30T10:25:00.000Z"
+                  lastModifiedDateTime: "2027-03-30T10:25:00.000Z"
+                  lastEditedDateTime: null
+                  deletedDateTime: null
+                  subject: null
+                  summary: null
+                  chatId: null
+                  importance: normal
+                  locale: en-us
+                  webUrl: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806402300000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806402300000&parentMessageId=1806402300000
+                  channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+                  policyViolation: null
+                  eventDetail: null
+                  from:
+                    application: null
+                    device: null
+                    user:
+                      "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                      id: a0f5274e-4870-44dd-a359-5b4962028b43
+                      displayName: Adam Admin
+                      userIdentityType: aadUser
+                  body: {contentType: html, content: "<p>Which order?</p>"}
+                  attachments: []
+                  mentions: []
+                  reactions: []
+                  "replies@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages('1806402300000')/replies"
+                  "replies@odata.count": 0
+                  replies: []
+                - id: "1806402000000"
+                  replyToId: null
+                  etag: "1806402000000"
+                  messageType: message
+                  createdDateTime: "2027-03-30T10:20:00.000Z"
+                  lastModifiedDateTime: "2027-03-30T10:20:00.000Z"
+                  lastEditedDateTime: null
+                  deletedDateTime: null
+                  subject: null
+                  summary: null
+                  chatId: null
+                  importance: normal
+                  locale: en-us
+                  webUrl: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806402000000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806402000000&parentMessageId=1806402000000
+                  channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+                  policyViolation: null
+                  eventDetail: null
+                  from:
+                    application: null
+                    device: null
+                    user:
+                      "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                      id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                      displayName: Eddie Editor
+                      userIdentityType: aadUser
+                  body: {contentType: html, content: "<p>Border control is slow</p>"}
+                  attachments: []
+                  mentions: []
+                  reactions: []
+                  "replies@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages('1806402000000')/replies"
+                  "replies@odata.count": 0
+                  replies: []
+                - id: "1806400860000"
+                  replyToId: null
+                  etag: "1806400860000"
+                  messageType: message
+                  createdDateTime: "2027-03-30T10:01:00.000Z"
+                  lastModifiedDateTime: "2027-03-30T10:01:00.000Z"
+                  lastEditedDateTime: null
+                  deletedDateTime: null
+                  subject: null
+                  summary: null
+                  chatId: null
+                  importance: normal
+                  locale: en-us
+                  webUrl: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806400860000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806400860000&parentMessageId=1806400860000
+                  channelIdentity: {teamId: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc, channelId: "19:13664a5ec421ad998934cd49d17c0529@thread.tacv2"}
+                  policyViolation: null
+                  eventDetail: null
+                  from:
+                    application: null
+                    device: null
+                    user:
+                      "@odata.type": "#microsoft.graph.teamworkUserIdentity"
+                      id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+                      displayName: Eddie Editor
+                      userIdentityType: aadUser
+                  body: {contentType: html, content: "<p>Order 4710 is there</p>"}
+                  attachments: []
+                  mentions: []
+                  reactions: []
+                  "replies@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc')/channels('19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2')/messages('1806400860000')/replies"
+                  "replies@odata.count": 0
+                  replies: []
+        nothing: {value: []}
+      output:
+        message: "1806403200000"
+        channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2
+        talk: "1806403200000"
+        answerTo: null
+        writtenBy: Eddie Editor
+        writer: "030b79d1-b3b9-4769-a4de-9a1c328e31a6"
+        isBot: false
+        writtenAt: "2027-03-30T10:40:00Z"
+        subject: null
+        text: "@Invoices order 4711 is there"
+        files: []
+        pictures: []
+        mentions: [{name: Invoices, kind: channel}]
+        link: https://teams.microsoft.com/l/message/19%3A13664a5ec421ad998934cd49d17c0529%40thread.tacv2/1806403200000?groupId=c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc&tenantId=aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd&createdTime=1806403200000&parentMessageId=1806403200000
 tasks:
   - {language: en, text: Has Otto sent us the invoice yet?, finds: find-mails}
   - {language: en, text: Look for unread mails in the shared mailbox, finds: find-mails}
@@ -11176,3 +13879,65 @@ tasks:
   - {language: de, text: Gibt es einen Gruppenchat über Erstattungen?, finds: find-chats}
   - {language: de, text: "Sag dem Team im Kanal, dass der Monatsabschluss fertig ist", finds: post-in-channel}
   - {language: de, text: Schick Eddie eine Nachricht in Teams, finds: write-in-chat}
+  - {language: en, text: Show me all my teams in Microsoft Teams, finds: list-teams}
+  - {language: en, text: Is this team private and what may its members do?, finds: read-team}
+  - {language: en, text: Who is a member of the Finance team?, finds: list-members}
+  - {language: en, text: Summarise what was written in the Teams channel last week, finds: read-channel-messages}
+  - {language: en, text: Read the replies in this Teams thread, finds: read-answers}
+  - {language: en, text: What did we write in the group chat yesterday?, finds: read-chat-messages}
+  - {language: en, text: Read this one Teams message again, finds: read-message}
+  - {language: en, text: Get the screenshot out of the Teams message, finds: read-message-picture}
+  - {language: en, text: Search Teams for messages about invoice 4711, finds: find-messages}
+  - {language: en, text: Reply in the thread in Teams that the refund is on its way, finds: answer-in-thread}
+  - {language: en, text: Correct the amount in the Teams message I posted, finds: change-message}
+  - {language: en, text: Give the Teams message its old text back, finds: put-message-back}
+  - {language: en, text: Delete the message I posted in Teams, finds: take-message-back}
+  - {language: en, text: Restore the deleted Teams message, finds: bring-message-back}
+  - {language: en, text: Give the message in Teams a thumbs up, finds: react-to-message}
+  - {language: en, text: Remove my thumbs up from the Teams message, finds: take-reaction-back}
+  - {language: en, text: Create a new team in Teams for the customer project, finds: make-team}
+  - {language: en, text: Change the description of the team, finds: change-team}
+  - {language: en, text: Take back the change of the team settings, finds: put-team-back}
+  - {language: en, text: Archive the team of the finished project, finds: archive-team}
+  - {language: en, text: Unarchive the team, finds: bring-team-back}
+  - {language: en, text: Create a private channel in the Finance team, finds: make-channel}
+  - {language: en, text: Rename the channel to Bills, finds: change-channel}
+  - {language: en, text: Give the channel its old name back, finds: put-channel-back}
+  - {language: en, text: Delete the channel nobody uses, finds: delete-channel}
+  - {language: en, text: Start a group chat with Eddie and Adam, finds: make-chat}
+  - {language: en, text: Add Nora to the team, finds: add-member}
+  - {language: en, text: Remove Victor from the team, finds: remove-member}
+  - {language: en, text: Create a link for an online meeting without a calendar entry, finds: make-online-meeting}
+  - {language: en, text: Delete the online meeting link, finds: cancel-online-meeting}
+  - {language: en, text: What was said in the meeting? Read the transcript, finds: read-meeting-notes}
+  - {language: de, text: Zeig mir alle meine Teams in Microsoft Teams, finds: list-teams}
+  - {language: de, text: Ist dieses Team privat und was dürfen seine Mitglieder?, finds: read-team}
+  - {language: de, text: Wer ist Mitglied im Team Finanzen?, finds: list-members}
+  - {language: de, text: "Fasse zusammen, was letzte Woche im Kanal in Teams geschrieben wurde", finds: read-channel-messages}
+  - {language: de, text: Lies die Antworten in diesem Thread in Teams, finds: read-answers}
+  - {language: de, text: Was haben wir gestern im Gruppenchat geschrieben?, finds: read-chat-messages}
+  - {language: de, text: Lies diese eine Nachricht in Teams noch einmal, finds: read-message}
+  - {language: de, text: Hol den Screenshot aus der Nachricht in Teams, finds: read-message-picture}
+  - {language: de, text: Suche in Teams nach Nachrichten über Rechnung 4711, finds: find-messages}
+  - {language: de, text: "Antworte im Thread in Teams, dass die Erstattung unterwegs ist", finds: answer-in-thread}
+  - {language: de, text: "Berichtige den Betrag in der Nachricht, die ich in Teams geschrieben habe", finds: change-message}
+  - {language: de, text: Gib der Nachricht in Teams ihren alten Text zurück, finds: put-message-back}
+  - {language: de, text: Lösche meine Nachricht in Teams, finds: take-message-back}
+  - {language: de, text: Stelle die gelöschte Nachricht in Teams wieder her, finds: bring-message-back}
+  - {language: de, text: Gib der Nachricht in Teams einen Daumen hoch, finds: react-to-message}
+  - {language: de, text: Nimm meinen Daumen hoch von der Nachricht in Teams weg, finds: take-reaction-back}
+  - {language: de, text: Erstelle ein neues Team in Teams für das Kundenprojekt, finds: make-team}
+  - {language: de, text: Ändere die Beschreibung des Teams, finds: change-team}
+  - {language: de, text: Nimm die Änderung der Einstellungen des Teams zurück, finds: put-team-back}
+  - {language: de, text: Archiviere das Team des fertigen Projekts, finds: archive-team}
+  - {language: de, text: Hol das Team aus dem Archiv zurück, finds: bring-team-back}
+  - {language: de, text: Erstelle einen privaten Kanal im Team Finanzen, finds: make-channel}
+  - {language: de, text: Benenne den Kanal in Belege um, finds: change-channel}
+  - {language: de, text: Gib dem Kanal seinen alten Namen zurück, finds: put-channel-back}
+  - {language: de, text: "Lösche den Kanal, den niemand nutzt", finds: delete-channel}
+  - {language: de, text: Beginne einen Gruppenchat mit Eddie und Adam, finds: make-chat}
+  - {language: de, text: Füge Nora zum Team hinzu, finds: add-member}
+  - {language: de, text: Entferne Victor aus dem Team, finds: remove-member}
+  - {language: de, text: Erstelle einen Link für ein Online-Meeting ohne Kalendereintrag, finds: make-online-meeting}
+  - {language: de, text: Lösche den Link des Online-Meetings, finds: cancel-online-meeting}
+  - {language: de, text: Was wurde im Meeting gesagt? Lies das Transkript, finds: read-meeting-notes}

@@ -175,7 +175,7 @@ function Facts({ shows: { facts }, times }: { shows: Comes; times: Times }) {
   const { t } = useTexts()
   if (facts.length === 0) return null
   return (
-    <dl className="divide-y divide-subtle text-label">
+    <dl className="@container divide-y divide-subtle text-label">
       {facts.map(({ kind, value }, index) => (
         <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
           {kind === 'at' && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}

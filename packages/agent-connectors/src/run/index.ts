@@ -82,6 +82,11 @@ export interface AskHow {
   only?: readonly string[]
   /** The answer is a file, of at most so many bytes. */
   asFile?: number
+  /**
+   * The system takes one such request in so many milliseconds, whoever asks, such as Teams for the messages of one channel. `of`: what it counts. All calls of the connection keep
+   * this distance to each other, also those that run at the same time.
+   */
+  spaced?: { of: string; ms: number }
   /** Doing it twice is as doing it once, so it goes again by itself when no answer comes. A question always does. */
   mayRepeat?: true
   /**

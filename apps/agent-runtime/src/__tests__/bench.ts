@@ -9,6 +9,7 @@
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
@@ -449,7 +450,7 @@ const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
 channels.madeUp = chatPrograms.url
 // an administrator of the made-up company gave the program these rights
-await apps.do('microsoft', 'app', { application_permissions: ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'], agreed_for_everybody: ['Place.Read.All'] })
+await apps.do('microsoft', 'app', { application_permissions: ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'], agreed_for_everybody: Object.entries((await loadApp('microsoft-365'))!.rights).flatMap(([right, one]) => (one.by_administrator ? [right] : [])) })
 const INVOICES = 'invoices@fabrikam.test'
 const microsoftLine = (name: string, way: string, mailboxes: string[]): string =>
   `      ${name}: { kind: app, settings: { app: microsoft-365, sign_in: { ${way}: { client_id: ${DEV_ENTRA.connections.clientId}, acts_for: [${mailboxes.join(', ')}] } }, fields: { tenant: ${DEV_ENTRA.domain} }, made_up: '${apps.url}' }, secret: { env: MICROSOFT_CLIENT }, test: true }\n`
@@ -458,12 +459,16 @@ const githubLine = (name: string, settings: object, more: object): string => `  
 const EXCEL = ['read-cells', 'change-cells', 'put-cells-back', 'format-cells', 'sort-cells', 'list-sheets', 'make-sheet', 'delete-sheet', 'find-row', 'change-row', 'make-chart', 'read-chart-as-picture', 'share-file', 'make-workbook']
 await apps.do('microsoft', 'workbook', { in: 'mia', path: 'Budget 2027.xlsx', sheets: { January: { rows: [['Item', 'Plan'], ['Rent', 4000], ['Wages', 3900], ['Power', 600], ['All', '=SUM(B2:B4)']] } } })
 const excelLine = `      books: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain }, actions: EXCEL, starts: ['workbook-changed', 'row-added'], only: { 'share-file': { mail: ['acme.test'] } }, made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
+/** Teams in depth (#2136): every action of its part, but for the notes of a meeting, which are more private. */
+const TEAMS = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part, when_named: isNamed }]) => (part === 'teams' && !isNamed ? [id] : []))
+const teamsLine = `      talks: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain }, actions: TEAMS, starts: ['message-came'], made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
 /** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
 const toTryIn = (): string => [
   githubLine('code', { made_up: apps.url }, { test: true }),
   githubLine('code-of-each', { made_up: apps.url, sign_in: { person: { client_id: DEV_GITHUB.clientId } } }, { test: true }),
   githubLine('live', {}, {}),
   excelLine,
+  teamsLine,
 ].join('')
 const appsIn = (area: string): string => {
   if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`

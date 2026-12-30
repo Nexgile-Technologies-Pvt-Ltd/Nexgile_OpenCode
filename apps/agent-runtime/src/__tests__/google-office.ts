@@ -16,6 +16,8 @@ export interface Decided {
   title: string
   /** The fields that the package takes. Left out: all. */
   takes?: string[]
+  /** The fields that the package wants to know. Left out: all. */
+  gives?: string[]
   undo?: string
   /** The fields that the company has added over there. */
   own?: Parameters<typeof entryFromApp>[3]['own']
@@ -35,8 +37,8 @@ export interface Decided {
 /** What stands in place of a decision that a test does not look at. */
 export const FREE = { limit: { max: 'none', reason: 'The team counts them itself' }, approval: { when: 'never', reason: 'Everybody may do this' } }
 
-export function entry(id: string, { action, title, takes, undo, own, who = MIA, app = GOOGLE, connection = app === GOOGLE ? 'office' : app, values = { person: who }, limit = 20, decides }: Decided): [path: string, text: string] {
-  const { part, value } = entryFromApp(ALL_FACTS[app]!, app, action, { connection, title, day: DAY, ...(takes && { takes }), ...(undo !== undefined && { undo }), ...(own && { own }), limit })!
+export function entry(id: string, { action, title, takes, gives, undo, own, who = MIA, app = GOOGLE, connection = app === GOOGLE ? 'office' : app, values = { person: who }, limit = 20, decides }: Decided): [path: string, text: string] {
+  const { part, value } = entryFromApp(ALL_FACTS[app]!, app, action, { connection, title, day: DAY, ...(takes && { takes }), ...(gives && { gives }), ...(undo !== undefined && { undo }), ...(own && { own }), limit })!
   const { call, input, ...rest } = value as { call: object; input: { properties: Record<string, unknown>; required?: string[] } }
   const isGiven = (field: string) => !(field in values)
   const properties = Object.fromEntries(Object.entries(input.properties).filter(([field]) => isGiven(field)))

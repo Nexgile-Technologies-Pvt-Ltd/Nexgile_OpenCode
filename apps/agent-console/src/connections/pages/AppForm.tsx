@@ -12,7 +12,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { LongText } from '../../http-services/pages/Fields.tsx'
-import { asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, type Rules, rulesIn, sharedBy, waitingIn, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { allowedBy, asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, type Rules, rulesIn, sharedBy, toBeNamed, waitingIn, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 import { freeName } from '../names.ts'
 import { type Entry, TickList } from './TickList.tsx'
 
@@ -75,8 +75,9 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
   const id = useId()
   const rules = rulesIn(draft)
   const isAll = rules.actions === null && rules.starts === null
-  const [actions, starts] = [app.actions, app.starts ?? {}].map((all) => Object.entries(all).map(([one, { title }]): Entry => ({ id: one, title: title[language] })))
-  const allow = (next: Partial<Rules>): void => set(heldAlike(app, draft, withRules(draft, { actions: rules.actions ?? new Set(Object.keys(app.actions)), starts: rules.starts ?? new Set(Object.keys(app.starts ?? {})), ...next })))
+  const named = toBeNamed(app)
+  const [actions, starts] = [app.actions, app.starts ?? {}].map((all) => Object.entries(all).map(([one, { title }]): Entry => ({ id: one, title: title[language], ...(named.includes(one) && { note: t('connect.app.named') }) })))
+  const allow = (next: Partial<Rules>): void => set(heldAlike(app, draft, withRules(draft, { actions: rules.actions ?? new Set(allowedBy(app, rules)), starts: rules.starts ?? new Set(Object.keys(app.starts ?? {})), ...next })))
   const bounds = boundsOf(app, rules)
   const waiting = waitingIn(app, rules).map((one): Entry => ({ id: one, title: app.actions[one]!.title[language] }))
   return (
@@ -92,6 +93,7 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
           </label>
         ))}
       </div>
+      {isAll && named.length > 0 && <p className="text-label break-words text-secondary">{t('connect.app.all.but', { actions: named.map((one) => app.actions[one]!.title[language]).join(', '), some: t('connect.app.some') })}</p>}
       {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} set={(next) => allow({ actions: next })} />}
       {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} set={(next) => allow({ starts: next })} />}
       {waiting.length > 0 && (
@@ -119,7 +121,7 @@ interface Held {
 /** `project of "Make a task": only these`. What needs a list, because nothing goes without one, stands there at once. */
 function Lists({ app, bounds, draft, set }: { app: AppDescription; bounds: readonly Bound[]; draft: Draft; set(next: Draft): void }) {
   const { t, language } = useTexts()
-  const sharing = useMemo(() => new Map(boundsOf(app, { actions: null, starts: null }).map((bound) => [keyOf(bound), sharedBy(app, bound)])), [app])
+  const sharing = useMemo(() => new Map(boundsOf(app, { actions: new Set(Object.keys(app.actions)), starts: null }).map((bound) => [keyOf(bound), sharedBy(app, bound)])), [app])
   const groups = Map.groupBy(bounds, (bound) => sharing.get(keyOf(bound)) ?? keyOf(bound))
   // whoever has given them different lists keeps one for each
   const [apart, setApart] = useState<ReadonlySet<string>>(() => new Set([...groups].filter(([, some]) => !isAlike(draft, some)).map(([key]) => key)))

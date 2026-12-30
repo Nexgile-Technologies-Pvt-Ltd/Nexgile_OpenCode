@@ -13,7 +13,7 @@
 import { z } from 'zod'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { fieldProblems, forServer, isProgram, mailboxesOf, type SignInWay } from '@nexgile/agent-connectors/settings'
-import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
+import { type Chosen, missingRights, openIn, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { JsonObject } from '../../contracts/index.ts'
@@ -44,7 +44,7 @@ const OwnSchema = z.strictObject({
     error: 'Say how the Runtime signs in: key, channel as the bot that answers people there, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
   }),
   fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
-  actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue.').optional(),
+  actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue but those that have to be named (`when_named`).').optional(),
   starts: z.array(line).max(1_000).describe('The only events and changes that may start work in this area. Without it, none when "actions" is there, and else all of the catalogue.').optional(),
   asks_nobody: z.array(line).min(1).max(1_000).describe('Actions that go out without the yes of a person, although the catalogue asks for one first, because everybody can see them, they go to many, or nothing brings back what they delete. A package can still ask.').optional(),
   only: z.record(z.string(), z.record(z.string(), list)).describe('For an action: which values a field may have, such as the addresses that a mail may go to. For a start: only these begin work, such as the tasks of one project.').optional(),
@@ -127,7 +127,7 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
   const addresses = Object.fromEntries(real.map(([name, address]) => [name, placed(address, made_up)]))
   const hosts = Object.fromEntries(real.map(([name, address]) => [name, { real: new URL(address).origin, url: placed(new URL(address).origin, made_up) }]))
   // whoever lists what is allowed means everything else not to be, so no right is asked for a start that they do not name
-  const allowed = { actions: actions === undefined ? null : new Set(actions), starts: starts !== undefined ? new Set(starts) : actions === undefined ? null : new Set<string>() }
+  const allowed = openIn(app, { actions: actions === undefined ? null : new Set(actions), starts: starts !== undefined ? new Set(starts) : actions === undefined ? null : new Set<string>() })
   const pace = { at_once: at_once ?? app.pace?.at_once, per_second: per_second ?? app.pace?.per_second }
   const said = { ...(pace.at_once !== undefined && { at_once: pace.at_once }), ...(pace.per_second !== undefined && { per_second: pace.per_second }) }
   const [way, given] = (typeof sign_in === 'object' ? Object.entries(sign_in)[0]! : [sign_in, {}]) as [SignInWay, { acts_for?: string[] }]

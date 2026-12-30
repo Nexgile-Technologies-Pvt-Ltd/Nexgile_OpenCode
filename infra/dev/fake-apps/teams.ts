@@ -60,7 +60,14 @@ export interface Message {
   /** Of a message that came over Microsoft Graph: its HTML and its mentions, as they were written. */
   html?: string
   mentions?: Record<string, unknown>[]
+  /** Those that somebody pasted into its text. They lie at Teams itself. */
+  pictures?: { id: string; type: string; bytes: Uint8Array }[]
   subject?: string
+  /** When it was last written, changed, deleted or reacted to. Without it: when it was written. */
+  changedAt?: number
+  reactions?: { type: string; by: Person; at: number }[]
+  /** What Teams itself wrote: somebody came, a channel was made. */
+  event?: Record<string, unknown>
 }
 export interface Place {
   id: string
@@ -73,9 +80,25 @@ export interface Place {
   messages: Message[]
   /** A chat of two people, which `name` does not name. */
   oneOnOne?: boolean
+  /** Of a channel: who sees it. Without it everybody of the team. */
+  kind?: 'private' | 'shared'
+  about?: string | null
+  madeAt?: number
 }
-export interface Team { id: string; groupId: string; name: string; channels: Place[]; installed: boolean }
-export interface Member { id: string; name: string; email: string; oid: string; person: Person | null; guest: boolean }
+export interface Team {
+  id: string
+  groupId: string
+  name: string
+  channels: Place[]
+  installed: boolean
+  about?: string | null
+  isPublic?: boolean
+  isArchived?: boolean
+  madeAt?: number
+  /** What its owners allow, as Graph names it. */
+  settings?: Record<string, Record<string, unknown>>
+}
+export interface Member { id: string; name: string; email: string; oid: string; person: Person | null; guest: boolean; owner?: boolean }
 interface Stream { id: string; sequence: number; text: string; at: number; closed: boolean; writing: boolean; place: string }
 
 class No extends Error {
@@ -161,7 +184,14 @@ export interface TeamsService extends AppService {
     /** The chats of people: not the ones with the bot. */
     chats(): Place[]
     chat(people: readonly Person[], topic: string | null): Place
+    /** A new team with its first channel, whose owner is this person. */
+    team(name: string, channel: string, owner: Person): Team
+    /** `members`: null for everybody of the team. */
+    channel(team: Team, name: string, kind: 'private' | 'shared' | null, members: Member[] | null): Place
+    memberOf(person: Person): Member
     write(place: Place, person: Person, message: Written): Message
+    /** What Teams itself writes, or a message of somebody at a certain time, as the commands of a test put it there. */
+    add(place: Place, message: Partial<Message> & Pick<Message, 'by' | 'text'>): Message
   }
 }
 
@@ -211,7 +241,8 @@ export function createTeams(around: Around): TeamsService {
       })
       return made
     }
-    teams = [team('Finance', true, ['General', 'Invoices'], people('olivia', 'adam', 'eddie', 'mia', 'victor')), team('Everybody', false, ['General'], people('olivia', 'adam', 'eddie', 'mia', 'victor', 'grace', 'gus', 'gina', 'nora'))]
+    const owned = (members: Member[]) => members.map((m, i) => (i < 2 ? { ...m, owner: true } : m))
+    teams = [team('Finance', true, ['General', 'Invoices'], owned(people('olivia', 'adam', 'eddie', 'mia', 'victor'))), team('Everybody', false, ['General'], people('olivia', 'adam', 'eddie', 'mia', 'victor', 'grace', 'gus', 'gina', 'nora'))]
     const chat: Place = { id: `19:${roomId('group/refunds')}@thread.v2`, scope: 'groupChat', name: 'Refunds', team: null, members: people('olivia', 'eddie', 'mia', 'nora'), installed: true, messages: [] }
     places.set(chat.id, chat)
   }
@@ -307,7 +338,9 @@ export function createTeams(around: Around): TeamsService {
     throw new BadCommand(`there is no message ${id.slice(0, 40)}`)
   }
   function add(place: Place, of: Partial<Message> & Pick<Message, 'by' | 'text'>): Message {
-    const id = of.id ?? messageId()
+    let id = of.id ?? (of.at === undefined ? messageId() : String(of.at))
+    // the number of a message is its time, and no two messages of a place have the same one
+    while (of.id === undefined && of.at !== undefined && place.messages.some(m => m.id === id)) id = String(Number(id) + 1)
     const message: Message = { id, attachments: [], entities: [], at: now().getTime(), edited: false, deleted: false, root: id, replyTo: null, only: null, ...of }
     place.messages.push(message)
     return message
@@ -394,6 +427,21 @@ export function createTeams(around: Around): TeamsService {
     return place
   }
 
+  /** The places that have the same people: all channels of a team, but not its private and shared ones. */
+  const everybodyIn = (place: Place) => (place.kind ? [place] : place.team?.channels.filter(c => !c.kind) ?? [place])
+  function channelFor(team: Team, name: string, kind: 'private' | 'shared' | null, members: Member[] | null): Place {
+    const place: Place = { id: `19:${randomUUID().replaceAll('-', '')}@thread.tacv2`, scope: 'channel', name, team, members: members ?? team.channels[0]?.members ?? [], installed: team.installed, messages: [], about: null, madeAt: now().getTime(), ...(kind && { kind }) }
+    team.channels.push(place)
+    places.set(place.id, place)
+    return place
+  }
+  function teamFor(name: string, channel: string, owner: Person): Team {
+    const made: Team = { id: '', groupId: randomUUID(), name, installed: false, channels: [], about: null, madeAt: now().getTime() }
+    made.id = channelFor(made, channel, null, [{ ...memberOf(owner), owner: true }]).id
+    teams.push(made)
+    return made
+  }
+
   /** A person changes, deletes or brings back what they wrote. */
   async function changed(input: Input, what: 'edit' | 'delete' | 'undelete') {
     onlyFields(input, 'person', 'id', ...(what === 'edit' ? ['text'] : []))
@@ -407,6 +455,7 @@ export function createTeams(around: Around): TeamsService {
       message.text = mention + textIn(input, 'text')
       message.edited = true
     } else message.deleted = what === 'delete'
+    message.changedAt = now().getTime()
     const eventType = { edit: 'editMessage', delete: 'softDeleteMessage', undelete: 'undeleteMessage' }[what]
     const heard = place.installed && (place.scope === 'personal' || bot.allMessages || message.entities.some(e => e.type === 'mention') || message.only !== null)
     if (!heard) return { sent: false, why: 'the bot does not hear messages there' }
@@ -781,7 +830,7 @@ export function createTeams(around: Around): TeamsService {
     name: 'teams',
     label: 'Microsoft Teams, for a bot',
     hosts: [SERVICE_HOST, METADATA_HOST],
-    rooms: { teams: () => teams, chats: () => [...places.values()].filter(p => p.scope === 'groupChat'), chat, write },
+    rooms: { teams: () => teams, chats: () => [...places.values()].filter(p => p.scope === 'groupChat'), chat, team: teamFor, channel: channelFor, memberOf, write, add },
     handle(call) {
       if (call.host === METADATA_HOST) return call.method === 'GET' ? metadata(call.path) : { status: 405 }
       try {
@@ -885,7 +934,7 @@ export function createTeams(around: Around): TeamsService {
             const name = `Person ${String(i + 1).padStart(4, '0')}`
             return { id: `29:1${createHash('sha256').update(name).digest('base64url')}`, name, email: `person-${i + 1}@fabrikam.test`, oid: uuidOf(`teams/${name}`), person: null, guest: false }
           })
-          for (const one of place.team?.channels ?? [place]) one.members = [...real, ...more]
+          for (const one of everybodyIn(place)) one.members = [...real, ...more]
           return { members: place.members.length }
         },
       },
@@ -897,7 +946,7 @@ export function createTeams(around: Around): TeamsService {
           if (!microsoft().entra.isGuest(person)) throw new BadCommand(`${person.name} is no guest of this company: POST /_dev/microsoft/guest invites them`)
           const place = [...places.values()].find(p => p.scope !== 'personal' && nameOf(p).toLowerCase() === textIn(input, 'in').toLowerCase())
           if (!place) throw new BadCommand('in is a group chat or a channel, such as Refunds or Finance/General')
-          for (const one of place.team?.channels ?? [place]) if (!one.members.some(m => m.person?.key === person.key)) one.members = [...one.members, memberOf(person)]
+          for (const one of everybodyIn(place)) if (!one.members.some(m => m.person?.key === person.key)) one.members = [...one.members, memberOf(person)]
           return { members: place.members.length }
         },
       },
