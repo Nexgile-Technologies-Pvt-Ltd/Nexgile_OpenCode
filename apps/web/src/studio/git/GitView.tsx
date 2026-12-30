@@ -4,6 +4,7 @@
  */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { StudioGitConnect, StudioGitDecide } from '@nexgile/platform-client'
 import { LoadingRows } from '../../shell/LoadingState'
 import { CARD } from '../layout'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -16,6 +17,8 @@ import type { ProjectViewProps } from '../project/views'
 import { useGap } from '../gaps'
 import { usePress } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
+import { goAndSay } from '../branches/said'
+import { BranchConnect } from './BranchConnect'
 import { ConnectForm } from './ConnectForm'
 import { Connected } from './Connected'
 import { OutOfStep } from './Decision'
@@ -34,6 +37,8 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
   const connection = git?.connection ?? null
   const hasBranches = useGap('lib', org.orgId)
   const mayManage = mayInProject(org, project, 'studio.git.manage')
+  // the main one says where all are
+  const branch = project.branch?.isMain === false ? project.branch : null
 
   useEffect(() => {
     void store.read()
@@ -60,6 +65,17 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
     if (newestOf(git?.connection ?? null) > version) void reload.current()
   }, [git, version])
 
+  const change = async (body: StudioGitConnect) => {
+    await store.connect(body)
+    setChanging(false)
+  }
+  const decide = async (body: StudioGitDecide) => {
+    const isGone = connection?.problem?.code === 'branch_gone' && body.take === 'git'
+    await store.decide(body)
+    // this branch went with the one over there, and has no page any more
+    if (isGone && branch) goAndSay(org.slug, branch.main, t('studio.branches.done.deleted', { name: branch.name }))
+  }
+
   const card = (
     <div className={CARD}>
       <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.git.title')}</h2>
@@ -68,39 +84,30 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
       {git && !connection && (
         <>
           <p className="text-label">{t('studio.git.intro')}</p>
-          {mayManage
-            ? <ConnectForm client={platform} orgId={org.orgId} orgSlug={org.slug} project={project} connection={null} onConnect={store.connect} />
-            : <p className="text-label" data-git-not-connected="">{t('studio.git.notConnected')}</p>}
+          {branch
+            ? <BranchConnect client={platform} orgId={org.orgId} orgSlug={org.slug} branch={branch} connection={null} mayManage={mayManage} onConnect={store.connect} />
+            : mayManage
+              ? <ConnectForm client={platform} orgId={org.orgId} orgSlug={org.slug} project={project} connection={null} onConnect={store.connect} />
+              : <p className="text-label" data-git-not-connected="">{t('studio.git.notConnected')}</p>}
         </>
       )}
-      {connection?.problem && <OutOfStep problem={connection.problem} connection={connection} orgSlug={org.slug} projectId={project.id} mayEdit={mayEdit} onDecide={store.decide} />}
+      {connection?.problem && <OutOfStep problem={connection.problem} connection={connection} orgSlug={org.slug} projectId={project.id} isMain={branch === null} mayEdit={mayEdit} onDecide={decide} />}
       {connection && findings.length > 0 && <div className="overflow-hidden rounded-lg border border-border" data-git-findings=""><Findings findings={findings} /></div>}
-      {connection && isChanging && (
-        <ConnectForm
-          client={platform}
-          orgId={org.orgId}
-          orgSlug={org.slug}
-          project={project}
-          connection={connection}
-          onConnect={async (body) => {
-            await store.connect(body)
-            setChanging(false)
-          }}
-          onCancel={() => setChanging(false)}
-        />
-      )}
+      {connection && isChanging && (branch
+        ? <BranchConnect client={platform} orgId={org.orgId} orgSlug={org.slug} branch={branch} connection={connection} mayManage={mayManage} onConnect={change} onCancel={() => setChanging(false)} />
+        : <ConnectForm client={platform} orgId={org.orgId} orgSlug={org.slug} project={project} connection={connection} onConnect={change} onCancel={() => setChanging(false)} />)}
       {connection && !isChanging && <Connected connection={connection} orgSlug={org.slug} mayEdit={mayEdit} mayManage={mayManage} onLook={store.look} onChange={() => setChanging(true)} onDisconnect={() => setDisconnecting(true)} />}
     </div>
   )
   return (
     <div className={SCROLLS} data-keeps-place="page" data-git-view="" data-ready={git ? '' : undefined}>
-      {hasBranches ? <Suspense fallback={card}><BranchesPart key={project.id} client={platform} orgId={org.orgId} orgSlug={org.slug} project={project} connection={connection} onReload={onReload}>{card}</BranchesPart></Suspense> : card}
+      {hasBranches ? <Suspense fallback={card}><BranchesPart key={project.id} client={platform} orgId={org.orgId} orgSlug={org.slug} project={project} git={git} mayManage={mayManage} onMake={store.make} onReload={onReload}>{card}</BranchesPart></Suspense> : card}
       {connection && isDisconnecting && (
         <ConfirmDialog
           name="disconnect-git"
           danger
           title={t('studio.git.disconnect.title', { repository: connection.repository.fullName })}
-          description={<p>{t('studio.git.disconnect.text')}</p>}
+          description={<p>{t(branch ? 'studio.git.disconnect.textBranch' : 'studio.git.disconnect.text')}{project.branch && !branch && ` ${t('studio.git.disconnect.others')}`}</p>}
           confirmLabel={t('studio.git.where.disconnect')}
           busyLabel={t('studio.git.disconnect.busy')}
           describe={studioProblem}

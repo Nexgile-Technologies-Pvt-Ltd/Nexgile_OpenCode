@@ -8,6 +8,7 @@
  * | `GET /repos/:owner/:repo/git/trees/:sha[?recursive=1]` | the tree (a commit or branch is read as its tree); RPO-6: after 100,000 entries or 7 MB it stops with `truncated: true`, as GitHub does |
  * | `GET …/git/blobs/:sha` | the blob, base64 |
  * | `GET …/contents/:path[?ref=]` | RUL-1: a file at a branch or commit: `sha`, `size` and its content in base64 (over 1 MB `encoding: "none"` and no content, as GitHub's `object` type answers); a folder is `type: "dir"`; 404 for a path or commit that is not there |
+ * | `PUT …/contents/:path` `{ message, content, branch?, sha? }` | BLD-8: 201 one file as a commit, also the first one of an empty repository; 422 for a file that is there when `sha` is missing, 404 for a branch that is not there |
  * | `POST …/git/blobs` `{ content, encoding? }` | 201 `{ sha }` |
  * | `POST …/git/trees` `{ base_tree?, tree: [{ path, mode, type, sha \| content }] }` | 201 the new tree (`sha: null` removes a path; 422 for one that the base does not have) |
  * | `GET …/git/commits/:sha` | the commit, with its tree and parents |
@@ -16,6 +17,7 @@
  * | `POST …/git/commits` `{ message, tree, parents }` | 201 the commit, by the App's bot at the fake's clock |
  * | `POST …/git/refs` `{ ref, sha }` | 201; 422 "Reference already exists" |
  * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub; 422 for a protected branch |
+ * | `DELETE …/git/refs/heads/:branch` | BLD-8: 204; 422 "Reference does not exist" and for a protected branch |
  * | `GET …/commits[?sha=&path=&per_page=&page=]` | RPL-4: the commits of a branch or commit, newest first, those that changed `path` when it is given |
  * | `GET …/compare/:base...:head` | BRN-3.2: the files changed from the merge base to `head` (`git diff -M`: `added`, `removed`, `modified`, `renamed` with `previous_filename`, at most 300 on the first page) and the counts; SYNC-1.1: each file's `additions`, `deletions` and `patch` (none for a binary file), and the commits (the newest 250, or a page of them with `per_page` or `page`); 404 for an unknown commit or no common ancestor |
  *
@@ -238,6 +240,7 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const content = large ? '' : (bytes.toString('base64').match(/.{1,60}/g) ?? []).map((line) => `${line}\n`).join('')
     return json({ ...shared, type: 'file', size: bytes.byteLength, encoding: large ? 'none' : 'base64', content })
   }
+  if (req.method === 'PUT' && rest[0] === 'contents' && rest.length >= 2) return await putFile(s, req, fullName, rest.slice(1).join('/'), actor, b)
   if (rest[0] !== 'git') return null
   const dir = s.gitDir(fullName)
   const api = `${b.api}/repos/${fullName}`
@@ -367,7 +370,9 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     if (denied) return denied
     const b0 = await body()
     const ref = typeof b0.ref === 'string' ? b0.ref : ''
-    if (!/^refs\/heads\/[A-Za-z0-9._\-/]{1,200}$/.test(ref) || ref.includes('..') || ref.endsWith('/') || ref.endsWith('.lock')) return invalid(`${ref || 'ref'} is not a valid ref name.`)
+    // what Git takes as the name of a branch, letters of every script too, without the names that GitHub refuses itself: those that look like the
+    // number of a commit or begin with `refs/` (https://docs.github.com/en/get-started/using-git/dealing-with-special-characters-in-branch-and-tag-names)
+    if (!ref.startsWith('refs/heads/') || /^refs\/heads\/(?:[0-9a-f]{40}$|refs\/)/i.test(ref) || gitBytes(dir, ['check-ref-format', ref]).code !== 0) return invalid(`${ref || 'ref'} is not a valid ref name.`)
     if (typeof b0.sha !== 'string' || typeOf(dir, b0.sha) !== 'commit') return invalid('Object does not exist')
     if (revParse(dir, ref)) return invalid('Reference already exists')
     // the empty old value: only when the ref does not exist (two creates at once: one 422)
@@ -393,7 +398,51 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     return json(refJson(ref, b0.sha, api))
   }
 
+  if (method === 'DELETE' && rest[1] === 'refs' && rest[2] === 'heads' && rest.length >= 4) {
+    const denied = write()
+    if (denied) return denied
+    const branch = rest.slice(3).join('/')
+    const current = revParse(dir, `refs/heads/${branch}`)
+    if (!current) return invalid('Reference does not exist')
+    if (s.repo(fullName)?.protectedBranches?.includes(branch)) return invalid('Cannot delete a protected branch')
+    return gitBytes(dir, ['update-ref', '-d', `refs/heads/${branch}`, current]).code === 0 ? new Response(null, { status: 204 }) : invalid('Reference does not exist')
+  }
+
   return null
+}
+
+/** One file as a commit on a branch (`PUT …/contents/:path`). In an empty repository it is the first commit, on the default branch. */
+async function putFile(s: FakeState, req: Request, fullName: string, path: string, actor: Actor, b: Bases): Promise<Response> {
+  if (!s.canWrite(actor, fullName, 'contents')) return json({ message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest' }, 403)
+  const { message, content, branch, sha } = (await req.json().catch(() => ({}))) as Record<string, unknown>
+  if (typeof message !== 'string' || typeof content !== 'string' || pathProblem(path)) return invalid('Invalid request.\n\n"message" and "content" are required.')
+  const dir = s.gitDir(fullName)
+  const defaultBranch = s.repo(fullName)?.defaultBranch ?? 'main'
+  const name = typeof branch === 'string' ? branch : defaultBranch
+  const ref = `refs/heads/${name}`
+  const parent = revParse(dir, ref)
+  if (!parent && (name !== defaultBranch || s.branches(fullName).length > 0)) return json({ message: `Branch ${name} not found`, documentation_url: 'https://docs.github.com/rest/repos/contents#create-or-update-file-contents' }, 404)
+  if (parent && s.repo(fullName)?.protectedBranches?.includes(name)) return json({ message: 'Changes must be made through a pull request.', documentation_url: 'https://docs.github.com/rest' }, 409)
+  const there = parent ? gitBytes(dir, ['rev-parse', '-q', '--verify', `${parent}:${path}`]).stdout.toString('utf8').trim() : ''
+  if (there && sha === undefined) return invalid('Invalid request.\n\n"sha" wasn\'t supplied.')
+  if (there && sha !== there) return json({ message: `${path} does not match ${String(sha)}`, documentation_url: 'https://docs.github.com/rest' }, 409)
+  const work = mkdtempSync(join(tmpdir(), 'fake-github-file-'))
+  try {
+    writeFileSync(join(work, 'blob'), Buffer.from(content, 'base64'))
+    const blob = ok(dir, ['hash-object', '-w', '--no-filters', join(work, 'blob')])
+    const index = { GIT_INDEX_FILE: join(work, 'index') }
+    if (parent) ok(dir, ['read-tree', parent], { env: index })
+    ok(dir, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env: index })
+    const date = `${Math.floor(s.now() / 1000)} +0000`
+    const author = { GIT_AUTHOR_NAME: s.botLogin, GIT_AUTHOR_EMAIL: `${s.app.botUserId}+${s.botLogin}@users.noreply.github.com`, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
+    const commit = ok(dir, ['commit-tree', ok(dir, ['write-tree'], { env: index }), ...(parent ? ['-p', parent] : []), '-F', '-'], { input: message, env: author })
+    // the ref moved meanwhile: GitHub answers 409
+    if (gitBytes(dir, ['update-ref', ref, commit, parent ?? '']).code !== 0) return json({ message: `is at another commit than expected`, documentation_url: 'https://docs.github.com/rest' }, 409)
+    const api = `${b.api}/repos/${fullName}`
+    return json({ content: { name: path.split('/').at(-1), path, sha: blob, url: `${api}/contents/${path}?ref=${name}` }, commit: commitJson(dir, commit, api, `${b.web}/${fullName}`) }, there ? 200 : 201)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
 }
 
 /** The tree of `ours` with what `theirs` changed since `from` (since the two parted, when it is not said), or null when they conflict. */

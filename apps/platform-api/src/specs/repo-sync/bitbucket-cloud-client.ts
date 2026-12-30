@@ -24,7 +24,7 @@ import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
 import { cloudNameOf } from '../../modules/git/bitbucket/names.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { patchesOf } from './diff-text.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type GitFileChange, type GitLastChange, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type FirstCommit, type GitBranchDeleted, type GitFileChange, type GitLastChange, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -194,12 +194,30 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return { commitSha }
   }
 
+  async firstCommit(_repo: RepoRef, { branch, path, text, message }: FirstCommit): Promise<void> {
+    // without `parents` it would go on a branch that somebody made meanwhile
+    if (await this.branchHead(branch)) throw new GitHostBranchMovedError(branch)
+    const res = await this.send('src.create', '/src', { method: 'POST', body: commitForm({ message, branch }, [{ path, content: text }], []), timeoutMs: COMMIT_TIMEOUT_MS, scope: CLOUD_SCOPES.write })
+    if (res.status === 409) throw new GitHostBranchMovedError(branch)
+    this.ok('src.create', res)
+  }
+
   async createBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<void> {
     // the commit made the branch already (createCommit): nothing to do when it is where the export wants it
     const head = await this.branchHead(branch)
     if (head === commitSha) return
     if (head) throw new GitHostBranchMovedError(branch)
     this.ok('refs.create', await this.send('refs.create', '/refs/branches', { method: 'POST', json: { name: branch, target: { hash: commitSha } }, scope: CLOUD_SCOPES.write }))
+  }
+
+  async deleteBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted> {
+    const head = await this.branchHead(branch)
+    if (head !== commitSha) return head ? 'moved' : 'gone'
+    // 204 without a body; the main branch cannot go: 400
+    const res = await this.send('refs.delete', `/refs/branches/${enc(branch)}`, { method: 'DELETE', scope: CLOUD_SCOPES.write })
+    if (res.status === 404) return 'gone'
+    this.ok('refs.delete', res)
+    return 'deleted'
   }
 
   // ── pull requests ────────────────────────────────────────────────────────

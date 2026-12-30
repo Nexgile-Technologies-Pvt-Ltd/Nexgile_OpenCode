@@ -719,6 +719,20 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ total_count: repos.length, repository_selection: actor.token.repositories ? 'selected' : inst.repositorySelection, repositories: page }, 200, link ? { link } : {})
     }
 
+    // BLD-8: a repository made with the App's right "Repository creation"; the installation sees it at once
+    if (method === 'POST' && seg[0] === 'orgs' && seg[2] === 'repos' && seg.length === 3) {
+      const org = state.account(seg[1]!)
+      if (!org || org.type !== 'Organization') return notFound()
+      if (actor.kind !== 'installation' || state.installation(actor.token.installationId)?.account.toLowerCase() !== org.login.toLowerCase()) return forbidden()
+      if (actor.token.permissions.repository_creation !== 'write' && actor.token.permissions.administration !== 'write') return forbidden()
+      if (state.creationRefused.has(org.login.toLowerCase())) return forbidden('Organization members are not allowed to create repositories.')
+      const wanted = await req.json().catch(() => ({})) as { name?: unknown; private?: unknown }
+      const failed = (message: string) => json({ message: 'Repository creation failed.', errors: [{ resource: 'Repository', code: 'custom', field: 'name', message }], documentation_url: 'https://docs.github.com/rest/repos/repos#create-an-organization-repository' }, 422)
+      if (typeof wanted.name !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(wanted.name)) return failed('name is invalid')
+      if (state.repo(`${org.login}/${wanted.name}`)) return failed('name already exists on this account')
+      return json(repoJson(state, state.createRepository({ owner: org.login, name: wanted.name, template: null, private: wanted.private === true, grant: true, empty: true }), b, { admin: false, push: true, pull: true }), 201)
+    }
+
     if (seg[0] === 'repos' && seg.length >= 3) {
       const fullName = `${seg[1]}/${seg[2]}`
       const repo = state.repo(fullName)

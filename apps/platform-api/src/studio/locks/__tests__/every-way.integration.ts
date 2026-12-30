@@ -27,8 +27,8 @@ const REFUSED = idsOf(`
 const GOES_ON = idsOf(`
   projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people
   access.get access.open access.find access.add access.change access.remove units.placeProject locks.list locks.lock locks.unlock locks.ask
-  branches.list branches.make branches.rename branches.rules branches.delete branches.bringBack
-  store.origin texts.ofProject git.get git.connect git.look git.decide git.disconnect
+  branches.list branches.make branches.rename branches.rules branches.delete branches.bringBack branches.takeIn
+  store.origin texts.ofProject git.get git.connect git.look git.decide git.disconnect git.owners git.make
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
   answers.ofChat answers.mark answers.unmark answers.notRight answers.done examples.list tables.asked tables.places tables.ask tables.work tables.stop systems.places systems.ask systems.work systems.stop
   assistant.get assistant.addDocument assistant.removeDocument assistant.chat assistant.events assistant.stop assistant.delete assistant.draft assistant.refuse

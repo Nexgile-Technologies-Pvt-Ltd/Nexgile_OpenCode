@@ -17,17 +17,26 @@
  *   commit.
  * - `person_access` (BRN-4, person-access.ts): metadata read, to ask GitHub which permission a person's linked
  *   account has on a private repository (`GET /repos/{owner}/{name}/collaborators/{login}/permission`).
+ * - `repository_create` (BLD-8, new-repository.ts): makes one repository in an organisation, and nothing else there. Its right,
+ *   "Repository creation", is optional (`OPTIONAL_PERMISSIONS`): the App works without it, and says that it is missing.
  *
  * `workflows` is not in the registration: agents cannot change `.github/workflows`, and GitHub refuses such pushes.
  */
 
-export const TOKEN_PERMISSIONS = ['contents', 'pull_requests', 'issues', 'checks', 'statuses', 'actions', 'metadata'] as const
-export type TokenPermission = (typeof TOKEN_PERMISSIONS)[number]
 export type PermissionLevel = 'read' | 'write'
+/**
+ * What an owner of the App can add to its registration, for one more thing each; whoever installed it agrees to that once more.
+ * `repository_creation` makes repositories and gives no right over those that are there, as `administration` would
+ * (https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management, read 2026-12-30).
+ */
+export const OPTIONAL_PERMISSIONS = Object.freeze({ repository_creation: 'write' }) satisfies Readonly<Record<string, PermissionLevel>>
+
+export const TOKEN_PERMISSIONS = ['contents', 'pull_requests', 'issues', 'checks', 'statuses', 'actions', 'metadata', 'repository_creation'] as const
+export type TokenPermission = (typeof TOKEN_PERMISSIONS)[number]
 export type PermissionMap = Partial<Record<TokenPermission, PermissionLevel>>
 
-/** What the App is registered with (step 1). A token never asks for more. */
-export const APP_PERMISSIONS: Readonly<Record<TokenPermission, PermissionLevel>> = Object.freeze({
+/** What the App is registered with (step 1). A token never asks for more than this and the optional ones. */
+export const APP_PERMISSIONS: Readonly<Record<Exclude<TokenPermission, keyof typeof OPTIONAL_PERMISSIONS>, PermissionLevel>> = Object.freeze({
   metadata: 'read',
   contents: 'write',
   pull_requests: 'write',
@@ -52,6 +61,7 @@ export const PERMISSION_SETS = {
   repository_read: { contents: 'read', metadata: 'read' },
   change_reason: { pull_requests: 'read', issues: 'read', metadata: 'read' },
   person_access: { metadata: 'read' },
+  repository_create: { repository_creation: 'write', metadata: 'read' },
 } as const satisfies Record<string, PermissionMap>
 
 export type PermissionSetName = keyof typeof PERMISSION_SETS
@@ -69,6 +79,8 @@ export function withinLevel(level: string, limit: string | undefined): boolean {
   return limit !== undefined && (RANK[level] ?? 99) <= (RANK[limit] ?? 0)
 }
 
+const REGISTERED: Readonly<Record<string, PermissionLevel>> = { ...APP_PERMISSIONS, ...OPTIONAL_PERMISSIONS }
+
 /**
  * Why `permissions` cannot be asked for (an unknown permission such as `workflows`, more than the App's registration,
  * more than the installation was granted, or more than a runner may hold), or null when it can.
@@ -80,7 +92,7 @@ export function permissionProblem(permissions: Record<string, string>, opts: { g
     const level = permissions[name]!
     if (!(TOKEN_PERMISSIONS as readonly string[]).includes(name)) return `asks for ${name}, which the App is not registered with`
     if (level !== 'read' && level !== 'write') return `asks for ${name}: ${level} (only read or write)`
-    if (!withinLevel(level, APP_PERMISSIONS[name as TokenPermission])) return `asks for ${name}: ${level}, more than the App's registration (${APP_PERMISSIONS[name as TokenPermission]})`
+    if (!withinLevel(level, REGISTERED[name])) return `asks for ${name}: ${level}, more than the App's registration (${REGISTERED[name]})`
     if (opts.granted && !withinLevel(level, opts.granted[name])) return `asks for ${name}: ${level}, more than the installation was granted (${opts.granted[name] ?? 'none'})`
     if (opts.purpose === 'runner' && !withinLevel(level, (PERMISSION_SETS.runner as Record<string, string>)[name])) return `asks for ${name}: ${level}, more than a runner may hold`
   }

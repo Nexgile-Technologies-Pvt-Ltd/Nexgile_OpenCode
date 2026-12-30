@@ -15,10 +15,15 @@
  * PUT    /:branchId/rules          studio.branches.rules       studio.project.share
  * DELETE /:branchId                studio.branches.delete      studio.package.edit
  * POST   /:branchId/bring-back     studio.branches.bringBack   studio.package.edit
+ * POST   /take-in                  studio.branches.takeIn      studio.package.edit
+ *
+ * Of a project that is connected to a repository, each branch follows the one of its name there. One that somebody made there, and in which the
+ * project's folder changed, comes in by itself (`takeIn` takes in the others).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, noBidiControls, Timestamp } from './common.ts'
+import { StudioGitBranch } from './studio-git.ts'
 import { STUDIO_MADE_BY, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
@@ -109,10 +114,26 @@ export const StudioBranch = z.strictObject({
   mayRelease: z.boolean(),
   /** Whether the person who asks may change it, protected or not. */
   mayChange: z.boolean(),
+  /** Its place in the repository; null when it has none. `gone`: somebody deleted it over there, and what happens here is still to be decided. */
+  git: z.strictObject({ branch: z.string(), state: z.enum(['working', 'in_step', 'waiting', 'stopped', 'gone']) }).nullable(),
   /** Null unless it was deleted. It can be brought back until `goneAt`. */
   deleted: z.strictObject({ at: Timestamp, by: StudioPerson.nullable(), goneAt: Timestamp }).nullable(),
 })
 export type StudioBranch = z.infer<typeof StudioBranch>
+
+/**
+ * Why a branch of the repository with the project's folder has not come in by itself. `same`: nobody changed the folder there; `left`: it was
+ * deleted here; `name`: its name cannot be one here; `name_taken`: another one has the name, in other letters; `full`: the project has as many as it can.
+ */
+export const STUDIO_BRANCH_OUTSIDE_WHY = ['same', 'left', 'name', 'name_taken', 'full'] as const
+export const StudioBranchOutside = z.strictObject({
+  name: z.string(),
+  commit: z.string(),
+  /** The page of that commit at the host. */
+  url: z.string().nullable(),
+  why: z.enum(STUDIO_BRANCH_OUTSIDE_WHY),
+})
+export type StudioBranchOutside = z.infer<typeof StudioBranchOutside>
 
 export const StudioBranches = z.strictObject({
   /** The main one first, then the one that changed last. */
@@ -122,6 +143,11 @@ export const StudioBranches = z.strictObject({
   /** Whether the person who asks may make, rename and delete branches, and whether they may say which are protected and may be released. */
   may: z.strictObject({ change: z.boolean(), rule: z.boolean() }),
   limit: Count,
+  /**
+   * Branches that are in the repository alone, by their names. Null for a project that is not connected to one. `lookedAt`: null before the
+   * first look; `more`: the repository has more branches than are looked through, or the look goes on.
+   */
+  outside: z.strictObject({ repository: z.string(), lookedAt: Timestamp.nullable(), more: z.boolean(), branches: z.array(StudioBranchOutside) }).nullable(),
 })
 export type StudioBranches = z.infer<typeof StudioBranches>
 
@@ -141,8 +167,11 @@ const Rules = z.strictObject({ protected: z.boolean(), mayRelease: z.boolean() }
 export const StudioBranchRules = Rules.extend({ was: Rules })
 export type StudioBranchRules = z.input<typeof StudioBranchRules>
 
-/** The newest version that the person saw. 409 `newer_version` when somebody has changed the branch since then. */
-export const StudioBranchDeleteQuery = z.strictObject({ version: z.coerce.number().pipe(Version) })
+/**
+ * The newest version that the person saw. 409 `newer_version` when somebody has changed the branch since then. `git`: the branch of the
+ * repository goes too, unless somebody changed it there since.
+ */
+export const StudioBranchDeleteQuery = z.strictObject({ version: z.coerce.number().pipe(Version), git: z.stringbool().default(false) })
 export type StudioBranchDeleteQuery = z.input<typeof StudioBranchDeleteQuery>
 
 /** `details` of 409 `conflict` when a branch cannot have a name. `name_taken`: it is there; `name_meets`: one is the folder of the other. */
@@ -152,6 +181,10 @@ export type StudioBranchConflict = z.infer<typeof StudioBranchConflict>
 /** `details` of 409 `conflict` when somebody without the right to release would change a protected branch. */
 export const StudioBranchProtected = z.strictObject({ reason: z.literal('protected'), branch: z.string() })
 export type StudioBranchProtected = z.infer<typeof StudioBranchProtected>
+
+/** `name`: as it is in the repository. `as`: the name that it gets here, when it cannot have that one. */
+export const StudioBranchTakeIn = z.strictObject({ name: StudioGitBranch, as: StudioBranchName.optional() })
+export type StudioBranchTakeIn = z.input<typeof StudioBranchTakeIn>
 
 const BRANCHES = '/api/v1/orgs/:orgId/studio/projects/:projectId/branches'
 const BRANCH = `${BRANCHES}/:branchId` as const
@@ -164,5 +197,6 @@ export const STUDIO_BRANCH_ROUTES = {
   'studio.branches.rename': defineRoute({ ...studioWrite, id: 'studio.branches.rename', method: 'PATCH', path: BRANCH, params: ofBranch, body: StudioBranchRename, response: StudioBranch }),
   'studio.branches.rules': defineRoute({ ...studioPeople('members'), id: 'studio.branches.rules', method: 'PUT', path: `${BRANCH}/rules`, params: ofBranch, body: StudioBranchRules, response: StudioBranch }),
   'studio.branches.delete': defineRoute({ ...studioWrite, id: 'studio.branches.delete', method: 'DELETE', path: BRANCH, params: ofBranch, query: StudioBranchDeleteQuery, response: z.undefined(), status: 204 }),
+  'studio.branches.takeIn': defineRoute({ ...studioWrite, ...STUDIO_PACKAGE_WORK, id: 'studio.branches.takeIn', method: 'POST', path: `${BRANCHES}/take-in`, params: ofProject, body: StudioBranchTakeIn, response: StudioBranch, status: 201, idempotency: 'supported' }),
   'studio.branches.bringBack': defineRoute({ ...studioWrite, id: 'studio.branches.bringBack', method: 'POST', path: `${BRANCH}/bring-back`, params: ofBranch, response: StudioBranch, idempotency: 'supported' }),
 } as const

@@ -1,7 +1,7 @@
 /** What a person does with a branch (BLD-8): make one, give it another name, say who changes it and whether it may be released, and delete it. */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_BRANCH_LIMITS as L, type StudioBranch, type StudioBranches } from '@nexgile/platform-client'
+import { STUDIO_BRANCH_LIMITS as L, type StudioBranch, type StudioBranches, type StudioBranchOutside } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -27,10 +27,10 @@ const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-
 const LABEL = 'text-label-sm font-medium'
 
 /** The field of a name, with what is wrong with it. It is looked at when somebody wants to go on, and from then on with each letter. */
-function useName(first: string, others: readonly StudioBranch[]) {
+function useName(first: string, others: readonly StudioBranch[], isWrong = false) {
   const { t } = useTranslation()
   const [name, setName] = useState(first)
-  const [isTouched, setTouched] = useState(false)
+  const [isTouched, setTouched] = useState(isWrong)
   const field = useRef<HTMLInputElement>(null)
   const fault = nameFault(name, others)
   return {
@@ -186,8 +186,48 @@ export function BranchRulesDialog({ client, params, branch, onClose, onDone }: B
   )
 }
 
-export function DeleteBranchDialog({ client, params, branch, isInGit, onClose, onDone }: BranchDialogProps & { branch: StudioBranch; isInGit: boolean }) {
+/** Takes in a branch that is in the repository alone. It can have another name here, and has to when its own cannot be one or is taken. */
+export function TakeInDialog({ client, params, outside, branches, onClose, onDone }: BranchDialogProps & { outside: StudioBranchOutside; branches: readonly StudioBranch[] }) {
   const { t } = useTranslation()
+  const id = useId()
+  const { setName, asked, props } = useName(outside.name, branches, outside.why === 'name' || outside.why === 'name_taken')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const once = useOnce()
+  const press = usePress(problemOf)
+  const submit = async () => {
+    if (busy) return
+    const name = asked()
+    if (name === null) return
+    const now = press()
+    setBusy(true)
+    setError(null)
+    try {
+      const body = { name: outside.name, ...(name !== outside.name && { as: name }) }
+      const branch = await once(body, (idempotencyKey) => client.call('studio.branches.takeIn', { params, body }, { idempotencyKey }))
+      onDone(t('studio.branches.done.takenIn', { name: branch.name }), branch)
+    } catch (caught) {
+      setError(caught)
+      setBusy(false)
+      now.failed(caught)
+    }
+  }
+  const problem = error === null ? null : branchProblem(error)
+  return (
+    <SettingsDialog
+      name="studio-take-in-branch" title={t('studio.branches.outside.dialog', { name: outside.name })} description={<p>{t('studio.branches.outside.text')}</p>} wide busy={busy} onClose={onClose} onSubmit={() => void submit()}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy}>{t(busy ? 'studio.branches.outside.busy' : 'studio.branches.outside.takeIn')}</PrimaryButton></>}
+    >
+      <TextField id={`${id}-name`} label={t('studio.branches.outside.nameHere')} hint={t('studio.branches.rename.hintGit')} autoFocus disabled={busy} {...props} onChange={(event) => { setName(event.target.value); setError(null) }} data-branch-name="" />
+      {problem && !problem.silent && <div data-branch-refused={problem.key}><RequestError problem={problem} /></div>}
+    </SettingsDialog>
+  )
+}
+
+export function DeleteBranchDialog({ client, params, branch, onClose, onDone }: BranchDialogProps & { branch: StudioBranch }) {
+  const { t } = useTranslation()
+  const [isThereToo, setThereToo] = useState(false)
+  const isInGit = branch.git !== null && branch.git.state !== 'gone'
   // what the person saw: a version that somebody saves meanwhile is not deleted with it
   const [{ version, ahead }] = useState(branch)
   const press = usePress(problemOf)
@@ -196,26 +236,34 @@ export function DeleteBranchDialog({ client, params, branch, isInGit, onClose, o
       name="studio-delete-branch" title={t('studio.branches.delete.title', { name: branch.name })} confirmLabel={t('studio.branches.delete.button')} busyLabel={t('studio.branches.delete.busy')} danger describe={branchProblem} onClose={onClose}
       description={<>
         {ahead > 0 && <p className="font-medium" data-not-merged={ahead}>{t('studio.branches.delete.notMerged', { count: ahead, number: formatNumber(ahead) })}</p>}
-        <p>{t(isInGit ? 'studio.branches.delete.textGit' : 'studio.branches.delete.text')}</p>
+        <p>{t('studio.branches.delete.text')}</p>
       </>}
       onConfirm={() => press().watch((async () => {
-        await untilGone(client.call('studio.branches.delete', { params: { ...params, branchId: branch.id }, query: { version } }))
+        await untilGone(client.call('studio.branches.delete', { params: { ...params, branchId: branch.id }, query: { version, ...(isInGit && isThereToo && { git: 'true' }) } }))
         onDone(t('studio.branches.done.deleted', { name: branch.name }), null)
       })())}
-    />
+    >
+      {isInGit && (
+        <label className="flex min-w-0 items-start gap-2.5 text-label">
+          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={isThereToo} onChange={(event) => setThereToo(event.target.checked)} data-delete-in-git="" />
+          <span className="min-w-0 wrap-anywhere">{t('studio.branches.delete.gitToo', { name: branch.git!.branch })}<span className="block text-label-sm text-secondary">{t('studio.branches.delete.gitTooHint')}</span></span>
+        </label>
+      )}
+    </ConfirmDialog>
   )
 }
 
 /** What one of these dialogs is about. */
-export type BranchAction = { do: 'make' } | { do: 'rename' | 'rules' | 'delete'; id: string }
+export type BranchAction = { do: 'make' } | { do: 'takeIn'; branch: StudioBranchOutside } | { do: 'rename' | 'rules' | 'delete'; id: string }
 
 /** The dialog that is open. A branch that somebody deleted meanwhile closes it. */
 export function BranchDialog({ action, list, here, isInGit, ...props }: BranchDialogProps & { action: BranchAction; list: StudioBranches; here: StudioBranch; isInGit: boolean }) {
   // a list that is read again behind the dialog does not take away what the person looks at
   const [first] = useState(list)
   if (action.do === 'make') return <MakeBranchDialog {...props} here={here} branches={list.branches} />
+  if (action.do === 'takeIn') return <TakeInDialog {...props} outside={action.branch} branches={list.branches} />
   const branch = list.branches.find(({ id }) => id === action.id) ?? first.branches.find(({ id }) => id === action.id)
   if (!branch) return null
   if (action.do === 'rename') return <RenameBranchDialog {...props} branch={branch} branches={list.branches} isInGit={isInGit} />
-  return action.do === 'rules' ? <BranchRulesDialog {...props} branch={branch} /> : <DeleteBranchDialog {...props} branch={branch} isInGit={isInGit} />
+  return action.do === 'rules' ? <BranchRulesDialog {...props} branch={branch} /> : <DeleteBranchDialog {...props} branch={branch} />
 }

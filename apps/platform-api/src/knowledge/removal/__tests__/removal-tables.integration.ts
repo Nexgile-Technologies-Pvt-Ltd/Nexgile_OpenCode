@@ -520,7 +520,7 @@ describe('what the report reads', () => {
     studio_unlock_asks: '',
     studio_versions: 'made_by kept_for',
     studio_files: 'path sha256',
-    studio_git_links: 'folder branch mode place request others decision pushed_commit',
+    studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',

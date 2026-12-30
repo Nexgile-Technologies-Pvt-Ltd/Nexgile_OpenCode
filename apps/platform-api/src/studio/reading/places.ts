@@ -144,7 +144,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.answers.mark', 'studio.examples.list',
   'studio.allRuntimes.csv', 'studio.allRuntimes.get',
   'studio.assistant.accept', 'studio.assistant.draft',
-  'studio.branches.make',
+  'studio.branches.make', 'studio.branches.takeIn',
   'studio.caseTests.get', 'studio.caseTests.take',
   'studio.decisionTables.create', 'studio.decisionTables.effect', 'studio.decisionTables.ofProject', 'studio.decisionTables.take', 'studio.decisionTables.write',
   'studio.improve.get', 'studio.improve.look', 'studio.improve.start', 'studio.improve.take',

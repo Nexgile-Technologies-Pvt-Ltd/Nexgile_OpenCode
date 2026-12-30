@@ -77382,6 +77382,7 @@
     "/api/v1/orgs/{orgId}/studio/parts": {
       "get": {
         "operationId": "studio.parts.list",
+        "summary": "The parts of Studio that Nexgile opens one by one: which are open for the organisation, which it has turned on, and who asked for one.",
         "security": [
           {
             "bearerAuth": [
@@ -77604,6 +77605,28 @@
                     "runtimes"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "parts": [
+                    {
+                      "part": "lib",
+                      "standing": "open",
+                      "isOn": true,
+                      "lacks": null,
+                      "turned": {
+                        "isOn": true,
+                        "by": {
+                          "id": "01a2b3c4-0b20-7d2a-8f31-1c9e4a6b5d80",
+                          "name": "Eddie Editor"
+                        },
+                        "at": "2026-12-28T09:30:00.000Z",
+                        "reason": "Two of us work on the next version."
+                      },
+                      "number": 1,
+                      "asked": null
+                    }
+                  ],
+                  "runtimes": 1
                 }
               }
             }
@@ -80643,6 +80666,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/branches": {
       "get": {
         "operationId": "studio.branches.list",
+        "summary": "The branches of a project: who changed each one last, how far it is ahead of the main one and behind it, and those that are in its repository alone.",
         "security": [
           {
             "bearerAuth": [
@@ -80877,6 +80901,36 @@
                           "mayChange": {
                             "type": "boolean"
                           },
+                          "git": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "branch": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "working",
+                                      "in_step",
+                                      "waiting",
+                                      "stopped",
+                                      "gone"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "branch",
+                                  "state"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "deleted": {
                             "anyOf": [
                               {
@@ -80957,6 +81011,7 @@
                           "protected",
                           "mayRelease",
                           "mayChange",
+                          "git",
                           "deleted"
                         ],
                         "additionalProperties": false
@@ -81154,6 +81209,36 @@
                           "mayChange": {
                             "type": "boolean"
                           },
+                          "git": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "branch": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "working",
+                                      "in_step",
+                                      "waiting",
+                                      "stopped",
+                                      "gone"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "branch",
+                                  "state"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "deleted": {
                             "anyOf": [
                               {
@@ -81234,6 +81319,7 @@
                           "protected",
                           "mayRelease",
                           "mayChange",
+                          "git",
                           "deleted"
                         ],
                         "additionalProperties": false
@@ -81259,13 +81345,88 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "outside": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "repository": {
+                              "type": "string"
+                            },
+                            "lookedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "more": {
+                              "type": "boolean"
+                            },
+                            "branches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "commit": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "why": {
+                                    "type": "string",
+                                    "enum": [
+                                      "same",
+                                      "left",
+                                      "name",
+                                      "name_taken",
+                                      "full"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "commit",
+                                  "url",
+                                  "why"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "repository",
+                            "lookedAt",
+                            "more",
+                            "branches"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "branches",
                     "deleted",
                     "may",
-                    "limit"
+                    "limit",
+                    "outside"
                   ],
                   "additionalProperties": false
                 },
@@ -81301,6 +81462,10 @@
                       "protected": false,
                       "mayRelease": false,
                       "mayChange": false,
+                      "git": {
+                        "branch": "main",
+                        "state": "working"
+                      },
                       "deleted": null
                     }
                   ],
@@ -81335,6 +81500,10 @@
                       "protected": false,
                       "mayRelease": false,
                       "mayChange": false,
+                      "git": {
+                        "branch": "main",
+                        "state": "working"
+                      },
                       "deleted": null
                     }
                   ],
@@ -81342,7 +81511,20 @@
                     "change": false,
                     "rule": false
                   },
-                  "limit": 50
+                  "limit": 50,
+                  "outside": {
+                    "repository": "refund",
+                    "lookedAt": "2026-12-28T09:30:00.000Z",
+                    "more": false,
+                    "branches": [
+                      {
+                        "name": "refund",
+                        "commit": "3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f",
+                        "url": "https://git.example.test/acme/refund",
+                        "why": "same"
+                      }
+                    ]
+                  }
                 }
               }
             }
@@ -81371,6 +81553,7 @@
       },
       "post": {
         "operationId": "studio.branches.make",
+        "summary": "Make a branch with the files of a version of the project, or of another branch. In the repository of the project it is made too.",
         "security": [
           {
             "bearerAuth": [
@@ -81600,6 +81783,36 @@
                     "mayChange": {
                       "type": "boolean"
                     },
+                    "git": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "branch": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "working",
+                                "in_step",
+                                "waiting",
+                                "stopped",
+                                "gone"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "branch",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deleted": {
                       "anyOf": [
                         {
@@ -81680,6 +81893,7 @@
                     "protected",
                     "mayRelease",
                     "mayChange",
+                    "git",
                     "deleted"
                   ],
                   "additionalProperties": false
@@ -81714,6 +81928,10 @@
                   "protected": false,
                   "mayRelease": false,
                   "mayChange": false,
+                  "git": {
+                    "branch": "main",
+                    "state": "working"
+                  },
                   "deleted": null
                 }
               }
@@ -81767,7 +81985,8 @@
                 "additionalProperties": false
               },
               "example": {
-                "name": "refund"
+                "name": "fix/limits",
+                "version": 13
               }
             }
           }
@@ -81778,6 +81997,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/branches/{branchId}": {
       "delete": {
         "operationId": "studio.branches.delete",
+        "summary": "Delete a branch, and with `git` the one of the repository too. It can be brought back for 30 days.",
         "security": [
           {
             "bearerAuth": [
@@ -81830,6 +82050,14 @@
               "type": "number"
             },
             "example": 13
+          },
+          {
+            "name": "git",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -81860,6 +82088,7 @@
       },
       "patch": {
         "operationId": "studio.branches.rename",
+        "summary": "Give a branch another name here. In the repository it keeps the one that it has.",
         "security": [
           {
             "bearerAuth": [
@@ -82100,6 +82329,36 @@
                     "mayChange": {
                       "type": "boolean"
                     },
+                    "git": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "branch": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "working",
+                                "in_step",
+                                "waiting",
+                                "stopped",
+                                "gone"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "branch",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deleted": {
                       "anyOf": [
                         {
@@ -82180,6 +82439,7 @@
                     "protected",
                     "mayRelease",
                     "mayChange",
+                    "git",
                     "deleted"
                   ],
                   "additionalProperties": false
@@ -82214,6 +82474,10 @@
                   "protected": false,
                   "mayRelease": false,
                   "mayChange": false,
+                  "git": {
+                    "branch": "main",
+                    "state": "working"
+                  },
                   "deleted": null
                 }
               }
@@ -82262,8 +82526,8 @@
                 "additionalProperties": false
               },
               "example": {
-                "name": "refund",
-                "was": "refund"
+                "name": "fix/limit-of-refunds",
+                "was": "fix/limits"
               }
             }
           }
@@ -82273,6 +82537,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/branches/{branchId}/bring-back": {
       "post": {
         "operationId": "studio.branches.bringBack",
+        "summary": "Bring a deleted branch back.",
         "security": [
           {
             "bearerAuth": [
@@ -82513,6 +82778,36 @@
                     "mayChange": {
                       "type": "boolean"
                     },
+                    "git": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "branch": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "working",
+                                "in_step",
+                                "waiting",
+                                "stopped",
+                                "gone"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "branch",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deleted": {
                       "anyOf": [
                         {
@@ -82593,6 +82888,7 @@
                     "protected",
                     "mayRelease",
                     "mayChange",
+                    "git",
                     "deleted"
                   ],
                   "additionalProperties": false
@@ -82627,6 +82923,10 @@
                   "protected": false,
                   "mayRelease": false,
                   "mayChange": false,
+                  "git": {
+                    "branch": "main",
+                    "state": "working"
+                  },
                   "deleted": null
                 }
               }
@@ -82649,6 +82949,444 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        },
+        "x-idempotency": "supported"
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/branches/take-in": {
+      "post": {
+        "operationId": "studio.branches.takeIn",
+        "summary": "Take a branch in that somebody made in the repository of the project.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "isMain": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000000
+                    },
+                    "madeFrom": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "version"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "madeBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "token": {
+                              "type": "string",
+                              "maxLength": 80
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "madeAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "lastChange": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "by": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "madeBy": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "assistant",
+                            "git",
+                            "review"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "changedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "by",
+                        "madeBy",
+                        "message",
+                        "changedFiles"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "protected": {
+                      "type": "boolean"
+                    },
+                    "mayRelease": {
+                      "type": "boolean"
+                    },
+                    "mayChange": {
+                      "type": "boolean"
+                    },
+                    "git": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "branch": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "working",
+                                "in_step",
+                                "waiting",
+                                "stopped",
+                                "gone"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "branch",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "deleted": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "token": {
+                                      "type": "string",
+                                      "maxLength": 80
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "goneAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "by",
+                            "goneAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "isMain",
+                    "version",
+                    "madeFrom",
+                    "madeBy",
+                    "madeAt",
+                    "lastChange",
+                    "ahead",
+                    "behind",
+                    "protected",
+                    "mayRelease",
+                    "mayChange",
+                    "git",
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "id": "01a2b3c4-7a10-7000-8000-000000000000",
+                  "name": "refund",
+                  "isMain": false,
+                  "version": 13,
+                  "madeFrom": {
+                    "id": "01a2b3c4-7a10-7f67-8201-2df672012d00",
+                    "name": "refund",
+                    "version": 13
+                  },
+                  "madeBy": {
+                    "id": "01a2b3c4-7a10-7bf8-861c-4cbf861c4c00",
+                    "name": "Eddie Editor"
+                  },
+                  "madeAt": "2026-12-28T09:30:00.000Z",
+                  "lastChange": {
+                    "at": "2026-12-28T09:30:00.000Z",
+                    "by": {
+                      "id": "01a2b3c4-7a10-7000-800c-5700000c5700",
+                      "name": "Eddie Editor"
+                    },
+                    "madeBy": "person",
+                    "message": "Build 4711: a lower limit",
+                    "changedFiles": 1
+                  },
+                  "ahead": 1,
+                  "behind": 1,
+                  "protected": false,
+                  "mayRelease": false,
+                  "mayChange": false,
+                  "git": {
+                    "branch": "main",
+                    "state": "working"
+                  },
+                  "deleted": null
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "as": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "name": "spring-letters"
               }
             }
           }
@@ -88914,7 +89652,8 @@
                                         "repository_too_large",
                                         "request_closed",
                                         "not_answering",
-                                        "rate_limited"
+                                        "rate_limited",
+                                        "main_first"
                                       ]
                                     },
                                     "since": {
@@ -89518,7 +90257,8 @@
                                         "repository_too_large",
                                         "request_closed",
                                         "not_answering",
-                                        "rate_limited"
+                                        "rate_limited",
+                                        "main_first"
                                       ]
                                     },
                                     "since": {
@@ -151900,7 +152640,11 @@
                 },
                 "additionalProperties": false
               },
-              "example": {}
+              "example": {
+                "repositoryId": "01a2b3c4-5d60-7a1b-9c2d-3e4f5a6b7c8d",
+                "ref": "main",
+                "folder": "skills"
+              }
             }
           }
         }

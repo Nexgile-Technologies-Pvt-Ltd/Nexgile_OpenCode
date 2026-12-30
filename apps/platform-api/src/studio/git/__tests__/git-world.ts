@@ -17,11 +17,12 @@ import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import type { GitHostClient } from '../../../specs/repo-sync/git-host.ts'
+import type { StudioGitEnv } from '../env.ts'
 import { registerStudioGitJobs, SWEEP_JOB } from '../jobs.ts'
 import { SYNC_JOB } from '../links.ts'
+import { BRANCHES_JOB } from '../outside.ts'
 import { registerStudioGitPushes } from '../pushes.ts'
 import { studioGitEnv } from '../routes.ts'
-import type { StudioGitEnv } from '../sync.ts'
 
 export const REPO = 'octo-org/alpha'
 const PERMISSIONS = { contents: 'write', metadata: 'read', pull_requests: 'write' }
@@ -38,6 +39,8 @@ interface PushOptions {
   sender?: number
   /** Whether GitHub tells of it. */
   told?: boolean
+  /** Another repository than the connected one. */
+  repo?: string
 }
 
 export interface GitWorld {
@@ -65,11 +68,13 @@ export interface GitWorld {
   /** A person's commit on a branch, with Git, and the push GitHub tells of. */
   push(files: Record<string, Edit>, options?: PushOptions): Promise<string>
   /** The files of a folder on a branch, as a clone has them. */
-  folder(folder: string, ref?: string): Record<string, string>
-  git(args: string[], input?: string): string
-  head(branch?: string): string
+  folder(folder: string, ref?: string, repo?: string): Record<string, string>
+  git(args: string[], input?: string, repo?: string): string
+  head(branch?: string, repo?: string): string
   /** The first lines of the commits of a branch, the newest first. */
-  log(range: string): string[]
+  log(range: string, repo?: string): string[]
+  /** A person takes a branch away with Git, and GitHub tells of it. */
+  drop(branch: string, repo?: string): Promise<void>
   lines: string[]
   close(): Promise<void>
 }
@@ -121,7 +126,7 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
   const registry = new JobRegistry()
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerStudioGitJobs(registry, () => env)
-  const removePushes = registerStudioGitPushes({ bus: w.deps.git.bus, db: w.t.db, queue, enabled: (orgId) => env.enabled(orgId) })
+  const removePushes = registerStudioGitPushes({ bus: w.deps.git.bus, db: w.t.db, queue, enabled: (orgId) => env.enabled(orgId), hasBranches: (orgId) => env.hasBranches(orgId) })
 
   const base = `/api/v1/orgs/${A}/studio/projects`
   const ok = async (call: ReturnType<OrgsWorld['call']>, status = 200): Promise<unknown> => {
@@ -145,15 +150,15 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
     return out
   }
 
-  const git = (args: string[], input?: string | Uint8Array, more: Record<string, string> = {}): string => {
-    const done = Bun.spawnSync(['git', ...args], { cwd: gh.state.gitDir(REPO), env: gitEnv(more), ...(input !== undefined && { stdin: Buffer.from(input) }) })
+  const git = (args: string[], input?: string | Uint8Array, repo = REPO, more: Record<string, string> = {}): string => {
+    const done = Bun.spawnSync(['git', ...args], { cwd: gh.state.gitDir(repo), env: gitEnv(more), ...(input !== undefined && { stdin: Buffer.from(input) }) })
     if (done.exitCode !== 0) throw new Error(`git ${args[0]}: ${done.stderr.toString()}`)
     return done.stdout.toString()
   }
   let n = 0
 
   const world: GitWorld = {
-    w, c, gh, A, repositoryId, env, queue, git,
+    w, c, gh, A, repositoryId, env, queue, git: (args, input, repo) => git(args, input, repo),
     lines: log.lines,
     async project(files = [], title = 'Refunds') {
       return StudioProject.parse(await ok(w.call(c.members.A.editor, 'POST', base, { title, files }), 201)).id
@@ -183,7 +188,7 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
     },
     async work() {
       for (let round = 0; round < 50; round++) {
-        const done = await claimAndRun([WEBHOOK_JOB, SYNC_JOB, SWEEP_JOB])
+        const done = await claimAndRun([WEBHOOK_JOB, SYNC_JOB, SWEEP_JOB, BRANCHES_JOB])
         expect(done.filter(Boolean)).toEqual([])
         if (done.length === 0) return
       }
@@ -193,35 +198,41 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
       await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
       return claimAndRun([kind])
     },
-    async push(files, { branch = 'main', message = 'A person changes files', author = 'Robin Repository', onto, sender = 5001, told = true } = {}) {
-      const before = gh.state.sha(REPO, branch)
+    async push(files, { branch = 'main', message = 'A person changes files', author = 'Robin Repository', onto, sender = 5001, told = true, repo = REPO } = {}) {
+      const before = gh.state.sha(repo, branch)
       const parent = onto ?? before!
       const index = { GIT_INDEX_FILE: join(temp, `index-${++n}`) }
-      git(['read-tree', parent], undefined, index)
+      git(['read-tree', parent], undefined, repo, index)
       for (const [path, edit] of Object.entries(files)) {
-        if (edit === null) git(['update-index', '--index-info'], `0 ${'0'.repeat(40)}\t${path}\n`, index)
+        if (edit === null) git(['update-index', '--index-info'], `0 ${'0'.repeat(40)}\t${path}\n`, repo, index)
         else {
           const isLink = typeof edit === 'object' && 'link' in edit
-          const blob = git(['hash-object', '-w', '--stdin'], isLink ? edit.link : edit).trim()
-          git(['update-index', '--add', '--cacheinfo', `${isLink ? '120000' : '100644'},${blob},${path}`], undefined, index)
+          const blob = git(['hash-object', '-w', '--stdin'], isLink ? edit.link : edit, repo).trim()
+          git(['update-index', '--add', '--cacheinfo', `${isLink ? '120000' : '100644'},${blob},${path}`], undefined, repo, index)
         }
       }
-      const tree = git(['write-tree'], undefined, index).trim()
+      const tree = git(['write-tree'], undefined, repo, index).trim()
       const [name, email] = [author, 'robin@octo.test']
-      const commit = git(['commit-tree', tree, '-p', parent, '-F', '-'], message, { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email }).trim()
-      git(['update-ref', `refs/heads/${branch}`, commit])
+      const commit = git(['commit-tree', tree, '-p', parent, '-F', '-'], message, repo, { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email }).trim()
+      git(['update-ref', `refs/heads/${branch}`, commit], undefined, repo)
       if (told) {
-        const payload = gh.webhookPayload('push', { repo: REPO, branch, ...(before && { before }) }) as Record<string, unknown>
+        const payload = gh.webhookPayload('push', { repo, branch, ...(before && { before }) }) as Record<string, unknown>
         await fetch(`${gh.apiUrl}/_dev/webhooks/push`, { method: 'POST', body: JSON.stringify({ payload: { ...payload, forced: onto !== undefined, sender: { id: sender, login: 'octo-person', type: 'User' } } }) })
       }
       return commit
     },
-    folder(folder, ref = 'main') {
-      const listed = git(['ls-tree', '-r', '--name-only', '-z', ref, '--', folder === '' ? '.' : `${folder}/`]).split('\0').filter(Boolean)
-      return Object.fromEntries(listed.map((path) => [folder === '' ? path : path.slice(folder.length + 1), git(['show', `${ref}:${path}`])]))
+    folder(folder, ref = 'main', repo = REPO) {
+      const listed = git(['ls-tree', '-r', '--name-only', '-z', ref, '--', folder === '' ? '.' : `${folder}/`], undefined, repo).split('\0').filter(Boolean)
+      return Object.fromEntries(listed.map((path) => [folder === '' ? path : path.slice(folder.length + 1), git(['show', `${ref}:${path}`], undefined, repo)]))
     },
-    head: (branch = 'main') => gh.state.sha(REPO, branch)!,
-    log: (range) => git(['log', '--format=%s', range]).split('\n').filter(Boolean),
+    head: (branch = 'main', repo = REPO) => gh.state.sha(repo, branch)!,
+    log: (range, repo) => git(['log', '--format=%s', range], undefined, repo).split('\n').filter(Boolean),
+    async drop(branch, repo = REPO) {
+      const before = gh.state.sha(repo, branch)!
+      git(['update-ref', '-d', `refs/heads/${branch}`], undefined, repo)
+      const payload = gh.webhookPayload('push', { repo, branch, before }) as Record<string, unknown>
+      await fetch(`${gh.apiUrl}/_dev/webhooks/push`, { method: 'POST', body: JSON.stringify({ payload: { ...payload, sender: { id: 5001, login: 'octo-person', type: 'User' } } }) })
+    },
     async close() {
       removePushes()
       // no text of a package and no token is ever in a line of the log

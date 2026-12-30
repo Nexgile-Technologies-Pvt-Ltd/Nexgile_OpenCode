@@ -42,6 +42,8 @@ export class BitbucketConnectionClient extends BitbucketHostClient {
   assertCanWrite = this.of('assertCanWrite')
   createCommit = this.of('createCommit')
   createBranch = this.of('createBranch')
+  firstCommit = this.of('firstCommit')
+  deleteBranch = this.of('deleteBranch')
   findOpenPullRequest = this.of('findOpenPullRequest')
   openPullRequest = this.of('openPullRequest')
   updatePullRequestBody = this.of('updatePullRequestBody')

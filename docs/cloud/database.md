@@ -2185,6 +2185,9 @@ The base tables:
   (`BAS` of `REQ-BAS-001`), `opening_sentence`, and `depth_revision`, the revision that they were worked out from. An answer to a case sets the last one to
   null, and whoever counts next works the page out again. Expand only; the release before does not know the columns. `0587_page_depth_index.sql` builds the
   index of the documents that are behind while people write.
+- `0590_studio_branches_in_git.sql` (BLD-8, [branches in Git](../agents/branches.md#branches-in-git)) adds `start`, `start_commit` and `outside` to
+  `studio_git_links`: what a job does first with a branch of the repository, the commit at which it is made there, and, for the main branch alone,
+  the branches that the repository has beside those of the project. Expand only: three empty columns.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

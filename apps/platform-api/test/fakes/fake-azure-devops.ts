@@ -99,7 +99,11 @@ export interface FakeAzureOrganisation {
   readonly name: string
   project(name: string, options?: { visibility?: 'private' | 'public' }): { readonly id: string; rename(name: string): void; remove(): void }
   repository(project: string, name: string, options?: Partial<Pick<FakeAzureRepository, 'defaultBranch' | 'disabled' | 'branches'>>): FakeAzureRepository
+  /** The names of a project's repositories. */
+  names(project: string): string[]
   removeRepository(project: string, name: string): void
+  /** Who may make a repository in every project (`CreateRepository`): contributors alone may not. */
+  readonly repositoryMakers: Set<string>
   /** `count` repositories `r-0001`, … in a project. */
   fill(project: string, count: number): void
   /** A service principal (by its client id) or a person (by e-mail address) as a user, with the projects it is in. */
@@ -155,6 +159,7 @@ interface Organisation {
   repositories: Array<FakeAzureRepository & { projectId: string; context: GitContext }>
   users: Map<string, Membership>
   tokens: Map<string, { person: string; expiresAt?: number; scopes: string[]; revoked: boolean }>
+  makers: Set<string>
   boards: ReturnType<typeof createFakeAzureBoards>
 }
 
@@ -165,7 +170,8 @@ function scopesFor(request: SourceRequest, area: string | undefined, resource: s
   if (area === 'wit') return reads ? /^vso\.work(?:_write|_full)?$/ : /^vso\.work_(?:write|full)$/
   if (area === 'hooks') return /^vso\.(?:work|code|build)/
   if (area === 'projects') return /^vso\.(?:project|code|profile)/
-  if (area === 'git') return reads ? /^vso\.code/ : /^vso\.code_write$/
+  if (area === 'git' && resource === 'repositories' && request.method === 'POST' && /\/repositories$/i.test(request.url.pathname)) return /^vso\.code_(?:manage|full)$/
+  if (area === 'git') return reads ? /^vso\.code/ : /^vso\.code_(?:write|manage|full)$/
   return /^vso\./
 }
 
@@ -331,6 +337,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       return repo && pr && projectId === project.id ? policyEvaluations(repo.context, pr) : listOf([])
     }
     if (area !== 'git' || resource !== 'repositories') return { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
+    if (!id && request.method === 'POST') return makeRepository(org, user, JSON.parse(Buffer.from(request.body).toString()))
     const mine = org.repositories.filter((r) => (!project || r.projectId === project.id) && sees(user, org, r))
     if (!id) return listOf(mine.map((r) => repositoryJson(org, r)))
     const repo = mine.find((r) => r.id === id || (project !== undefined && sameName(r.name, id)))
@@ -355,7 +362,24 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     }
     const where = org.projects.find((p) => p.id === repo.projectId)!
     const who: GitCaller = { id: user.id, name: user.identity, may: (permission) => may(user, where, repo, permission) }
-    return answerGit(repo.context, who, request, parts.slice(at + 4))
+    const answer = answerGit(repo.context, who, request, parts.slice(at + 4))
+    if (sub === 'pushes' && answer.status === 201) begun(repo)
+    return answer
+  }
+
+  /** The first branch of an empty repository becomes its default one. */
+  function begun(repo: FakeAzureRepository): void {
+    const names = Object.keys(repo.branches)
+    repo.defaultBranch ??= names.includes('main') ? 'main' : (names[0] ?? null)
+  }
+
+  function makeRepository(org: Organisation, user: Membership, wanted: { name: string; project?: { id: string } }): SourceAnswer {
+    const project = org.projects.find((p) => p.id === wanted.project?.id && roleIn(user, p) !== null)
+    if (!project) return failed(404, `TF200016: The following project does not exist: ${wanted.project?.id}. Verify that the name of the project is correct and that the project exists on the specified Azure DevOps Server.`, 'ProjectDoesNotExistWithNameException')
+    if (!org.makers.has(user.identity)) return failed(403, `TF401027: You need the Git 'CreateRepository' permission to perform this action. Details: identity 'ServiceIdentity\\${user.identity}', scope 'repository'.`, 'GitNeedsPermissionException')
+    if (org.repositories.some((r) => r.projectId === project.id && sameName(r.name, wanted.name))) return failed(409, `TF400948: A Git repository with the name ${wanted.name} already exists.`, 'GitRepositoryNameAlreadyExistsException')
+    handleOf(org).repository(project.name, wanted.name, { defaultBranch: null })
+    return { status: 201, body: repositoryJson(org, org.repositories.at(-1)!) }
   }
 
   /** Git's own requests; null when the path is none of them. */
@@ -468,6 +492,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         org.repositories.push(repo)
         return repo
       },
+      names: (projectName) => org.repositories.filter((r) => r.projectId === projectOf(projectName).id).map(({ name }) => name),
       removeRepository(projectName, name) {
         const project = projectOf(projectName)
         org.repositories = org.repositories.filter((r) => !(r.projectId === project.id && sameName(r.name, name)))
@@ -493,6 +518,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         const token = org.tokens.get(value)
         if (token) token.revoked = true
       },
+      repositoryMakers: org.makers,
       boards: org.boards.boards,
     }
     return handle
@@ -515,7 +541,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       let org = organisations.get(name.toLowerCase())
       if (!org) {
         const projects: Project[] = []
-        organisations.set(name.toLowerCase(), (org = { name, tenant: o.tenant ? (tenants.get(o.tenant.toLowerCase()) ?? makeTenant(o.tenant)) : tenantId, projects, repositories: [], users: new Map(), tokens: new Map(), boards: createFakeAzureBoards({ organisation: name, projects: () => projects, now }) }))
+        organisations.set(name.toLowerCase(), (org = { name, tenant: o.tenant ? (tenants.get(o.tenant.toLowerCase()) ?? makeTenant(o.tenant)) : tenantId, projects, repositories: [], users: new Map(), tokens: new Map(), makers: new Set(), boards: createFakeAzureBoards({ organisation: name, projects: () => projects, now }) }))
       }
       return handleOf(org)
     },

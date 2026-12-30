@@ -8,7 +8,7 @@ import type { FakeGitHubFixtures, FixtureAccount, FixtureInstallation, FixtureRe
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { accountLoginProblem } from './install-page.ts'
-import { bareRepoPath, branchSha, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
+import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
 
@@ -299,9 +299,10 @@ export class FakeState {
   /**
    * SCP-9: a repository a person makes on the page `/new`, from a template when one is named: its files as the template
    * has them now, on an account of the fake. `grant` lets the App's installation of chosen repositories see it (GitHub's
-   * page asks that too); one of all repositories sees it anyway. Throws what GitHub's page says.
+   * page asks that too); one of all repositories sees it anyway. `empty`: without a commit, as the API makes one
+   * (BLD-8). Throws what GitHub's page says.
    */
-  createRepository(o: { owner: string; name: string; template: string | null; description?: string; private: boolean; grant: boolean }): FixtureRepository {
+  createRepository(o: { owner: string; name: string; template: string | null; description?: string; private: boolean; grant: boolean; empty?: boolean }): FixtureRepository {
     const owner = this.account(o.owner)
     if (!owner) throw new FakeGitHubError(404, `There is no account ${o.owner}.`)
     if (this.creationRefused.has(owner.login.toLowerCase())) throw new FakeGitHubError(403, `You don’t have the permission to create repositories in ${owner.login}. Ask an owner of the organization.`)
@@ -318,7 +319,8 @@ export class FakeState {
       fullName, id: Math.max(5000, ...this.fixtures.repositories.map(r => r.id)) + 1, private: o.private, defaultBranch: template?.defaultBranch ?? 'main',
       ...(o.description ? { description: o.description } : {}), ...(template ? { templateOf: template.fullName } : {}),
     }
-    if (!template) buildFixtureRepo(repo, dest, this.repoRoot ?? '.')
+    if (o.empty) buildEmptyRepo(dest, repo.defaultBranch)
+    else if (!template) buildFixtureRepo(repo, dest, this.repoRoot ?? '.')
     this.fixtures.repositories.push(repo)
     if (o.grant) for (const inst of this.fixtures.installations) if (inst.account.toLowerCase() === owner.login.toLowerCase() && inst.repositorySelection === 'selected') inst.repositories.push(fullName)
     return repo

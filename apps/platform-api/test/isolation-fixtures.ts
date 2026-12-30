@@ -5040,22 +5040,22 @@ function studioTryFileFixture(request: { ofProject?: true } = {}): IsolationFixt
 }
 
 /** STU-11: a fixture of a route about the repository of a project of A. The two are not in step, so that there is something to decide. */
-function studioGitFixture(request: { connect?: true; body?: (commit: string) => unknown } = {}): IsolationFixture {
+function studioGitFixture(request: { connect?: true; body?: (commit: string, a: { folder: string; outside: string; connectionId: string; owner: string }) => unknown } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
-      const { repoId, fullName } = await aInstallation(ctx)
-      const [folder, commit] = [`a-secret-folder-${++n}`, createHash('sha1').update(p.projectId).digest('hex')]
+      const { id: connectionId, login: owner, repoId, fullName } = await aInstallation(ctx)
+      const [folder, outside, commit] = [`a-secret-folder-${++n}`, `a-secret-branch-outside-${n}`, createHash('sha1').update(p.projectId).digest('hex')]
       if (!request.connect) {
         const problem = { code: 'both_changed', since: '2027-01-01T00:00:00.000Z', commit, version: 2, conflicts: [{ file: 'agents/secret-of-a.yaml', path: ['id'], what: 'value', mine: 'a secret value of A' }], total: 1 }
         await ctx.world.t.admin`
-          insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, problem, done)
-          values (${A(ctx)}, ${p.projectId}, ${repoId}, ${folder}, 'main', 'branch', ${ctx.members.A.owner.userId}, now(), ${{ version: 1, commit, together: null }}::jsonb, ${problem}::jsonb, 1)`
+          insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, problem, done, outside)
+          values (${A(ctx)}, ${p.projectId}, ${repoId}, ${folder}, 'main', 'branch', ${ctx.members.A.owner.userId}, now(), ${{ version: 1, commit, together: null }}::jsonb, ${problem}::jsonb, 1, ${{ at: '2027-01-01T00:00:00.000Z', more: false, seen: { [outside]: { commit, base: commit, version: 1, has: 'same' } } }}::jsonb)`
         await ctx.world.t.admin`insert into studio_git_commits (org_id, project_id, version, written_commit) values (${A(ctx)}, ${p.projectId}, 1, ${commit})`
       }
-      const body = request.connect ? { repositoryId: repoId, folder } : request.body?.(commit)
+      const body = request.body ? request.body(commit, { folder, outside, connectionId, owner }) : request.connect && { repositoryId: repoId, folder }
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId }, ...(body !== undefined && { body }) })
-      return { input: make(A(ctx)), ids: [...p.ids, repoId, fullName, folder, commit, 'a secret value of A'], mixed: make(B(ctx)) }
+      return { input: make(A(ctx)), ids: [...p.ids, connectionId, owner, repoId, fullName, folder, outside, commit, 'a secret value of A'], mixed: make(B(ctx)) }
     },
   }
 }
@@ -7751,6 +7751,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.branches.rules': studioBranchFixture({ of: 'branch', body: () => ({ protected: true, mayRelease: true, was: { protected: false, mayRelease: false } }) }),
   'studio.branches.delete': studioBranchFixture({ of: 'branch', query: { version: '1' } }),
   'studio.branches.bringBack': studioBranchFixture({ of: 'deleted' }),
+  'studio.branches.takeIn': studioGitFixture({ body: (_, { outside }) => ({ name: outside }) }),
   'studio.locks.list': studioLockFixture({ of: 'project' }),
   'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),
   'studio.locks.unlock': studioLockFixture({ of: 'lock' }),
@@ -8043,6 +8044,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.git.connect': studioGitFixture({ connect: true }),
   'studio.git.disconnect': studioGitFixture(),
   'studio.git.look': studioGitFixture(),
+  'studio.git.owners': studioGitFixture({ connect: true, body: () => undefined }),
+  'studio.git.make': studioGitFixture({ connect: true, body: (_, { folder, connectionId, owner }) => ({ connectionId, owner, name: 'made-by-b', folder }) }),
   'studio.git.decide': studioGitFixture({ body: (commit) => ({ commit, version: 2, take: 'studio' }) }),
 
   'studio.map.list': studioMapFixture(),

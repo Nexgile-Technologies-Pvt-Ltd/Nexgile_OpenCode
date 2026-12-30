@@ -10,7 +10,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
-import { bringBackBranch, changeName, changeRules, deleteBranch, makeBranch, viewBranches, type BranchActor, type BranchEnv } from './service.ts'
+import { bringBackBranch, changeName, changeRules, deleteBranch, makeBranch, takeInOutside, viewBranches, type BranchActor, type BranchEnv } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -35,10 +35,11 @@ export function studioBranchHandlers(deps: AppDeps): Handlers<typeof STUDIO_BRAN
     'studio.branches.delete': {
       authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
       async handle(ctx, { params, query }) {
-        await deleteBranch(env, orgScope(ctx).tx, by(ctx), params.projectId, params.branchId, query.version)
+        await deleteBranch(env, orgScope(ctx).tx, by(ctx), params.projectId, params.branchId, query.version, query.git)
         return undefined
       },
     },
+    'studio.branches.takeIn': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => takeInOutside(env, orgScope(ctx).tx, by(ctx), params.projectId, body) },
     'studio.branches.bringBack': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params }) => bringBackBranch(env, orgScope(ctx).tx, by(ctx), params.projectId, params.branchId) },
   }
 }

@@ -1406,7 +1406,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeUnread = followUnread({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now })
     deps.lifecycle.onShutdown('specs.repositories.unread', async () => removeUnread())
     // STU-11: the same for the folders of Studio's projects, on every branch
-    const removeStudioPushes = registerStudioGitPushes({ bus: deps.git.bus, db, queue: deps.git.queue, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) })
+    const removeStudioPushes = registerStudioGitPushes({
+      bus: deps.git.bus, db, queue: deps.git.queue,
+      enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }), hasBranches: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
+    })
     deps.lifecycle.onShutdown('studio.git.pushes', async () => removeStudioPushes())
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled

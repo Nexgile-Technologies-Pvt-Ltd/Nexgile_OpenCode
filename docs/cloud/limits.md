@@ -1758,6 +1758,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.branches.make` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/branches) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
 | `studio.branches.rename` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
 | `studio.branches.rules` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId/rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
+| `studio.branches.takeIn` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/branches/take-in) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
 | `studio.caseTests.decline` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/decline) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
@@ -1816,6 +1817,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.git.make` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/repository) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.git.owners` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/git/owners) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.given.compare` (GET /api/v1/orgs/:orgId/studio/given/:givenId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `studio.given.get` (GET /api/v1/orgs/:orgId/studio/given/:givenId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `studio.given.list` (GET /api/v1/orgs/:orgId/studio/given) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |

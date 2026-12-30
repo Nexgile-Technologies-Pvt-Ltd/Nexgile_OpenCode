@@ -2,7 +2,7 @@
  * The connection of a project to its folder in Git, as the page has it (STU-11): the answer of `GET …/git`, or the last one with the error.
  * What a person does here answers with the new state, and an older answer that arrives after it changes nothing.
  */
-import type { StudioGit, StudioGitConnect, StudioGitConnection, StudioGitDecide } from '@nexgile/platform-client'
+import type { StudioGit, StudioGitConnect, StudioGitConnection, StudioGitDecide, StudioGitMake } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 
 export interface GitSnapshot {
@@ -48,6 +48,8 @@ export class GitStore {
   }
 
   connect = (body: StudioGitConnect): Promise<void> => this.act(() => this.client.call('studio.git.connect', { params: this.params, body }))
+  /** Makes a repository, and connects the project with it. */
+  make = (body: StudioGitMake): Promise<void> => this.act(() => this.client.call('studio.git.make', { params: this.params, body }))
   look = (): Promise<void> => this.act(() => this.client.call('studio.git.look', { params: this.params }))
   decide = (body: StudioGitDecide): Promise<void> => this.act(() => this.client.call('studio.git.decide', { params: this.params, body }))
   disconnect = (): Promise<void> =>

@@ -134,9 +134,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by project_id, path, from_version limit ${limit}`,
   },
   studio_git_links: {
-    columns: ['org_id', 'project_id', 'repository_id', 'folder', 'branch', 'mode', 'connected_by', 'connected_at', 'place', 'request', 'others', 'problem', 'decision', 'decided_by', 'pushed_commit', 'pushed_by', 'looked_at'],
+    columns: ['org_id', 'project_id', 'repository_id', 'folder', 'branch', 'mode', 'connected_by', 'connected_at', 'place', 'request', 'others', 'problem', 'decision', 'decided_by', 'pushed_commit', 'pushed_by', 'looked_at', 'outside'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_git_links')<Row>`
-      select org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, request, others, problem, decision, decided_by, pushed_commit, pushed_by, looked_at from studio_git_links
+      select org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, request, others, problem, decision, decided_by, pushed_commit, pushed_by, looked_at, outside from studio_git_links
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid)
       order by project_id limit ${limit}`,
   },

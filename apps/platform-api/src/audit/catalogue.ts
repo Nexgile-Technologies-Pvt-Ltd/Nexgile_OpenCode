@@ -141,7 +141,7 @@ import {
   SPECS_AREA_ROLES,
   STUDIO_ACCESS_KINDS,
   STUDIO_ACCESS_LIMITS,
-  STUDIO_GIT_MODES,
+  STUDIO_GIT_MAKERS, STUDIO_GIT_MODES,
   STUDIO_CASE_BECAUSE,
   STUDIO_DECISION_TABLE_FITS,
   STUDIO_GIT_PROBLEMS,
@@ -7063,6 +7063,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ repositoryId: Uuid, mode: z.enum(STUDIO_GIT_MODES), history: z.boolean(), again: z.boolean() }),
     description: "A person connected a project with a folder of the organisation's repository, or changed the place or the way (`again`): from then on each version is a commit there, at once (`branch`) or with a pull request, and a push that changes the folder is a new version.",
     sample: { repositoryId: '01934f5e-7a1b-7c3d-8e9f-00000000000b', mode: 'branch', history: false, again: false },
+  },
+  'studio.git.repository_made': {
+    targetType: 'studio_project',
+    details: z.strictObject({ repositoryId: Uuid, provider: z.enum(STUDIO_GIT_MAKERS), private: z.boolean(), wasThere: z.boolean() }),
+    description: "A person had a repository made for a project at a Git host, with the right of the organisation's connection. `wasThere`: an empty one with this name was there already, and was taken.",
+    sample: { repositoryId: '01934f5e-7a1b-7c3d-8e9f-00000000000b', provider: 'github', private: true, wasThere: false },
   },
   'studio.git.disconnected': {
     targetType: 'studio_project',

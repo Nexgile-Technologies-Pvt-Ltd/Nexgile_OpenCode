@@ -211,6 +211,11 @@ export async function storePushRight(tx: OrgTx, installationId: string, canPush:
   await tx.named('git_tokens.push_right')`update git_token_credentials set can_push = ${canPush} where installation_id = ${installationId} and rotated_at is not distinct from ${rotatedAt}`
 }
 
+/** What the host said of the right to push to one repository; null when it did not say. */
+export async function storeRepositoryPush(tx: OrgTx, repositoryId: string, canPush: boolean | null): Promise<void> {
+  await tx.named('git_tokens.new_repository_push')`update repositories set can_push = ${canPush} where id = ${repositoryId} and can_push is distinct from ${canPush}::boolean`
+}
+
 /** Those of the connections that list as many repositories as one can: their host may have more. */
 export async function connectionsAtLimit(tx: OrgTx, installationIds: readonly string[]): Promise<Set<string>> {
   if (installationIds.length === 0) return new Set()
