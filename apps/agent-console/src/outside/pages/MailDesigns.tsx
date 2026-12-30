@@ -14,6 +14,7 @@ import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { type Design, type Designs, type DesignsPart, doneWith, frontsWanted } from '../designs.ts'
 import { Fronts } from './Fronts.tsx'
+import { NotHereYet } from './NotHereYet.tsx'
 import { Refused } from './Refused.tsx'
 
 export function MailDesigns({ area, mayChange }: { area: string; mayChange: boolean }) {
@@ -45,6 +46,7 @@ function Listed({ area, data, known, mayChange }: DesignsPart) {
   const { t, language } = useTexts()
   const { designs, choice } = data
   const used = choice?.design ?? null
+  const isWaiting = (data.studio?.waiting.length ?? 0) > 0
   const isGone = used !== null && !designs.some(({ name }) => name === used)
   /** The title of a design that a person wanted to use, and that had gone meanwhile, with its row. */
   const [late, setLate] = useState<string | null>(null)
@@ -58,8 +60,9 @@ function Listed({ area, data, known, mayChange }: DesignsPart) {
           <Notice title={t('outside.design.gone', { design: visible(used) })}>{t('outside.design.gone.more')}</Notice>
         </div>
       )}
+      {isWaiting && <NotHereYet area={area} mayChange={mayChange} studio={data.studio!} />}
       {designs.length === 0 ? (
-        <p className="max-w-3xl px-4 pb-4">{t(data.studio ? 'outside.design.none.studio' : 'outside.design.none')}</p>
+        <p className="max-w-3xl px-4 pb-4">{t(isWaiting ? 'outside.design.none.waits' : data.studio ? 'outside.design.none.studio' : 'outside.design.none')}</p>
       ) : (
         <ul className="divide-y divide-subtle border-t border-subtle">
           <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">

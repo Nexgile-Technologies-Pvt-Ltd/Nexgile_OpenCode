@@ -51,7 +51,7 @@ The preview shows a made-up question as a computer and a telephone show it, in l
 
 **Take it into use** makes a version, signed with the key of the organisation ([release.md](release.md)). An organisation without a key makes one with **Open the signing key**, on a page beside the designs: it is the key that releases are signed with, too. When that key is not in Studio, the version waits until somebody has signed it elsewhere. Versions stay in the list. **Go back to it** puts an older one into the draft.
 
-A Runtime that is [connected with Studio](connect-studio.md) takes the version within a minute. For another one, save the **File** of the version. An administrator of every area brings it in on the page **People outside**. The Runtime takes a design only with a signature of a key that it trusts ([`releases.keys`](runtime.md#settings)), and only of one organisation. It looks at the signature again each minute: when the key is revoked, emails are plain from then on, and the page says why.
+A Runtime that is [connected with Studio](connect-studio.md) takes the version within a minute. For another one, save the **File** of the version. An administrator of every area brings it in on the page **People outside**. The Runtime takes a design only with a signature of a key that it trusts ([`releases.keys`](runtime.md#settings)), and only of one organisation. It looks at the signature again each minute: when the key is revoked, emails are plain from then on, and the page says why. A design that is in use in Studio and not here yet stands on the page too. When the key of the organisation does not count here, the page says so and leads to [the page **Studio**](connect-studio.md#the-page-studio).
 
 ## Use it in an area
 

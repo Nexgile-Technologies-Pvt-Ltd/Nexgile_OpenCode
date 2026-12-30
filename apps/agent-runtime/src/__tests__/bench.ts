@@ -2281,9 +2281,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /**
    * What the made-up Studio does from now on: `{ code, organization }` is one that it takes once, `{ keys: ['2027'] }` are made anew and sign its releases from now on, the last one first, and
-   * with `{ release: { package, version } }` the first of them has signed one. Without `isOff`, it answers.
+   * with `{ release: { package, version } }` or `{ designs: [{ name, title, number }] }` the first of them has signed one. Without `isOff`, it answers.
    */
-  async studio({ code, organization, keys, release, isOff = false }: { code?: string; organization?: string; keys?: string[]; release?: { package: string; version: string }; isOff?: boolean }) {
+  async studio({ code, organization, keys, release, designs = [], isOff = false }: { code?: string; organization?: string; keys?: string[]; release?: { package: string; version: string }; designs?: Array<{ name: string; title: string; number: number }>; isOff?: boolean }) {
     studio.does = isOff ? () => Response.json({ error: { code: 'feature_disabled', message: 'x' } }, { status: 403 }) : 'work'
     if (code) studio.codes.set(code, organization ?? 'Acme GmbH')
     if (!keys) return {}
@@ -2297,6 +2297,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       read ? [{ package: read.statement.name, version: read.statement.version, digest: read.statement.digest, file: { digest: sha256(archive!), bytes: archive!.length }, state: 'published' }] : [],
       signers.map(({ trust }, at) => ({ name: trust.name, publicKey: trust.public_key, replacedAt: at === 0 ? null : '2026-12-01T08:00:00.000Z' })),
     )
+    await studio.offerDesigns(...(await Promise.all(designs.map(({ name, title, number }) => designFile(signers[0]!.signer, name, number, GREEN, { title })))))
     return { ids, publicKeys: signers.map(({ trust }) => trust.public_key), areas: installation.settings().areas.map(({ id }) => id) }
   },
   /** `doors`: all that Studio knows of now. `later`: so many milliseconds are over for them. The Runtime is one that Nexgile runs, in this area, until `leaveHelp`. */

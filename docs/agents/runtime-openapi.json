@@ -204645,10 +204645,47 @@
                           "properties": {
                             "organization": {
                               "type": "string"
+                            },
+                            "isSignerTrusted": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "isOnPages": {
+                              "type": "boolean"
+                            },
+                            "waiting": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "title",
+                                  "number"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
-                            "organization"
+                            "organization",
+                            "isSignerTrusted",
+                            "isOnPages",
+                            "waiting"
                           ],
                           "additionalProperties": false
                         },
@@ -205035,10 +205072,47 @@
                               "properties": {
                                 "organization": {
                                   "type": "string"
+                                },
+                                "isSignerTrusted": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "isOnPages": {
+                                  "type": "boolean"
+                                },
+                                "waiting": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "title",
+                                      "number"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
-                                "organization"
+                                "organization",
+                                "isSignerTrusted",
+                                "isOnPages",
+                                "waiting"
                               ],
                               "additionalProperties": false
                             },
@@ -205424,10 +205498,47 @@
                               "properties": {
                                 "organization": {
                                   "type": "string"
+                                },
+                                "isSignerTrusted": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "isOnPages": {
+                                  "type": "boolean"
+                                },
+                                "waiting": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "title",
+                                      "number"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
-                                "organization"
+                                "organization",
+                                "isSignerTrusted",
+                                "isOnPages",
+                                "waiting"
                               ],
                               "additionalProperties": false
                             },
@@ -205813,10 +205924,47 @@
                               "properties": {
                                 "organization": {
                                   "type": "string"
+                                },
+                                "isSignerTrusted": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "isOnPages": {
+                                  "type": "boolean"
+                                },
+                                "waiting": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "title",
+                                      "number"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
-                                "organization"
+                                "organization",
+                                "isSignerTrusted",
+                                "isOnPages",
+                                "waiting"
                               ],
                               "additionalProperties": false
                             },
@@ -206172,10 +206320,47 @@
                           "properties": {
                             "organization": {
                               "type": "string"
+                            },
+                            "isSignerTrusted": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "isOnPages": {
+                              "type": "boolean"
+                            },
+                            "waiting": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "title",
+                                  "number"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
-                            "organization"
+                            "organization",
+                            "isSignerTrusted",
+                            "isOnPages",
+                            "waiting"
                           ],
                           "additionalProperties": false
                         },
@@ -206570,10 +206755,47 @@
                               "properties": {
                                 "organization": {
                                   "type": "string"
+                                },
+                                "isSignerTrusted": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "isOnPages": {
+                                  "type": "boolean"
+                                },
+                                "waiting": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "title",
+                                      "number"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
-                                "organization"
+                                "organization",
+                                "isSignerTrusted",
+                                "isOnPages",
+                                "waiting"
                               ],
                               "additionalProperties": false
                             },

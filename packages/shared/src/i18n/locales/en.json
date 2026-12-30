@@ -50541,7 +50541,7 @@
   "studio.mailDesigns.done.discarded": "The changes are thrown away.",
   "studio.mailDesigns.done.saved": "Saved. It is a draft until you take it into use.",
   "studio.mailDesigns.done.tested": "The test is on its way to {{to}}.",
-  "studio.mailDesigns.done.used": "Version {{number}} is in use. Every connected Runtime takes it within a minute.",
+  "studio.mailDesigns.done.used": "Version {{number}} is in use. Every connected Runtime that trusts your key takes it within a minute.",
   "studio.mailDesigns.done.waits": "Version {{number}} waits for its signature.",
   "studio.mailDesigns.done.withdrawn": "The version is a draft again.",
   "studio.mailDesigns.front.hint": "The button leads there first. That page leads on to ours, where the person proves who they are.",

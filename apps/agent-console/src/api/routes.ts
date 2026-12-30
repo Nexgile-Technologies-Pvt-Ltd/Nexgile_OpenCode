@@ -25664,6 +25664,13 @@ export interface ApiRoutes {
       sends: boolean
       studio: {
         organization: string
+        isSignerTrusted: boolean | null
+        isOnPages: boolean
+        waiting: Array<{
+          name: string
+          title: string
+          number: number
+        }>
       } | null
       mayBring: boolean
     }
@@ -25717,6 +25724,13 @@ export interface ApiRoutes {
         sends: boolean
         studio: {
           organization: string
+          isSignerTrusted: boolean | null
+          isOnPages: boolean
+          waiting: Array<{
+            name: string
+            title: string
+            number: number
+          }>
         } | null
         mayBring: boolean
       }
@@ -25770,6 +25784,13 @@ export interface ApiRoutes {
         sends: boolean
         studio: {
           organization: string
+          isSignerTrusted: boolean | null
+          isOnPages: boolean
+          waiting: Array<{
+            name: string
+            title: string
+            number: number
+          }>
         } | null
         mayBring: boolean
       }
@@ -25823,6 +25844,13 @@ export interface ApiRoutes {
         sends: boolean
         studio: {
           organization: string
+          isSignerTrusted: boolean | null
+          isOnPages: boolean
+          waiting: Array<{
+            name: string
+            title: string
+            number: number
+          }>
         } | null
         mayBring: boolean
       }
@@ -25871,6 +25899,13 @@ export interface ApiRoutes {
       sends: boolean
       studio: {
         organization: string
+        isSignerTrusted: boolean | null
+        isOnPages: boolean
+        waiting: Array<{
+          name: string
+          title: string
+          number: number
+        }>
       } | null
       mayBring: boolean
     }
@@ -25923,6 +25958,13 @@ export interface ApiRoutes {
         sends: boolean
         studio: {
           organization: string
+          isSignerTrusted: boolean | null
+          isOnPages: boolean
+          waiting: Array<{
+            name: string
+            title: string
+            number: number
+          }>
         } | null
         mayBring: boolean
       }

@@ -5,15 +5,17 @@
  */
 import { type DesignStep, type DesignsOfArea, NOT_USED } from '@nexgile/agent-runtime/mail-designs'
 import { PAGE_POLICY } from '@nexgile/agent-runtime/sheets'
-import { getStudioLink } from '@nexgile/agent-runtime/store'
+import { getStudioLink, getStudioReleases } from '@nexgile/agent-runtime/store'
 import { DESIGN_FILE_MOST_BYTES, DESIGN_REFUSALS, DESIGN_TYPE, drawMail, frontPageProblem, MAIL_DESIGN_LIMITS, sampleToDesign, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES } from '@nexgile/agent-spec/mails'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
+import { isStudioOnPages } from '../studio-trust-part.ts'
 import { administersAll } from './organization-rules.ts'
 import { namesIn, personOf } from './people.ts'
+import { isSignerTrusted } from './studio-page.ts'
 
 const AREA = '/api/v1/areas/:area/mail-designs'
 const FEATURE = 'flows'
@@ -41,7 +43,15 @@ const Designs = z.object({
   /** Emails go out. */
   sends: z.boolean(),
   /** The organisation in Studio with which this Runtime is connected. Null: with none, and designs come as files. */
-  studio: z.object({ organization: z.string() }).nullable(),
+  studio: z.object({
+    organization: z.string(),
+    /** Whether the key that signs in Studio now counts here. Null: Studio has not said which it is, or it has none. */
+    isSignerTrusted: z.boolean().nullable(),
+    /** Two people who administer every area trust a key on the page Studio. If not, the settings file of the installation names it. */
+    isOnPages: z.boolean(),
+    /** The versions that are in use there and that this Runtime does not have. Until they are here, the emails look as they did. */
+    waiting: z.array(z.object({ name: z.string(), title: z.string(), number: z.int() })),
+  }).nullable(),
   /** Whoever asks is an administrator of every area, and may bring a file or take a design away. */
   mayBring: z.boolean(),
 })
@@ -50,7 +60,8 @@ type InArea = Pick<RouteContext, 'runtime' | 'area' | 'caller'>
 async function designsOf({ runtime, area, caller }: InArea, known?: DesignsOfArea): Promise<z.input<typeof Designs>> {
   const { mailDesigns, store, settings } = runtime
   const { designs, choice, fronts } = known ?? (await mailDesigns.look(area))
-  const link = runtime.studio && (await store.asAdministrator(getStudioLink, 'studio.link'))
+  const [link, releases] = runtime.studio ? await store.asAdministrator(async (tx) => [await getStudioLink(tx), await getStudioReleases(tx)] as const, 'studio.link') : [null, null]
+  const has = new Set(designs.map(({ digest }) => digest))
   const names = await namesIn(runtime, area, designs.flatMap(({ by }) => (by === 'studio' ? [] : [by])))
   return {
     designs: designs.map(({ name, title, number, at, by, design, notUsed }) => ({
@@ -59,7 +70,11 @@ async function designsOf({ runtime, area, caller }: InArea, known?: DesignsOfAre
     })),
     choice: choice && { design: choice.design, reason: choice.reason, setBy: choice.setByName, setAt: choice.setAt },
     fronts: fronts.map(({ address, reason, addedByName, addedAt }) => ({ address, reason, addedBy: addedByName, addedAt })),
-    sends: settings.mail !== null, studio: link ? { organization: link.organization } : null, mayBring: administersAll(runtime, caller),
+    sends: settings.mail !== null, mayBring: administersAll(runtime, caller),
+    studio: link && {
+      organization: link.organization, isSignerTrusted: await isSignerTrusted(runtime, releases), isOnPages: isStudioOnPages(settings),
+      waiting: (link.mailDesigns?.designs ?? []).filter(({ digest }) => !has.has(digest)).map(({ id, title, number }) => ({ name: id, title, number })),
+    },
   }
 }
 

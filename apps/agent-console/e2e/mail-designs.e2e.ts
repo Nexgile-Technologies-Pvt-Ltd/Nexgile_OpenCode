@@ -320,3 +320,56 @@ test('the page of a release says which design it names and does not find, and wh
   await main.getByRole('link', { name: 'To “People outside”' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'People outside' })).toBeFocused()
 })
+
+test('a design in use in Studio whose key does not count here is named, with the way to the page where two people trust it', async ({ page, context, browser, bench }) => {
+  const key = `Key ${test.info().project.name} ${test.info().repeatEachIndex}`
+  const designs = [{ name: 'autumn', title: 'Autumn <b>2027</b>', number: 4 }]
+  const { ids: [id], publicKeys: [publicKey], areas } = await bench.tell('studio', { keys: [key], code: 'ABCD-EFGH-JKMN-PQRS', designs })
+  await everywhere(bench, context, areas)
+  const change = async (of: BrowserContext, path: string, data: object) => {
+    const answer = await of.request.post(`${bench.address}/api/v1/areas/letterhead/studio/${path}`, { headers: { origin: new URL(bench.address).origin }, data })
+    expect(answer.status()).toBe(200)
+    return answer.json()
+  }
+  await change(context, 'connection', { code: 'ABCD-EFGH-JKMN-PQRS' })
+  await page.goto(`${bench.address}/areas/letterhead/outside`)
+  await settled(page)
+  // the Runtime hears of the designs a moment after it is connected
+  await expect(async () => {
+    await page.reload()
+    await expect(block(page)).toContainText('Acme GmbH signs with a key that does not count here, so these designs are not here yet', { timeout: 1000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(block(page).getByRole('listitem').filter({ hasText: 'Autumn' })).toHaveText('Autumn <b>2027</b>, Version 4')
+  await expect(block(page)).toContainText('No design is here yet, so the emails are plain.')
+  await expect(block(page)).toContainText('Two people who administer every area trust the key on the page “Studio”.')
+  await expectAccessible(page)
+  await picture(page, 'not-trusted')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // an auditor reads the same, without a link to a page that is not theirs
+  const reads = await browser.newContext({ locale: 'de-DE' })
+  await bench.signInAs(reads, 'Victor', { letterhead: ['auditor'] })
+  const german = await reads.newPage()
+  await german.goto(`${bench.address}/areas/letterhead/outside`)
+  await expect(german.getByRole('region', { name: 'Gestaltung der E-Mails' })).toContainText('Acme GmbH signiert mit einem Schlüssel, der hier nicht zählt.')
+  await expect(german.getByRole('link', { name: 'Zur Seite „Studio“' })).toHaveCount(0)
+  await reads.close()
+
+  await block(page).getByRole('link', { name: 'To the page “Studio”' }).click()
+  await expect(page.getByRole('main')).toContainText(id)
+  const { requests: [{ request }] } = await change(context, 'keys', { name: key, publicKey, reason: 'It is ours' })
+  const second = await browser.newContext()
+  await bench.signInAs(second, 'Adam Admin', Object.fromEntries(areas.map((area: string) => [area, ['administrator']])))
+  await change(second, `keys/requests/${request}/agree`, { reason: 'I compared it' })
+  await second.close()
+  await expect(async () => {
+    await page.goto(`${bench.address}/areas/letterhead/outside`)
+    await expect(row(page, 'Autumn <b>2027</b>')).toContainText('Version 4 · from Studio', { timeout: 1000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(block(page)).not.toContainText('does not count here')
+  await bench.tell('leaveStudio')
+})
