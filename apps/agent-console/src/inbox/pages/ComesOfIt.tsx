@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
+import { Said } from '../../ui/Voice.tsx'
 import type { Approval } from '../words.ts'
 import { FileLink } from './GivenFiles.tsx'
 import { Section } from './parts.tsx'
@@ -88,7 +89,7 @@ function Letters({ area, shows: { as, parts, others }, files }: { area: string; 
       )}
       {count > 1 && (
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-dashed border-control pt-2">
-          <p role="status" className="text-secondary">{t('inbox.comes.nth', { nth: nth + 1, count })}</p>
+          <Said className="text-secondary">{t('inbox.comes.nth', { nth: nth + 1, count })}</Said>
           <span className="flex gap-2">
             <Button disabled={nth === 0} onClick={() => setAt(nth - 1)}>{t('inbox.comes.before')}</Button>
             <Button disabled={nth === count - 1} onClick={() => setAt(nth + 1)}>{t('inbox.comes.next')}</Button>
