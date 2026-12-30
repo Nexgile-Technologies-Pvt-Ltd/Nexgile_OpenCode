@@ -20,8 +20,8 @@ import { treeKey, type TreeArrow, type TreeLine } from './spec-tree'
 
 /** A longer tree draws only the rows in view. */
 export const TREE_ROWS_DRAWN_AT_ONCE = 200
-const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [28, 44]
-const ROW_GAP = 1
+const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [32, 44]
+const ROW_GAP = 4 // Matches .document-tree in document-frame.css.
 /** Hovering a closed row this long while dragging opens it. */
 const OPEN_ON_HOVER_MS = 700
 
@@ -94,7 +94,8 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     count: rows.length,
     enabled: isLong,
     getScrollElement: page.scroller,
-    estimateSize: () => height + ROW_GAP,
+    estimateSize: () => height,
+    gap: ROW_GAP,
     getItemKey: (index) => rows[index]!.key,
     overscan: 14,
     scrollMargin: page.margin,

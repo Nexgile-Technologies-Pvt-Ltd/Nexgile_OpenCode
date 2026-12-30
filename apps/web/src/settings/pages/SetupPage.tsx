@@ -123,9 +123,9 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
       </div>
       {/* Beside each other where the page has room for both, also in a larger text */}
       <div className="@container">
-        <div className={`grid items-start gap-x-10 gap-y-6 ${step || sent ? '@min-[50rem]:grid-cols-[minmax(0,1fr)_23rem]' : ''}`}>
-          <div className="flex min-w-0 flex-col gap-4">
-            <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <div className={`grid items-start gap-6 ${step || sent ? '@min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(19rem,32%)]' : ''}`}>
+          <div className="flex min-w-0 flex-col rounded-lg border border-border bg-raised shadow-lift-1">
+            <ul className="flex flex-col divide-y divide-border px-4 sm:px-6">
               {steps.map(one => (
                 <StepRow
                   key={one.id}
@@ -147,7 +147,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
                 />
               ))}
             </ul>
-            {!org.personal && <p className="text-label-sm text-secondary">{t('web.setup.studio')}</p>}
+            {!org.personal && <p className="rounded-b-lg border-t border-border bg-sunken px-4 py-3 text-label-sm text-secondary sm:px-6">{t('web.setup.studio')}</p>}
           </div>
           {sent
             ? (
@@ -207,7 +207,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
   )
 }
 
-const QUIET = 'inline-flex min-h-10 items-center rounded-md px-3 text-label font-semibold text-accent hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent'
+const QUIET = 'inline-flex min-h-9 items-center rounded-md px-3 text-label-sm font-semibold text-accent hover:bg-fill-hover pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-accent'
 
 function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupStep; panelId: string | undefined; isChosen: boolean; onHandOver?: () => void; onAsk(what: Asked['what'], handover: SetupHandover): void }) {
   const { t } = useTranslation()
@@ -216,15 +216,15 @@ function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupSt
   const name = t(step.name)
   const giveKey = step.handovers.length > 0 ? 'web.setup.addColleague' : 'web.setup.handOver'
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4" data-setup-step={step.id} data-done={step.done || undefined}>
-      <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-full ${step.done ? 'bg-accent-solid text-on-accent' : 'bg-sunken text-secondary'}`}>
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-3 py-5" data-setup-step={step.id} data-done={step.done || undefined}>
+      <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-lg ${step.done ? 'bg-accent-solid text-on-accent' : 'bg-accent-tint text-accent'}`}>
         <Icon className="size-4.5" strokeWidth={step.done ? 2.5 : 1.75} />
       </span>
-      <div className="min-w-0 flex-1 basis-52">
+      <div className="min-w-0 flex-1 basis-44">
         <h2 className="text-label-lg font-semibold">{name}{step.done && <span className="sr-only"> {t('web.home.setup.done')}</span>}</h2>
         <p className="text-label-sm text-secondary [overflow-wrap:anywhere]">{t(step.state.key, step.state.values)}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:ps-14">
+      <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
         {onHandOver && (
           <button type="button" className={`${QUIET} ${isChosen ? 'bg-accent-tint' : ''}`} aria-pressed={isChosen} aria-controls={panelId} aria-label={t('web.home.setup.openOf', { action: t(giveKey), name })} onClick={onHandOver} data-hand-over="">
             {t(giveKey)}
@@ -233,7 +233,7 @@ function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupSt
         <ShellLink
           href={settingsPath(org.slug, step.page, step.part)}
           aria-label={t('web.home.setup.openOf', { action: t(step.action), name })}
-          className="inline-flex min-h-10 items-center justify-center rounded-md border border-border bg-raised px-4 text-label font-semibold text-foreground no-underline hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent"
+          className="inline-flex min-h-9 min-w-24 items-center justify-center rounded-md border border-border bg-raised px-3 text-label-sm font-semibold text-foreground no-underline hover:bg-fill-hover pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-accent"
         >
           {t(step.action)}
         </ShellLink>
@@ -281,7 +281,7 @@ function handoverProblem(failure: unknown): MembersProblem {
   return reasonOf(failure) === 'too_many_colleagues' ? { key: 'web.setup.full', values: { max: SETUP_HANDOVER_COLLEAGUES } } : membersProblem(failure)
 }
 
-const PANEL = 'flex min-w-0 flex-col gap-4 rounded-xl bg-sunken p-5 sm:p-6'
+const PANEL = 'flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6'
 
 function HandOverPanel({ id, step, emailRef, onSent }: { id: string; step: Handable; emailRef: RefObject<HTMLInputElement>; onSent(sent: Sent): void }) {
   const { t } = useTranslation()
@@ -316,9 +316,9 @@ function HandOverPanel({ id, step, emailRef, onSent }: { id: string; step: Handa
     <section id={id} aria-labelledby={`${id}-title`} className={PANEL} data-hand-over-panel={step.handStep}>
       <div className="flex flex-col gap-0.5">
         <p className="text-label-sm text-secondary">{t('web.setup.panel.eyebrow')}</p>
-        <h2 id={`${id}-title`} className="text-title font-semibold">{t('web.setup.panel.title', { step: t(step.name) })}</h2>
+        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('web.setup.panel.title', { step: t(step.name) })}</h2>
       </div>
-      <figure className="flex flex-col gap-2 rounded-lg bg-raised p-4 text-label-sm" aria-label={t('web.setup.panel.preview')} data-hand-over-preview="">
+      <figure className="flex flex-col gap-2 rounded-md bg-sunken p-4 text-label-sm" aria-label={t('web.setup.panel.preview')} data-hand-over-preview="">
         <p className="font-semibold [overflow-wrap:anywhere]">{t(me?.displayName ? ask.named : ask.anonymous, { name: me?.displayName, orgName: org.name })}</p>
         <p>{t(ask.body, { orgName: org.name })}</p>
         <p className="text-secondary">{t('web.setup.panel.only', { count: SETUP_HANDOVER_DAYS })}</p>
@@ -342,7 +342,7 @@ function SentPanel({ id, sent, isDone, onDone }: { id: string; sent: Sent; isDon
     <section id={id} aria-labelledby={`${id}-title`} className={PANEL} data-hand-over-sent={sent.handover.id}>
       <div className="flex flex-col gap-0.5">
         <p className="text-label-sm text-secondary">{t('web.setup.panel.eyebrow')}</p>
-        <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-title font-semibold outline-none">{isDone ? t('web.setup.sent.doneTitle', { step: t(sent.step.name) }) : sent.again ? t('web.setup.extend.sent', { count: SETUP_HANDOVER_DAYS, step: t(sent.step.name) }) : t('web.setup.sent.title', { step: t(sent.step.name) })}</h2>
+        <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-label-lg font-semibold outline-none">{isDone ? t('web.setup.sent.doneTitle', { step: t(sent.step.name) }) : sent.again ? t('web.setup.extend.sent', { count: SETUP_HANDOVER_DAYS, step: t(sent.step.name) }) : t('web.setup.sent.title', { step: t(sent.step.name) })}</h2>
       </div>
       <p className="text-label empty:hidden" role="status" data-hand-over-done={isDone || undefined}>{isDone && t('web.setup.sent.done')}</p>
       {!isDone && (sent.emailed

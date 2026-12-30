@@ -145,15 +145,15 @@ export function InvitePeople({ documentId, onDone, onInvited }: { documentId?: s
   const first = all[0]
   return (
     <SettingsColumn className="@container">
-      <div className="flex flex-col items-start gap-3">
-        <button type="button" onClick={onDone} className="-ms-2 inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent" data-invite-back="">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SettingsPageHeading title={t('web.settings.invite.title')}>{t('web.settings.invite.line')}</SettingsPageHeading>
+        <button type="button" onClick={onDone} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-border bg-raised px-3 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-accent" data-invite-back="">
           <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('web.settings.members.title')}
         </button>
-        <SettingsPageHeading title={t('web.settings.invite.title')}>{t('web.settings.invite.line')}</SettingsPageHeading>
       </div>
       {/* Goes by the room of the page and the size of the letters: with letters twice as large, a second column leaves the first one none */}
-      <div className="grid items-start gap-x-12 gap-y-8 @min-[60rem]:grid-cols-[minmax(0,1fr)_25rem]" data-invite-people="">
-        <div className="flex min-w-0 max-w-2xl flex-col gap-8">
+      <div className="grid items-start gap-6 @min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(19rem,32%)]" data-invite-people="">
+        <div className="flex min-w-0 flex-col gap-6">
           {sent && (
             <Results
               {...sent}
@@ -168,7 +168,7 @@ export function InvitePeople({ documentId, onDone, onInvited }: { documentId?: s
           {showsForm && (
             <form
               noValidate
-              className="flex flex-col gap-7"
+              className="flex min-w-0 flex-col gap-5 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6"
               onSubmit={(event: FormEvent) => {
                 event.preventDefault()
                 void send(true)
@@ -191,17 +191,17 @@ export function InvitePeople({ documentId, onDone, onInvited }: { documentId?: s
               />
               <fieldset className="flex min-w-0 flex-col">
                 <legend className="mb-2 text-label font-semibold">{t('web.settings.invite.role.title')}</legend>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 @min-[37rem]:grid-cols-3">
                   {ROLES.map(one => (
                     <label
                       key={one.role}
-                      className={`relative flex cursor-pointer flex-col gap-0.5 rounded-lg border p-4 text-label-sm hover:bg-fill-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${one.role === role ? 'border-accent bg-accent-tint/40 ring-1 ring-accent' : 'border-control bg-raised'}`}
+                      className={`relative flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg border p-3 text-label-sm wrap-anywhere hover:bg-fill-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${one.role === role ? 'border-accent bg-accent-tint/40 ring-1 ring-accent' : 'border-border bg-raised'}`}
                       data-invite-role={one.role}
                     >
-                      <input type="radio" name={`${id}-role`} value={one.role} checked={one.role === role} disabled={going !== null} onChange={() => setRole(one.role)} className="sr-only" />
-                      <span className="text-label-lg font-semibold">{t(one.name)}</span>
+                      <input type="radio" name={`${id}-role`} value={one.role} checked={one.role === role} disabled={going !== null} onChange={() => setRole(one.role)} className="absolute end-3 top-3.5 size-4 accent-accent-solid" />
+                      <span className="pe-6 text-label font-semibold">{t(one.name)}</span>
                       <span className="text-secondary">{t(one.does)}</span>
-                      <span className="mt-auto pt-1.5 text-secondary">{t('web.settings.invite.role.called', { role: roleLabel(one.role) })}</span>
+                      <span className="mt-auto pt-1 text-secondary">{t('web.settings.invite.role.called', { role: roleLabel(one.role) })}</span>
                     </label>
                   ))}
                 </div>
@@ -222,15 +222,15 @@ export function InvitePeople({ documentId, onDone, onInvited }: { documentId?: s
                 }}
               />
               <ProblemNotice problem={stopped} inline />
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-3 max-sm:flex-col max-sm:items-stretch">
-                <PrimaryButton type="submit" disabled={locked} aria-disabled={locked} className="min-h-12 px-6" data-invite-send="">
+              <div className="flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
+                <PrimaryButton type="submit" disabled={locked} aria-disabled={locked} className="min-h-9 px-4 pointer-coarse:min-h-11" data-invite-send="">
                   {going?.emails ? t('web.settings.invite.sending', { done: Math.min(going.done + 1, going.total), total: going.total }) : all.length > 0 ? t('web.settings.invite.send', { count: all.length }) : t('web.settings.invite.sendNone')}
                 </PrimaryButton>
                 <button
                   type="button"
                   disabled={locked}
                   onClick={() => void send(false)}
-                  className="min-h-12 rounded-md px-3 text-label font-semibold text-accent hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                  className="min-h-9 rounded-md px-3 text-label font-semibold text-accent hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 pointer-coarse:min-h-11"
                   data-invite-links=""
                 >
                   {going && !going.emails ? t('web.settings.invite.making') : t('web.settings.invite.linkInstead', { count: all.length || 1 })}
@@ -286,7 +286,7 @@ function StartField({ id, state, offers, value, hint, warning, place, error, dis
         aria-invalid={error ? true : undefined}
         aria-describedby={said || warning ? `${id}-said` : undefined}
         onChange={event => onPick(event.target.value)}
-        className={`select-long-label h-12 w-full [--select-line:2.875rem] min-w-0 rounded-lg border bg-raised px-3 text-label ${error ? 'border-destructive' : 'border-control'}`}
+        className={`select-long-label h-10 w-full [--select-line:2.375rem] min-w-0 rounded-md border bg-raised px-3 text-label-sm ${error ? 'border-destructive' : 'border-control'}`}
         data-invite-start={state}
       >
         <option value="">{t('web.settings.invite.start.nothing')}</option>

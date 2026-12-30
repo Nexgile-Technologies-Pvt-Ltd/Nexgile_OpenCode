@@ -66,8 +66,20 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
   const differences = system.differences.filter((d) => d.boxes.some((one) => own.has(one)))
   const { state } = boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null, marks: 0 })
   const href = (document && documentHref(at, document)) ?? (box.component ? designComponentPath(org.slug, project.key, box.component) : null)
+  const editWords = box.changes.length > 0 ? onChangeWords : null
+  const actions = editWords || onNewArrow ? (
+    <div className="box-sheet-actions" data-print-hide="">
+      {editWords && (
+        <SecondaryButton onClick={() => editWords(box)} data-box-change-words="">
+          <Pencil aria-hidden="true" className="me-1.5 inline size-3.5" />
+          {t(!box.line ? 'specs.designMap.box.sayLine' : box.changes.includes('name') ? 'specs.designMap.box.changeWords' : 'specs.designMap.box.changeLine')}
+        </SecondaryButton>
+      )}
+      {onNewArrow && <SecondaryButton onClick={() => onNewArrow(box)} data-box-new-arrow=""><ArrowRight aria-hidden="true" className="me-1.5 inline size-3.5 rtl:rotate-180" />{t('specs.designMap.box.newArrow')}</SecondaryButton>}
+    </div>
+  ) : undefined
   return (
-    <SideSheet sheet={sheet} makesRoom title={<span title={box.name} dir="auto">{box.name}</span>} is="ready" {...(href ? { openFull: href } : {})}>
+    <SideSheet sheet={sheet} makesRoom title={<span title={box.name} dir="auto">{box.name}</span>} beside={actions} is="ready" {...(href ? { openFull: href } : {})}>
       <div className="box-sheet" data-box-sheet={box.id} data-box-tab={tab}>
         <header>
           <p className="box-sheet-kind">
@@ -80,12 +92,6 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
             <ul className="flex flex-wrap gap-2" aria-label={t('specs.designMap.facts.differences')} data-print-hide="">
               {differences.map((d) => <li key={d.number}><ShellLink href={differencePath(at.orgSlug, at.projectKey, d.number)} className="connections-action" data-box-difference={d.number}>{t('specs.designMap.facts.differenceNowhere', { number: d.number })}: {t(d.state === 'decided' ? 'specs.designMap.state.decided' : d.isMine ? 'specs.designMap.facts.waitsForYou' : 'specs.designMap.facts.waits')}</ShellLink></li>)}
             </ul>
-          )}
-          {(onChangeWords || onNewArrow) && (
-            <div className="flex flex-wrap gap-2 pointer-coarse:[&>button]:min-h-11" data-print-hide="">
-              {onChangeWords && box.changes.length > 0 && <SecondaryButton onClick={() => onChangeWords(box)} data-box-change-words=""><Pencil aria-hidden="true" className="me-1.5 inline size-3.5" />{t(!box.line ? 'specs.designMap.box.sayLine' : box.changes.includes('name') ? 'specs.designMap.box.changeWords' : 'specs.designMap.box.changeLine')}</SecondaryButton>}
-              {onNewArrow && <SecondaryButton onClick={() => onNewArrow(box)} data-box-new-arrow=""><ArrowRight aria-hidden="true" className="me-1.5 inline size-3.5 rtl:rotate-180" />{t('specs.designMap.box.newArrow')}</SecondaryButton>}
-            </div>
           )}
         </header>
         <MarksBlock at={at} marks={marksOfLevel(system, box.id)} mayDecide={mayDecide} />

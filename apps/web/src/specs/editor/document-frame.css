@@ -106,8 +106,6 @@
 }
 
 .frame-tree > .frame-head {
-  border-block-end-color: transparent;
-
   /* the tree is narrow, and its name is read whole */
   @media (pointer: fine) { & .frame-button { width: 1.625rem; } }
 }
@@ -243,7 +241,8 @@
 /* The results are wider than the tree, and lie over the text */
 .frame-search {
   flex: none;
-  padding: .125rem .5rem .375rem;
+  padding: .5rem;
+  border-block-end: 1px solid var(--border);
 
   & [data-search-input] { height: 2rem; padding-inline: 2rem .5rem; }
   & [data-search-box] > svg { inset-block-start: .5rem; inset-inline-start: .625rem; }
@@ -562,7 +561,7 @@
 
   &:empty { display: none; }
   & > nav { min-width: 0; flex: 1; }
-  & > .frame-phases-wait { height: 1.4375rem; }
+  & > .frame-phases-wait { height: 3rem; }
   & ol { display: flex; min-width: 0; align-items: center; gap: .125rem; padding-inline: .5625rem; }
   & li { display: flex; min-width: 0; align-items: center; }
   & li > :is(a, span) {
@@ -587,6 +586,20 @@
     & > svg { width: .75rem; height: .75rem; flex: none; }
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
+  & [data-phase-line] {
+    & ol { gap: .375rem; padding: .375rem 1rem; }
+    & li > :is(a, span) {
+      min-height: 2.25rem;
+      padding-inline: .75rem;
+      font-size: var(--fs-label);
+      font-weight: 500;
+    }
+    & li > [aria-current=page] {
+      background: var(--accent-tint);
+      color: var(--accent-text);
+      font-weight: 650;
+    }
+  }
   & li[data-done] > :is(a, span) > svg { color: var(--success-text); }
   @media (forced-colors: active) { & li > [aria-current=page] { border-block-end: 2px solid Highlight; border-radius: 0; } }
   /* An API contract is a part of the design */
@@ -599,6 +612,11 @@
   }
 }
 
+.document-frame[data-phone] [data-phase-line] {
+  & ol { gap: .25rem; padding: .25rem .5rem; }
+  & li > :is(a, span) { padding-inline: .5rem; font-size: var(--fs-label-sm); }
+}
+
 .frame-scroll {
   position: relative;
   min-width: 0;
@@ -609,7 +627,16 @@
 
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
 
-  /* A comment stands beside its line (BesideTheLine.tsx): the text makes room for it, and keeps its width and its lines */
+  /* Project lists and specs use the pane. Leave the reading column for notes and inline comments. */
+  &:not([data-has-margin]) > .frame-column:is(
+    [data-wide]:not(:has(> .map-room)),
+    :has(div[data-spec-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
+  ) {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin-inline: 0;
+    padding: 1.125rem 1.125rem 4rem;
+  }
   &[data-has-margin] > .frame-column { margin-inline-start: var(--frame-pair); }
 }
 
@@ -963,22 +990,22 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: .0625rem;
+  gap: 4px; /* Also used by the virtual list in TreeRows. */
 
   & > li {
-    --at: calc(var(--level) * .875rem + .375rem);
+    --at: calc(var(--level) * .875rem + .625rem);
     position: relative;
     display: flex;
     box-sizing: border-box;
     min-width: 0;
-    min-height: 1.75rem;
+    min-height: 2rem;
     align-items: center;
-    gap: .375rem;
-    padding-inline: var(--at) .25rem;
-    border-radius: .4375rem;
-    color: var(--text-secondary);
+    gap: .5rem;
+    padding-inline: var(--at) .5rem;
+    border-radius: .5rem;
+    color: var(--foreground);
     cursor: default;
-    font-size: var(--fs-label-sm);
+    font-size: var(--fs-label);
     outline: none;
 
     &:hover { background: var(--fill-hover); }
@@ -986,9 +1013,10 @@
     &[data-kind=part], &[data-kind=more] { padding-inline-start: calc(var(--at) + .25rem); }
     /* a heading of the tree of the knowledge files, with what it holds below it */
     &[data-kind=group] {
-      color: var(--text-tertiary);
+      color: var(--text-secondary);
       font-size: var(--fs-label-sm);
-      font-weight: 500;
+      font-weight: 600;
+      padding-inline-end: 2rem;
 
       &:not(:first-child) { margin-block-start: .5rem; }
       & > .tree-arrow { inset-inline: auto .25rem; }
@@ -1011,7 +1039,7 @@
       &:is([aria-current=page], [data-drop=inside]) { border: 1px solid Highlight; }
       &:is([data-drop=before], [data-drop=after])::after { background: Highlight; }
     }
-    @media (pointer: coarse) { min-height: 2.5rem; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
   }
 }
 
@@ -1023,10 +1051,18 @@
   padding-block: .25rem;
   outline: none;
 
-  & > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & > span:last-child { min-width: 0; overflow: hidden; }
+  & > span:last-child:not(.tree-name-parts) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   /* "Returns on one page" beside "Returns": cut off before the end that tells them apart */
   & > .tree-name-parts {
     display: flex;
+    white-space: nowrap;
 
     & > span:first-child { min-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
     & > span:last-child { flex: none; white-space: pre; }
@@ -1043,6 +1079,8 @@
 }
 
 .tree-icon {
+  color: var(--text-secondary);
+  [aria-current=page] > & { color: var(--accent-text); }
   width: 1rem;
   height: 1rem;
   flex: none;
@@ -1183,11 +1221,11 @@
 
 .document-tree-more {
   display: inline-flex;
-  min-height: 1.75rem;
+  min-height: 2rem;
   align-items: center;
-  gap: .375rem;
-  padding-inline: .375rem;
-  border-radius: .4375rem;
+  gap: .5rem;
+  padding-inline: .625rem;
+  border-radius: .5rem;
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
 

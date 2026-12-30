@@ -10,16 +10,16 @@ export function InvitePreview({ name, invitedBy, orgName, role, start, isEmpty =
   const id = useId()
   const greeting = greetingKey(hour)
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3" data-invite-preview={start?.kind ?? 'nothing'}>
-      <h2 id={id} className="text-label-lg font-semibold">{name ? t('web.settings.invite.preview.title', { name }) : t('web.settings.invite.preview.titleAll')}</h2>
-      <div className="flex flex-col gap-5 rounded-2xl border border-border bg-raised p-4 pt-7 shadow-lift-1">
+    <section aria-labelledby={id} className="flex min-w-0 flex-col rounded-lg border border-border bg-raised shadow-lift-1" data-invite-preview={start?.kind ?? 'nothing'}>
+      <h2 id={id} className="border-b border-border px-4 py-4 text-label font-semibold wrap-anywhere sm:px-6">{name ? t('web.settings.invite.preview.title', { name }) : t('web.settings.invite.preview.titleAll')}</h2>
+      <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
         <div className="text-center">
-          <p className="text-[1.75rem] font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]">{name ? t(greeting.named, { name }) : t(greeting.plain)}</p>
+          <p className="text-title font-semibold leading-tight wrap-anywhere">{name ? t(greeting.named, { name }) : t(greeting.plain)}</p>
           <p className="mt-1.5 text-label text-secondary [overflow-wrap:anywhere]">{t(invitedLine(invitedBy), { name: invitedBy, org: orgName })}</p>
         </div>
         {start
           ? <WelcomeCard kind={start.kind} name={start.name} mayWrite={role !== 'viewer'} role={role} />
-          : <p className="rounded-xl bg-sunken p-4 text-center text-label-sm text-secondary">{t(isEmpty ? 'web.settings.invite.preview.empty' : 'web.settings.invite.preview.nothing')}</p>}
+          : <p className="rounded-md bg-sunken p-4 text-center text-label-sm text-secondary">{t(isEmpty ? 'web.settings.invite.preview.empty' : 'web.settings.invite.preview.nothing')}</p>}
       </div>
     </section>
   )

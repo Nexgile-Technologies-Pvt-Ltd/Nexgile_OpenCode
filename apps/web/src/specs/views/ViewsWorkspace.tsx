@@ -819,6 +819,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     workList.forgetMade()
   }
   const showsList = asList && project !== null && snap.status === 'ready' && !waiting && !isBare && !findsNothing && workList.lines.length > 0
+  const offerPhases = state.group === 'phase' && phases.length === 0 && !phasesFailed && canChangePhases && !(empty && filtered)
+  const nextForList = showsList && group === null ? nextIn(undefined) : null
   // what is said at the foot of the list, the newest of the list's own ones
   const movedTo = showsList ? workList.moved : null
   const madeKey = showsList && !movedTo ? workList.madeOutOfSight : null
@@ -952,14 +954,15 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {showsList && project && (
         <>
-          {state.group === 'phase' && phases.length === 0 && !phasesFailed && canChangePhases && !(empty && filtered) && (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">
-              {t('specs.views.list.offerPhases')}
-              <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={() => setManaging(true)} data-make-phases="">{t('specs.views.list.makePhases')}</SecondaryButton>
-            </p>
+          {(offerPhases || nextForList) && (
+            <div className="work-list-actions">
+              {offerPhases && <p className="text-label-sm text-secondary" data-offer-phases="">{t('specs.views.list.offerPhases')}</p>}
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {offerPhases && <SecondaryButton onClick={() => setManaging(true)} data-make-phases="">{t('specs.views.list.makePhases')}</SecondaryButton>}
+                {nextForList && <div className="flex min-w-0" data-next-of-list="">{nextForList()}</div>}
+              </div>
+            </div>
           )}
-          {/* without phases there is no heading for it */}
-          {group === null && nextIn(undefined) && <div className="flex min-w-0" data-next-of-list="">{nextIn(undefined)!()}</div>}
           <ListView
             label={title}
             groupBy={group}

@@ -79,10 +79,11 @@ test('the bar says what is open, and the line of the phases leads from one docum
   await expect(bar(page).locator('[data-connections-button]')).toBeVisible()
   await expect(bar(page).locator('[data-document-action="shares.share"]')).toBeVisible()
 
-  // three words on one line of 24 pixels
+  // Each phase has a full-height target and the current phase has a visible background.
   await expect(phases(page)).toHaveText(['Requirements', 'Design', 'Tasks'])
   await expect(page.locator('[data-phase-line] [aria-current="page"]')).toHaveText('Requirements')
-  expect(await page.locator('.frame-phases').evaluate((line) => line.getBoundingClientRect().height)).toBe(24)
+  expect(await page.locator('[data-phase-line] [aria-current="page"]').evaluate((word) => word.getBoundingClientRect().height)).toBeGreaterThanOrEqual(36)
+  await expect(page.locator('[data-phase-line] [aria-current="page"]')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await phases(page).nth(1).getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`/s/${spec.slug}/design$`))
   await expect(page.locator('[data-phase-line] [aria-current="page"]')).toHaveText('Design')

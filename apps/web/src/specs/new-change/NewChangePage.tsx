@@ -413,7 +413,7 @@ function NewChange({ org, project, client }: OfProject) {
         {view.at === 'failed' && <ConnectionTrouble client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} message={view.message} />}
         {chatProblem && <SpecsProblemNotice problem={{ key: chatProblem.key, ...(chatProblem.values ? { values: chatProblem.values } : {}) }} />}
         <SpecsProblemNotice problem={problem} />
-        {(failedKey || chatProblem) && <p className="text-label-sm text-secondary" data-change-kept="">{t('specs.newChange.kept')}</p>}
+        {(failedKey || chatProblem) && words.trim().length > 0 && <p className="text-label-sm text-secondary" data-change-kept="">{t('specs.newChange.kept')}</p>}
         {noAgent && view.at !== 'made' && <NoAgent org={org} project={project} client={client} isOff={isOff} readiness={readiness.readiness} onReady={() => focusSoon(() => (isFocusLost() ? box.current : null))} />}
         {isReadingCode && (
           <FromCode

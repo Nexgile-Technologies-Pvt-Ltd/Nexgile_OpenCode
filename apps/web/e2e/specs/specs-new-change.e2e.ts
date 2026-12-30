@@ -113,6 +113,12 @@ test('without an AI key: nothing is asked before the idea, the words stay until 
   // what the agent does is not offered
   for (const one of ['code', 'documents'] as const) await expect(way(page, one)).toHaveCount(0)
 
+  // Pasted notes should scroll inside the field without pushing the actions down.
+  const emptyHeight = await field(page).evaluate(box => box.clientHeight)
+  await field(page).fill('x'.repeat(2000))
+  expect(await field(page).evaluate(box => box.clientHeight)).toBe(emptyHeight)
+  expect(await field(page).evaluate(box => box.scrollHeight > box.clientHeight && box.scrollWidth <= box.clientWidth)).toBe(true)
+
   await field(page).fill(IDEA)
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme })
@@ -539,6 +545,10 @@ test('an answer without a card, one that failed and a used-up limit keep the wor
       if (how === 'limit') await expect(page.getByText(en('specs.agent.chat.errors.tooMany', { minutes: 1 }))).toBeVisible({ timeout: 30_000 })
       await expect(page.locator('[data-change-kept]')).toBeVisible({ timeout: 30_000 })
       await expect(field(page)).toHaveValue(`${IDEA} (${how})`)
+      if (how === 'limit') {
+        await field(page).clear()
+        await expect(page.locator('[data-change-kept]')).toHaveCount(0)
+      }
       await page.unroute(/\/agent-chats\/[^/]+\/messages$/)
     }
     expect(await specsOf(team, project.id)).toEqual([])

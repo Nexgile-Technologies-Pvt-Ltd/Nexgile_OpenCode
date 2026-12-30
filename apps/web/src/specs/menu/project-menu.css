@@ -35,6 +35,22 @@
   }
 }
 
+/* Align the project selector with the adjacent document tree heading. */
+nav.project-menu[data-project-menu] {
+  padding-block-start: 0;
+
+  & > .project-switcher {
+    display: flex;
+    min-height: 2.75rem;
+    flex: none;
+    align-items: center;
+    margin-inline: -.375rem;
+    padding-inline: .375rem;
+    border-block-end: 1px solid var(--border);
+    @media (pointer: coarse) { min-height: 2.8125rem; }
+  }
+}
+
 /* What does not fit scrolls between the project and the end of the menu */
 .project-menu-places {
   min-height: 4rem;
