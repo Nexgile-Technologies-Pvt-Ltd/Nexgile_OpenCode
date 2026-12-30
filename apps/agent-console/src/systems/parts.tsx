@@ -7,7 +7,7 @@ import { Pill } from '../ui/Pill.tsx'
 import { dayIn, longDateIn } from '../ui/time.ts'
 import { togetherPath } from './address.ts'
 import { type State, type SystemState, TONES } from './state.ts'
-import { togetherWith } from './together.ts'
+import { listOf, togetherWith } from './together.ts'
 
 export function StatePill({ state }: { state: State | SystemState }) {
   const { t } = useTexts()
@@ -30,7 +30,7 @@ export function WithOthers({ area, app }: { area: string; app: string }) {
       {projects.map(({ project, title, uses }) => (
         <li key={project}>
           <Link to={togetherPath(area, project)} className="inline-flex min-h-8 items-center break-words underline underline-offset-2 pointer-coarse:min-h-11">
-            {t('connections.with', { project: title, systems: new Intl.ListFormat(language).format(uses.filter((one) => one.app !== app).map((one) => one.name)) })}
+            {t('connections.with', { project: title, systems: listOf(language, uses.filter((one) => one.app !== app).map((one) => one.name)) })}
           </Link>
         </li>
       ))}
@@ -70,7 +70,7 @@ export function Tried({ app: { tried, actions, starts } }: { app: Pick<AppDescri
   return (
     <>
       <Pill tone="good">{t('connections.tried.real_account', { day: dayIn(language, tried.on) })}</Pill>
-      {unseen.length > 0 && ` ${t('connections.tried.without', { names: new Intl.ListFormat(language).format(unseen) })}`}
+      {unseen.length > 0 && ` ${t('connections.tried.without', { names: listOf(language, unseen) })}`}
     </>
   )
 }

@@ -14,7 +14,7 @@ import { dayIn, weekdayIn } from '../../ui/time.ts'
 import { cataloguePath, systemPath } from '../address.ts'
 import { Mark, StatePill } from '../parts.tsx'
 import { type Connected, connectedIn, systemState } from '../state.ts'
-import { projectAt, TOGETHER, type Together as Project } from '../together.ts'
+import { listOf, projectAt, TOGETHER, type Together as Project } from '../together.ts'
 import { Costs, Leaves, LetIn } from './Facts.tsx'
 
 interface Used {
@@ -54,7 +54,7 @@ function Known({ area, one, systems }: { area: AreaOfMe; one: Project; systems: 
   const studio = known.data?.studio
   return (
     <Page
-      title={t('connections.together.title', { systems: new Intl.ListFormat(language).format(systems.map(({ app }) => app.name)) })}
+      title={t('connections.together.title', { systems: listOf(language, systems.map(({ app }) => app.name)) })}
       of={t('connections.title')}
       above={<Back area={area.id} />}
       known={known}

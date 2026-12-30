@@ -20,6 +20,9 @@ export const TOGETHER: readonly Together[] = [
   },
 ]
 
+/** "Google Maps, LinkedIn and Apollo": the names of these pages go as the dates do, in British English. */
+export const listOf = (language: string, names: readonly string[]): string => new Intl.ListFormat(language === 'en' ? 'en-GB' : language).format(names)
+
 export const togetherWith = (app: string): readonly Together[] => TOGETHER.filter(({ uses }) => uses.some((one) => one.app === app))
 
 /** Where Studio shows a ready project. It finds the organisation of the person by itself. */

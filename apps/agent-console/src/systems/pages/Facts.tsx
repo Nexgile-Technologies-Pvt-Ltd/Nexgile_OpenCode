@@ -3,6 +3,7 @@ import { type AppDescription, rightsOf } from '@nexgile/agent-connectors/schema'
 import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { listOf } from '../together.ts'
 
 type SignIn = keyof AppDescription['sign_in']
 const SIGN_IN: Record<SignIn, TextKey> = {
@@ -22,7 +23,7 @@ export function Facts({ app }: { app: AppDescription }) {
   const { t, language } = useTexts()
   const { signIn, first } = factsOf(app)
   const starts = Object.values(app.starts ?? {})
-  const all = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
+  const all = (words: readonly string[]): string => listOf(language, words)
   return (
     <ul aria-label={t('connections.facts', { system: app.name })} className="flex flex-wrap gap-1.5">
       <li>
@@ -84,7 +85,7 @@ export function LetIn({ app }: { app: AppDescription }) {
   if (pages.length === 0) return null
   const all = Object.values(app.actions)
   const needing = all.filter((one) => [one.right, ...Object.values(one.right_with ?? {})].flatMap((right) => rightsOf({ right })).some((name) => app.rights[name]?.by_vendor))
-  const titles = new Intl.ListFormat(language).format(needing.map(({ title }) => t('connections.actions.letIn.name', { action: title[language] })))
+  const titles = listOf(language, needing.map(({ title }) => t('connections.actions.letIn.name', { action: title[language] })))
   return (
     <p className={SENTENCE}>
       {needing.length === all.length ? t('connections.actions.letIn.all', { system: app.name }) : t('connections.actions.letIn.some', { system: app.name, actions: titles })}{' '}

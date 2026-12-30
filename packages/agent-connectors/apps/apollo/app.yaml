@@ -107,7 +107,7 @@ actions:
       en: "Among all people whom Apollo knows. It costs no credits, so Apollo hides the last name and the mail address. The number leads to them: learn more about the person with it, which costs a credit."
       de: "Unter allen Personen, die Apollo kennt. Es kostet keine Credits, darum verbirgt Apollo Nachnamen und Mailadresse. Mit der Nummer erfahren Sie mehr über die Person, für einen Credit."
     words:
-      en: [who works at this company, contact person at a company, find leads, find the buyer, search people by title, prospect, decision makers, who will be there]
+      en: [who works at this company, contact person at a company, new contacts at a company, find leads, find the buyer, search people by title, prospect, decision makers, who will be there]
       de: [wer arbeitet bei dieser Firma, Ansprechpartner einer Firma finden, Leads finden, Einkäufer finden, Personen nach Funktion suchen, Entscheider, wer wird dort sein]
     docs: https://docs.apollo.io/reference/people-api-search
     changes: false
