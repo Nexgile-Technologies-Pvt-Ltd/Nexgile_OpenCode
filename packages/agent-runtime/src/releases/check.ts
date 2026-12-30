@@ -147,6 +147,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
   // its agents ask about tables in plain language (docs/agents/questions.md)
   questions: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call),
+  // nobody would see the tries, or could stop them (docs/agents/tries.md)
+  schedules: ({ workflows }) => Object.values(workflows).some(({ triggers }) => triggers.some((trigger) => 'try_again' in trigger && trigger.try_again !== undefined)),
   // a workbench is a sealed box too, whose image and whose limits are others
   sealed_box: (pkg) => codeOf(pkg) !== null || usesWorkbenches(pkg),
 }

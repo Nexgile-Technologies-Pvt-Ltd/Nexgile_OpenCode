@@ -22,12 +22,14 @@ import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type Choices, draftOf, emptyDraft, idOf, isSame, newName, type OneSchedule, placeOf, type Problems, read, type ScheduleDraft, type Workflow } from '../form.ts'
+import { type Choices, draftOf, emptyDraft, idOf, isSame, newName, type OneSchedule, placeOf, type Problems, read, type ScheduleDraft, type ScheduleValue, type Workflow } from '../form.ts'
+import { type SafeAgain, triesWords } from '../tries.ts'
 import { cityOf, leaveOutWords, whenWords } from '../when.ts'
 import { messageKey, nameOf } from '../words.ts'
 import { InputPart } from './InputPart.tsx'
 import { LeaveOutFields } from './LeaveOutFields.tsx'
 import { NextFive } from './NextFive.tsx'
+import { TriesFields } from './TriesFields.tsx'
 import { useLook } from './use-look.ts'
 import { WhenFields } from './WhenFields.tsx'
 
@@ -85,7 +87,8 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
   if (one === null && draft.workflow !== '' && !names.current.has(draft.workflow)) names.current.set(draft.workflow, newName(draft.workflow))
   const name = one?.schedule.name ?? names.current.get(draft.workflow) ?? ''
 
-  const found = read(draft, input, ofPackage)
+  const safe = one ? one.schedule.safeAgain : (choices.workflows.find((each) => `${each.package}/${each.workflow}` === draft.workflow)?.safeAgain ?? null)
+  const found = read(draft, input, ofPackage, safe)
   const isShown = name !== '' && !found.problems.has('when')
   // a new one can be looked at before it has a title
   const value = !isShown ? undefined : found.value && one === null && found.value.title === '' ? { ...found.value, title: '-' } : found.value
@@ -197,6 +200,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
         <CatchUp draft={draft} error={wrongOf('catchUp')} set={(part) => set('catchUp', part)} />
         <WhileRunning draft={draft} error={wrongOf('whileRunning')} set={(part) => set('whileRunning', part)} />
       </div>
+      <TriesFields draft={draft.tries} safe={safe} wrongOf={wrongOf} set={(field, part) => set(field, { tries: { ...draft.tries, ...part } })} />
       {draft.workflow !== '' && (
         <InputPart
           input={input}
@@ -281,7 +285,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
               onSaved(became.current === 'waits' ? 'schedules.said.waits' : one ? 'schedules.said.kept' : 'schedules.said.made', one?.schedule.id ?? idOf(name))
             }}
           >
-            <Summary draft={draft} choices={choices} lines={found.lines} setting={forSending.setting} />
+            <Summary draft={draft} choices={choices} lines={found.lines} tryAgain={found.value?.tryAgain ?? ofPackage?.tryAgain ?? (saved.tries.times > 0 ? { times: 0 } : null)} safe={safe} setting={forSending.setting} />
           </ReasonDialog>
           <span id="schedule-same" className="text-label text-secondary">
             {t(one !== null && !isChanged ? 'schedules.keep.same' : 'schedules.keep.noRelease')}
@@ -304,16 +308,18 @@ const MORE = { toFile: 'schedules.toFile.more', remove: 'schedules.remove.more',
 const asSentence = (message: string): string => `${/^[a-z]/.test(message) ? 'This ' : ''}${message}${/[.!?]$/.test(message) ? '' : '.'}`
 
 /** What the person is about to keep, in the words of the list. */
-function Summary({ draft, choices, lines, setting }: { draft: ScheduleDraft; choices: Choices; lines: readonly string[]; setting: Setting }) {
+function Summary({ draft, choices, lines, tryAgain, safe, setting }: { draft: ScheduleDraft; choices: Choices; lines: readonly string[]; /** What holds from now on. Null: nobody has said anything, and nobody does. */ tryAgain: ScheduleValue['tryAgain'] | null; safe: SafeAgain; setting: Setting }) {
   const texts = useTexts()
   const { t } = texts
   const place = choices.calendars.flatMap(({ regions, ...one }) => [one, ...regions.map((region) => ({ id: region.id, en: `${one.en}, ${region.en}`, de: `${one.de}, ${region.de}` }))]).find(({ id }) => id === draft.place)
+  const tried = triesWords(texts, tryAgain, safe)
   const not = leaveOutWords(texts, { ...(draft.isHolidays && { holidays: draft.place, ...(place && { place }) }), ...(draft.isDays && { days: [...draft.days] }) })
   return (
     <>
       <p className="text-label wrap-anywhere">
         {[t('schedules.when.in', { when: whenWords(texts, lines) ?? lines.join('; '), city: cityOf(draft.timeZone) }), ...not].join(', ')}
       </p>
+      {tried !== null && <p className="text-label wrap-anywhere">{t('schedules.keep.tries', { how: tried })}</p>}
       <ul className="list-disc space-y-1 ps-5 text-label">
         <li>{t('schedules.keep.more')}</li>
         {setting.second !== 'never' && <li>{t('changes.rule.second')}</li>}

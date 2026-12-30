@@ -64,6 +64,9 @@ internal static class Api
         runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
         runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
         runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
+        runs.tries GET /api/v1/areas/{area}/runs/{run}/tries
+        runs.try_now POST /api/v1/areas/{area}/runs/{run}/tries/now
+        runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
         troubles.list GET /api/v1/areas/{area}/troubles
         stops.list GET /api/v1/areas/{area}/stops
         stops.set POST /api/v1/areas/{area}/stops
@@ -469,6 +472,20 @@ public sealed record StartRequestWebhook
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartRequestTryAgain
+{
+    [JsonPropertyName("times")] public long Times { get; init; }
+    [JsonPropertyName("pause")] public string? Pause { get; init; }
+    [JsonPropertyName("longer")] public bool? Longer { get; init; }
+    [JsonPropertyName("notAfter")] public string? NotAfter { get; init; }
+    /// <summary>system_away, time_up, any</summary>
+    [JsonPropertyName("errors")] public IReadOnlyList<string>? Errors { get; init; }
+    /// <summary>unchanged, from_start, from_failed_step</summary>
+    [JsonPropertyName("begins")] public string? Begins { get; init; }
+    [JsonPropertyName("tellEach")] public bool? TellEach { get; init; }
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
 public sealed record StartRequest
 {
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
@@ -477,6 +494,7 @@ public sealed record StartRequest
     [JsonPropertyName("inMyName")] public bool? InMyName { get; init; }
     [JsonPropertyName("trial")] public bool? Trial { get; init; }
     [JsonPropertyName("webhook")] public StartRequestWebhook? Webhook { get; init; }
+    [JsonPropertyName("tryAgain")] public StartRequestTryAgain? TryAgain { get; init; }
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
@@ -1095,6 +1113,7 @@ public sealed record RunInfo
     [JsonPropertyName("goesOnFrom")] public RunInfoGoesOnFrom? GoesOnFrom { get; init; }
     [JsonPropertyName("repeats")] public RunInfoRepeats? Repeats { get; init; }
     [JsonPropertyName("repeatedBy")] public IReadOnlyList<RunInfoRepeatedBy> RepeatedBy { get; init; } = null!;
+    [JsonPropertyName("hasTries")] public bool? HasTries { get; init; }
     [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
     [JsonPropertyName("events")] public long Events { get; init; }
     [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }

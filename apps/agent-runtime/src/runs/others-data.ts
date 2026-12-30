@@ -164,6 +164,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
+    case 'run.tried_again':
     case 'case.kept_back':
     case 'job.stopped':
     case 'computer.opened':

@@ -182,11 +182,12 @@ export const store = workflow(
     case: { key: ({ input }) => input.partId },
     triggers: [
       { id: 'by-event', kind: 'event', proof: 'signature' },
-      { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' } },
+      { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' }, tryAgain: { times: 1, errors: ['any'], longer: false } },
     ],
     input: PART_ID,
     kept: [counted],
     deadline: '1d',
+    safeAgain: 'from_start',
   },
   (w) => {
     const with_ = { partId: w.input.partId }

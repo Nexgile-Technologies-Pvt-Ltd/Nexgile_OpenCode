@@ -12,7 +12,7 @@ import { verifyRecord } from '../../record/index.ts'
 import type { MemoryGateway } from '../../testing/index.ts'
 import { innerRunId } from '../index.ts'
 import { type MadeUpFinance, optionsOf, paidBy } from './made-up-finance.ts'
-import type { RunsWorld } from './world.ts'
+import { basesOfRuns, type RunsWorld } from './world.ts'
 
 const MOST_RETRIES = 12
 
@@ -59,6 +59,7 @@ export class MadeUpPlay {
     const modelsOf = ({ runId }: ModelRequest) => names.get(runId!)!.outside.models
     w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, ...rest) => modelsOf(request).call(request, ...rest) }
     await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
+    w.outside.bases = basesOfRuns(runId => names.get(runId)!.outside.bases)
     w.outside.boxes = new MadeUpBoxes((input, call) => names.get(input.run as string)!.outside.boxes.answer(input, call))
     const runs: Playing[] = []
     for (const seed of seeds) {
@@ -69,6 +70,7 @@ export class MadeUpPlay {
       const run = { made, runId, repaired: new Set<string>(), known: new Set<string>(), retries: [], isAtWork: true } as unknown as Playing
       const outside = outsideOf(made, id => names.get(id)!.name, name => fatesOf(run)(name))
       run.gateway = outside.gateway
+      outside.bases.engine = () => w.engine
       this.know(run, runId, outside)
       await w.start(made.pkg, INPUT as unknown as JsonObject, { runId, isStart: true })
       runs.push(run)
@@ -120,6 +122,7 @@ export class MadeUpPlay {
       for (const { run_id, step } of (await w.sql`select run_id, step from event_waits`) as Array<{ run_id: string; step: string }>) {
         if (fatesOf(byId.get(run_id)!)(RUN + placeOf(step)) === 'done') await w.engine.signal({ runId: run_id, name: `event:${step}`, signalId: step, value: {} })
       }
+      for (const { bases } of new Set([...this.names.values()].map(({ outside }) => outside))) while (await bases.bring());
       await this.finance?.decide()
       await meanwhile()
       const [now] = (await w.sql`select (select count(*) from agent_engine.steps) as steps, (select count(*) from run_events) as events, (select count(*) from runs where state in ('queued', 'running')) as busy`) as [{ steps: string; events: string; busy: string }]

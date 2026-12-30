@@ -22,7 +22,7 @@ import {
 import { keyOfSecret } from '../triggers/signature.ts'
 import { type Cause, type Causes, causesOf, isOfDay } from './causes.ts'
 import { isQuiet } from './quiet.ts'
-import { type AlertRule, type AlertRules, type AlertWay, type AlertWhen, type EmailWay, wayKey } from './rule.ts'
+import { type AlertRule, type AlertRules, type AlertWay, type AlertWhen, type EmailWay, ONCE_KINDS, wayKey } from './rule.ts'
 import { emailOf, headOf, isUsedUp, type Said, sayingOf, slackBodyOf, teamsBodyOf, testSaying } from './words.ts'
 
 const SECOND = 1000
@@ -362,11 +362,12 @@ export class AlertDesk {
     if (isQuiet(rule?.quiet, now, timeZone)) return
     // what is on its way at this moment may still arrive: then its reader has to hear of the end too
     if ((await endAlertMessages(tx, time.id, now)) > 0) return
+    const when = (time.asked as unknown as { when: AlertWhen }).when
+    if (ONCE_KINDS.has(when.kind)) return await putAlertTime(tx, { ...time, endTold: true })
     const ways = new Set(rule?.tell.map(wayKey) ?? [])
     const sent = (await listAlertMessages(tx, [time.id])).filter(({ state, by, way }) => state === 'sent' && (by === 'email' || ways.has(way)))
     const each = [...new Map(sent.map((one) => [`${one.by} ${one.personId ?? one.target}`, one])).values()]
     const telling = time.telling + 1
-    const when = (time.asked as unknown as { when: AlertWhen }).when
     const says = sayingOf('over', when, time, { at: now, timeZone, area, alert: time.alert, againMinutes: null }) as unknown as JsonObject
     await addAlertMessages(tx, each.map(({ way, place, by, target, personId }) => ({ id: Bun.randomUUIDv7(), timeId: time.id, kind: 'over', telling, way, place, by, target, personId, says, at: now })))
     await putAlertTime(tx, { ...time, telling: each.length > 0 ? telling : time.telling, endTold: true })

@@ -774,6 +774,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.use_workbench': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/hand`, body: { step: 'book', act: { do: 'run', command: 'ls' } } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },
   'runs.repeat': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat`, body: { step: FIRST_STEP, reason: 'The shop answers again' } }) },
+  'runs.tries': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/tries` }) },
+  // nothing waits: whoever may press it hears that
+  'runs.try_now': { who: ['operator', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/tries/now`, body: {} }) },
+  'runs.stop_tries': { who: ['operator', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/tries/stop`, body: { reason: 'We do it by hand' } }) },
   'runs.failed': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/failed') },
   'runs.retry_steps': {
     who: ['operator'],

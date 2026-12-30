@@ -38,6 +38,8 @@ export const bound: Phrase = (value) => {
   if (/^\d{4}-\d\d-\d\d$/.test(text)) return dayWords(text)
   return /^\d{4}-\d\d-\d\dT/.test(text) ? formatDateTime(text) || text : numberWords(text)
 }
+/** Until when: a time of the day as it is written, or how long after the time for which it was planned. */
+export const until: Phrase = (value, say) => (typeof value === 'string' && !value.includes(':') ? say.t('studio.changes.value.afterPlanned', { time: durationWords(say.t, value) }) : raw(value))
 export const duration: Phrase = (value, say) => (typeof value === 'string' ? durationWords(say.t, value) : raw(value))
 /** Two sizes never read the same: a rounded one names its bytes too. */
 export const bytes: Phrase = (value) => {

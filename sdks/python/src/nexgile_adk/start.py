@@ -12,10 +12,22 @@ from dataclasses import dataclass
 from typing import Literal
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.part import Answered, Condition, Given, Role, Value, checked_id, maybe_expression, value_with, written
+from nexgile_adk.part import (
+    Answered,
+    Condition,
+    Duration,
+    Given,
+    Role,
+    Value,
+    checked_id,
+    maybe_duration,
+    maybe_expression,
+    value_with,
+    written,
+)
 from nexgile_adk.resources import Connection
 
-__all__ = ["Trigger", "api", "app", "event", "manual", "schedule"]
+__all__ = ["Trigger", "TryAgain", "api", "app", "event", "manual", "schedule", "try_again"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,12 +35,55 @@ class Trigger:
     value: Mapping[str, Json]
 
 
+@dataclass(frozen=True, slots=True)
+class TryAgain:
+    value: Mapping[str, Json]
+
+
+def try_again(
+    times: int,
+    *,
+    pause: Duration | None = None,
+    longer: bool | None = None,
+    not_after: str | None = None,
+    errors: Sequence[Literal["system_away", "time_up", "any"]] | None = None,
+    tell_each: bool | None = None,
+) -> TryAgain:
+    """When a run fails, it is tried again as a whole: ``try_again=start.try_again(5, pause="30m", longer=True, not_after="06:00")``.
+
+    ``times`` counts after the first run, up to 10. ``pause`` is between the end of a run that failed and the next one: 30 minutes when nothing is
+    written, and with ``longer`` each is twice as long as the one before. No try begins after ``not_after``, a time of the day or a duration such as
+    ``"4h"``. ``errors`` says which failures: a system that was away and a time that was up when nothing is written. What a rule or a person has
+    refused is never tried again. With ``tell_each`` the operators hear of each try that failed, and not only after the last one. Nothing is done
+    twice: when that is not sure, a person is asked.
+    """
+    return TryAgain(
+        written(times=times, pause=maybe_duration(pause), longer=longer, not_after=not_after, errors=errors, tell_each=tell_each)
+    )
+
+
 def _trigger(
-    id: str, kind: str, title: str | None, case_key: Condition[Given] | None, at_once: int | None, per_hour: int | None, **more: object
+    id: str,
+    kind: str,
+    title: str | None,
+    case_key: Condition[Given] | None,
+    at_once: int | None,
+    per_hour: int | None,
+    again: TryAgain | None = None,
+    /,
+    **more: object,
 ) -> Trigger:
     limit = written(at_once=at_once, per_hour=per_hour) or None
     return Trigger(
-        written(id=checked_id(id, "a start"), title=title, kind=kind, case_key=maybe_expression(case_key, Given()), limit=limit, **more)
+        written(
+            id=checked_id(id, "a start"),
+            title=title,
+            kind=kind,
+            case_key=maybe_expression(case_key, Given()),
+            limit=limit,
+            try_again=None if again is None else again.value,
+            **more,
+        )
     )
 
 
@@ -65,9 +120,10 @@ def event(
     case_key: Condition[Given] | None = None,
     at_once: int | None = None,
     per_hour: int | None = None,
+    try_again: TryAgain | None = None,
 ) -> Trigger:
     """An event starts it. ``proof`` is how the sender shows who it is: a signature over time and body, or an access key."""
-    return _trigger(id, "event", title, case_key, at_once, per_hour, proof=proof)
+    return _trigger(id, "event", title, case_key, at_once, per_hour, try_again, proof=proof)
 
 
 def app(
@@ -82,6 +138,7 @@ def app(
     case_key: Condition[Given] | None = None,
     at_once: int | None = None,
     per_hour: int | None = None,
+    try_again: TryAgain | None = None,
 ) -> Trigger:
     """Something that has happened at a ready system starts it: ``start.app("task-done", to_do, "task-finished", "1")``.
 
@@ -91,7 +148,18 @@ def app(
     """
     given = None if input is None else value_with(input, Answered())
     return _trigger(
-        id, "app", title, case_key, at_once, per_hour, connection=connection.id, start=start, version=version, with_=with_, input=given
+        id,
+        "app",
+        title,
+        case_key,
+        at_once,
+        per_hour,
+        try_again,
+        connection=connection.id,
+        start=start,
+        version=version,
+        with_=with_,
+        input=given,
     )
 
 
@@ -106,11 +174,23 @@ def schedule(
     case_key: Condition[Given] | None = None,
     at_once: int | None = None,
     per_hour: int | None = None,
+    try_again: TryAgain | None = None,
 ) -> Trigger:
     """It starts by the clock: minute, hour, day of the month, month, day of the week. ``"0 6 * * 1-5"`` is at six on every working day.
 
-    ``input`` is the input of the run, because nobody gives one. ``when_missed`` says what happens when the program was off at that time.
+    ``input`` is the input of the run, because nobody gives one. ``when_missed`` says what happens when the program was off at that time, and
+    ``try_again`` what happens when the run fails, see `try_again`.
     """
     return _trigger(
-        id, "schedule", title, case_key, at_once, per_hour, cron=cron, time_zone=time_zone, when_missed=when_missed, input=input
+        id,
+        "schedule",
+        title,
+        case_key,
+        at_once,
+        per_hour,
+        try_again,
+        cron=cron,
+        time_zone=time_zone,
+        when_missed=when_missed,
+        input=input,
     )

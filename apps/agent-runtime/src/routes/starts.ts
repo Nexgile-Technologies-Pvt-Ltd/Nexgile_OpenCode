@@ -6,6 +6,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { tryAgainSchema, type TryAgainSetting } from '@nexgile/agent-runtime/series'
 import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } from '@nexgile/agent-runtime/store'
 import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
@@ -43,6 +44,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   busy: 'unavailable',
   files_wait: 'unavailable',
   budget_over: 'too_many',
+  tries_wrong: 'bad_request',
 }
 
 export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
@@ -151,20 +153,22 @@ interface StartFields {
   inMyName?: boolean
   trial?: boolean
   webhook?: z.output<typeof Webhook>
+  tryAgain?: TryAgainSetting
 }
 
-async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial, webhook }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
   const openTo = openFor(caller, area)
   if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
+  if (openTo && tryAgain) throw new HttpError('forbidden', `To say how often a run is tried again needs the role ${MAY_START.join(' or ')} in this area.`)
   const at = trial && (await runtime.recording?.tape.timeOf(area, { workflow: params.workflow, input: input as JsonObject }))
   if (at) runtime.recording?.clock?.goOnTo(at)
   const called = webhook && (await calledFor(runtime, area, webhook))
   const result = await runtime.starts.start({
     areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request), headers: request.headers,
     by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
-    ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }),
+    ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }), ...(tryAgain && { tryAgain }),
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
   const { runId, isNew, waitsFor, own } = result
@@ -389,6 +393,8 @@ export const startRoutes = [
       trial: z.boolean().optional(),
       /** The run calls this address when it waits for a person and when it is over. */
       webhook: Webhook.optional(),
+      /** When the run fails, it is tried again as a whole, as this says: docs/agents/tries.md. */
+      tryAgain: tryAgainSchema.optional(),
     }),
     anyText: 'the input goes into the run as it came, as that of an event does, and the key of its case is one that can be saved',
     answer: { own: '201: the run is new. 200: the case had this run already.', json: { 200: Started, 201: Started } },

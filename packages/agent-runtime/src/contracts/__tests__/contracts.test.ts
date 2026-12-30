@@ -130,6 +130,7 @@ describe('the events of a run', () => {
       case 'job.stopped':
       case 'plan.told':
       case 'plan.ended':
+      case 'run.tried_again':
       case 'run.stopped':
       case 'run.continued':
       case 'run.finished':

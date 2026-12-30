@@ -20,14 +20,15 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
+import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
-import { hasLimit, isOpenToOne, nameInFile } from './rows.ts'
+import { areaPartOf, hasLimit, isOpenToOne, nameInFile, scheduleOf } from './rows.ts'
 import type { AppStart, EventStart, ScheduleStart, StartForm, StartNow, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
@@ -71,6 +72,8 @@ interface Asked {
   openTo?: readonly string[]
   /** `StartRequest.alsoWrite` */
   alsoWrite?: StartRequest['alsoWrite']
+  /** `StartRequest.tryAgain` */
+  tryAgain?: StartRequest['tryAgain']
   /** `EventStart` */
   makesInput?: EventStart['makesInput']
   ownCase?: string
@@ -119,14 +122,14 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, alsoWrite } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, alsoWrite, tryAgain } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }),
       ...this.passedOn(areaId, headers),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
@@ -317,6 +320,10 @@ export class Starts {
     const { store } = this.options
     const { areaId } = asked
     const { id: runId } = run
+    if (asked.tryAgain) {
+      const why = asked.isTrial ? 'goes with no trial' : this.options.triesAgain?.(areaId) ? whyNotBegins(asked.tryAgain.begins, start.workflow.safe_again) : 'is a part that this area does not use'
+      if (why) return refused('tries_wrong', `"tryAgain" ${why}.`)
+    }
     const problems = fileProblems(files.places, files.found)
     // the same start again names a file that its run has already, and gets this run
     if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
@@ -417,11 +424,22 @@ export class Starts {
   }
 
   private async write(
-    tx: AreaTx, { by, forPerson, accessKey, passOn }: Asked,
+    tx: AreaTx, asked: Asked,
     { row, start, runId, caseId, at, input, whole, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; input: Kept; whole: JsonObject; content: ContentNote | null; waits: boolean },
   ): Promise<void> {
+    const { by, forPerson, accessKey, passOn } = asked
     await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
+    const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)
+    if (!tries) return
+    const plannedAt = asked.schedule?.plannedAt ?? at
+    await addSeries(tx, { id: runId, triggerId: row.id, plannedAt, setting: asJson(tries), notAfter: lastMoment(tries.notAfter, plannedAt, row.kind === 'schedule' ? scheduleOf(row).timeZone : start.workflow.time_zone), at })
+  }
+
+  /** What was said about tries: by the request, by the area for a schedule, or by the package. Whoever tries a workflow by hand sees a failure at once. */
+  private triesOf({ areaId, isTrial, tryAgain }: Asked, { kind, settings, byArea }: ReadyTrigger): TryAgainSetting | null {
+    if (isTrial || !this.options.triesAgain?.(areaId)) return null
+    return tryAgain ?? (kind === 'schedule' ? areaPartOf({ byArea })?.tryAgain : undefined) ?? (settings.tryAgain as TryAgainSetting | undefined) ?? null
   }
 
   /** For the look whether the key of the case shows something hidden: a digest of a file shows nothing, and its signs can look like the number of a card. */

@@ -29,7 +29,7 @@ Press the title of a schedule, and what it says and its history open below the l
 - **Start now** begins one run at once, with the input that the clock would give it at this moment. The next time stays as it is. It works also while the schedule is paused.
 - **Pause** holds the schedule until somebody lets it go on, also after a restart and with a new release. Runs that have begun go on.
 - **Go on** starts it at its next time. What came in the meantime is over. When times were missed, the page asks whether one run should make up for the last of them.
-- **The history** has a line for each time: the run, how it ended, how many other runs it has begun, and who started it when it was a person. A time without a run says why. It goes back 400 days. A day that the schedule leaves out has no line.
+- **The history** has a line for each time: the run and [its tries](tries.md), how it ended, how many other runs it has begun, and who started it when it was a person. A time without a run says why. It goes back 400 days. A day that the schedule leaves out has no line.
 
 With more than ten schedules there is a search by title, workflow and package, and by state.
 
@@ -49,7 +49,8 @@ Below the title of a schedule stands its form, and **New schedule** opens an emp
 3. **What is left out**: the [public holidays](#public-holidays) of a country or a region, and up to 400 days of its own.
 4. **What it begins with**: each field of the input is as the package says, always the same value, or a value that goes with the planned time, such as the day before or the first day of last month. A run that is late has the values of the time for which it was planned.
 5. **Catch up after a break**: what becomes of times that nobody started because the program was off or a stop held them. None, the last one, or all of them up to a number between 1 and 100, the newest of them. A time that is not more than a minute over is no missed one.
-6. **Start also when the last one still runs**: with **No**, the next one waits until it is over, or is left out. A run that waits for a person still runs.
+6. **Start also when the last one still runs**: with **No**, the next one waits until it is over, or is left out. A run that waits for a person still runs, and so does one that failed and [is tried again](tries.md).
+7. **When it fails, try again**: how often, with which pause, until when, and after which failures. [A run that failed is tried again as a whole](tries.md) says how a try begins and why nothing is done twice.
 
 **The next five** shows the next five real starts and the days between them that are left out, with the name of the holiday, and what the first run would begin with. It changes with every key you press, and nothing is saved by it.
 
@@ -111,6 +112,7 @@ areas:
         input: { month: { time: last_month }, scope: { value: all } }
         catchUp: { all: 3 }                   # "none", "last", or a number
         whileRunning: wait                    # "start", "wait" or "leave_out"
+        tryAgain: { times: 3, pause: 30m, longer: true, notAfter: "06:00" }   # see tries.md. "times: 0" is never
         case: each_time                       # "workflow" without it
     locked: [schedules.refunds_refund_nightly]   # no page changes this one
     twoPeople: [schedules]                    # each change needs a second administrator

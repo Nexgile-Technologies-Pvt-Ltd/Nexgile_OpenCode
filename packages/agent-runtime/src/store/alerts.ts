@@ -6,6 +6,7 @@ import type { Decimal, JsonObject } from '../contracts/json.ts'
 import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { BAD_RUN_STATES } from './run-facts.ts'
+import { isTriedAgain } from './series.ts'
 
 // --- When there was a cause -------------------------------------------------------------------------------------------------------------------
 
@@ -368,12 +369,12 @@ const ofReal = (tx: AreaTx, { package: name, agent }: AlertRuns) => {
   return part`r.area_id = ${tx.area} and r.record_deleted_by is null and not r.is_test ${name === undefined ? part`` : part`and r.package = ${name}`} ${agent === undefined ? part`` : part`and f.uses @> array['agent:' || ${agent}::text]`}`
 }
 
-/** Of the runs that ended after `from`, how many failed. One that a person canceled is neither. `most`: the workflow with the most of them. */
+/** Of the runs that ended after `from`, how many failed. One that a person canceled is neither, and so is one that failed and is tried again. `most`: the workflow with the most of them. */
 export async function countFailedRuns(tx: AreaTx, whose: AlertRuns, { from, to }: { from: Date; to: Date }): Promise<{ ended: number; failed: number; most: { package: string; workflow: string } | null }> {
   const rows = await sqlOf(tx)<{ package: string; workflow: string; ended: number; failed: number }>`
     select r.package, r.workflow, count(*)::int as ended, (count(*) filter (where r.state in (select jsonb_array_elements_text(${JSON.stringify(BAD_RUN_STATES)}::text::jsonb))))::int as failed
     from runs r join run_facts f on f.area_id = r.area_id and f.run_id = r.id
-    where ${ofReal(tx, whose)} and r.ended_at > ${from} and r.ended_at <= ${to} and r.state <> 'canceled'
+    where ${ofReal(tx, whose)} and r.ended_at > ${from} and r.ended_at <= ${to} and r.state <> 'canceled' and not ${isTriedAgain(tx)}
     group by r.package, r.workflow order by failed desc, r.package, r.workflow`
   const [first] = rows
   return { ended: rows.reduce((sum, row) => sum + row.ended, 0), failed: rows.reduce((sum, row) => sum + row.failed, 0), most: first && first.failed > 0 ? { package: first.package, workflow: first.workflow } : null }

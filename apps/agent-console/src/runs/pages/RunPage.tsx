@@ -49,6 +49,7 @@ import { useWords } from './useWords.ts'
 import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
 import type { WorkbenchViewProps } from './WorkbenchView.tsx'
+import type { TriesOfRunProps } from '../../tries/pages/TriesOfRun.tsx'
 
 type Run = Answer<'runs.get'>
 const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['plan', 'runs.depth.plan'], ['computer', 'runs.depth.computer'], ['workbench', 'runs.depth.workbench'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
@@ -68,6 +69,8 @@ const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(imp
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'severity', 'wrong')).RunQuality }
+/** Only for a run that is tried again as a whole when it fails. */
+const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
 /** Drawn only for whoever asks for it. */
 const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).RunPicture }
 const EVERY_MS = 3000
@@ -160,6 +163,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} times={times} isShort={isPicture} />
+          {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me.id} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}

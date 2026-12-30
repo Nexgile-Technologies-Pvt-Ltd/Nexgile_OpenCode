@@ -1,5 +1,6 @@
 /** What an alert may say in the settings, when nobody is told, and the words of its messages (OBS-4). */
 import { describe, expect, test } from 'bun:test'
+import type { Json } from '../../contracts/index.ts'
 import type { AlertTimeRow } from '../../store/index.ts'
 import { ALERT_KINDS, type AlertRule, type AlertWhen, alertSchema, emailOf, headOf, isQuiet, lasting, reasonOf, type Said, sayingOf, slackBodyOf, teamsBodyOf, testSaying, titleOf, wayKey, writeAlert } from '../index.ts'
 
@@ -84,6 +85,7 @@ const said = (when: AlertWhen, more: Partial<AlertTimeRow>, kind: 'open' | 'agai
 describe('the words', () => {
   test('of each kind are one sentence with its number', () => {
     const REFUNDS = { package: 'refunds', agent: 'clerk' }
+    const NIGHT = { title: 'Every night', planned: NOW.toISOString(), isSchedule: true, tries: [{ number: 1, at: NOW.toISOString(), as: 'away', system: 'bank', step: 'book' }, { number: 2, at: '2026-12-01T12:30:00Z', as: 'time_up', step: 'book' }] as Json }
     const cases: Array<[AlertWhen, Pick<AlertTimeRow, 'about' | 'found'>, string]> = [
       [{ kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, { about: REFUNDS, found: { percent: 12.5, failed: 4, ended: 32 } }, '12.5 % of the runs of the agent "clerk" of "refunds" failed within 1 hour'],
       [{ kind: 'run_slow', seconds: 30 }, { about: { package: 'refunds', workflow: 'refund' }, found: { runs: 1, slowestSeconds: 90 } }, 'A run of "refunds.refund" takes longer than 30 seconds'],
@@ -104,6 +106,9 @@ describe('the words', () => {
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'model', model: 'large-1', connection: 'house' }, found: { until: '2026-12-10T22:59:59.999Z' } }, 'The model "large-1" of the connection "house" ends on 2026-12-10'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'certificate', connection: 'orders' }, found: { until: null } }, 'The certificate of the connection "orders" ends soon'],
       [{ kind: 'action_unknown' }, { about: {}, found: { actions: 1, oldest: NOW.toISOString() } }, 'Nobody can say whether an action happened'],
+      [{ kind: 'tries_over' }, { about: { run: 'r-1' }, found: { ...NIGHT, state: 'over', why: 'last' } }, '"Every night" of 2026-12-01 at 13:00 (Europe/Berlin) did not go well, 2 times'],
+      [{ kind: 'tries_over' }, { about: { run: 'r-1' }, found: { ...NIGHT, isSchedule: false, state: 'asks', why: 'changed' } }, 'A run of "Every night" failed, and somebody has to go on with it'],
+      [{ kind: 'tries_over' }, { about: { run: 'r-1', try: '1' }, found: { ...NIGHT, state: 'waits', next: NOW.toISOString() } }, '"Every night" of 2026-12-01 at 13:00 (Europe/Berlin) failed at the first run and is tried again'],
       ...([['away', 'does not answer'], ['slow', 'is too slow'], ['limit', 'takes no more requests for now'], ['refused', 'does not take our key'], ['gone', 'is not there any more']] as const).map(([reason, words]): [AlertWhen, Pick<AlertTimeRow, 'about' | 'found'>, string] => (
         [{ kind: 'model_away' }, { about: { connection: 'main', model: 'large' }, found: { reason } }, `The model "large" of the connection "main" ${words}`])),
       [{ kind: 'connection_away' }, { about: { several: 'yes' }, found: { refused: false, count: 40, first: { connection: 'a' } } }, 'The connection "a" does not answer, and 39 more like this'],

@@ -1334,6 +1334,7 @@ def workflow(
     deadline: Duration,
     budget: Money | None = None,
     budget_tokens: int | None = None,
+    safe_again: Literal["from_start", "from_failed_step"] | None = None,
     decides_about: DecidesAbout | None = None,
 ) -> Callable[[Callable[[Steps], Input | None]], Workflow]:
     """How a case is worked on, step by step.
@@ -1352,7 +1353,9 @@ def workflow(
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
     same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
     that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
-    ``budget`` is for all agents of one case together; without it, only the budget of each agent counts.
+    ``budget`` is for all agents of one case together; without it, only the budget of each agent counts. ``safe_again`` says how a run that failed
+    can be tried again although it has changed something outside: ``from_start``, because the systems take the same work twice without harm, or
+    ``from_failed_step``, which goes on where it failed. Without it, that is only done while nothing was changed outside.
     """
     place = place_of_caller()
     if budget is None and budget_tokens is not None:
@@ -1372,7 +1375,7 @@ def workflow(
             **written(
                 output=output, deadline=duration_text(deadline),
                 budget=None if budget is None else written(money=money_fields(budget), tokens=budget_tokens), open_to=open_to,
-                on_failure=None if w._after_failure is None else {"steps": w._after_failure},
+                on_failure=None if w._after_failure is None else {"steps": w._after_failure}, safe_again=safe_again,
                 decides_about=None if decides_about is None else decides_about.value,
             ),
         }  # fmt: skip

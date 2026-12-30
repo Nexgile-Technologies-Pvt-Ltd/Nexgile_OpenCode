@@ -41,6 +41,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `model_away` | A model that somebody has asked [does not answer](models.md#when-a-model-does-not-answer), is too slow, takes no more requests, does not take our key, or is not there any more. Runs do not fail then, they [wait](agent-step.md#a-model-that-is-away): without this alert nobody hears of it | |
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
 | `schedule_late` | A schedule should have started a run | |
+| `tries_over` | A run that [is tried again](tries.md) went well at no try, or a person has to go on with it. It is told once. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `queue_long` | More than `runs` runs wait for their turn | |
 | `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14 | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |

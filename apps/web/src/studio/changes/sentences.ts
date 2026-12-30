@@ -142,6 +142,14 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('table.order', { as: v.importance }),
   ...all('trigger.proof', { as: v.word('proof') }),
   ...all('trigger.when_missed', { as: v.word('missed') }),
+  // a run that failed is tried again
+  ['trigger.try_again', { as: inside('times', v.count('times')) }],
+  ['trigger.try_again.times', { as: v.count('times') }],
+  ['trigger.try_again.pause', { as: v.duration }],
+  ['trigger.try_again.not_after', { as: v.until }],
+  ['trigger.try_again.errors', { as: v.word('triedFailure') }],
+  ...all('trigger.try_again.longer trigger.try_again.tell_each', { as: v.yesNo }),
+  ['workflow.safe_again', { as: v.word('safeAgain') }],
   // actions
   ['action', { facts: { limit: inside('limit', v.limit), approval: inside('approval', v.approvalShort), effect: inside('effect', v.word('effect')) } }],
   ['action.key', { as: v.keyParts }],

@@ -853,6 +853,27 @@ async function schedulesOf(bench: Bench, context: BrowserContext, { isPaused = f
   return { ...opened, id, title, row, one, changes, asked }
 }
 
+/** A night whose run has failed and waits for its next try, in an area of their own. `isOnRun`: on the page of that run, in place of the history of the schedule. */
+async function triesOf(bench: Bench, context: BrowserContext, { isOnRun = false } = {}) {
+  const area = 'vigil'
+  await bench.tell('nights', { area, tryAgain: '{ times: 5, pause: 10h }' })
+  const { run } = (await bench.tell('night', { area, books: ['away'] })) as { run: string }
+  // what a test before has left waiting is a night of its own
+  await bench.tell('booksAre', { area, books: 'there' })
+  const { page, get } = await at(bench, context, area, isOnRun ? `runs/${run}` : 'starts/clock?open=repairs.repair.nightly', ['operator'])
+  const part = page.locator(`[data-open-tries="${run}"]`)
+  await expect(part).toBeVisible()
+  await settled(page)
+  const series = async (): Promise<any> => (await get(`runs/${run}/tries`)).series
+  const press = async (button: string, reason?: string): Promise<{ button(): Locator }> => {
+    await part.getByRole('button', { name: button }).click()
+    await expect(dialog(page)).toBeVisible()
+    if (reason) await dialog(page).getByLabel('Reason, for the record').fill(reason)
+    return { button: () => dialog(page).getByRole('button', { name: button, exact: true }) }
+  }
+  return { page, part, series, press }
+}
+
 /** The addresses for events of an area of their own, with one that the area has made, open below the list. `isRefused`: an event was refused there, and the address was repaired since. */
 async function addressesOf(bench: Bench, context: BrowserContext, { isNew = false, secrets = 0, isRefused = false } = {}) {
   const area = 'wicket'
@@ -2149,6 +2170,22 @@ export const BUTTONS: Record<string, PressedButton> = {
       await its.getByRole('combobox', { name: 'order', exact: true }).selectOption('a value that goes with the time')
       const form = await inDialog(page, its.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
       return { page, ...form, shows: () => expect(page.locator('[data-schedule]').filter({ hasText: title })).toHaveCount(1), count: async () => (await get(`schedules?search=${title}`)).schedules.length }
+    },
+  },
+  'the next try of a run that begins now': {
+    route: 'runs.try_now',
+    hears: /The next try has begun\./,
+    async open(bench, context) {
+      const { page, part, series, press } = await triesOf(bench, context)
+      return { page, ...(await press('Try now')), shows: () => expect(part).toHaveCount(0), count: async () => (await series()).tries.length }
+    },
+  },
+  'the tries of a run that are stopped': {
+    route: 'runs.stop_tries',
+    hears: /The tries are stopped\./,
+    async open(bench, context) {
+      const { page, part, series, press } = await triesOf(bench, context, { isOnRun: true })
+      return { page, ...(await press('Stop the tries', 'The bank is closed today')), shows: () => expect(part).toHaveCount(0), count: async () => ((await series()).state === 'stopped' ? 1 : 0) }
     },
   },
   'a schedule that is taken away': {

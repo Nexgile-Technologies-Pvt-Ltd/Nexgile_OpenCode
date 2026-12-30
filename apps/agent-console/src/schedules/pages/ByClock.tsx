@@ -123,7 +123,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
             )}
           </KnownPart>
         </section>
-        {open.kind === 'schedule' && last.current && <One key={open.schedule} area={area} me={me} id={open.schedule} asked={asked} changes={changes} refreshList={refresh} say={(text, at) => setDone({ text, at: pathTo(area.id, at) })} />}
+        {open.kind === 'schedule' && last.current && <One key={open.schedule} area={area} me={me} id={open.schedule} asked={asked} changes={changes} refreshList={refresh} say={(text, at, done) => setDone({ text, at: pathTo(area.id, at), ...(done && { done }) })} />}
         {open.kind === 'new' && mayChange && <NewOne area={area} me={me} asked={asked} refreshList={refresh} say={(text, at) => setDone({ text, at: pathTo(area.id, at) })} />}
       </div>
     </Page>
@@ -177,7 +177,7 @@ interface BelowProps {
   asked: Asked
   refreshList(): void
   /** `at`: the address at which it is read. */
-  say(text: TextKey, at: Asked): void
+  say(text: TextKey, at: Asked, done?: DoneWith): void
 }
 
 function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { id: string; changes: number }) {
@@ -199,7 +199,7 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
     refreshList()
   }, [isGone])
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+    <div className={`grid items-start gap-4 ${(data?.schedule.tryAgain?.times ?? 0) > 0 ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'}`}>
       <Box id={SCHEDULE_HEADING} title={data ? t('schedules.box.when', { title: nameOf(data.schedule) }) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
         <KnownPart known={known} isSecond>
           {data && (
@@ -230,7 +230,7 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
           )}
         </KnownPart>
       </Box>
-      {data && <History area={area.id} schedule={data.schedule} changes={changes} />}
+      {data && <History area={area} schedule={data.schedule} changes={changes} onDone={({ text, run }) => say(text, asked, { text, title: nameOf(data.schedule), run: run === null ? null : { runId: run, isNew: true } })} />}
     </div>
   )
 }

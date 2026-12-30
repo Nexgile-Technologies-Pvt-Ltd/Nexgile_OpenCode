@@ -40,6 +40,7 @@ import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
+import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
@@ -197,6 +198,8 @@ export interface Runtime {
   readonly eventAddresses: AddressDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
+  /** The runs that failed and are tried again as a whole. */
+  readonly series: RunSeries
   /** Where events of other systems show who sent them, and start runs. */
   readonly eventDoor: EventDoor
   /** What happens in the ready connections and starts runs: who asks, where events come in, and whether they could be proven. */

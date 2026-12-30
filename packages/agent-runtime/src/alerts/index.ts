@@ -2,6 +2,7 @@
 export * from './causes.ts'
 export * from './desk.ts'
 export * from './of-budgets.ts'
+export * from './of-tries.ts'
 export * from './quiet.ts'
 export * from './rule.ts'
 export * from './words.ts'

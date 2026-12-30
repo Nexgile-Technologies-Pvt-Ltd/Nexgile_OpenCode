@@ -579,6 +579,7 @@ decides_about:
 | `on_failure` |  | fields | What is done when the run fails or is overdue. |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `open_to` |  | list: text | The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in "output" goes back. Without it, no other package can. |
+| `safe_again` |  | `from_start`, `from_failed_step` | How a run that failed can be tried again although it has changed something outside: "from_start", because the systems take the same work twice without harm, or "from_failed_step", which goes on where it failed. Without it, it is only tried again while nothing was changed outside. |
 | `decides_about` |  | fields | Only for a workflow that decides about a person. Then each run has a decision record: what was decided, why, with which data, and how to ask for a review. The "message" of each "end" says to the person what was decided. |
 | `decides_about.person` | yes | text | Who it is, for the people who work here: "the customer who wrote the letter". |
 | `decides_about.review` | yes | fields | A decision about a person can be looked at again by another person. |
@@ -616,6 +617,18 @@ Every start has `kind` and these fields:
 | `limit` |  | fields | Above it, starts wait in line. |
 | `limit.at_once` |  | whole number | The most runs at the same time. |
 | `limit.per_hour` |  | whole number | The most starts in an hour. |
+
+For `event`, `app`, `schedule`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `try_again` |  | fields | When the run fails, it is tried again as a whole. Nothing is done twice, and when that is not sure, a person is asked. |
+| `try_again.times` | yes | whole number | How often it is tried again after the first run. |
+| `try_again.pause` |  | text | The time between the end of a run that failed and the next try. 30 minutes when nothing is written. |
+| `try_again.longer` |  | `true`, `false` | Each pause is twice as long as the one before, up to a day. |
+| `try_again.not_after` |  | text | No try begins later: "06:00" is the next time that a clock shows it, and "4h" counts from the time for which the first run was planned. |
+| `try_again.errors` |  | list: `system_away`, `time_up`, `any` | Which failures are tried again: "system_away", "time_up", or "any". The first two when nothing is written. What a rule or a person has refused is never tried again. |
+| `try_again.tell_each` |  | `true`, `false` | The operators hear of each try that failed, and not only after the last one. |
 
 **`kind: manual`**
 

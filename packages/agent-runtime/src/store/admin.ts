@@ -414,6 +414,8 @@ export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]>
     where (a.closed_at is null and exists (select 1 from triggers t where t.area_id = a.id and t.next_at <= ${now} and t.paused_at is null))
       or exists (select 1 from starts s where s.area_id = a.id and s.begun_at is null and s.given_at is null)
       or exists (select 1 from starts s where s.area_id = a.id and s.begun_at is not null and s.given_at is null)
+      or (a.closed_at is null and exists (select 1 from run_series q where q.area_id = a.id and q.state = 'waits' and q.next_at <= ${now}))
+      or (a.closed_at is null and exists (select 1 from run_series q join runs r on r.area_id = q.area_id and r.id = q.run_id where q.area_id = a.id and q.state = 'runs' and r.ended_at is not null))
     order by a.id`).map((row) => row.id)
 }
 

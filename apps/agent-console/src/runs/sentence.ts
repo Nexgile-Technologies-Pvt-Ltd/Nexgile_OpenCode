@@ -248,6 +248,12 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
       return say('plain', sentence(asked.repeats === event ? 'runs.story.repeats' : 'runs.story.repeated', values), fact('runs.fact.reason', event.reason), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
     }
+    case 'run.tried_again': {
+      const [step] = event.from
+      const values = { number: event.number, step: step === undefined ? '' : words.step(step) }
+      const text = asked.repeats === event ? (step === undefined ? 'runs.story.tries' : 'runs.story.tries.from') : step === undefined ? 'runs.story.tried' : 'runs.story.tried.from'
+      return say('plain', sentence(text, values), fact('runs.fact.begunBy', actor.kind === 'person' ? words.person(actor.id) : null))
+    }
     case 'steps.taken': {
       const names = [...new Set(event.steps.map(({ step }) => words.step(step)))]
       const more = names.length - MOST_TAKEN

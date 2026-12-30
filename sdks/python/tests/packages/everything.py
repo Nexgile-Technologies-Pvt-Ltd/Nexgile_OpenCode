@@ -442,13 +442,15 @@ count_again = script(
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
         start.api("by-program", title="By a program", case_key=lambda c: c.run.id, at_once=1),
-        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1),
+        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1, try_again=start.try_again(2)),
         start.schedule(
-            "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1
+            "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1,
+            try_again=start.try_again(5, pause="30m", longer=True, not_after="06:00", errors=["system_away", "time_up"], tell_each=True),
         ),
     ],
     input=ORDER_ID,
     deadline="30d",
+    safe_again="from_failed_step",
 )  # fmt: skip
 def everything(w: Steps) -> Mapping[str, Value]:
     a: Mapping[str, Value] = {"orderId": "a"}

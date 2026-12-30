@@ -55,6 +55,9 @@ runs.workbenches GET /api/v1/areas/{area}/runs/{run}/workbenches
 runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
 runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
 runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
+runs.tries GET /api/v1/areas/{area}/runs/{run}/tries
+runs.try_now POST /api/v1/areas/{area}/runs/{run}/tries/now
+runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
@@ -430,6 +433,17 @@ export interface StartRequestWebhook {
 }
 
 /** Of `runs.start`. */
+export interface StartRequestTryAgain {
+  times: number
+  pause?: string
+  longer?: boolean
+  notAfter?: string
+  errors?: Array<'system_away' | 'time_up' | 'any' | (string & {})>
+  begins?: 'unchanged' | 'from_start' | 'from_failed_step' | (string & {})
+  tellEach?: boolean
+}
+
+/** Of `runs.start`. */
 export interface StartRequest {
   input: Record<string, unknown>
   package?: string
@@ -437,6 +451,7 @@ export interface StartRequest {
   inMyName?: boolean
   trial?: boolean
   webhook?: StartRequestWebhook
+  tryAgain?: StartRequestTryAgain
 }
 
 /** Of `runs.start`. */
@@ -972,6 +987,7 @@ export interface RunInfo {
   goesOnFrom: RunInfoGoesOnFrom | null
   repeats: RunInfoRepeats | null
   repeatedBy: Array<RunInfoRepeatedBy>
+  hasTries?: boolean
   isSettled: boolean
   events: number
   lastEventAt: string | null

@@ -134,6 +134,8 @@ export const LATE = [
   'tools',
   'tour',
   'traces',
+  'tries',
+  'tries.why',
   'undo',
   'usage',
   'work',

@@ -9,7 +9,7 @@ const helper = (agent: string, more: object = {}) => ({ agent, ...more })
 const packageOf = (agents: Record<string, object>, workflows: Record<string, { steps?: object[]; open_to?: string[] }> = {}) => ({
   manifest: { name: 'offers' }, connections: { connections: {} }, reads: {}, actions: {}, python: {}, javascript: {}, judges: {}, models: { models: {} },
   agents: Object.fromEntries(Object.entries(agents).map(([id, one]) => [id, { id, model: 'main', tools: [], ...one }])),
-  workflows: Object.fromEntries(Object.entries(workflows).map(([id, one]) => [id, { id, steps: [], ...one }])),
+  workflows: Object.fromEntries(Object.entries(workflows).map(([id, one]) => [id, { id, triggers: [], steps: [], ...one }])),
 }) as unknown as AgentPackage
 const uses = (...of: Parameters<typeof packageOf>) => featuresOf(packageOf(...of)).includes('flows')
 

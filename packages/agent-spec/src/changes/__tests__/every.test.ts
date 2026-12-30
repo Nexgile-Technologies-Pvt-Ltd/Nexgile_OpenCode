@@ -17,8 +17,8 @@ test('every field has its key: nothing changes without a word, and every key com
   // written out or left out, both mean the same; and lists without an order
   expect([...silent].sort()).toEqual([
     'actions turned', 'after gone', 'after turned', 'agents_may gone', 'agents_may turned', 'also turned', 'approvals gone', 'asks_back gone', 'commands gone', 'data turned', 'depends_on turned', 'disk_mb gone', 'enum turned',
-    'examples turned', 'facts turned', 'fits gone', 'for gone', 'helpers turned', 'hide turned', 'ignore_changes gone', 'judges turned', 'keep gone', 'kept turned', 'kinds turned', 'knows turned', 'last gone', 'limit turned', 'maven turned',
-    'memory_mb gone', 'model gone', 'model_labels turned', 'npm turned', 'nullable gone', 'older gone', 'on_failure gone', 'output turned', 'personal gone', 'processors gone', 'pypi turned', 'required gone', 'required turned',
+    'errors gone', 'errors turned', 'examples turned', 'facts turned', 'fits gone', 'for gone', 'helpers turned', 'hide turned', 'ignore_changes gone', 'judges turned', 'keep gone', 'kept turned', 'kinds turned', 'knows turned', 'last gone', 'limit turned', 'maven turned',
+    'memory_mb gone', 'model gone', 'model_labels turned', 'npm turned', 'nullable gone', 'older gone', 'on_failure gone', 'output turned', 'pause gone', 'personal gone', 'processors gone', 'pypi turned', 'required gone', 'required turned',
     'rounds gone', 'rows turned', 'sees turned', 'sites turned', 'state gone', 'steps with after', 'steps with retry', 'systems turned', 'then gone', 'timeout gone', 'tools turned', 'triggers turned', 'types turned', 'use gone', 'value_words turned',
     'votes gone', 'when_missed gone', 'where turned', 'without_gain gone',
   ])

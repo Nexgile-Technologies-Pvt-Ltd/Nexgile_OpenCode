@@ -1583,6 +1583,19 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listScheduleStarts: { call: (tx) => store.listScheduleStarts(tx, 'daily', {}), answer: [] },
   lastScheduleStarts: { call: (tx) => store.lastScheduleStarts(tx, ['daily']), answer: new Map() },
   deleteOldScheduleStarts: { call: (tx) => store.deleteOldScheduleStarts(tx, new Date('2030-01-01')), answer: 0 },
+  // series.ts: the series is of `sales`, with the run of that area as its first run and `REPEAT` as the next try
+  addSeries: { call: (tx, ids) => store.addSeries(tx, { id: ids.runId, triggerId: 'daily', plannedAt: at, setting: {}, notAfter: null, at }), answer: 'refused' },
+  addTry: { call: (tx, ids) => store.addTry(tx, ids.runId, { number: 3, runId: OF_OTHERS, plannedAt: at, beganAt: at, how: 'clock', by: null }), answer: 'refused' },
+  endTry: { call: (tx, ids) => store.endTry(tx, ids.runId, 1, { failedAs: 'other', code: 'changed', step: null, system: null, endedAt: at }), answer: undefined },
+  moveSeries: { call: (tx, ids) => store.moveSeries(tx, ids.runId, { state: 'stopped', why: 'stopped', by: 'other', at }), answer: undefined },
+  holdSeries: { call: (tx, ids) => store.holdSeries(tx, ids.runId), answer: null },
+  findSeriesOf: { call: (tx, ids) => Promise.all([store.findSeriesOf(tx, ids.runId), store.findSeriesOf(tx, REPEAT)]), answer: [null, null] },
+  listSeriesToMove: { call: (tx) => store.listSeriesToMove(tx, new Date('2030-01-01'), 10), answer: { ended: [], due: [] } },
+  listSeries: { call: (tx, ids) => Promise.all([store.listSeries(tx, { ids: [ids.runId, REPEAT] }), store.listSeries(tx, { open: { triggerId: 'daily' } })]), answer: [[], []] },
+  getRunFailure: { call: (tx, ids) => store.getRunFailure(tx, ids.runId), answer: null },
+  countDoneOutside: { call: (tx, ids) => store.countDoneOutside(tx, [ids.runId, REPEAT]), answer: { done: 0, unknown: 0, open: 0 } },
+  listTriesToTell: { call: (tx) => store.listTriesToTell(tx, new Date('2000-01-01')), answer: [] },
+  deleteOldSeries: { call: (tx) => store.deleteOldSeries(tx, new Date('2030-01-01')), answer: 0 },
   holdEventAddresses: { call: (tx) => Promise.all([store.holdEventAddresses(tx, 'all'), store.holdEventAddresses(tx, { id: 'form' }), store.holdEventAddresses(tx, { package: 'refunds' })]), answer: [[], [], []] },
   listEventAddresses: { call: (tx) => Promise.all([store.listEventAddresses(tx), store.listEventAddresses(tx, 'form')]), answer: [[], []] },
   putEventAddress: { call: (tx) => store.putEventAddress(tx, { id: 'form', package: 'refunds', workflow: 'refund', byArea: { isOff: true }, goneAt: null, at }), answer: undefined },
@@ -2374,6 +2387,10 @@ beforeAll(async () => {
     await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, nextAt: at, at })
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
     await store.addScheduleStart(tx, 'daily', { id: 'start-of-sales', plannedAt: at, at, outcome: 'started', why: null, times: 1, runId, by: null })
+    await store.addSeries(tx, { id: runId, triggerId: 'daily', plannedAt: at, setting: { tellsEach: true }, notAfter: null, at })
+    await store.endTry(tx, runId, 1, { failedAs: 'away', code: 'system_away', step: 'book', system: 'bank', endedAt: at })
+    await store.addTry(tx, runId, { number: 2, runId: REPEAT, plannedAt: at, beganAt: at, how: 'clock', by: null })
+    await store.moveSeries(tx, runId, { state: 'waits', nextAt: at, at, next: { number: 2, runId: REPEAT } })
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
     await store.putEventSecret(tx, 'form', { number: 1, madeHere: true, madeAt: at, madeBy: 'p', ciphertext: new Uint8Array(1), keyId: 'k' }, { oldUntil: at })
     await store.addEventMessage(tx, 'form', { id: 'message-of-sales', at, size: 1, body: new Uint8Array(1), ciphertext: new Uint8Array(1), keyId: 'k' })
@@ -2617,7 +2634,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0, settings_file = null where id = 'finance'`
-      for (const table of ['run_file_parts', 'run_files', 'workbench_parts', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['run_file_parts', 'run_files', 'workbench_parts', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'run_series', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -2774,10 +2791,14 @@ describe('no function reaches a row of another area', () => {
         [{ runId: OF_OTHERS }], 'read/credit-check.expert/1', { uses: [{ package: 'credit-check' }], calledBy: { package: 'refunds', agent: 'reader' } }, { callers: ['credit-check', 'refunds'] }, new Map([[OF_OTHERS, 'credit-check']]),
       ])
       expect([await store.listRunReleases(tx, ids.runId), await store.listPackagesUsing(tx, ids.releaseId), await store.listReleasesToUse(tx, ['refunds']), await store.listPackageUses(tx, { of: ids.releaseId })].map((list) => list.length)).toEqual([1, 1, 1, 1])
+      expect([await store.findSeriesOf(tx, REPEAT), (await store.holdSeries(tx, ids.runId))?.state, await store.listSeriesToMove(tx, at, 10), (await store.listSeries(tx, { open: { triggerId: 'daily' } })).map(({ id, tries }) => [id, tries.map(({ runId }) => runId)])]).toEqual([
+        ids.runId, 'waits', { ended: [], due: [ids.runId] }, [[ids.runId, [ids.runId, REPEAT]]],
+      ])
+      expect([(await store.listTriesToTell(tx, new Date('2000-01-01'))).map(({ run, of }) => [run, of]), (await store.getRunFailure(tx, ids.runId))?.places.length]).toEqual([[[ids.runId, 1]], 1])
       expect([await store.listRepeatsOf(tx, ids.runId), await store.listSameWork(tx, ids.runId), await store.listSameWork(tx, REPEAT), await store.listBelow(tx, [REPEAT]), await store.repeatsOfRuns(tx, [ids.runId])]).toEqual([
         [REPEAT], [ids.runId, REPEAT], [REPEAT, ids.runId], [REPEAT, ids.runId, OF_OTHERS], new Map([[ids.runId, REPEAT]]),
       ])
-      expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null, content: null }, 0])
+      expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null }, 0])
       expect([(await store.listEventAddresses(tx)).map(({ id }) => id), (await store.holdEventAddresses(tx, 'all')).map(({ id }) => id), (await store.listEventSecrets(tx, 'form', at)).length, (await store.listEventSecretTimes(tx, at)).length, await store.nextEventSecret(tx, 'form')]).toEqual([['form'], ['form'], 1, 1, 2])
       expect([(await store.takeEventSecrets(tx, { keys: ['k'], limit: 10, after: null })).length, (await store.takeEventMessageKeys(tx, { keys: ['k'], limit: 10, after: '' })).length, (await store.getEventMessage(tx, 'message-of-sales'))?.size]).toEqual([1, 1, 1])
       expect([(await store.listEventArrivals(tx, 'form', {})).map(({ times, run }) => [times, run?.workflow]), (await store.getEventArrival(tx, 'form', 'arrival-of-sales'))?.eventId, (await store.countEventArrivals(tx, ['form'], new Date('2000-01-01'))).get('form')?.came]).toEqual([[[1, 'refund']], 'e-1', 1])

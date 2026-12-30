@@ -66,6 +66,7 @@ import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
 import { activate } from './orders.ts'
 import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
+import { Nights } from './nights.ts'
 import { activeRepairs, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
@@ -260,6 +261,9 @@ for (const id of ['sundial', 'pendulum', 'hourglass', 'clepsydra', 'stopwatch', 
 BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [schedules]\n' }
 BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
+// and those whose schedule is tried again when it fails (STP-5): the form, the history, who may what, what goes wrong, a telephone, and a thousand nights. The buttons are pressed in `vigil`
+const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil']
+for (const id of NIGHT_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PARTS, 'flows', 'memory', 'runs'] }
 // and those with addresses for events (FLW-2): the normal way twice, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in the last one
 const ADDRESS_PARTS = ['budgets', 'event_addresses', 'schedules', 'settings']
 for (const id of ['doorbell', 'letterbox', 'porter', 'knocker', 'keyhole', 'gatepost', 'peephole', 'wicket']) BUDGET_AREAS[id] = { parts: ADDRESS_PARTS }
@@ -660,7 +664,7 @@ const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${TRY_AREAS.includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${TRY_AREAS.includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) || NIGHT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -803,6 +807,7 @@ async function startDatabases() {
 }
 
 let program: Program | null = null
+const nights = new Nights(() => program!, installation.owner, repairBooks)
 /** The runs of `refundAgain`, by their number. */
 const asking = new Map<string, Refunds>()
 Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
@@ -1038,6 +1043,29 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await until('the run is over or waits', async () => ['done', 'failed', 'waiting'].includes((await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.state))
     repairBooks.refusesRefunds = false
     return { runId, invoiceId }
+  },
+  /** `Nights` of nights.ts: the schedule is there, with the finance system as it is `now`. */
+  async nights({ books = 'there', ...options }) {
+    nights.booksAre(options.area, books)
+    return nights.open(options)
+  },
+  /** One night after the other: `books` says how the finance system is at each try, and the first one is the run itself. `at`: when it was, and `nextAt`: when the next try comes. */
+  async night({ area, books = ['there'], at, nextAt, minutes }) {
+    nights.booksAre(area, books[0])
+    let { run, state } = await nights.begins(area)
+    for (const are of books.slice(1)) {
+      nights.booksAre(area, are)
+      ;({ state } = await nights.tries(area))
+    }
+    if (at) await nights.was(area, at, minutes)
+    if (nextAt) await nights.nextAt(area, nextAt)
+    return { run, state }
+  },
+  async booksAre({ area, books }) {
+    nights.booksAre(area, books)
+  },
+  async nightsBefore({ area, count }) {
+    await nights.before(area, count)
   },
   /** What the finance system of `repair` was asked to change for an invoice. */
   async repairsAsked({ invoiceId }) {

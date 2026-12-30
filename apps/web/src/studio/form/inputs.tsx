@@ -27,7 +27,7 @@ export interface ControlProps {
 /** What such a text looks like. These are no words: they are written the same in every language. */
 const EXAMPLES: Partial<Record<TextForm, string>> = {
   duration: '24h', days: '30d', amount: '500.00', currency: 'EUR', date: '2027-01-31', moment: '2027-01-31T09:00:00+01:00', role: 'role:finance-lead', owner: 'role:finance-head',
-  time_zone: 'Europe/Berlin', schedule: '0 6 * * 1-5', expression: '${input.amount} > 500',
+  time_zone: 'Europe/Berlin', schedule: '0 6 * * 1-5', time_or_duration: '06:00', expression: '${input.amount} > 500',
 }
 const AS_CODE: ReadonlySet<TextForm> = new Set(['expression', 'schedule', 'id', 'field_name', 'code', 'xml'])
 const LONG: ReadonlySet<TextForm> = new Set(['lines', 'expression', 'xml'])

@@ -99,7 +99,7 @@ export function WhenFields(props: WhenProps) {
         {kind === 'score' && number('under', 'alerts.form.under', undefined, t('alerts.form.under.hint'))}
         {kind === 'queue_long' && number('runs', 'alerts.form.runs')}
         {kind === 'ends_soon' && number('days', 'alerts.form.days', undefined, t('alerts.form.days.hint', { count: NUMBERS.endsInDays }))}
-        {!UNTIMED.has(kind) && (
+        {!UNTIMED.has(kind) && kind !== 'tries_over' && (
           <SpanField
             field="lasts"
             label={t(kind === 'approval_waits' ? 'alerts.form.lasts.approval_waits' : kind === 'schedule_late' ? 'alerts.form.lasts.schedule_late' : 'alerts.form.lasts')}

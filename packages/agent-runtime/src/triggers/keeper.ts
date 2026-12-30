@@ -42,6 +42,8 @@ export interface StartKeeperOptions {
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Starts what the schedules of an area have for now. */
   startSchedules(areaId: string): Promise<void>
+  /** Tries runs again that failed, as their starts say (STP-5). Left out: none is. */
+  tryAgain?(areaId: string): Promise<void>
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: Pick<BudgetDesk, 'isOn' | 'letIn'>
   /** How many starts are asked for at this moment and have no answer yet. */
@@ -113,6 +115,7 @@ export class StartKeeper {
       // What goes wrong in one area does not stop the others
       try {
         await this.options.startSchedules(areaId)
+        await this.options.tryAgain?.(areaId)
         const { letIn, waiting } = await this.moveLines(areaId)
         done.letIn += letIn.length
         done.waiting += waiting

@@ -43,6 +43,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'queue_long', runs: 100 }, { forMinutes: 15 }))[0]).toBe('More than 100 runs wait for their turn | for 15 minutes')
   expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret, a key or a model ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald | 14 Tage vorher'])
   expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
+  expect(both(rule({ kind: 'tries_over' }))).toEqual(['A run failed at its last try', 'Ein Lauf ist beim letzten Versuch fehlgeschlagen'])
   expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15, quiet: { from: '22:00', to: '07:00', weekends: true } }))[0]).toBe('A schedule did not start its run | 15 minutes late · quiet from 22:00 to 07:00 · quiet on Saturday and Sunday')
 })
 
@@ -99,6 +100,20 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(foundMore(en, several, VIENNA, NOW)).toEqual([{ name: 'alerts.fact.among', text: 'orders, crm' }])
   expect(foundMore(en, told({ kind: 'runs_failed', percent: 5 }, {}, { failed: 4, ended: 66, most: 'refunds.refund' }), VIENNA, NOW)).toEqual([{ name: 'alerts.fact.failed', text: '4 of 66 failed' }, { name: 'alerts.fact.most', text: 'refunds.refund' }])
   expect(foundMore(en, told({ kind: 'schedule_late' }, {}, { due: '2026-12-28T07:00:00Z' }), VIENNA, NOW)[0]!.text).toBe('28 Dec, 08:00')
+})
+
+test('a run whose tries are over: each try with its time and its reason, and the way to the run', () => {
+  const NIGHT = { title: 'Close of the day', planned: '2026-12-28T01:00:00Z', isSchedule: true, tries: [{ number: 1, at: '2026-12-28T01:00:01Z', as: 'away', system: 'bank', step: 'Book' }, { number: 2, at: '2026-12-28T01:30:00Z', as: 'other', step: 'Book' }] }
+  const said = (found: object, about: Record<string, string> = { run: 'r-1' }, kind = 'tries_over') => [en, de].map((texts) => plain(foundTitle(texts, told({ kind } as When, about, { ...NIGHT, ...found }), VIENNA)))
+  expect(said({ state: 'over', why: 'last' })).toEqual(['“Close of the day” of 28 Dec, 02:00 did not go well, 2 times', '„Close of the day“ vom 28. Dez., 02:00 ist nicht gut gegangen, 2 Mal'])
+  expect(said({ state: 'over', why: 'last', tries: NIGHT.tries.slice(0, 1) })[0]).toBe('“Close of the day” of 28 Dec, 02:00 did not go well')
+  expect(said({ state: 'asks', why: 'changed', isSchedule: false })).toEqual(['A run of “Close of the day” failed, and somebody has to go on with it', 'Ein Lauf von „Close of the day“ ist fehlgeschlagen, und jemand muss weitermachen'])
+  expect(said({ state: 'waits' }, { run: 'r-1', try: '1' })[0]).toBe('“Close of the day” of 28 Dec, 02:00 failed and is tried again')
+  const one = told({ kind: 'tries_over' }, { run: 'r-1' }, { ...NIGHT, state: 'over', why: 'last' })
+  expect(foundMore(en, one, VIENNA, NOW)).toEqual([{ name: 'alerts.fact.tries', text: '28 Dec, 02:00: bank was away; 28 Dec, 02:30: failed at “Book”' }])
+  expect(foundMore(en, told({ kind: 'tries_over' }, { run: 'r-1', try: '1' }, { ...NIGHT, tries: NIGHT.tries.slice(0, 1), next: '2026-12-28T01:30:00Z' }), VIENNA, NOW)[1]).toEqual({ name: 'alerts.fact.next', text: '28 Dec, 02:30' })
+  expect(placeOf(one)).toEqual({ parts: ['runs', 'r-1'], text: 'alerts.to.run' })
+  expect(placeOf(told({ kind: 'tries_over' }, { several: 'yes' }, { first: { run: 'r-1' }, count: 12, among: [] }))).toEqual({ parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' })
 })
 
 test('a moment by the clock of the area, also on the day on which the clocks change, and with the year when it is another one', () => {

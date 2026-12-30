@@ -65,7 +65,7 @@ function filled({ input, value, name }: FormField): Json | undefined {
     case 'name': return input.names.find((one) => one.name !== value)?.name
     case 'text': return {
       line: 'Something else', lines: 'Some words.\nAnd a second line.', expression: 'true', duration: '3h', days: '3d', amount: '12.50', currency: 'USD', date: '2028-02-29', moment: '2028-02-29T10:00:00Z', role: 'role:somebody',
-      owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', id: 'another-id', field_name: 'other_name', code: undefined, xml: '<Another><No>${input.no}</No></Another>',
+      owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', time_or_duration: '05:45', id: 'another-id', field_name: 'other_name', code: undefined, xml: '<Another><No>${input.no}</No></Another>',
     }[input.form]
     default: return undefined
     case 'any': return typeof name === 'string' ? 'a fixed text' : undefined

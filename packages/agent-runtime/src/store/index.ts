@@ -118,6 +118,7 @@ export { chooseRunColumns, countRunsOutsideTalks, findRunRows, type FoundRow, re
 export * from './run-search.ts'
 export * from './runs.ts'
 export * from './schedules.ts'
+export { addSeries, addTry, countDoneOutside, deleteOldSeries, endTry, findSeriesOf, getRunFailure, holdSeries, listSeries, listSeriesToMove, listTriesToTell, moveSeries, type FailedPlace, type NewTry, type RunFailure, type SeriesRow, type SeriesState, type SeriesToSee, type TriesToTell, type TryEnd, type TryHow, type TryRow } from './series.ts'
 export * from './search.ts'
 export { type BuildOptions, buildSearchIndexes, type IndexBuild, type IndexProgress } from './build-indexes.ts'
 export { countTables } from './count-tables.ts'

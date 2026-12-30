@@ -38,6 +38,7 @@ export type RunEvent =
   | StepFinished
   | StepRetried
   | RunRepeated
+  | RunTriedAgain
   | StepsTaken
   | AnswersPinned
   | HelperAsked
@@ -451,6 +452,22 @@ interface RunRepeated {
   changed: string[]
   /** What this step gets in place of what the package says. Null: what the package says, and in the record of the run before. */
   input: JsonObject | null
+}
+
+/**
+ * A run that failed is tried again as a whole, because its start says so (STP-5): by itself, or because a person did not want to wait (the actor). It
+ * stands in the record of both, as `run.repeated`.
+ */
+interface RunTriedAgain {
+  type: 'run.tried_again'
+  v: 1
+  /** The run before, and the new one. */
+  run: string
+  as: string
+  /** The keys of the step with which it goes on, as in `run.repeated`. Empty: it begins at the beginning. */
+  from: string[]
+  /** Which one it is: 2 for the first one after the first run. */
+  number: number
 }
 
 /** A run that repeats another one has the results of these steps from it, and has not done them itself. */
@@ -1605,6 +1622,7 @@ export const RUN_EVENTS = {
   'step.finished': [1, 2],
   'step.retried': [1],
   'run.repeated': [1],
+  'run.tried_again': [1],
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],

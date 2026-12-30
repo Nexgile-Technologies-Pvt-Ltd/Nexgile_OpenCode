@@ -1071,6 +1071,32 @@ exports[`every event has a sentence in every language en 1`] = `
     May change during this call: invoice, refund"
 ,
   
+"run.tried_again: This run is tried again. Try 2 is a new run and begins at the beginning.
+    (plain)"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and begins at the beginning.
+    (plain)
+    Somebody did not wait for its time: Olivia Owner"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and goes on from “Read the letter”.
+    (plain)"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and goes on from “Read the letter”.
+    (plain)
+    Somebody did not wait for its time: Olivia Owner"
+,
+  
+"run.tried_again: The run before failed. This is try 2, from the beginning.
+    (plain)"
+,
+  
+"run.tried_again: The run before failed. This is try 2, from “Read the letter” on.
+    (plain)"
+,
+  
 "run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
     (plain)
     Reason: Ada Example has called."
@@ -4018,6 +4044,32 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Darf in diesem Aufruf ändern: invoice, refund"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und beginnt von vorn.
+    (plain)"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und beginnt von vorn.
+    (plain)
+    Nicht auf die Zeit gewartet hat: Olivia Owner"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und geht ab „Read the letter“ weiter.
+    (plain)"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und geht ab „Read the letter“ weiter.
+    (plain)
+    Nicht auf die Zeit gewartet hat: Olivia Owner"
+,
+  
+"run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, von vorn.
+    (plain)"
+,
+  
+"run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, ab „Read the letter“.
+    (plain)"
 ,
   
 "run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.

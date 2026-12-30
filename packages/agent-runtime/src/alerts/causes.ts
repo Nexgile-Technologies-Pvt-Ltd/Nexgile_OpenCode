@@ -10,7 +10,8 @@ import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
 import { finishedDays, isUnder } from '../quality/numbers.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
 
@@ -53,6 +54,8 @@ export interface AroundCauses {
 const FINE_BELOW = 0.8
 /** A run that was too slow counts for so long after its end. */
 const SLOW_WITHIN_MS = 60 * MINUTE
+/** Tries that are over stay on the page of the alerts for a day: whoever comes in the morning sees the night. */
+const TRIES_WITHIN_MS = DAY
 /** A test of a connection says nothing about now when it is older. */
 export const TEST_COUNTS_MS = 5 * MINUTE
 /** Over so many days the judges' scores are looked at, as on the page Quality. */
@@ -167,8 +170,16 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])
     }
+    case 'tries_over':
+      return known((await listTriesToTell(tx, ago(TRIES_WITHIN_MS))).map((one) => ({ about: { run: one.run, ...(one.of !== null && { try: String(one.of) }) }, found: foundOfTries(one), since: one.at })))
   }
 }
+
+/** The tries with their reasons, as the message and the page say them. The step is its name in the workflow, and never a text of a case. */
+const foundOfTries = ({ title, plannedAt, why, state, isSchedule, tries, nextAt }: TriesToTell): JsonObject => ({
+  title, planned: plannedAt.toISOString(), isSchedule, state, ...(why !== null && { why }), ...(nextAt && { next: nextAt.toISOString() }),
+  tries: tries.map(({ number, at, failedAs, step, system }) => ({ number, at: at.toISOString(), as: failedAs ?? 'other', ...(step !== null && { step }), ...(system !== null && { system }) })),
+})
 
 const WHAT_ENDS: Record<string, string> = { 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent' }
 

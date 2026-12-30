@@ -74,6 +74,8 @@ export const giveUpAfterDeadline = (value: { deadline: string; give_up?: string 
   if (deadline !== null && giveUp !== null && giveUp <= deadline) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}).`, path: ['give_up'] })
 }
 
+/** The latest moment for something: a time of the day, or how long after its beginning. */
+export const TIME_OR_DURATION_PATTERN = /^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|[1-9][0-9]{0,6}[smhd])$/
 export const DurationSchema = z
   .string({ error: (issue) => (typeof issue.input === 'number' ? `Say the unit too: "${issue.input}m" for minutes, "${issue.input}h" for hours, "${issue.input}d" for days.` : undefined) })
   .superRefine((value, ctx) => {

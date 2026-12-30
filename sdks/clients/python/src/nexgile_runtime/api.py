@@ -58,6 +58,9 @@ runs.workbenches GET /api/v1/areas/{area}/runs/{run}/workbenches
 runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
 runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
 runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
+runs.tries GET /api/v1/areas/{area}/runs/{run}/tries
+runs.try_now POST /api/v1/areas/{area}/runs/{run}/tries/now
+runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
@@ -468,12 +471,28 @@ class StartRequestWebhook(_StartRequestWebhook):
     address: str
 
 
+class _StartRequestTryAgain(TypedDict, total=False):
+    pause: str
+    longer: bool
+    notAfter: str
+    errors: list[Literal["system_away", "time_up", "any"] | str]
+    begins: Literal["unchanged", "from_start", "from_failed_step"] | str
+    tellEach: bool
+
+
+class StartRequestTryAgain(_StartRequestTryAgain):
+    """Of `runs.start`."""
+
+    times: int
+
+
 class _StartRequest(TypedDict, total=False):
     package: str
     trigger: str
     inMyName: bool
     trial: bool
     webhook: StartRequestWebhook
+    tryAgain: StartRequestTryAgain
 
 
 class StartRequest(_StartRequest):
@@ -1068,6 +1087,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
+    hasTries: bool
     searches: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None

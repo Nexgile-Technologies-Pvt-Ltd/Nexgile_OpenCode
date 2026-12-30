@@ -4,6 +4,7 @@ import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
+import { failedWords, type Failed } from '../tries/why.ts'
 import { shortDayIn } from '../ui/time.ts'
 
 export type AlertsOfArea = Answer<'alerts.list'>
@@ -118,6 +119,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'queue_long': return t('alerts.when.queue_long', { count: when.runs! })
     case 'ends_soon': return t('alerts.when.ends_soon')
     case 'action_unknown': return t('alerts.when.action_unknown')
+    case 'tries_over': return t('alerts.when.tries_over')
   }
 }
 
@@ -214,8 +216,22 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
     }
     case 'action_unknown': return t('alerts.found.action_unknown', { count: number('actions') })
+    case 'tries_over': {
+      const tries = triesIn(found)
+      const title = quoted(texts, String(found.title))
+      const run = found.isSchedule === true ? t('alerts.found.tries.of', { title, at: clockIn(texts, String(found.planned), timeZone) }) : t('alerts.found.tries.run', { title })
+      if (about.try !== undefined) return t('alerts.found.tries.again', { run })
+      return found.state === 'asks' ? t('alerts.found.tries.asks', { run }) : t('alerts.found.tries.over', { run, count: tries.length })
+    }
   }
 }
+
+/** Each try with its time and why it failed (`packages/agent-runtime/src/alerts/causes.ts`). */
+const triesIn = (found: Told['found']): Array<Failed & { at: string }> =>
+  (Array.isArray(found.tries) ? (found.tries as Array<{ at: string; as: Failed['as']; step?: string; system?: string }>) : []).map(({ at, as, step = null, system = null }) => ({ at, as, step, system }))
+/** `12 Jan, 02:00`: also on another day it is about that night. */
+const clockIn = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string =>
+  new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
 
 /** What stands beside the sentence on the page of one alert. */
 export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<Told, 'about' | 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {
@@ -241,6 +257,10 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
     }
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
     case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]
+    case 'tries_over': return [
+      { name: 'alerts.fact.tries', text: triesIn(found).map((one) => t('alerts.fact.tries.one', { at: whenIn(texts, one.at, now, timeZone), why: failedWords(texts, one) })).join('; ') },
+      ...(found.next === undefined ? [] : [{ name: 'alerts.fact.next' as const, text: moment('next') }]),
+    ]
     default: return []
   }
 }
@@ -310,6 +330,7 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
     case 'approval_waits':
     case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }
     case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
+    case 'tries_over': return known && about.run ? { parts: ['runs', about.run], text: 'alerts.to.run' } : { parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' }
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }

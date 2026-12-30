@@ -8,7 +8,7 @@ import type { ComparedStep } from '../picture/compare.ts'
 import type { ComparedSide } from '../picture/use-side.ts'
 import { nameOf } from '../picture/words.ts'
 import { fromStep, lookupBefore } from './from.ts'
-import { repeatPath } from './RepeatCard.tsx'
+import { repeatPath } from './path.ts'
 import { quoted } from './words.ts'
 
 export interface AgainCardProps {

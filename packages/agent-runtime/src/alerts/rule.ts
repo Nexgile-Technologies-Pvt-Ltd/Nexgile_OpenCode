@@ -67,12 +67,16 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('ends_soon'), days: z.number().int().min(1).max(ALERT_NUMBERS.endsInDays) }),
   /** Nobody can say whether an action happened. */
   z.strictObject({ kind: z.literal('action_unknown') }),
+  /** A run failed at its last try, or a person has to go on with it. Where its start says so, also each try that failed. */
+  z.strictObject({ kind: z.literal('tries_over') }),
 ])
 export type AlertWhen = z.output<typeof whenSchema>
 export type AlertKind = AlertWhen['kind']
 export const ALERT_KINDS = whenSchema.options.map((one) => one.shape.kind.value) as readonly AlertKind[]
 /** Here the time says it all: `forMinutes` is the number of the question. */
 export const TIMED_KINDS: ReadonlySet<AlertKind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
+/** Told once, and never that they are over: there is nothing that would become fine by itself, and a second message at night says nothing new. */
+export const ONCE_KINDS: ReadonlySet<AlertKind> = new Set(['tries_over'])
 
 /** One line of an address of an email. Whether it exists, only its mail server knows. */
 const EMAIL = /^[^\s@<>"',;:\\]{1,64}@[^\s@<>"',;:\\]{1,190}$/

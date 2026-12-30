@@ -640,11 +640,24 @@ const AGENT: Shape = {
 
 // --- Workflows --------------------------------------------------------------------------------------------------------------------------
 
+/** A run that failed is tried again as a whole: more work and more cost than one run, by itself. */
+const TRY_AGAIN: Shape = {
+  name: 'trigger.try_again',
+  fields: {
+    times: value(more(count)),
+    pause: time(neutral, absent('30m')),
+    longer: value(neutral, absent(false)),
+    not_after: value(neutral, optional),
+    errors: { as: 'set', one: gives(), absent: () => ['system_away', 'time_up'] },
+    tell_each: value(neutral, absent(false)),
+  },
+}
+const tryAgain: Shape['fields'] = { try_again: { as: 'group', shape: TRY_AGAIN, risk: gives(), optional: true } }
 const TRIGGER_KINDS: Record<string, Shape> = {
   // whoever has the role starts runs from now on
   manual: { name: 'trigger', fields: { kind: id, open_to: { as: 'set', one: gives(), optional: true } } },
   api: { name: 'trigger', fields: { kind: id } },
-  event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))) } },
+  event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))), ...tryAgain } },
   // something else begins the work from now on
   app: {
     name: 'trigger',
@@ -655,6 +668,7 @@ const TRIGGER_KINDS: Record<string, Shape> = {
       version: value(forAction),
       with: { as: 'values', one: forAction, optional: true },
       input: { as: 'values', one: forAction, optional: true },
+      ...tryAgain,
     },
   },
   schedule: {
@@ -665,6 +679,7 @@ const TRIGGER_KINDS: Record<string, Shape> = {
       time_zone: value(neutral, optional),
       when_missed: value(neutral, absent('once')),
       input: { as: 'values', one: forAction, optional: true },
+      ...tryAgain,
     },
   },
 }
@@ -936,6 +951,8 @@ const WORKFLOW: Shape = {
     deadline: time(more(duration)),
     budget: { as: 'group', shape: budget('workflow.budget'), risk: guards(), optional: true },
     on_failure: { as: 'steps', optional: true },
+    // what was done outside is perhaps done again by itself
+    safe_again: value(more(rank(undefined, 'from_failed_step', 'from_start')), optional),
     // Without it, nobody tells the person why, and how to ask for a review
     // these packages may call it, with its own rights and limits
     open_to: { as: 'set', one: gives(), optional: true },

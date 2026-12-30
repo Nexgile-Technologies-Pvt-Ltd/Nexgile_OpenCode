@@ -2,10 +2,11 @@
  * The schedules of an area, for the people who look after them (FLW-1, #2062): what comes next, what became of each start, and the buttons Pause, Go on
  * and Start now. When a schedule starts and with what is a setting of the area, `schedules.<name>`. docs/agents/schedules.md is the page.
  */
-import { type AgentPackage, type ObjectData } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type ObjectData, type SafeAgain } from '@nexgile/agent-spec/schema'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { type AreaSchedule, type AreaSchedules, keyOfSchedule, placeOfSchedule } from '../schedules/index.ts'
+import type { RunSeries, SeriesNow, TryAgainSetting } from '../series/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import {
   addScheduleStart, type AreaActor, type AreaTx, findTriggers, goOnWithSchedule, holdArea, holdSchedules, holdSettings, lastScheduleStarts, listReleasesInUse, listSchedules, listScheduleStarts, moveSchedule, pauseSchedule, type ScheduleStartToSee, type Store, type TriggerRow,
@@ -23,7 +24,12 @@ export interface ScheduleDeskOptions {
   releases: { load(areaId: string, releaseDigest: string): Promise<AgentPackage | null> }
   starts: Pick<Starts, 'startNow'>
   stops: Pick<StoredStops, 'open'>
+  /** The tries of the runs that failed. Left out: none is tried again. */
+  series?: Pick<RunSeries, 'those' | 'open'>
 }
+
+/** A start with the tries of its run. `series`: null when it is not tried again, whatever becomes of it. */
+export type ScheduleStartWithTries = ScheduleStartToSee & { series: SeriesNow | null }
 
 /** `on`: the clock starts it. `stopped`: a stop holds its workflow, its release or the area. `gone`: no active release has its workflow any more. */
 export type ScheduleState = 'on' | 'paused' | 'stopped' | 'gone'
@@ -39,7 +45,7 @@ export interface ScheduleToSee {
   /** The area says something else than the package. */
   isChanged: boolean
   /** What its package says, whatever the area has made of it. Null: the area has made it, or no active release has it. */
-  ofPackage: { title: string | null; at: string[]; timeZone: string; catchUp: CatchUp; /** As the file has it, with its expressions. */ input: JsonObject } | null
+  ofPackage: { title: string | null; at: string[]; timeZone: string; catchUp: CatchUp; tryAgain: TryAgainSetting | null; /** As the file has it, with its expressions. */ input: JsonObject } | null
   package: string
   workflow: string
   /** As the active release says it. Null: there is none, or it cannot be read. */
@@ -51,6 +57,10 @@ export interface ScheduleToSee {
   leaveOut: NonNullable<Schedule['leaveOut']> | null
   catchUp: CatchUp
   whileRunning: NonNullable<AreaSchedule['whileRunning']>
+  /** How often it is tried again when its run failed. Null: never. */
+  tryAgain: TryAgainSetting | null
+  /** How a try may begin although something was changed outside already, as its package says it. Null: it says nothing. */
+  safeAgain: SafeAgain | null
   /** So many of its runs work at the same time, when the package limits it. */
   atOnce: number | null
   state: ScheduleState
@@ -78,6 +88,7 @@ export interface WorkflowToSchedule {
   description: string | null
   timeZone: string
   input: ObjectData
+  safeAgain: SafeAgain | null
   whyNot: Exclude<ReturnType<typeof whyNotByClock>, 'no_such_workflow'>
 }
 
@@ -116,8 +127,15 @@ export class ScheduleDesk {
   }
 
   /** The newest first. Null: there is no such schedule. */
-  history(areaId: string, id: string, page: { after?: { plannedAt: Date; id: string }; limit?: number }): Promise<ScheduleStartToSee[] | null> {
-    return this.options.store.inArea(areaId, async (tx) => ((await listSchedules(tx, id)).length === 0 ? null : listScheduleStarts(tx, id, page)), 'schedules.history')
+  async history(areaId: string, id: string, page: { after?: { plannedAt: Date; id: string }; limit?: number }): Promise<ScheduleStartWithTries[] | null> {
+    const starts = await this.options.store.inArea(areaId, async (tx) => ((await listSchedules(tx, id)).length === 0 ? null : listScheduleStarts(tx, id, page)), 'schedules.history')
+    const tries = starts && (await this.options.series?.those(areaId, starts.flatMap(({ runId }) => runId ?? [])))
+    return starts && starts.map((start) => ({ ...start, series: (start.runId !== null && tries?.get(start.runId)) || null }))
+  }
+
+  /** The runs of this schedule that are tried again now. */
+  async openTries(areaId: string, id: string): Promise<SeriesNow[]> {
+    return (await this.options.series?.open(areaId, id)) ?? []
   }
 
   /** What would come of this value under this name. `value`: null for what the package says. */
@@ -130,7 +148,7 @@ export class ScheduleDesk {
   async workflows(areaId: string): Promise<WorkflowToSchedule[]> {
     const all = [...(await this.packages(areaId))].flatMap(([name, { pkg, version }]) =>
       Object.values(pkg?.workflows ?? {}).filter(({ id }) => whyNotByClock(pkg!, id) !== 'no_such_workflow').map((workflow): WorkflowToSchedule => ({
-        package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, timeZone: workflow.time_zone, input: workflow.input,
+        package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, timeZone: workflow.time_zone, input: workflow.input, safeAgain: workflow.safe_again ?? null,
         whyNot: whyNotByClock(pkg!, workflow.id) as WorkflowToSchedule['whyNot'],
       })),
     )
@@ -225,6 +243,9 @@ export class ScheduleDesk {
   }
 }
 
+/** No tries at all are as good as nothing said. */
+const triedAgain = (said: TryAgainSetting | undefined): TryAgainSetting | null => (said && said.times > 0 ? said : null)
+
 function toSee(row: TriggerRow, active: ActivePackage | undefined, isStopped: boolean, last: ScheduleStartToSee | null, now: Date): ScheduleToSee {
   const schedule = scheduleOf(row)
   const { cron, timeZone, leaveOut, catchUp } = schedule
@@ -232,12 +253,14 @@ function toSee(row: TriggerRow, active: ActivePackage | undefined, isStopped: bo
   const own = areaPartOf(row)
   const pkg = active?.pkg
   const said = scheduleOf({ ...row, byArea: null })
-  const trigger = pkg && Object.hasOwn(pkg.workflows, row.workflow) ? pkg.workflows[row.workflow]!.triggers.find(({ id }) => id === placeOfSchedule(keyOfSchedule(row.id)).name) : undefined
+  const workflow = pkg && Object.hasOwn(pkg.workflows, row.workflow) ? pkg.workflows[row.workflow]! : undefined
+  const saidByPackage = row.settings.tryAgain as TryAgainSetting | undefined
+  const trigger = workflow?.triggers.find(({ id }) => id === placeOfSchedule(keyOfSchedule(row.id)).name)
   return {
-    ofPackage: isOwn(row) || row.goneAt ? null : { title: titleOf({ ...row, byArea: null }), at: [String(said.cron)], timeZone: said.timeZone, catchUp: said.catchUp, input: (trigger?.kind === 'schedule' ? (trigger.input ?? {}) : {}) as JsonObject },
+    ofPackage: isOwn(row) || row.goneAt ? null : { title: titleOf({ ...row, byArea: null }), at: [String(said.cron)], timeZone: said.timeZone, catchUp: said.catchUp, tryAgain: triedAgain(saidByPackage), input: (trigger?.kind === 'schedule' ? (trigger.input ?? {}) : {}) as JsonObject },
     id: row.id, name: keyOfSchedule(row.id), title: titleOf(row), isOwn: isOwn(row), isChanged: own !== null && !isOwn(row), package: row.package, workflow: row.workflow,
-    workflowTitle: (pkg && Object.hasOwn(pkg.workflows, row.workflow) && pkg.workflows[row.workflow]!.title) || null, packageTitle: pkg?.manifest.title ?? null, version: active?.version ?? null,
-    at: typeof cron === 'string' ? [cron] : [...cron], timeZone, leaveOut: leaveOut ?? null, catchUp, whileRunning: own?.whileRunning ?? 'start', atOnce: limitOf(row).atOnce,
+    workflowTitle: workflow?.title ?? null, packageTitle: pkg?.manifest.title ?? null, version: active?.version ?? null,
+    at: typeof cron === 'string' ? [cron] : [...cron], timeZone, leaveOut: leaveOut ?? null, catchUp, whileRunning: own?.whileRunning ?? 'start', tryAgain: triedAgain(own?.tryAgain ?? saidByPackage), safeAgain: workflow?.safe_again ?? null, atOnce: limitOf(row).atOnce,
     state: row.goneAt ? 'gone' : row.pausedAt ? 'paused' : isStopped ? 'stopped' : 'on', pausedAt: row.pausedAt, pausedBy: row.pausedBy, nextAt: row.pausedAt || row.goneAt ? null : row.nextAt,
     missed: isBehind ? { times: timesUntil(schedule, row.nextAt!, now, 1).all, last: lastTime(schedule, row.nextAt!, now) } : null, last, lastAt: row.lastAt,
     wrong: pkg && !row.goneAt ? wrongAt(pkg, row, row.nextAt && row.nextAt > now ? row.nextAt : now) : null,

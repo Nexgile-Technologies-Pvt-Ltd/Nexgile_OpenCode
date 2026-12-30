@@ -55,7 +55,7 @@ export interface RunIndex {
   /** Whether another model of the list answers from this call on, or the first one again. A run of many calls says that once. */
   isOtherModel(event: RunEvent): boolean
   /** This run repeats another one: who wanted it, and from where. It is the first event of its record. */
-  repeats: EventOf<'run.repeated'> | null
+  repeats: EventOf<'run.repeated'> | EventOf<'run.tried_again'> | null
   /** Null also after a person let a failed run go on. */
   finished: EventOf<'run.finished'> | null
   /** A person paused it and nobody has let it go on. */
@@ -115,7 +115,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   let finished: RunIndex['finished'] = null
   let isPaused = false
   const [first] = events
-  const repeats = first?.number === 1 && first.event.type === 'run.repeated' ? first.event : null
+  const repeats = first?.number === 1 && (first.event.type === 'run.repeated' || first.event.type === 'run.tried_again') ? first.event : null
 
   function holderOf(key: string): string | null {
     const { id, places, callerKey } = placeOf(key)

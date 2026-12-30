@@ -72,7 +72,7 @@ export class AlertsWorld {
   /** Nothing of the last test is left. */
   async clean(start?: string): Promise<void> {
     if (start) this.clock.at = new Date(start)
-    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'run_series', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
     this.mails.length = 0
     this.mailFails = null
     this.rules = {}
@@ -189,6 +189,30 @@ export class AlertsWorld {
   async schedule(id: string, next: Date, pausedAt: Date | null = null): Promise<void> {
     await this.sql`insert into triggers (area_id, id, package, workflow, kind, next_at, paused_at, created_at) values ('finance', ${id}, 'refunds', 'refund', 'schedule', ${next}, ${pausedAt}, ${this.clock.at})
       on conflict (area_id, id) do update set next_at = excluded.next_at, paused_at = excluded.paused_at`
+  }
+
+  /**
+   * A run of the schedule `nightly` that failed for the last time now, each half an hour after the one before. `asks`: a person has to go on with it.
+   * `waits`: the next try comes. `tellsEach`: the operators want to hear of each. Gives the first run.
+   */
+  async triesOf(id: string, at: Date, { state = 'over', tries = 1, tellsEach = false }: { state?: 'over' | 'asks' | 'waits' | 'done'; tries?: number; tellsEach?: boolean } = {}): Promise<string> {
+    await this.schedule('refunds.refund.nightly', LATER)
+    const times = Array.from({ length: tries }, (_, n) => new Date(at.getTime() - (tries - 1 - n) * 30 * MINUTE))
+    const run = (n: number): string => (n === 0 ? id : `${id}-${n + 1}`)
+    for (const [n, time] of times.entries()) {
+      await this.sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) values ('finance', ${run(n)}, 'refunds', 'refund', ${run(n)}, ${run(n)}, ${LATER}, ${time})`
+      await this.sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, created_at, started_at, ended_at)
+        values ('finance', ${run(n)}, ${run(n)}, 'finance-refunds-1.0.0', 'refunds', 'refund', 'failed', 'schedule', 'refunds.refund.nightly', ${time}, ${time}, ${time})`
+    }
+    const setting = { times: 3, pauseMs: 30 * MINUTE, longer: false, errors: ['system_away'], begins: 'unchanged', tellsEach, notAfter: null }
+    const why = { over: 'last', asks: 'changed', waits: null, done: null }[state]
+    await this.sql`insert into run_series (area_id, id, trigger_id, planned_at, setting, state, why, number, run_id, next_at, changed_at)
+      values ('finance', ${id}, 'refunds.refund.nightly', ${times[0]!}, ${setting}, ${state}, ${why}, ${tries}, ${run(tries - 1)}, ${state === 'waits' ? new Date(at.getTime() + 30 * MINUTE) : null}, ${at})`
+    for (const [n, time] of times.entries()) {
+      await this.sql`insert into run_tries (area_id, series_id, number, run_id, planned_at, began_at, how, failed_as, code, step, system, ended_at)
+        values ('finance', ${id}, ${n + 1}, ${run(n)}, ${time}, ${time}, 'clock', 'away', 'system_away', 'book', 'bank', ${time})`
+    }
+    return id
   }
 
   /** An action of which nobody knows whether it happened, or that somebody has cleared up. */

@@ -31,9 +31,11 @@ import { addTestRelease, createTestStore, type TestStore } from '../../store/tes
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredKeptValues } from '../../kept-values/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
+import type { BaseDesk, PlaceOfStep } from '../../knowledge-bases/from-runs.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { StoredOthers } from '../../others/index.ts'
 import { known, MemoryComputers, MemoryGateway, MemoryWorkbenches, ScriptedModel } from '../../testing/index.ts'
+import { MemoryBases } from '../../testing/memory-bases.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
 import { StoredWrittenFiles } from '../../written-files/index.ts'
@@ -60,6 +62,17 @@ export class JumpingClock implements Clock {
   }
 }
 
+/** Knowledge bases of which each run can have its own. */
+export const basesOfRuns = (of: (runId: string) => BaseDesk): BaseDesk => ({
+  isForTests: () => Promise.resolve(false),
+  look: (place, ...args) => of(runOf(place)).look(place, ...args),
+  change: (place, ...args) => of(runOf(place)).change(place, ...args),
+  whatBecame: (place) => of(runOf(place)).whatBecame(place),
+  forget: (place) => of(runOf(place)).forget(place),
+  addressOf: ({ base, name, version }) => `memory:/${base}/${name}@${version}`,
+})
+const runOf = ({ scope: { runId } }: PlaceOfStep): string => runId
+
 export interface Outside {
   gateway: ActionGateway
   models: ModelClient
@@ -74,6 +87,8 @@ export interface Outside {
   pictures?: PictureModels
   /** What makes a PDF. Left out: the LibreOffice of this machine. */
   printer?: Printer
+  /** The knowledge bases into which steps put documents. Left out: some that nobody looks at. */
+  bases?: BaseDesk
   content: ContentChecks['check']
   reveal: ContentChecks['reveal']
   settledTo: NonNullable<ContentChecks['settledTo']>
@@ -121,6 +136,7 @@ export class RunsWorld {
   readonly computers = new MemoryComputers()
   readonly observations: StoredObservations
   readonly workbenches = new MemoryWorkbenches()
+  private readonly nobodysBases = new MemoryBases()
   readonly stops: StoredStops
   readonly switches: StopSwitches
   keeper!: StopKeeper
@@ -202,7 +218,7 @@ export class RunsWorld {
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
-      content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

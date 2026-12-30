@@ -2777,6 +2777,28 @@
       },
       "private": "AAGsridtk0EtMhvnfcnn0VmW7mvZUCktPyp2IAqJ9vU6pRdhyjut/+sm4MsAERQvV8D1eux3DI+VUZr0KlE1KvH9NgYRWL+ZX4awDeVN4g/wiUxjguC9C4ARmddVd3o=",
       "digest": "e411eb2cc722b3d545ed8091c9c8f729a3a8700f8fcbc4d4dc0e50b3dd510e1b"
+    },
+    {
+      "number": 104,
+      "key": "example-104",
+      "at": "2026-12-04T10:01:44.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.tried_again",
+      "v": 1,
+      "previousDigest": "e411eb2cc722b3d545ed8091c9c8f729a3a8700f8fcbc4d4dc0e50b3dd510e1b",
+      "details": {
+        "type": "run.tried_again",
+        "v": 1,
+        "run": "run-1",
+        "as": "run-2",
+        "from": [],
+        "number": 2
+      },
+      "private": null,
+      "digest": "2bc4b28910396eb46cec5de67506a8aa1e34d2548a2818350106eae08bb25562"
     }
   ]
 }

@@ -6,6 +6,7 @@ import { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { Repeats } from '@nexgile/agent-runtime/repeats'
+import { RunSeries } from '@nexgile/agent-runtime/series'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, ScheduleDesk, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -51,9 +52,11 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
-  const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
+  const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), tryAgain: (areaId) => series.round(areaId), openAnswers: () => starts.openAnswers })
+  /** The pages and the clock of the tries belong to the part of the schedules, also for the runs that something else has started. */
+  const triesAgain = (area: string): boolean => hasFeature(settings, area, 'schedules')
   const stopped = new AbortController()
   let loops: Array<Promise<void>> = []
   const after = new AfterParts({ clock, log, signal: stopped.signal })
@@ -78,9 +81,12 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     others,
     isTest,
     onNew,
+    triesAgain,
   })
+  const repeats = new Repeats({ store, record, releases, content, clock, budgets, isTest, ...line, onRepeated: (tx, runs) => series.repeated(tx, runs) })
+  const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: triesAgain, log })
   const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), log })
-  const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops })
+  const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops, series })
   const addressDoor = new AddressDoor({ store, clock, starts, keys: settings.encryptionKeys, hidesInName, holdsNotKept, secretsOf, mostOf: (area) => mostOfAnEvent(files.isOn(area)) })
   const eventAddresses = new AddressDesk({ store, clock, releases, door: addressDoor, content, keys: settings.encryptionKeys, hasSecretInFile: (area, trigger) => secretsOf(area, trigger).length > 0 })
   /** The settings file can say something else about a schedule or an address than when the program ran last, and a page of another copy at this moment. */
@@ -106,7 +112,8 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     schedules: scheduleDesk,
     addressDoor,
     eventAddresses,
-    repeats: new Repeats({ store, record, releases, content, clock, budgets, isTest, ...line }),
+    repeats,
+    series,
     appAsker,
     appEventDoor: new AppEventDoor({ store, clock, starts, asker: appAsker, read: apps.read, answerTo: apps.answerTo }),
     line,

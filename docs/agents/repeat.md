@@ -11,6 +11,7 @@ It is there when the settings name `flows` in [`features`](runtime.md#new-parts-
 | --- | --- |
 | The step that failed, once more, in the same run | [Let it go again](engine.md#for-the-operator). The run goes on from there |
 | The run again from a step, also one that went well, or with other values, or with the release of today | Repeat it. The old run stays as it is, and both name each other |
+| That a run which failed is tried again by itself, after a pause | [Say it for its start](tries.md) |
 | All of it, as if it had come in new | Start a new run with the same input ([starts](starts.md)). It is other work, with other bookings |
 
 ## In the Console
