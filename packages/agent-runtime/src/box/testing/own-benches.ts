@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import type { BenchImage, BoxCall, BoxLimits } from '../../contracts/index.ts'
 import { BenchKeeper } from '../benches.ts'
 import type { BoxKeeper } from '../keeper.ts'
-import type { PackageFetch } from '../packages.ts'
+import type { SourceFetch } from '../packages.ts'
 import { SiteLines, type SitesOptions } from '../sites.ts'
 
 const DRIVER = join(import.meta.dir, '../../../../../infra/agent-runtime/workbench/bench.py')
@@ -89,7 +89,7 @@ export interface OwnBenches {
 
 export interface OwnBenchesOptions {
   /** The mirror. Without it, none answers. */
-  fetch?: PackageFetch
+  fetch?: SourceFetch
   sites?: Partial<SitesOptions>
   images?: Partial<Record<BenchImage, string>>
   limits?: BoxLimits
