@@ -31,6 +31,14 @@ import './list-view.css'
 
 /** A longer list draws only the lines in view. */
 const DRAWN_AT_ONCE = 150
+/** Lines drawn above and below those in view. */
+const BESIDE = 14
+/**
+ * Other lines than before, after a fold or when the list opens: those in view are drawn first with so many beside them, and the rest this
+ * long after. Drawing all of them made a press on a heading nearly twice as slow.
+ */
+const BESIDE_FIRST = 3
+const REST_AFTER_MS = 100
 /** Room that the title keeps beside the fields. */
 const TITLE_ROOM = 300
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -324,7 +332,23 @@ export function ListView(props: ListViewProps) {
   const heightOf = (index: number) => {
     const line = lines[index]!
     const isApart = index > 0 && (line.kind === 'group' || line.kind === 'finished')
-    return ((isApart ? 12 : 0) + (isNarrow && line.kind === 'item' && fields.length > 0 ? 62 : 37)) * letters
+    // as `list-view.css` makes them: a line that turns out higher or lower moves all lines below it, and the browser lays the list out twice
+    const height = line.kind === 'item' ? (isNarrow && fields.length > 0 ? 79 : 36) : line.kind === 'group' || line.kind === 'finished' ? 38 : 37
+    return ((isApart ? 12 : 0) + height) * letters
+  }
+  // What stood there before stays: a colleague's change of one item must not take lines away and draw them again
+  const [drawnFully, setDrawnFully] = useState<readonly ListLine[] | null>(null)
+  const isFull = drawnFully === lines
+  const drawnBefore = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (!isLong || isFull) return
+    const timer = setTimeout(() => setDrawnFully(lines), REST_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [isLong, isFull, lines])
+  const inReach = (range: Range): number[] => {
+    const all = defaultRangeExtractor(range)
+    if (isFull) return all
+    return all.filter((n) => (n >= range.startIndex - BESIDE_FIRST && n <= range.endIndex + BESIDE_FIRST) || drawnBefore.current.has(lines[n]!.id))
   }
   const window_ = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: lines.length,
@@ -332,13 +356,17 @@ export function ListView(props: ListViewProps) {
     getScrollElement: page.scroller,
     estimateSize: heightOf,
     getItemKey: (index) => lines[index]!.id,
-    overscan: 14,
+    overscan: BESIDE,
     scrollMargin: page.margin,
     initialRect: page.atFirst,
     // The line with the Tab stop, and the one where somebody writes, are drawn also when they are out of sight
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(lines.length) : withRow(withRow(defaultRangeExtractor(range), at), newAt)), [isPrinting, lines.length, at, newAt]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `inReach` is made of `isFull` and `lines`
+    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(lines.length) : withRow(withRow(inReach(range), at), newAt)), [isPrinting, isFull, lines, at, newAt]),
   })
   page.window.current = window_
+  useEffect(() => {
+    drawnBefore.current = new Set(window_.getVirtualItems().map(({ key }) => String(key)))
+  })
 
   // The item beside the list: a press on a row never moves the rows; J and K, and a link to an item, bring its row into sight
   const { shown } = props

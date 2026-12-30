@@ -182,6 +182,46 @@ describe('reading', () => {
     ])
   })
 
+  test('the counts By phase that the page asked for before it was drawn are taken by the first read, once', async () => {
+    const ahead = { groupBy: 'phase', total: 1, truncated: false, groups: [{ value: 'p-1', name: 'Alpha', count: 1 }] }
+    const later = { ...ahead, total: 2, groups: [{ value: 'p-1', name: 'Alpha', count: 2 }] }
+    let asked = 0
+    const make = (answer: () => Promise<unknown> | null) => {
+      const fake = fakeClient((c) => (c.id === 'specs.workItems.groups' ? later : { items: [item(1, { phaseId: 'p-1' })], nextCursor: null }))
+      return { ...fake, store: new TableStore(fake.client, { orgId: ORG, projectId: PROJECT }, { phaseGroups: () => (asked++, answer() as never) }) }
+    }
+    const byPhase: TableQuery = { ...Q, group: 'phase' }
+    const { store, calls } = make(() => Promise.resolve(ahead))
+    store.setQuery(byPhase, new Set())
+    await flush()
+    expect(calls.map((c) => c.id)).toEqual(['specs.workItems.list'])
+    expect(store.getSnapshot()).toMatchObject({ status: 'ready', total: 1 })
+    await store.refresh()
+    expect(calls.map((c) => c.id)).toEqual(['specs.workItems.list', 'specs.workItems.groups', 'specs.workItems.list'])
+    expect(store.getSnapshot().total).toBe(2)
+    expect(asked).toBe(1)
+
+    // it was not asked for, or failed: the first read asks by itself
+    for (const none of [() => null, () => Promise.resolve(null)]) {
+      const other = make(none)
+      other.store.setQuery(byPhase, new Set())
+      await flush()
+      expect(other.calls.map((c) => c.id)).toEqual(['specs.workItems.groups', 'specs.workItems.list'])
+    }
+
+    // a list that opens with a filter, or without phases, has no use for them, nor has what it shows after that
+    const others: TableQuery[] = [{ ...byPhase, filters: { status: ['ready'] } }, { ...Q, group: 'status' }, Q]
+    for (const query of others) {
+      const other = make(() => Promise.resolve(ahead))
+      other.store.setQuery(query, new Set())
+      await flush()
+      other.store.setQuery(byPhase, new Set())
+      await flush()
+      expect(other.calls.at(-2)).toMatchObject({ id: 'specs.workItems.groups', input: { query: { groupBy: 'phase' } } })
+      expect(other.store.getSnapshot().total).toBe(2)
+    }
+  })
+
   test("WI-5: a relative phase filter sends the viewer's time zone with the counts and each page", async () => {
     const tz = viewerTimeZone()
     const { client, calls } = fakeClient((c) => (c.id === 'specs.workItems.groups' ? { groupBy: 'status', total: 1, truncated: false, groups: [{ value: 'ready', name: null, count: 1 }] } : { items: [item(1)], nextCursor: null }))
@@ -598,6 +638,70 @@ describe('WRK-4: to another group of the list', () => {
     expect(keys(store, 'new')).toEqual(['NEX-1'])
     expect(await moving).not.toBeNull()
     expect(await store.regroup('id-unknown', toB, change, change)).toBeNull()
+  })
+
+  test('a list that is opened shows its first group as soon as it is there, and the groups under it together after it', async () => {
+    const groups = { groupBy: 'phase', total: 123, truncated: false, groups: [{ value: 'p-1', name: 'Alpha', count: 60 }, { value: 'p-2', name: 'Beta', count: 1 }, { value: 'p-3', name: 'Gamma', count: 2 }, { value: 'p-4', name: 'Delta', count: 60 }] }
+    const open = async (rows = 40) => {
+      const answers = new Map<string, { resolve(page: unknown): void; reject(error: unknown): void }>()
+      const fake = fakeClient((c) => (c.id === 'specs.workItems.groups' ? groups : new Promise((resolve, reject) => answers.set(String((c.input as { query: { phase: string[] } }).query.phase), { resolve, reject }))))
+      const store = new TableStore(fake.client, { orgId: ORG, projectId: PROJECT })
+      store.readingOrder = (sections) => [...sections]
+      store.setQuery({ ...Q, group: 'phase' }, new Set(['p-4']))
+      await flush()
+      expect([...answers.keys()]).toEqual(['p-1', 'p-2', 'p-3'])
+      const first = () => answers.get('p-1')!.resolve({ items: Array.from({ length: rows }, (_, i) => item(i + 1, { phaseId: 'p-1' })), nextCursor: 'more' })
+      return { ...fake, store, answers, first }
+    }
+    const state = (store: TableStore) => store.getSnapshot().sections.map((s) => [s.value, s.items.length, s.status, s.collapsed])
+
+    const a = await open()
+    expect(a.store.getSnapshot().status).toBe('loading')
+    a.first()
+    await flush()
+    expect(a.store.getSnapshot()).toMatchObject({ status: 'ready', total: 123 })
+    expect(state(a.store)).toEqual([['p-1', 40, 'idle', false], ['p-2', 0, 'loading', false], ['p-3', 0, 'loading', false], ['p-4', 0, 'idle', true]])
+    // nobody asks a second time for a group that is on its way, and what a person folds meanwhile stays folded
+    void a.store.loadMore('p-2')
+    a.store.setQuery({ ...Q, group: 'phase' }, new Set(['p-4', 'p-3']))
+    a.answers.get('p-2')!.resolve({ items: [item(100, { phaseId: 'p-2' })], nextCursor: null })
+    await flush()
+    expect(state(a.store)[1]).toEqual(['p-2', 0, 'loading', false])
+    a.answers.get('p-3')!.resolve({ items: [item(101, { phaseId: 'p-3' }), item(102, { phaseId: 'p-3' })], nextCursor: null })
+    await flush()
+    expect(state(a.store)).toEqual([['p-1', 40, 'idle', false], ['p-2', 1, 'idle', false], ['p-3', 2, 'idle', true], ['p-4', 0, 'idle', true]])
+    expect(a.calls.filter((c) => c.id === 'specs.workItems.list')).toHaveLength(3)
+
+    // a group that fails says so in its own place and can be asked for again; the rest of the list stays
+    const b = await open()
+    b.first()
+    b.answers.get('p-2')!.reject(err(503, 'internal_error'))
+    b.answers.get('p-3')!.resolve({ items: [item(101, { phaseId: 'p-3' })], nextCursor: null })
+    await flush()
+    expect(state(b.store).slice(0, 3)).toEqual([['p-1', 40, 'idle', false], ['p-2', 0, 'error', false], ['p-3', 1, 'idle', false]])
+    void b.store.loadMore('p-2')
+    b.answers.get('p-2')!.resolve({ items: [item(100, { phaseId: 'p-2' })], nextCursor: null })
+    await flush()
+    expect(state(b.store)[1]).toEqual(['p-2', 1, 'idle', false])
+
+    // a first group that leaves room in the window waits for the ones under it: nothing moves under a person's hand
+    const c = await open(3)
+    c.first()
+    await flush()
+    expect(c.store.getSnapshot().status).toBe('loading')
+    for (const p of ['p-2', 'p-3']) c.answers.get(p)!.resolve({ items: [item(100, { phaseId: p })], nextCursor: null })
+    await flush()
+    expect(c.store.getSnapshot().status).toBe('ready')
+
+    // another query meanwhile: the answers of the one before are thrown away
+    const d = await open()
+    d.first()
+    await flush()
+    d.store.setQuery({ ...Q, group: 'phase', filters: { status: ['ready'] } }, new Set())
+    d.answers.get('p-2')!.resolve({ items: [item(100, { phaseId: 'p-2' })], nextCursor: null })
+    d.answers.get('p-3')!.reject(err(503, 'internal_error'))
+    await flush()
+    expect(d.store.getSnapshot()).toMatchObject({ status: 'loading', error: null, sections: [] })
   })
 
   test('the first rows are read in the order that the list gives', async () => {

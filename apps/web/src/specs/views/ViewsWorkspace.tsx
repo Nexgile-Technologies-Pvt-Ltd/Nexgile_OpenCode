@@ -30,6 +30,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
+import { takeAhead } from '../../shell/read-ahead'
 import { currentPath, navigateShell, onEveryMove } from '../../shell/router'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -118,7 +119,8 @@ export interface ViewsStores {
 export function storesFor(client: TableClient, scope: { orgId: string; projectId: string | null }, kind: ViewKind): ViewsStores {
   if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS, keepsPlace: false }), unscheduled: null }
   if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true, keepsPlace: false }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE, keepsPlace: false }) }
-  return { main: new TableStore(client, scope), unscheduled: null }
+  const { projectId } = scope
+  return { main: new TableStore(client, scope, projectId ? { phaseGroups: () => takeAhead(client, 'phaseGroups', projectId) } : {}), unscheduled: null }
 }
 
 /** The tab and the heading of each kind of view. */
