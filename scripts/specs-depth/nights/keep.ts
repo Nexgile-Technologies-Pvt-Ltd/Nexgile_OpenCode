@@ -26,7 +26,7 @@ const NightNumber = Value.extend({
   unit: z.enum(['count', 'average', 'share', 'usd', 'minutes']),
   why: z.string().optional(),
   target: z.object({ words: z.string(), met: z.boolean().nullable() }).nullable(),
-  parts: z.array(Value.extend({ run: z.string() })),
+  parts: z.array(Value.extend({ run: z.string(), spread: z.number().optional() })),
   kinds: z.record(z.string(), z.number()).optional(),
 })
 const Shape = z.object({

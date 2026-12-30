@@ -317,7 +317,8 @@ async function keepReading(w: World, points: MeetingPoints, ms: number, begun: n
   return why
 }
 
-const SUGGESTED_AT_ONCE = 100
+/** Each point is written into a page of its own, so many together do not end before a request does on a busy machine */
+const SUGGESTED_AT_ONCE = 10
 
 async function takeMeeting(w: World): Promise<void> {
   const { params } = await meetingOf(w)
