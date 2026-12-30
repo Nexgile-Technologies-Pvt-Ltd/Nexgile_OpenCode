@@ -358,7 +358,7 @@ export function createTalk(base: GraphBase): Area {
       } },
       ...['/chats/{chat}/messages', MINE].map(at => ({ on: `GET ${at}`, person: READS.chat, app: ofApp(READS.chat), run: ofChat })),
       { on: 'POST /chats/{chat}/messages', person: SEND.chat, app: null, run: c => write(c, chatOf(c), null) },
-      { on: 'POST /search/query', person: ['Chat.Read', 'Chat.ReadWrite'], app: null, run(c) {
+      { on: 'POST /search/query', when: body => body.includes('"chatMessage"'), person: ['Chat.Read', 'Chat.ReadWrite'], app: null, run(c) {
         // the search asks for both rights of the two kinds of messages
         if (!c.permissions.includes('ChannelMessage.Read.All')) throw failure(403, 'Forbidden', "Access to ChatMessage in Graph API requires the following permissions: Chat.Read or Chat.ReadWrite, ChannelMessage.Read.All.")
         return search(c)

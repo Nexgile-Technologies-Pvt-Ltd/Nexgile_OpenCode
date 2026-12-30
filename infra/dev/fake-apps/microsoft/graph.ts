@@ -76,6 +76,8 @@ export interface Route {
   app: readonly string[] | null
   /** What is needed on top when the mailbox is not the one of the person who is signed in. */
   shared?: readonly string[]
+  /** Two areas share one address, and the body says for which of them it is. */
+  when?(body: string): boolean
   run(c: GraphCall): Answer | Promise<Answer>
 }
 export interface Area {
@@ -191,6 +193,7 @@ export function createGraph(around: Around, entra: Entra, files: FileHost, creat
             other = true
             continue
           }
+          if (route.when && !route.when(new TextDecoder().decode(call.body))) continue
           const needs = person ? route.person : route.app
           if (needs === null) throw person ? DENIED[area.speaks]([], scopes) : new GraphError(403, 'Forbidden', 'This API is not supported with application permissions.')
           const foreign = person !== null && own !== undefined && own.person?.key !== person.key

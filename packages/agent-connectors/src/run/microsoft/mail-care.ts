@@ -239,53 +239,60 @@ const saveFiles: AppFunction = async (parts) => {
 
 const DAY = 24 * 60 * 60_000
 const USUAL_DAYS = 7
-const CHANGES = 200
 /** "The delta query returns only up to 5,000 messages": https://learn.microsoft.com/en-us/graph/delta-query-messages */
-const MOST_PAGES = 30
+const [CHANGES, MOST_PAGES] = [200, 30]
+/** So many mails fit into one answer to an agent. The mark leads to the others. */
+const TOLD = 60
 /** A header stands only once, so this has to name the numbers that stay as well. */
-const PAGES = { Prefer: `IdType="ImmutableId", odata.maxpagesize=${CHANGES}` }
+const pagesOf = (size: number): Record<string, string> => ({ Prefer: `IdType="ImmutableId", odata.maxpagesize=${size}` })
 interface Changed extends Mail { '@removed'?: { reason?: string } }
 interface Changes { value: Changed[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: string }
 
-/** `mark`: the time of the look, and the place in the list of changes that Outlook has given for it. */
+/** `mark`: the time of the look, and the place in the list of changes that Outlook has given for it. With a second time there are more changes from the same look. */
+const MARK = /^([\da-z]{6,12})(?:-([\da-z]{6,12}))?\.(\S+)$/
 const mailChanges: AppFunction = async (parts) => {
-  const { input, now, limit } = parts
+  const { input, now } = parts
   const box = boxOf(input)
   const values = { ...box.values, folder: isText(input.folder) ? await folderNamed(parts, box, input.folder) : 'inbox' }
   const path = `${box.path}/mailFolders/{folder}/messages/delta`
-  const [, before, token] = isText(input.mark) ? (/^([0-9a-z]{6,12})\.(\S+)$/.exec(input.mark.trim()) ?? []) : []
-  if (isText(input.mark) && token === undefined) throw new BadInput('"mark" is what this action has given in the look before.')
-  const at = now().getTime()
-  const since = isText(input.since) ? timeIn(input.since, 'since') : at - USUAL_DAYS * DAY
-  const all = new Map<string, Changed>()
-  let next: string | undefined
-  let mark: string | null = null
-  for (let page = 0; mark === null; page++) {
-    if (page === MOST_PAGES) throw new BadInput(`More than ${(MOST_PAGES * CHANGES).toLocaleString('en')} mails have moved in this folder. Begin anew without "mark", with a later time in "since".`)
-    const query: Record<string, string> = token === undefined ? { $select: SHOWN, $filter: '${input.filter}' } : { $deltatoken: '${input.token}' }
-    const { status, value } = await parts.ask({ method: 'GET', path: next === undefined ? path : '/', ...(next === undefined && { query }), headers: PAGES }, { ...values, token: token ?? '', filter: `receivedDateTime ge ${instant(since)}` }, { takes: [410], ...(next !== undefined && { link: next }) })
+  const told = isText(input.mark) ? MARK.exec(input.mark.trim()) : null
+  if (isText(input.mark) && told === null) throw new BadInput('"mark" is what this action has given in the look before.')
+  const page = async (query: Record<string, string>, more: JsonObject, size: number, next?: string) => {
+    const { status, value } = await parts.ask({ method: 'GET', path: next === undefined ? path : '/', ...(next === undefined && { query }), headers: pagesOf(size) }, { ...values, ...more }, { takes: [410], ...(next !== undefined && { link: next }) })
     if (status === 410) throw new BadInput('This mark is too old, and Outlook does not know any more what has changed since. Begin anew without it.')
-    const { value: its, '@odata.nextLink': more, '@odata.deltaLink': end } = value as unknown as Changes
+    const { value: its, '@odata.nextLink': rest, '@odata.deltaLink': end } = value as unknown as Changes
     if (!Array.isArray(its)) throw new TypeError('These are no mails.')
-    for (const one of its) all.set(one.id, one)
-    const last = end === undefined ? null : new URL(end).searchParams.get('$deltatoken')
-    if (last === null && more === undefined) throw new TypeError('Outlook did not say where the changes end.')
-    mark = last === null ? null : `${at.toString(36)}.${last}`
-    next = more
+    const token = end === undefined ? null : new URL(end).searchParams.get('$deltatoken')
+    if (token === null && rest === undefined) throw new TypeError('Outlook did not say where the changes end.')
+    return { its, rest, token }
   }
-  if (before === undefined) {
-    parts.note(`This was the first look, so it tells only the "mark". The next one with it says what has changed among the mails since ${instant(since)}.`)
+  const at = now().getTime().toString(36)
+  if (told === null) {
+    const since = instant(isText(input.since) ? timeIn(input.since, 'since') : now().getTime() - USUAL_DAYS * DAY)
+    let [next, mark]: [string | undefined, string | null] = [undefined, null]
+    for (let count = 0; mark === null; count++) {
+      if (count === MOST_PAGES) throw new BadInput(`This folder has more than ${(MOST_PAGES * CHANGES).toLocaleString('en')} mails since then. Say a later time in "since".`)
+      const { rest, token }: { rest?: string; token: string | null } = await page({ $select: SHOWN, $filter: '${input.filter}' }, { filter: `receivedDateTime ge ${since}` }, CHANGES, next)
+      next = rest
+      mark = token === null ? null : `${at}.${token}`
+    }
+    parts.note(`This was the first look, so it tells only the "mark". The next one with it says what has changed among the mails since ${since}.`)
     return { mark, mails: [], more: false }
   }
-  const looked = Number.parseInt(before, 36)
+  const [, before, begun, place] = told
+  const { its, rest, token } = await page(begun === undefined ? { $deltatoken: '${input.token}' } : { $skiptoken: '${input.token}' }, { token: place! }, TOLD)
   const mails: JsonObject[] = []
-  for (const one of [...all.values()].slice(0, limit)) {
+  // the last word about a mail counts
+  for (const one of new Map(its.map((each) => [each.id, each])).values()) {
     // for some changes only the number comes
     const mail = one['@removed'] !== undefined ? null : one.receivedDateTime !== undefined && one.toRecipients !== undefined ? one : await mailAt(parts, box, one.id)
-    mails.push(mail === null ? { mail: one.id, what: 'gone', about: null } : { what: Date.parse(mail.receivedDateTime!) >= looked ? 'new' : 'changed', ...shown(mail) })
+    mails.push(mail === null ? { mail: one.id, what: 'gone', about: null } : { what: Date.parse(mail.receivedDateTime!) >= Number.parseInt(before!, 36) ? 'new' : 'changed', ...shown(mail) })
   }
-  if (all.size > limit) parts.note(`${all.size} mails have changed, and these are ${limit} of them. Look through the folder with "find-mails" for the others.`)
-  return { mark, mails, more: all.size > limit }
+  if (token !== null) return { mark: `${begun ?? at}.${token}`, mails, more: false }
+  const further = new URL(rest!).searchParams.get('$skiptoken')
+  if (further === null) throw new TypeError('Outlook did not say where the changes go on.')
+  parts.note('More has changed. The next look with this "mark" tells it.')
+  return { mark: `${before}-${begun ?? at}.${further}`, mails, more: true }
 }
 const mailAt = async (parts: Asks, box: Box, mail: string): Promise<Mail | null> => {
   const { status, value } = await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: SHOWN } }, { ...box.values, mail }, { takes: [404] })

@@ -6,7 +6,7 @@
  * It takes another token than Graph (`own_tokens` in the description), and it lies below the address of each site. So a site is named here by its path,
  * such as "/sites/finance", and the number of a list and of an entry is the same as in Graph.
  */
-import { BadInput } from '../../calls/fill.ts'
+import { BadInput, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
 import { type Asks, type Query, valuesFor } from '../asking.ts'
@@ -17,17 +17,27 @@ interface Asked { values?: JsonObject; query?: Query; body?: Json; headers?: Rec
 /** Changes only what is named: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/complete-basic-operations-using-sharepoint-rest-endpoints */
 export const MERGE = { 'X-HTTP-Method': 'MERGE', 'IF-MATCH': '*' } as const
 
+/** SharePoint says 500 to an order that it understands and refuses, and names what it has thrown: "-2130575342, Microsoft.SharePoint.SPException". */
+const saidNo = (value: Json | undefined): NotDone | NotYet => {
+  const { code = '', message } = ((value as JsonObject | null | undefined)?.['odata.error'] ?? {}) as { code?: string; message?: { value?: string } }
+  if (/Exception$/.test(code) && !/Timeout/i.test(code)) return new NotDone(message?.value?.replace(/\s+/g, ' ').trim() || 'SharePoint does not say why.')
+  return new NotYet('SharePoint had a fault of its own (HTTP 500), so nobody knows whether this was done.')
+}
+
 /** One request below a site. `path`: "/_api/web/lists(guid'{list}')". What stands in brackets are values. */
-export function atSite(parts: Asks, method: AppRequest['method'], site: string, path: string, { values = {}, query = {}, body, headers, how }: Asked = {}): Promise<AskedAnswer> {
+export async function atSite(parts: Asks, method: AppRequest['method'], site: string, path: string, { values = {}, query = {}, body, headers, how }: Asked = {}): Promise<AskedAnswer> {
   const steps = site.split('/').filter((step) => step !== '')
   const asked = valuesFor(query)
   // it says how it is written, and a type of ours in front of it would say less
   const bytes = body === undefined ? undefined : { data: new TextEncoder().encode(JSON.stringify(body)), type: PLAIN }
-  return parts.ask(
+  const isChange = method !== 'GET'
+  const answer = await parts.ask(
     { method, at: 'sites', path: `${steps.map((_, at) => `/{site_${at}}`).join('')}${path}`, query: asked.places, headers: { Accept: PLAIN, ...headers } },
     { ...Object.fromEntries(steps.map((step, at) => [`site_${at}`, step])), ...values, ...asked.values },
-    { ...how, ...(bytes && { bytes }) },
+    { ...how, ...(bytes && { bytes }), ...(isChange && { takes: [...(how?.takes ?? []), 500] }) },
   )
+  if (isChange && answer.status === 500 && !how?.takes?.includes(500)) throw saidNo(answer.value)
+  return answer
 }
 export async function readAt<Read>(parts: Asks, site: string, path: string, asked: Omit<Asked, 'body'> = {}): Promise<Read> {
   return (await atSite(parts, 'GET', site, path, asked)).value as unknown as Read

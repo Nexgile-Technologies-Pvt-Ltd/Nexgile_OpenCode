@@ -87,7 +87,7 @@ export function createSearch(base: GraphBase, files: FilesArea, lists: ListsArea
     speaks: 'files',
     limit: () => files.pay(2),
     routes: [
-      { on: 'POST /search/query', person: EVERY_FILE, app: EVERY_FILE, run(c) {
+      { on: 'POST /search/query', when: body => !body.includes('"chatMessage"'), person: EVERY_FILE, app: EVERY_FILE, run(c) {
         const { requests } = c.body
         if (!Array.isArray(requests) || requests.length !== 1 || !isRecord(requests[0])) throw wrong("'requests' has one request.")
         const { entityTypes, query, from = 0, size = 25, sortProperties } = requests[0] as Record<string, unknown>

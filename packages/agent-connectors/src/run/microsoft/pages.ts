@@ -317,7 +317,7 @@ const changePage: AppFunction = async (parts) => {
 /** Whoever edits a page has it checked out, and the page says who that is. */
 async function busy(parts: FunctionParts, site: string, page: string, then: string): Promise<BadInput> {
   const { publishingState: { level, checkedOutBy } = {} } = (await got(parts, PAGE, { values: { site, page }, query: { $select: FACTS } })) as unknown as Page
-  return new BadInput(`${(level === 'checkout' ? nameOfWho(checkedOutBy) : null) ?? 'Somebody'} is working on this page at the moment, ${then}`)
+  return new BadInput(`This page is being worked on by ${(level === 'checkout' ? nameOfWho(checkedOutBy) : null) ?? 'somebody'} at the moment, ${then}`)
 }
 async function written(parts: FunctionParts, site: string, page: string, change: JsonObject): Promise<Page> {
   const { status, value } = await sent(parts, 'PATCH', PAGE, { values: { site, page }, body: { '@odata.type': TYPE, ...change }, how: { takes: [423] } })

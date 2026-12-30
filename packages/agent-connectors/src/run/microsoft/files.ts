@@ -344,7 +344,7 @@ export async function whyLocked(parts: Asker, input: JsonObject, item: Named, an
   if (its?.publication?.level === 'checkout') {
     const by = its.publication.checkedOutBy
     if (await isOurs(parts, by)) return new BadInput(`This account has "${name}" checked out. Check it in first with "check-in-file".`)
-    return new BadInput(`${nameOfWho(by) ?? 'Somebody'} has "${name}" checked out, and nobody else can change it as long. Ask them to check it in.`)
+    return new BadInput(`"${name}" is checked out by ${nameOfWho(by) ?? 'somebody'}, and nobody else can change it as long. Ask them to check it in.`)
   }
   const kept = await keptBy(parts, input, item)
   if (kept) return kept
