@@ -133,9 +133,9 @@ describe('what the Runtimes tell', () => {
     await tells(shy, [{ id: 'finance' }], ['proofs'])
     const { areas } = await seen()
     expect(areas).toEqual([
-      { runtime: { id: late.id, name: 'Late', console: null }, area: 'finance', number: null, proofs: null, why: 'not_told' },
-      { runtime: { id: plant.id, name: 'Plant', console: 'https://plant.example.com' }, area: 'finance', number: 1, why: null, proofs: { at: iso(), events: [{ ...events[0]!, first: '2026-12-01T07:00:00.000Z' }], deletedRuns: 3, keepsDays: 400, list } },
-      { runtime: { id: shy.id, name: 'Shy', console: null }, area: 'finance', number: 1, proofs: null, why: 'kept_back' },
+      { runtime: { id: late.id, name: 'Late', console: null }, area: 'finance', number: null, proofs: null, why: 'not_told', facts: null, takesRules: false, silentSince: null },
+      { runtime: { id: plant.id, name: 'Plant', console: 'https://plant.example.com' }, area: 'finance', number: 1, why: null, facts: null, takesRules: true, silentSince: null, proofs: { at: iso(), events: [{ ...events[0]!, first: '2026-12-01T07:00:00.000Z' }], deletedRuns: 3, keepsDays: 400, list } },
+      { runtime: { id: shy.id, name: 'Shy', console: null }, area: 'finance', number: 1, proofs: null, why: 'kept_back', facts: null, takesRules: true, silentSince: null },
     ])
     // what was told is gone when the Runtime keeps it back from now on
     await tells(plant, [{ id: 'finance' }], ['proofs'])
@@ -170,7 +170,7 @@ describe('the report for an auditor', () => {
     const made = await report('gdpr')
     const [olivia, adam] = (await Promise.all([A.owner, A.admin].map(async (who) => (await s.r.m.w.t.admin`select display_name as name from users where id = ${who.userId}`)[0]!.name as string))) as [string, string]
     expect(made.set).toMatchObject({ id: 'gdpr', title: 'GDPR', law: 'Regulation (EU) 2016/679', edition: 1, lawyer: null, since: { number: 2, by: olivia, at: second, or_earlier: false } })
-    expect(made.counts).toEqual({ kept: 9, not_kept: 0, needs_answer: 0, not_ours: 0, not_known: 0 })
+    expect(made.counts).toEqual({ kept: 9, not_kept: 0, needs_answer: 0, old: 0, not_ours: 0, not_known: 0 })
     expect(made.versions.map(({ number, approved_by, written_by, reason, approved_words }) => [number, approved_by, written_by, reason, approved_words])).toEqual([
       [3, olivia, [adam], 'Why somebody presses ask.', 'Why somebody presses approve.'], [2, olivia, [adam], 'Why somebody presses ask.', 'Why somebody presses approve.'],
     ])
@@ -198,7 +198,7 @@ describe('the report for an auditor', () => {
     const [plant, shy] = [await s.runtime('Plant'), await s.runtime('Shy')]
     await plant.ask()
     const first = await report('eu-ai-act')
-    expect(ruleOf(first, 'keep-log')).toMatchObject({ state: 'not_known', why: 'Nobody knows yet for how long the record stays in: Plant, finance.', since: null })
+    expect(ruleOf(first, 'keep-log')).toMatchObject({ state: 'not_known', why: 'Nobody has told how it stands in: Plant, finance.', since: null })
     await tells(plant, [{ id: 'finance', proofs: proofs({ keepsDays: 30, deletedRuns: 5 }) }])
     await shy.ask()
     await tells(shy, [{ id: 'finance' }], ['proofs'])
@@ -216,7 +216,7 @@ describe('the report for an auditor', () => {
     // the page works it out with the same code from what the other route says
     const { areas, projects } = await seen()
     const rules = written(await s.page())
-    for (const rule of findLawSet('eu-ai-act').rules) expect([rule.id, stateOfRule(rule, withSets(rules), rules.sets!['eu-ai-act']!.answers, seenOutside({ areas, projects }))]).toEqual([rule.id, ruleOf(made, rule.id).state])
+    for (const rule of findLawSet('eu-ai-act').rules) expect([rule.id, stateOfRule(rule, withSets(rules), rules.sets!['eu-ai-act']!.answers, seenOutside({ now: iso(), areas, projects }))]).toEqual([rule.id, ruleOf(made, rule.id).state])
   })
 
   test('since when: a rule that was not kept for one version begins again', async () => {

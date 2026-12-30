@@ -63,7 +63,7 @@ describe('a row', () => {
   test('open, and this installation has no place for it: no switch, and it says why', () => {
     const shown = row(part('hst', { lacks: 'place' }))
     expect(shown).not.toMatch(/data-part-(switch|ask)/)
-    expect(words(shown)).toContain('This installation has no place where trials run.')
+    expect(words(shown)).toContain('This installation has no place where Runtimes of ours run.')
   })
   test('whoever is no Owner and no Admin sees the same without a button', () => {
     for (const [now, last] of [[part('cnx'), 'Off'], [part('cnx', { isOn: true }), 'On'], [part('cnx', { standing: 'closed' }), 'Not open yet']] as const) {
@@ -100,7 +100,7 @@ describe('the words', () => {
     expect(said(refused('turned', part('cnx', { number: 2, turned: turned(false) })))).toStartWith('Olivia Owner turned it off meanwhile:')
     expect(said(refused('closed', part('cnx', { standing: 'closed' })))).toContain('not open for your organisation any more')
     expect(said(refused('open_already', part('cnx')))).toContain('open for your organisation already')
-    expect(said(refused('no_place', part('hst', { lacks: 'place' })))).toContain('no place where trials run')
+    expect(said(refused('no_place', part('hst', { lacks: 'place' })))).toContain('no place where Runtimes of ours run')
     // what this page does not know goes the way of every other error
     expect(refusalOf(refused('something_new', part('cnx')))).toBeNull()
     expect(said(refused('something_new', part('cnx')))).toMatch(/^studio\.errors\.|^web\./)

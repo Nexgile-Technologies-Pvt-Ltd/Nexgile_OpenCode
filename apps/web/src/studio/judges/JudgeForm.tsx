@@ -11,9 +11,11 @@ import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
 import { FieldForm } from '../form/FieldForm'
-import { problemsOf, withLines, withScale, type Draft, type Example } from './fields'
+import { badScaleOf, problemsOf, withLines, withScale, withSeverity, type Draft, type Example } from './fields'
 import { Lines } from './Lines'
 import { FIELD, LABEL, Labelled, saidOf } from './parts'
+import { severityProblem } from './severity-fields'
+import { SeverityInput } from './SeverityInput'
 import { goodFromWords, kindOfScale, resultWords } from './words'
 
 export interface JudgeFormProps {
@@ -46,6 +48,7 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
     if (isSent && found.size > 0) root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- at the press, and not while the person repairs it
   }, [isSent, refused])
+  const bad = badScaleOf(draft)
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-4" data-judge-form={draft.check ? 'program' : 'model'}>
       <TextField
@@ -59,6 +62,13 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
       {draft.check
         ? <Program check={draft.check} disabled={disabled} problemAt={(path) => problemAt(path.join('.')) ?? null} onChange={(check) => onChange({ ...draft, check })} />
         : <Model id={id} draft={draft} disabled={disabled} roles={roles} problemAt={problemAt} onChange={onChange} />}
+      <div className="flex min-w-0 flex-col gap-1">
+        <p aria-hidden="true" className={LABEL}>{t('studio.judges.severity.title')}</p>
+        <SeverityInput
+          id={`${id}-severity`} title={draft.title} scale={bad} value={draft.severity} mayBeUnsaid disabled={disabled} problem={(draft.severity && severityProblem(t, draft.severity, bad)) ?? refused.get('severity')}
+          onChange={(severity) => { const { severity: _, ...rest } = draft; onChange(severity ? { ...rest, severity } : rest) }}
+        />
+      </div>
     </div>
   )
 }
@@ -95,7 +105,7 @@ function Model({ id, draft, disabled, roles, problemAt, onChange }: { id: string
               onChange={(event) => { const { good_from: _, ...rest } = draft; onChange(event.target.value === '' ? rest : { ...rest, good_from: Math.trunc(event.target.valueAsNumber) }) }}
             />
           ) : (
-            <select {...saidOf(`${id}-good`, false, problem.goodFrom)} value={goodFrom} disabled={disabled || kind === 'yes_no'} onChange={(event) => onChange({ ...draft, good_from: Number(event.target.value) })} className={`${FIELD} select-long-label h-9 w-full truncate`} data-judge-good-from="">
+            <select {...saidOf(`${id}-good`, false, problem.goodFrom)} value={goodFrom} disabled={disabled || kind === 'yes_no'} onChange={(event) => onChange(withSeverity({ ...draft, good_from: Number(event.target.value) }))} className={`${FIELD} select-long-label h-9 w-full truncate`} data-judge-good-from="">
               {range(least + 1, most).map((from) => <option key={from} value={from}>{goodFromWords(t, countsOf(scale, from))}</option>)}
             </select>
           )}

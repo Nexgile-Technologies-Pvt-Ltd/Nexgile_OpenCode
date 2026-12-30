@@ -234,7 +234,7 @@ test('few runs, none before, and a time without a beginning: the card says so an
   // days that are still to come
   await page.goto(`${bench.address}/areas/voltmeter/runs?from=2031-01-01&to=2031-01-07`)
   await expect.poll(() => heard(page, 'runs')).toBe('Runs: 0')
-  await expect(cards(page).getByText(/^A change needs a time that has begun/)).toBeVisible()
+  await expect(cards(page).getByText(/A change needs a time that has begun/)).toBeVisible()
   await expect(cards(page)).not.toContainText('NaN')
   await expectAccessible(page)
 })

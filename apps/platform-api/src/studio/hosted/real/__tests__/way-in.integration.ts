@@ -177,14 +177,14 @@ describe('when Studio is away', () => {
 })
 
 describe('the list for the gateway', () => {
-  const LIST = 'http://localhost/studio-hosted/allowed'
+  const LIST = 'http://localhost/api/studio-hosted/allowed'
   const keyOf = () => [...all.host.sandboxes.values()][0]!.request.env.NEXGILE_EGRESS_LIST_KEY!
   const ask = (key: string | null, init: RequestInit & { ip?: string } = {}) => all.front(LIST, { headers: key === null ? {} : { authorization: `Bearer ${key}` }, ...init })!
 
   test('is what the page says, and follows it', async () => {
     const { env } = [...all.host.sandboxes.values()][0]!.request
     expect(env).toMatchObject({ NEXGILE_EGRESS_BROWSE_MODE: 'allowlist', NEXGILE_EGRESS_ONLY_LISTED: '1' })
-    expect(new URL(env.NEXGILE_EGRESS_LIST_URL!).pathname).toBe('/studio-hosted/allowed')
+    expect(new URL(env.NEXGILE_EGRESS_LIST_URL!).pathname).toBe('/api/studio-hosted/allowed')
     const said = async () => (await (await ask(keyOf())).json()) as { allow: string[] }
     const first = await said()
     const { hosted } = await all.look()

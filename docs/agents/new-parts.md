@@ -21,7 +21,7 @@ Administrators do it on the page **New parts** in the Console, the last one unde
 | "Waits for a second administrator" | `twoPeople: [parts]`, or a rule that would become looser: somebody else agrees or refuses on the same page |
 | Whoever writes to the bot of a channel hears that it is switched off | `channels` or `chat` is off. Each place hears it once an hour at the most |
 
-A program can do the same: `GET /api/v1/areas/<area>/new-parts` lists the parts and `POST` turns them, for people who administer the area and never for a key ([the API](runtime-openapi.json)). In an older Runtime there is no such page, and only `features` in the settings file turns a part on.
+A program can do the same: `GET /api/v1/areas/<area>/new-parts` lists the parts and `POST` turns them, for people who administer the area and never for a key ([the API](runtime-openapi.json)). In an older Runtime there is no such page, and only `features` in the settings file turns a part on. While copies of the old and of the new release run beside each other during an update, a part that somebody turns on answers only where the new release runs. Turn it on when the last old copy is gone.
 
 ## The switches of an area
 
@@ -60,7 +60,7 @@ Studio has 17 groups of new parts, such as **Connect systems**. Nexgile opens a 
 | --- | --- |
 | "These rules hold all the same" | Rules that somebody made with a part hold for everybody also while your organisation has it off: locks, rules of units, projects that only some people see, the approval of skills, the known answers that a release has to know. Otherwise one person could turn a part off to get around them. To change such a rule, turn the part on |
 | "Somebody turned it meanwhile" | Another Owner or Admin was faster. The page shows how it stands now, and nothing of yours was written |
-| No switch, and "This installation has no place where trials run" | **Trial Runtime** needs a service that whoever runs Studio sets up ([trial-runtime-operators.md](trial-runtime-operators.md)) |
+| No switch, and "This installation has no place where Runtimes of ours run" | **Runtimes hosted by us** needs a service that whoever runs Studio sets up ([trial-runtime-operators.md](trial-runtime-operators.md)) |
 | "Works once a Runtime is connected" | Most groups work in a Runtime. [Connect one](connect-studio.md), and turn on the parts of the same work there, on its own page [**New parts**](#turn-a-part-on-and-off) |
 | A group that was on is gone from one day to the next | Nexgile closed it. What you chose is kept, and holds again when it is open |
 
@@ -91,7 +91,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `sbx` | **[Code and computers](sealed-box.md)**. Agents calculate with code and work in a browser of their own, in a closed place that people watch and stop. | A Runtime that is connected with Studio, with the service of the sealed boxes | Real account, 2026-12-29. With a real model of a vendor and real boxes, on made-up sites of ours. |
 | `lib` | **[Library](agents-list.md)**. Find every agent with its owner, share skills and texts between projects, and begin with ready projects of your industry. | Nothing | Real program, 2026-12-29. With the real Studio and the real Runtime. The ready projects work with made-up business systems. |
 | `mem` | **[Memory](memory.md)**. Say what an agent may remember from one case to the next, and what a workflow keeps for its next run. | A Runtime that is connected with Studio | Real program, 2026-12-28. With the real Studio, the real Runtime and its database. |
-| `hst` | **[Trial Runtime](trial-runtime.md)**. Try a release at once on a Runtime that we run for you for a few days, with made-up business systems. | A place where trials run, which we set up | Real program, 2026-12-29. With the real program and its image on one computer. No trial has run at a provider yet. |
+| `hst` | **[Runtimes hosted by us](trial-runtime.md)**. Try a release at once on a Runtime that we run for you for a few days, with made-up business systems. Where we offer it, order one for real work too, which we run in the region that you choose. | A place where they run, which we set up | Real program, 2026-12-29. With the real program and its image on one computer. Neither a trial nor a Runtime for real work has run at a provider yet. |
 <!-- end -->
 
 | Where | What to write |

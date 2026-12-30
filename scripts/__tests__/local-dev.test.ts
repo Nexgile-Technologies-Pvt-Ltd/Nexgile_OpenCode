@@ -321,6 +321,13 @@ describe('what platform-api gets', () => {
     expect(stagingApiEnv({ ...stack, ...trials }, staging, paths)).toEqual(stagingApiEnv(stack, staging, paths))
   })
 
+  test('Hosted Runtimes for real work too, with the settings that the example has', () => {
+    const example = Object.fromEntries(readFileSync(join(ROOT, 'infra', '.env.example'), 'utf8').split('\n').filter((line) => line.startsWith('STUDIO_HOSTED_')).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]))
+    expect(example).toMatchObject({ STUDIO_HOSTED_REAL: 'all', STUDIO_HOSTED_HERE_PROVIDER: 'made-up' })
+    expect(localApiEnv({ ...stack, ...example }, paths)).toMatchObject(example)
+    expect(stagingApiEnv({ ...stack, ...example }, staging, paths)).toEqual(stagingApiEnv(stack, staging, paths))
+  })
+
   test('uses the private SMTP URL file only with the shared staging database', () => {
     const smtpStack = { ...stack, NEXGILE_DEV_SMTP_URL_FILE: join('private', 'smtp-url.txt') }
     const stagingEnv = stagingApiEnv(smtpStack, staging, paths)

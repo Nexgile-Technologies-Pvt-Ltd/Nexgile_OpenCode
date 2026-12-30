@@ -1,7 +1,7 @@
 /** Starts with the real store, releases and content checks on a PostgreSQL of this machine. The engine only notes what it gets, and the test moves the clock. */
 import { SQL } from 'bun'
 import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, StoredPolicies, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, holdsNotKept, StoredPolicies, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { AskedForStart, AskForStart, DurableEngine, EventFound } from '../../contracts/index.ts'
 import { AddressDesk, AddressDoor, type EventAddress, placeOfAddress } from '../../event-addresses/index.ts'
 import { BroughtFiles, type FetchFile, Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
@@ -176,7 +176,7 @@ export class TestArea {
     const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting), answerTo: async (_area, _connection, { question = null }) => question })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     const secretsOf = (_: string, trigger: string) => this.secrets.get(trigger) ?? []
-    const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf, meanings), secretsOf, mostOf: () => this.mostOfAnEvent })
+    const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf, meanings), holdsNotKept: holdsNotKept(policyOf, meanings), secretsOf, mostOf: () => this.mostOfAnEvent })
     const addresses = new AddressDesk({ store, clock, releases, door, content, keys, hasSecretInFile: (_, trigger) => secretsOf(_, trigger).length > 0 })
     return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops }), door, addresses })
   }

@@ -257,7 +257,7 @@ export type StudioTestRun = z.infer<typeof StudioTestRun>
 // ── what a release needs ─────────────────────────────────────────────────────
 
 /** In the order in which a page shows them. `key` is needed for the signature and not for a request. */
-export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'known_answers', 'tests', 'number', 'owners', 'connections', 'second_person', 'key'] as const
+export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'known_answers', 'tests', 'severity', 'number', 'owners', 'connections', 'second_person', 'key'] as const
 export type StudioReleaseNeedCode = (typeof STUDIO_RELEASE_NEEDS)[number]
 
 const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C, more: T) =>
@@ -283,6 +283,11 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   /** The newest test report about these files proves them. */
   need('tests', { reasons: z.array(Reason).max(20) }),
   /**
+   * No judge says that a finding is less bad than the organisation does (EVA-2, docs/agents/judges.md#how-bad-a-finding-is). Only for a package with a judge that says how bad its findings
+   * are, or for which the organisation wrote it: else it is not in the list. `looser`: the titles of those that do. `total`: the judges that were looked at.
+   */
+  need('severity', { looser: z.array(z.string()).max(L.entries), total: Count }),
+  /**
    * The version number of the package is free, and has no word behind it. `lowerThan`: a newer number was published before, which is no
    * mistake. `elsewhere`: what Runtimes have now under this name was released from another project, and this version takes its place there.
    * Two projects may do that, and whoever approves has to know it. `project`: its title, null when the project is deleted. `again`: exactly
@@ -302,9 +307,10 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   need('connections', { refused: z.array(z.string()).max(L.entries), total: Count }),
   /**
    * Somebody may approve it who changed nothing since the last release. `people`: how many there are. `of`: a rule wants somebody of this unit
-   * or below it; null when the reader does not see that unit.
+   * or below it; null when the reader does not see that unit. `lowered`: a finding of these judges is less bad than in the last release, and the agents see people, so it takes somebody who
+   * may write the rules of the organisation too (EVA-2).
    */
-  need('second_person', { people: Count, of: z.string().nullable().optional() }),
+  need('second_person', { people: Count, of: z.string().nullable().optional(), lowered: z.array(z.string()).max(L.entries).optional() }),
   /** The organisation has a key to sign with. */
   need('key', {}),
 ])

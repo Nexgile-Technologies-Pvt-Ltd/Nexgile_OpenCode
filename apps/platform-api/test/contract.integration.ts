@@ -265,6 +265,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.contentRules.runExamples': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.setsSeen': 'src/studio/content-rules/__tests__/sets.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.setReport': 'src/studio/content-rules/__tests__/sets.integration.ts (every answer parsed with its schema)',
+  'studio.contentRules.timeReport': 'src/studio/content-rules/__tests__/period.integration.ts (every answer parsed with its schema)',
+  'studio.contentRules.timeFile': 'src/studio/content-rules/__tests__/period.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.begin': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
   'studio.releases.page': 'src/studio/releases/__tests__/needs.integration.ts (every answer parsed with its schema)',
   'studio.releases.list': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',

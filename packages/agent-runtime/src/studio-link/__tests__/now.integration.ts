@@ -1,7 +1,7 @@
 /** What a Runtime tells of its areas beside the numbers of each day, and what its settings keep back (OBS-5), with a database and a made-up Studio on a clock that only the test moves. */
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { LAW_SETS, PROOFS } from '@nexgile/agent-spec/content-rules'
+import { LAW_SETS, PROOFS, SIGN_IN } from '@nexgile/agent-spec/content-rules'
 import { StudioLinkNow, StudioLinkNumbers, type StudioLinkAreaBudget, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
 import { addAgentCounts, addStudioCounts, addStudioScore, deleteOldAgentDays, deleteOldStudioDays, putReceivers, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -234,6 +234,19 @@ describe('what proves the rules of the ready sets for laws (SAF-8)', () => {
     // what the sets do not ask for is not told
     const asked = new Set(LAW_SETS.find(({ id }) => id === 'hipaa')!.rules.flatMap(({ proof }) => proof.flatMap((word) => [...PROOFS[word]] as string[])))
     for (const { type } of proofsOf()!.events) expect(asked).toContain(type)
+
+    // who signed in stands in no record, so it is counted beside it: only people with a role in the area
+    for (const [id, area] of [['p-in', 'finance'], ['p-out', 'sales']] as const) {
+      await owner`insert into people (id, issuer, subject, name, created_at, last_seen_at) values (${id}, 'x', ${id}, 'Dana Osei', ${new Date('2026-11-01T00:00:00Z')}, ${new Date('2026-12-02T00:00:00Z')})`
+      await owner`insert into area_roles (area_id, person_id, role, source, given_at) values (${area}, ${id}, 'operator', 'hand', ${new Date('2026-11-01T00:00:00Z')})`
+      for (const day of ['2026-12-01', '2026-12-02']) await owner`insert into sign_ins (id, person_id, token_hash, started_at, checked_at, last_seen_at, ends_at) select ${`${id}-${day}`}, ${id}, ${`${id}-${day}`}, t, t, t, t + interval '1 hour' from (select ${new Date(`${day}T08:00:00Z`)}::timestamptz as t) x`
+    }
+    of.sets = [{ id: 'soc2', edition: 1 }]
+    await pass(5 * MINUTE)
+    expect(proofsOf()!.events.find(({ type }) => type === SIGN_IN)).toEqual({ type: SIGN_IN, count: 2, first: '2026-12-01T08:00:00.000Z', last: '2026-12-02T08:00:00.000Z' })
+    of.sets = [{ id: 'hipaa', edition: 1 }]
+    await pass(5 * MINUTE)
+    expect(proofsOf()!.events.find(({ type }) => type === SIGN_IN)).toBeUndefined()
 
     await event('role.given', '2026-12-28T09:00:00Z')
     const told = requests('/now').length

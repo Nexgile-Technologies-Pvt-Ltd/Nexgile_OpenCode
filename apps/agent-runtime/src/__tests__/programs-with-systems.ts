@@ -160,10 +160,10 @@ export class ProgramsWithSystems extends FallingPrograms {
     return program
   }
 
-  /** `done`, or what is wrong, of the run with each title: after all of them are over, or 90 seconds later. */
-  async whenOver(titles: readonly string[]): Promise<Record<string, string>> {
+  /** `done`, or what is wrong, of the run with each title: after all of them are over, or so much later. */
+  async whenOver(titles: readonly string[], withinMs = 90_000): Promise<Record<string, string>> {
     const isOver = (state: string | undefined) => state !== undefined && !['queued', 'running', 'waiting'].includes(state)
-    for (const last = Date.now() + 90_000; ; await Bun.sleep(300)) {
+    for (const last = Date.now() + withinMs; ; await Bun.sleep(300)) {
       const rows = (await this.t.owner`select c.key, r.state, r.error ->> 'message' as wrong from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id`) as Array<{ key: string; state: string; wrong: string | null }>
       const states = Object.fromEntries(rows.map(({ key, state, wrong }) => [key, wrong ?? state]))
       if (titles.every((title) => isOver(states[title])) || Date.now() > last) return states

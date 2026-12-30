@@ -60,6 +60,13 @@ async function withBudget(id: string, value: object, work: () => Promise<void>):
 const limits = ({ headers }: { headers: Headers }) => ['limit', 'remaining', 'reset'].map((name) => headers.get(`ratelimit-${name}`)).map((one) => (one === null ? null : Number(one)))
 const more = (id: string, body: object) => call(program, ada, 'POST', at(`/budgets/${id}/more`), body)
 
+/** What it counts before anything is asked of it. */
+async function withBudgetOf(id: string, value: object): Promise<any> {
+  let now: unknown
+  await withBudget(id, value, async () => void (now = await budget(id)))
+  return now
+}
+
 describe('a program with a key', () => {
   test('reads its limit from each answer, and at the end how many seconds to wait', async () => {
     await withBudget('each-key', { for: 'access_key', per: 'any_60_minutes', runs: 3, atEnd: 'refuse' }, async () => {
@@ -90,6 +97,26 @@ describe('a program with a key', () => {
       expect(Number(no.headers.get('retry-after'))).toBeWithin(1, 3601)
       expect(JSON.stringify(no.body)).not.toMatch(/limit|used":|\b1 run\b/)
     })
+  })
+})
+
+test('somebody presses Stop while runs wait for a limit: room alone does not begin it, and a run that is ended leaves the line', async () => {
+  const stop = async (body: object) => (await call(program, olga, 'POST', at('/stops'), { reason: 'Something is wrong', ...body })).body.stop.stopId as string
+  const { all: { used } } = await withBudgetOf('line', { for: 'package', package: 'parcels', per: 'any_24_hours', runs: 100, atEnd: 'wait' })
+  await withBudget('line', { for: 'package', package: 'parcels', per: 'any_24_hours', runs: Number(used) + 1, atEnd: 'wait' }, async () => {
+    const [first, held, ended] = [await start(shop), await start(shop), await start(shop)].map(({ body }) => body.runId as string)
+    await isDone(first!)
+    expect((await budget('line')).all).toMatchObject({ isFull: true, waiting: 2 })
+    const paused = await stop({ covers: 'area', form: 'pause' })
+    await stop({ covers: 'run', id: ended, form: 'end' })
+    await until('the ended run has left the line', async () => (await run(ended!, ada)).state === 'canceled' && (await budget('line')).all.waiting === 1)
+    // there is room for ten now, and still nothing begins
+    await setTo('line', { for: 'package', package: 'parcels', per: 'any_24_hours', runs: Number(used) + 11, atEnd: 'wait' })
+    await Bun.sleep(1500)
+    expect((await run(held!, ada)).state).not.toBe('done')
+    expect((await call(program, olga, 'DELETE', at(`/stops/${paused}`), { reason: 'It is repaired' })).status).toBe(204)
+    await isDone(held!)
+    expect((await budget('line')).all).toMatchObject({ used: String(Number(used) + 2), held: '0', waiting: 0 })
   })
 })
 
@@ -182,4 +209,10 @@ test('a wrong body is refused with a sentence that names the field', async () =>
   expect((await wrong({ ...good, limit: 3 }))[1]).toContain('limit')
   expect(await wrong({ ...good, tell: { roles: ['operator'] } })).toEqual([400, `value.tell: needs a part that is off in this area. ${howToTurnOn(['alerts'])}`])
   expect((await call(program, mia, 'PUT', at('/settings/budgets.wrong'), { value: good, replaces: null, reason: 'For a test' })).status).toBe(403)
+})
+
+test('no key, no reason and no sentence of a limit stands in the log', async () => {
+  const log = JSON.stringify(t.lines)
+  expect(log).toContain('database_migrated')
+  for (const secret of [shop.headers.authorization!.split(' ')[1]!, mia.headers.cookie!.split('=')[1]!, 'The fair in Vienna', 'Closed until the audit is over']) expect(log).not.toContain(secret)
 })

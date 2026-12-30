@@ -10,12 +10,13 @@ import { FindingLine } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { LINK } from '../changes/parts'
 import { studioAgentsPath, studioProjectPath, studioRuntimesPath } from '../paths'
+import { queryOf } from '../tests/place'
 import { SUMMARY } from './parts'
 import { elsewhereWords } from './words'
 import './release.css'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
-  check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', known_answers: 'studio.releases.need.known.title', tests: 'studio.releases.need.tests.title',
+  check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', known_answers: 'studio.releases.need.known.title', tests: 'studio.releases.need.tests.title', severity: 'studio.releases.need.severity.title',
   number: 'studio.releases.need.number.title', owners: 'studio.releases.need.owners.title', connections: 'studio.releases.need.connections.title',
   second_person: 'studio.releases.need.person.title', key: 'studio.releases.need.key.title',
 }
@@ -73,6 +74,8 @@ function More({ need, orgSlug, projectId, keyHref, releaseHref }: { need: Studio
       )
     case 'tests':
       return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{message}</li>)}</ul>
+    case 'severity':
+      return link(studioProjectPath(orgSlug, projectId, 'tests', queryOf({ page: 'judges', isSeverity: true })), t('studio.releases.need.severity.link'), 'severity')
     case 'number':
       return (
         <>
@@ -128,6 +131,10 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
           : need.unchecked === need.total || need.at === null ? t('studio.releases.need.known.never', { count: need.total, number: formatNumber(need.total) })
           : `${t('studio.releases.need.known.ok', { count: need.total - need.unchecked, number: formatNumber(need.total - need.unchecked), day: formatDay(need.at) })}${need.unchecked === 0 ? '' : ` ${t('studio.releases.need.known.some', { count: need.unchecked, number: formatNumber(need.unchecked) })}`}`
       case 'tests': return need.ok ? t('studio.releases.need.tests.ok') : need.reasons.length === 0 ? t('studio.releases.need.tests.missing') : t('studio.releases.need.tests.not')
+      case 'severity':
+        return need.ok
+          ? t('studio.releases.need.severity.ok', { count: need.total, number: formatNumber(need.total) })
+          : t('studio.releases.need.severity.looser', { count: need.looser.length, names: formatList(need.looser.slice(0, NAMED)) })
       case 'number': {
         const { name = '', version = '' } = named ?? {}
         if (need.again !== undefined) return t('studio.releases.need.number.again', { version })
@@ -145,6 +152,10 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
       case 'second_person':
         // approved already, and it stays so when whoever could have done it has left
         if (need.ok && need.people === 0) return t('studio.releases.need.person.done')
+        if (need.lowered !== undefined && need.lowered.length > 0 && !isPersonal) {
+          const names = formatList(need.lowered.slice(0, NAMED))
+          return need.ok ? t('studio.releases.need.person.lowered', { count: need.people, number: formatNumber(need.people), names }) : t('studio.releases.need.person.missingLowered', { names })
+        }
         if (need.of !== undefined && !isPersonal) {
           const unit = need.of ?? t('studio.releases.need.person.thisUnit')
           return need.ok ? t('studio.releases.need.person.ofUnit', { count: need.people, number: formatNumber(need.people), unit }) : t('studio.releases.need.person.missingOfUnit', { unit })

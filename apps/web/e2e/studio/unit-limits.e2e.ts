@@ -5,7 +5,8 @@
  * - The normal way: a first limit, two Runtimes that share it, how full it is, more for once with a reason, another amount, and none any more. With axe
  *   in both themes, on a phone and at 320 px, and once more with the keyboard alone.
  * - Closed with a reason; what the service refuses because of a unit above; whoever looks after the people writes limits, a Viewer reads them.
- * - Two people at once, a lost line, slow answers.
+ * - Two people at once, a lost line, slow answers, and a sign-in that ends.
+ * - 200 limits of a hundred Runtimes each open quickly.
  * - Every state of a Runtime, a hundred of them, twenty limits, names of any kind, Runtimes that the person does not see.
  *
  * The sums are tested in apps/platform-api/src/studio/units/__tests__, with real Runtimes in limits-in-runtimes.integration.ts.
@@ -15,8 +16,9 @@ import { studioLimitId } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_UNIT_LIMIT_PER, STUDIO_UNIT_LIMIT_STATES, STUDIO_UNIT_LIMIT_WHAT, type StudioUnitDetail, type StudioUnitLimit, type StudioUnitLimitNow, type StudioUnitRight, type StudioUnitRules, type StudioUnitRuleSet } from '@nexgile/platform-client'
 import { Sharer } from '../../../platform-api/src/studio/units/__tests__/made-up-sharer.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, test } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -193,42 +195,42 @@ test('from above: a unit can be stricter, never looser; closed with a reason; wh
   await limitsAre(page.request, org, 'company', [DAY])
 
   // Eddie looks after the people, the budget and the limits
-  await as(browser, EDITOR, async (his) => {
-    await open(his, org, europe.id)
-    await expect(row(his, 'day tokens')).toContainText(en('studio.unit.limits.for.company'))
-    await row(his, 'day tokens').locator('[data-limit-open]').click()
-    await expect(his.locator('[data-limit-depth]')).toBeVisible()
-    await expect(his.locator('[data-limit-deed]')).toHaveCount(0)
-    await his.locator('[data-limit-new]').click()
-    await his.locator('[data-limit-amount]').fill('1500')
-    await his.locator('[data-limit-what]').selectOption('tokens')
-    await expect(per(his, 'day')).toBeChecked()
-    await save(his).click()
-    await expect(refused(his, 'looser.limits')).toContainText('1,000 tokens a day')
-    await his.locator('[data-limit-amount]').fill('800')
-    await save(his).click()
-    await expect(card(his)).toHaveAttribute('data-unit-limits', '2')
+  await as(browser, EDITOR, async (other) => {
+    await open(other, org, europe.id)
+    await expect(row(other, 'day tokens')).toContainText(en('studio.unit.limits.for.company'))
+    await row(other, 'day tokens').locator('[data-limit-open]').click()
+    await expect(other.locator('[data-limit-depth]')).toBeVisible()
+    await expect(other.locator('[data-limit-deed]')).toHaveCount(0)
+    await other.locator('[data-limit-new]').click()
+    await other.locator('[data-limit-amount]').fill('1500')
+    await other.locator('[data-limit-what]').selectOption('tokens')
+    await expect(per(other, 'day')).toBeChecked()
+    await save(other).click()
+    await expect(refused(other, 'looser.limits')).toContainText('1,000 tokens a day')
+    await other.locator('[data-limit-amount]').fill('800')
+    await save(other).click()
+    await expect(card(other)).toHaveAttribute('data-unit-limits', '2')
     // the same time and the same thing once more
-    await his.locator('[data-limit-new]').click()
-    await his.locator('[data-limit-amount]').fill('0')
-    await expect(his.locator('[data-limit-read]')).toHaveText(en('studio.unit.limits.form.closes'))
-    await expect(his.locator('[data-limit-end]')).toHaveCount(0)
-    await his.locator('[data-limit-what]').selectOption('tokens')
-    await save(his).click()
-    await expect(his.locator('[data-limit-taken]')).toBeVisible()
-    await expect(dialog(his, 'limit')).toContainText(en('studio.unit.limits.wrong.closed'))
-    await his.locator('[data-limit-what]').selectOption('runs')
-    await per(his, 'month').check()
-    await his.locator('[data-limit-says]').fill('Ask your lead for a room of your own.')
-    await expectAccessible(his)
-    await save(his).click()
-    await expect(row(his, 'month runs').locator('[data-limit-closed]')).toBeVisible()
-    await expect(row(his, 'month runs')).toContainText('“Ask your lead for a room of your own.”')
+    await other.locator('[data-limit-new]').click()
+    await other.locator('[data-limit-amount]').fill('0')
+    await expect(other.locator('[data-limit-read]')).toHaveText(en('studio.unit.limits.form.closes'))
+    await expect(other.locator('[data-limit-end]')).toHaveCount(0)
+    await other.locator('[data-limit-what]').selectOption('tokens')
+    await save(other).click()
+    await expect(other.locator('[data-limit-taken]')).toBeVisible()
+    await expect(dialog(other, 'limit')).toContainText(en('studio.unit.limits.wrong.closed'))
+    await other.locator('[data-limit-what]').selectOption('runs')
+    await per(other, 'month').check()
+    await other.locator('[data-limit-says]').fill('Ask your lead for a room of your own.')
+    await expectAccessible(other)
+    await save(other).click()
+    await expect(row(other, 'month runs').locator('[data-limit-closed]')).toBeVisible()
+    await expect(row(other, 'month runs')).toContainText('“Ask your lead for a room of your own.”')
     // nothing is given for once to what is closed
-    await row(his, 'month runs').locator('[data-limit-open]').click()
-    await expect(deed(his, 'change')).toBeVisible()
-    await expect(deed(his, 'more')).toHaveCount(0)
-    await shotOfCard(his, 'closed')
+    await row(other, 'month runs').locator('[data-limit-open]').click()
+    await expect(deed(other, 'change')).toBeVisible()
+    await expect(deed(other, 'more')).toHaveCount(0)
+    await shotOfCard(other, 'closed')
   })
   // Mia manages the unit, and goes by the clock that is there already. What Eddie wrote is hers too
   await as(browser, MIA, async (hers) => {
@@ -239,12 +241,12 @@ test('from above: a unit can be stricter, never looser; closed with a reason; wh
     await row(hers, `${europe.id} own day tokens`).locator('[data-limit-open]').click()
     await expect(deed(hers, 'more')).toBeVisible()
   })
-  await as(browser, VIEWER, async (his) => {
-    await open(his, org, europe.id)
-    await expect(card(his)).toHaveAttribute('data-unit-limits', '3')
-    await row(his, 'month runs').locator('[data-limit-open]').click()
-    await expect(his.locator('[data-limit-depth]')).toBeVisible()
-    await expect(his.locator('[data-limit-new], [data-limit-deed]')).toHaveCount(0)
+  await as(browser, VIEWER, async (other) => {
+    await open(other, org, europe.id)
+    await expect(card(other)).toHaveAttribute('data-unit-limits', '3')
+    await row(other, 'month runs').locator('[data-limit-open]').click()
+    await expect(other.locator('[data-limit-depth]')).toBeVisible()
+    await expect(other.locator('[data-limit-new], [data-limit-deed]')).toHaveCount(0)
   })
 })
 
@@ -257,7 +259,7 @@ test('two people at once, a lost line and slow answers: nothing is lost, and not
   await deed(page, 'change').click()
   await page.locator('[data-limit-amount]').fill('900')
   // Adam writes one meanwhile
-  await as(browser, ADMIN, (his) => limitsAre(his.request, org, 'company', [DAY, { ...DAY, per: 'hour', amount: '100' }], 1))
+  await as(browser, ADMIN, (other) => limitsAre(other.request, org, 'company', [DAY, { ...DAY, per: 'hour', amount: '100' }], 1))
   await save(page).click()
   await expect(refused(page, 'meanwhile')).toBeVisible()
   await expect(card(page)).toHaveAttribute('data-unit-limits', '2')
@@ -279,6 +281,64 @@ test('two people at once, a lost line and slow answers: nothing is lost, and not
   expect(sent).toBe(1)
   await expect(row(page, 'day tokens').locator('[data-limit-amount-of]')).toHaveText('900 tokens')
   await expect(row(page, 'hour tokens').locator('[data-limit-amount-of]')).toHaveText('100 tokens')
+})
+
+test('the sign-in ends while a limit is written: what was typed is there again after the next one, and gone after Cancel', async ({ org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of 40[139]/)
+  await addMember(org, ADMIN, 'admin')
+  await as(browser, ADMIN, async (other) => {
+    await open(other, org)
+    await other.locator('[data-limit-new]').click()
+    await other.locator('[data-limit-amount]').fill('75')
+    await per(other, 'any_7_days').check()
+    await why(dialog(other, 'limit')).fill('The fair is over')
+    await signInEnds(other, save(other))
+    await signInAs(other, ADMIN, `/o/${org.slug}/studio/units`, { fresh: true })
+    await open(other, org)
+    await other.locator('[data-limit-new]').click()
+    await expect(other.locator('[data-limit-amount]')).toHaveValue('75')
+    await expect(per(other, 'any_7_days')).toBeChecked()
+    await expect(why(dialog(other, 'limit'))).toHaveValue('The fair is over')
+    await dialog(other, 'limit').getByRole('button', { name: en('common.cancel') }).click()
+    await other.locator('[data-limit-new]').click()
+    await expect(other.locator('[data-limit-amount]')).toHaveValue('')
+  })
+})
+
+test('@speed of 200 limits, as many as can hold in one place, each of a hundred Runtimes: the page opens quickly and shows the first ones', async ({ page, org }) => {
+  test.slow()
+  const europe = await makeUnit(page.request, org, 'Europe')
+  await limitsAre(page.request, org, europe.id, [DAY])
+  const runtimes = Array.from({ length: 100 }, (_, at): StudioUnitLimitNow['runtimes'][number] => ({ id: `0198a000-0000-7000-8003-${String(at).padStart(12, '0')}`, name: `Plant ${at}`, share: '10', used: String(at % 10), state: 'goes', toldAt: new Date().toISOString() }))
+  const RULES = `**/studio/units/${europe.id}/rules`
+  const rules = await platformClient(page.request).call('studio.units.rules', { params: { orgId: org.id, place: europe.id } })
+  // twenty of each set, of as many units as can stand above each other
+  const of = (at: number) => ({ id: `0198a000-0000-7000-8004-${String(Math.floor(at / 21)).padStart(12, '0')}`, name: `Unit ${Math.floor(at / 21)}` })
+  const which = (at: number) => ({ per: STUDIO_UNIT_LIMIT_PER[at % 7]!, what: STUDIO_UNIT_LIMIT_WHAT[Math.floor(at / 7) % 3]! })
+  const all = Array.from({ length: 200 }, (_, at) => at)
+  const body: StudioUnitRules = {
+    ...rules,
+    here: { ...rules.here, limits: all.map((at) => ({ of: of(at), layer: 'given', limit: { ...which(at), amount: '1000', atEnd: 'wait', timeZone: which(at).per.startsWith('any') ? null : 'UTC' } })) },
+    limitsNow: all.map((at) => ({ ...rules.limitsNow[0]!, ...which(at), of: of(at), layer: 'given', amount: '1000', used: '450', runtimes })),
+  }
+  await page.route(RULES, (route) => route.fulfill({ json: body }))
+  const counts = await budgetCounts(page)
+  await page.goto(`/o/${org.slug}/studio/units`)
+  const took: number[] = []
+  // the first visit does not count
+  for (let look = 0; look <= (counts ? 20 : 2); look++) {
+    const ms = await page.locator(`[data-unit-link="${europe.id}"]`).evaluate((element: HTMLElement) => new Promise<number>((done) => {
+      const from = performance.now()
+      const ready = () => (document.querySelectorAll('[data-unit-limits="200"] [data-limit]').length === 12 ? done(performance.now() - from) : requestAnimationFrame(ready))
+      element.click()
+      ready()
+    }))
+    if (look > 0) took.push(ms)
+    await page.locator('[data-unit-link="company"]').click()
+    await expect(page.locator('[data-unit-pane="company"][data-ready]')).toBeVisible()
+  }
+  test.info().annotations.push({ type: 'limits: opened, p95', description: `${percentile(took, 0.95)} ms (${took.map(Math.round).join(', ')})` })
+  if (counts) expect(percentile(took, 0.95)).toBeLessThan(1_000)
 })
 
 test('every state of a Runtime, a hundred of them, twenty limits and names of any kind fit at every width', async ({ page, org }) => {

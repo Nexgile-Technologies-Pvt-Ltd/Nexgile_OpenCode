@@ -911,7 +911,7 @@ export function createSalesforce(around: Around): AppService {
       leaves: { takes: '{ "person": "eddie" }: somebody leaves the company, and nothing can be given to them any more', run(input) { onlyFields(input, 'person'); find(userId(personOf(input.person)))!.row.set('IsActive', false) } },
       mails_left: { takes: '{ "mails": 1 }: so many mails can still go out today', run(input) { onlyFields(input, 'mails'); mailsLeft = Number(input.mails) } },
       report: {
-        takes: '{ "name": "Won this year", "about"?: "Opportunity", "shape"?: "SUMMARY", "columns"?: ["OPPORTUNITY_NAME", "AMOUNT"], "down"?: ["STAGE_NAME", "CLOSE_DATE:Month"], "across"?: [], "sums"?: ["s!AMOUNT", "RowCount"], "filters"?: [{ "column", "operator", "value" }], "rule"?: "1 OR 2", "day"?: "CREATED_DATE", "folder"?: "Sales", "rows"?: 20000, "asks"?: 3, "fails"?: true }: somebody makes a report. "rows": over so many of its own, "asks": it takes so many questions until it is ready',
+        takes: '{ "name": "Won this year", "about"?: "Opportunity", "shape"?: "SUMMARY", "columns"?: ["OPPORTUNITY_NAME", "AMOUNT"], "down"?: ["STAGE_NAME", "CLOSE_DATE:Month"], "across"?: [], "sums"?: ["s!AMOUNT", "RowCount"], "filters"?: [{ "column", "operator", "value" }], "rule"?: "1 OR 2", "day"?: "CREATED_DATE", "sort"?: ["Lead.Score__c:Desc"], "folder"?: "Sales", "rows"?: 20000, "asks"?: 3, "fails"?: true }: somebody makes a report. "rows": over so many of its own, "asks": it takes so many questions until it is ready',
         run: (input) => ({ id: reports.add(input) }),
       },
       dashboard: { takes: '{ "name": "Sales", "reports": ["<number>"], "problem"?: "why one part has no numbers" }: somebody makes a dashboard', run: (input) => ({ id: reports.board(input) }) },

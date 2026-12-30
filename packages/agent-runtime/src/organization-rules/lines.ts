@@ -7,7 +7,7 @@ import type { HeldRules } from './held.ts'
 
 export interface RulesLines {
   /**
-   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `sources`, and `own.0` or `topics.2`: which one of the list that holds,
+   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`, and `own.0` or `topics.2`: which one of the list that holds,
    * because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
    */
   from: string[]
@@ -25,6 +25,7 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
   const says = (path: string, rule: string, neutral: string, held: string): void => void (rule !== neutral && rule === held && from.push(path))
   for (const place of CONTENT_PLACES) for (const kind of CONTENT_SHAPES) says(`places.${place}.${kind}`, content.places[place][kind], NOTHING_ASKED.places[place][kind], holds.places[place][kind])
   for (const mark of ORDER_MARKS) says(`marks.${mark}`, content.marks[mark], NOTHING_ASKED.marks[mark], holds.marks[mark])
+  from.push(...content.notKept.filter((kind) => !own.notKept.includes(kind)).map((kind) => `notKept.${kind}`))
   if (content.sources && holds.sources && looserSources(content.sources, holds.sources).length === 0 && looserSources(holds.sources, content.sources).length === 0) from.push('sources')
   for (const list of ['own', 'topics'] as const) {
     const asks: readonly unknown[] = content[list]

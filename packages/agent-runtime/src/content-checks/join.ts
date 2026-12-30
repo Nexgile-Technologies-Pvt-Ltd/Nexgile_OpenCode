@@ -55,6 +55,7 @@ export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentP
     topics: both(one.topics, other.topics, keepsAsMuch),
     readable: other.readable.filter(mayStay(one)),
     shownToPeople: other.shownToPeople.filter(maySee(one)),
+    notKept: CONTENT_SHAPES.filter((kind) => one.notKept.includes(kind) || other.notKept.includes(kind)),
     harm: joinHarm(one.harm, other.harm),
     outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
     sources: joinSourcesRules(one.sources, other.sources),
@@ -111,6 +112,7 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
   for (const [index, entry] of to.readable.entries()) if (!stayed(entry)) say(['readable', index], 'would stay readable, and before it did not')
   for (const { path, message } of looserHarm(from.harm, to.harm)) say(['harm', ...path], message)
   for (const kind of to.shownToPeople) if (!seen(kind)) say(['shownToPeople', kind], 'would be shown to people, and before it was not')
+  for (const kind of from.notKept) if (!to.notKept.includes(kind)) say(['notKept', kind], 'is missing, so what is hidden of this kind would be kept, encrypted')
   return places
 }
 
@@ -121,7 +123,7 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, outsideCheckFails, sources }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, outsideCheckFails, sources }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
@@ -130,6 +132,7 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     ...(readable.length === 0 ? {} : { readable: [...readable] }),
     ...(harm === null ? {} : { harm: writeHarmPolicy(harm) }),
     shownToPeople: [...shownToPeople],
+    ...(notKept.length === 0 ? {} : { notKept: [...notKept] }),
     outsideCheckFails,
     ...(sources === null ? {} : { sources: { ...sources } }),
   }

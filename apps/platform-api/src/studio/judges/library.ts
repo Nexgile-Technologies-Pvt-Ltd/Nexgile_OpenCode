@@ -10,8 +10,8 @@
  * Every change writes its audit row in its own transaction. No row and no log line holds a word of a judge or of an answer.
  */
 import { idFrom } from '@nexgile/agent-spec/edit'
-import { judgeOf, looksAt, READY } from '@nexgile/agent-spec/judges'
-import { READY_JUDGES, type PackageJudge } from '@nexgile/agent-spec/schema'
+import { judgeOf, looksAt, READY, READY_SEVERITIES } from '@nexgile/agent-spec/judges'
+import { READY_JUDGES, type PackageJudge, type ReadyJudgeId } from '@nexgile/agent-spec/schema'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_JUDGE_LIMITS as L, type StudioJudge, type StudioJudgeAt, type StudioJudgeInfo, type StudioJudgeList, type StudioJudgeNew, type StudioJudgeWrite } from '@nexgile/platform-client'
 import type { z } from 'zod'
@@ -20,7 +20,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { StudioActor, StudioEnv } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { stopOrder } from '../runtimes/orders.ts'
-import { countsOf, countsOfReady, newVersionOf, readJudge, readyOf } from './file.ts'
+import { asksTheSame, countsOf, countsOfReady, newVersionOf, readJudge, readyOf } from './file.ts'
 import * as db from './store.ts'
 
 export interface Writer extends StudioActor {
@@ -44,6 +44,29 @@ export async function openJudge(tx: OrgTx, id: string): Promise<{ row: db.JudgeR
   const row = isReady(id) ? null : await db.findJudge(tx, id)
   if (!row) throw noJudge()
   return { row, name: row.name, version: row.version, file: readJudge(row.name, (await db.findVersion(tx, id, row.version))!.file)! }
+}
+
+/** The judge of the library that a file of a project is, by its name and its version. */
+export interface FromLibrary {
+  id: string
+  version: number
+  newest: number
+  /** It asks something else here. How bad its findings are is no question: a project may be stricter. */
+  changed: boolean
+  /** As the library has it in this version. Null: that version is not kept any more. */
+  theirs: PackageJudge | null
+}
+export async function fromLibrary(tx: OrgTx, name: string, file: PackageJudge | null): Promise<FromLibrary | null> {
+  if (!file?.version) return null
+  if (file.ready !== undefined) {
+    const ready = readyOf(file.ready)
+    return ready && file.version <= ready.version ? { id: file.ready, version: file.version, newest: ready.version, changed: false, theirs: { ...ready.file, version: file.version } } : null
+  }
+  const row = await db.findByName(tx, name)
+  if (!row || file.version > row.version) return null
+  const at = await db.findVersion(tx, row.id, file.version)
+  const theirs = at && readJudge(name, at.file)
+  return { id: row.id, version: file.version, newest: row.version, changed: theirs === null || !asksTheSame(theirs, file), theirs }
 }
 
 /** So many projects have it in this version. */
@@ -96,6 +119,14 @@ export async function listJudges(tx: OrgTx): Promise<StudioJudgeList> {
   }
 }
 
+/** How bad its findings are, as every project gets it (EVA-2). */
+async function severityOfJudge(tx: OrgTx, id: string, file: PackageJudge): Promise<StudioJudge['severity']> {
+  if (!isReady(id)) return { now: file.severity ?? null, ready: null, isOwn: false, changedBy: null, changedAt: null }
+  const ready = READY_SEVERITIES[id as ReadyJudgeId]
+  const own = (await db.severities(tx)).get(id)
+  return { now: own?.severity ?? ready, ready, isOwn: own !== undefined, changedBy: own ? person(own.changedBy, own.changedByName) : null, changedAt: own?.changedAt.toISOString() ?? null }
+}
+
 export async function getJudge(tx: OrgTx, id: string): Promise<StudioJudge> {
   const { row, name, version, file } = await openJudge(tx, id)
   // a project can have a ready one under another name, so all files are looked at
@@ -106,6 +137,7 @@ export async function getJudge(tx: OrgTx, id: string): Promise<StudioJudge> {
     file,
     versions: row ? await db.versionsOf(tx, id) : [],
     uses: [...uses.filter((one) => one.version < version), ...uses.filter((one) => one.version === version)].map(db.useJson),
+    severity: await severityOfJudge(tx, id, file),
   }
 }
 

@@ -11,7 +11,7 @@ import {
 } from '../../store/index.ts'
 import { forEachOf, forgetThere } from './forget.ts'
 import { HIDDEN, LONG } from '../memory.ts'
-import { keyOfEntry, type MemoryService, type OutsideEntry, ServiceProblem, type StandingEntry } from './service.ts'
+import { keyOfEntry, type MemoryService, NoRoomThere, type OutsideEntry, ServiceProblem, type StandingEntry } from './service.ts'
 import type { MemoryServices, OpenService } from './services.ts'
 import type { TalkService, TalkWork } from './talks.ts'
 
@@ -99,7 +99,7 @@ interface Round {
 export class MemoryCarrier {
   private bell = Promise.withResolvers<void>()
   /** Until when nobody asks a service, and how often in a row it was in vain. By the id of its row. */
-  private readonly paused = new Map<string, { areaId: string; until: number; times: number }>()
+  private readonly paused = new Map<string, { areaId: string; until: number; times: number; isFull?: boolean }>()
   private readonly told = new Map<string, number>()
   private readonly me = `carrier-${Bun.randomUUIDv7()}`
 
@@ -136,13 +136,18 @@ export class MemoryCarrier {
     if (all.length === 0) return this.goOn(areaId)
     const isDue = (id: string): boolean => (this.paused.get(id)?.until ?? 0) <= clock.now().getTime()
     // a service that does not take one of the two can take the other one
-    const isNews = await Promise.all(all.flatMap((one) => [isDue(one.row.id) && this.roundOf(areaId, one, signal), isDue(talksOf(one)) && this.roundOfTalks(areaId, one, signal)]))
+    const isNews = await Promise.all(
+      all.flatMap((one) => {
+        const isFull = !isDue(one.row.id) && this.paused.get(one.row.id)?.isFull === true
+        return [(isDue(one.row.id) || isFull) && this.roundOf(areaId, one, signal, isFull), isDue(talksOf(one)) && this.roundOfTalks(areaId, one, signal)]
+      }),
+    )
     if (signal.aborted || !(isNews.includes(true) || clock.now().getTime() - (this.told.get(areaId) ?? 0) >= COUNT_EVERY_MS)) return
     await this.tell(areaId)
   }
 
-  /** True: something is other than before. */
-  private async roundOf(areaId: string, found: OpenService, signal: AbortSignal): Promise<boolean> {
+  /** True: something is other than before. `isFull`: it has no room for anything new, and what is to go away there does not wait for that. */
+  private async roundOf(areaId: string, found: OpenService, signal: AbortSignal, isFull = false): Promise<boolean> {
     const { store, clock } = this.parts
     const open = { ...found, service: this.limited(found.service, signal) }
     const { row } = open
@@ -151,14 +156,19 @@ export class MemoryCarrier {
       let hasAsked = true
       if (row.state === 'leaving') hasAsked = await this.leave(areaId, open, signal)
       else {
-        const isStopped = await this.parts.isStopped(areaId)
-        if (row.state === 'moving') await this.fill(areaId, open, signal)
+        const mayCarry = !isFull && !(await this.parts.isStopped(areaId))
+        if (row.state === 'moving' && !isFull) await this.fill(areaId, open, signal)
         await forEachOf(Array.from({ length: SIDE_BY_SIDE }, (_, one) => one), async () => {
           while (!signal.aborted && !round.isOver && (await this.deleteSome(areaId, open, round)));
-          while (!isStopped && !signal.aborted && !round.isOver && (await this.carryOne(areaId, open, round)));
+          while (mayCarry && !signal.aborted && !round.isOver && (await this.carryOne(areaId, open, round)));
         }, SIDE_BY_SIDE)
       }
       if (signal.aborted) return false
+      if (isFull && row.state !== 'leaving') {
+        // there is room again
+        if (round.deleted > 0) this.paused.delete(row.id)
+        return round.isNews
+      }
       if (hasAsked) await this.answered(areaId, open)
       if (row.state === 'moving') await this.moved(areaId, open, round)
       if (row.state === 'used') await store.inArea(areaId, (tx) => doubtUnseenMemory(tx, row.id, { before: new Date(clock.now().getTime() - LOOK_AGAIN_MS), most: LOOK_AGAIN_AT_ONCE }), 'memory_service.look_again')
@@ -394,9 +404,9 @@ export class MemoryCarrier {
 
   private over = (signal: AbortSignal): AbortSignal => AbortSignal.any([signal, AbortSignal.timeout(this.parts.requestMs ?? REQUEST_MS)])
 
-  private pauseAfter(id: string, areaId: string, { waitMs }: ServiceProblem): void {
+  private pauseAfter(id: string, areaId: string, problem: ServiceProblem): void {
     const times = (this.paused.get(id)?.times ?? 0) + 1
-    this.paused.set(id, { areaId, times, until: Math.max(this.again(Math.min(times, 4)).getTime(), this.parts.clock.now().getTime() + (waitMs ?? 0)) })
+    this.paused.set(id, { areaId, times, until: Math.max(this.again(Math.min(times, 4)).getTime(), this.parts.clock.now().getTime() + (problem.waitMs ?? 0)), isFull: problem instanceof NoRoomThere })
   }
 
   private async answered(areaId: string, { row, title }: Limited): Promise<void> {

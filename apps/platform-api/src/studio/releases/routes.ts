@@ -34,7 +34,7 @@ const GZIP = 'application/gzip'
 
 export const releaseEnvOf = (deps: AppDeps): ReleaseEnv => ({
   ...studioEnv(deps), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.holds('studio.gaps.lib', { orgId }),
-  signsAgain: (orgId) => deps.flags.isEnabled('studio.gaps.cnx', { orgId }),
+  signsAgain: (orgId) => deps.flags.isEnabled('studio.gaps.cnx', { orgId }), saysHowBad: (orgId) => deps.flags.holds('studio.gaps.qua', { orgId }),
   asksKnownAnswers: (orgId) => deps.flags.holds('studio.gaps.dat', { orgId }),
   encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
 })

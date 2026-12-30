@@ -16,6 +16,7 @@ import {
   type DurableContext,
   type Json,
   type JsonObject,
+  type ModelAnswer,
   type ModelMessage,
   type ModelRequest,
   type Question,
@@ -85,6 +86,17 @@ export async function checkForModel(
     },
     note,
   }
+}
+
+/** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. */
+export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: RunScope, answer: Answer, signal: AbortSignal, about?: ContentAbout): Promise<Answer> {
+  if (answer.kind !== 'answer' || !content.withoutNotKept) return answer
+  const { message } = answer
+  const said = { text: message.text, inputs: message.toolCalls.map(({ input }) => input), vendor: message.vendor }
+  const { text, inputs, vendor } = await content.withoutNotKept({ areaId, caseId, ...(about && { about }), value: said }, signal)
+  // a signed thought with another word in it is none: then the model goes on without it
+  const isSame = JSON.stringify(vendor) === JSON.stringify(message.vendor)
+  return { ...answer, message: { ...message, text, vendor: isSame ? message.vendor : null, toolCalls: message.toolCalls.map((call, index) => ({ ...call, input: inputs[index]! })) } }
 }
 
 function asChecked(message: ModelMessage, given: string, { text, inputs }: { text: string; inputs?: JsonObject[] }): ModelMessage {

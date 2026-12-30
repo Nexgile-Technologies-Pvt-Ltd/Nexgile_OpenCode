@@ -9,7 +9,7 @@
  */
 import { BadInput, ChangedThere, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { CLOCKS_MS, isText } from '../common.ts'
+import { isText, stillComing } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { seenOf } from './letters.ts'
 import { many, MOST_AT_ONCE } from './many.ts'
@@ -190,7 +190,8 @@ const copyDeal: AppFunction = async (parts) => {
     return at < 0
   })
   // what was sent a moment ago can still arrive, and then the copy would have it twice
-  if (missing.length > 0 && isText(known?.since) && now().getTime() - Date.parse(known.since) < CLOCKS_MS) throw new NotYet('The copy is there, and nobody can say yet which products have come into it.')
+  const comes = isText(known?.since) ? stillComing(now(), known.since) : 0
+  if (missing.length > 0 && comes > 0) throw new NotYet('The copy is there, and nobody can say yet which products have come into it.', comes)
   const refused: Array<{ name: string; why: string }> = []
   for (let from = 0; from < missing.length; from += MOST_AT_ONCE) {
     const some = missing.slice(from, from + MOST_AT_ONCE)

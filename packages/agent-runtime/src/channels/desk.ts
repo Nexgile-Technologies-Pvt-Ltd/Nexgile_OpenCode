@@ -830,10 +830,10 @@ export class ChannelDesk {
     await end('answered_privately', privately === null ? [this.words(at, 'for_you_alone_here', { name: person.name }, true)] : [...whole(privately), this.words(at, 'for_you_alone', { name: person.name })])
   }
 
-  private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, link, seenBy }: TalkAnswer): Message[] {
+  private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, beside = [], link, seenBy }: TalkAnswer): Message[] {
     const text = withWords(bare, unsourced, `*(${say(language, 'no_source')})*`)
     const takesFiles = channel.files === 'everywhere' || (channel.files === 'privately' && (place.isPrivate || seenBy === 'asker'))
-    return [{ text, agent, sources, ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) }))]
+    return [{ text, agent, sources, ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
   }
 
   /** Shows an answer while it is written. False: there is nothing to show yet. A chat program that shows no other sign gets a sentence first. */
@@ -983,6 +983,16 @@ const SIGN_IN = 'sign_in'
 const choiceOf = (agent: string): string => (agent.length <= 50 ? `agent:${agent}` : `agent:${sha256(agent).slice(0, 50)}`)
 /** The button that opens it in the Console. */
 const opens = (language: Language, link: string | null): Pick<Message, 'buttons'> => (link === null ? {} : { buttons: [{ label: say(language, 'open'), link }] })
+/** Teams takes six buttons. What is more stands in the Console beside the others. */
+const MOST_BESIDE = 6
+/** Where the person sees what stands beside an answer, in one message for all of it. */
+function besideIt(language: Language, beside: NonNullable<TalkAnswer['beside']>): Message[] {
+  const [first, ...others] = beside
+  if (!first) return []
+  if (others.length === 0) return [{ text: first.title === null ? say(language, 'beside_unnamed') : say(language, 'beside_one', { title: first.title }), ...opens(language, first.link) }]
+  const named = beside.map(({ title, link }) => ({ label: title ?? say(language, 'beside_no_name'), link }))
+  return [{ text: say(language, 'beside_many', { titles: named.map(({ label }) => label).join(', ') }), buttons: named.slice(0, MOST_BESIDE).map(({ label, link }) => ({ label: [...label].slice(0, 40).join(''), link })) }]
+}
 /** A name of the bot, and nothing behind it. */
 const isEmpty = ({ kind, choice, text, files }: ChannelEvent): boolean => kind === 'message' && choice === undefined && files.length === 0 && !/[^\s\p{Cf}\p{Cc}]/u.test(text)
 /** It will not be better the next time, or this was the last one. */

@@ -5,6 +5,7 @@
  * What makes it safe: the message, its run and what the run begins with are written in ONE transaction, and only then somebody gets an answer.
  */
 import { type ChatAgent, chatWorkflowId } from '@nexgile/agent-spec/chats'
+import { languageOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
 import { type BudgetStop, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { CALCULATED } from '../calculations/index.ts'
@@ -179,7 +180,7 @@ export class Conversations {
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, passOn, note: checked.note, at, isInLine: false })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
-      await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel })
+      await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel, language: languageOf(text) })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId })
       return this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, false)
     }, 'conversations.begin').catch(async (error: unknown) => {
@@ -246,7 +247,7 @@ export class Conversations {
       const isInLine = await isAnswering(tx, conversation)
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
-      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text) }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId })
       return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, isInLine) }

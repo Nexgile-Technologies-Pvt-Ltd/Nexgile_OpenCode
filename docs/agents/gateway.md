@@ -76,7 +76,7 @@ What happens with a call that got no answer depends on the business system:
 | Then | The look decides | The look decides: at once, then after 1, 2, 4, 8 … seconds, and a last time when late answers are over (`check.late`, 5 minutes when the action says nothing) |
 | Still not clear | `unknown` | `unknown` |
 
-An action of a ready connection can take several requests. It is still one attempt: what the connection has to know for the next try, such as the number of a draft, lies beside the attempt (`writeDown` of the ledger, [a function](ready-connections.md#a-function-in-code)), so a restart in between changes nothing.
+An action of a ready connection can take several requests. It is still one attempt: what the connection has to know for the next try, such as the number of a draft, lies beside the attempt (`writeDown` of the ledger, [a function](ready-connections.md#a-function-in-code)), so a restart in between changes nothing. Some systems show only after a moment whether the call before has arrived. Such a connection says when it can know (`clearInMs`), and the next call waits for that, 5 minutes at most: a mail whose request got lost goes out about a minute later, and not twice.
 
 A function of an [action worker](workers.md#use-it-in-a-package) always gets the key. An attempt is one call of it, so asking again gives what became of that call, and the function does not run a second time. When no worker had begun with it, nothing has happened, whatever became of the first try to ask: the run waits for a worker and gets a new attempt. After [a restore](restore.md) the Runtime does not know its calls any more: then it only looks what became of the attempt.
 

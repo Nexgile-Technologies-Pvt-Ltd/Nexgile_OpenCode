@@ -9,7 +9,7 @@
  */
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { CLOCKS_MS, isText, squeezed } from '../common.ts'
+import { CLOCKS_MS, isText, squeezed, stillComing } from '../common.ts'
 import { writtenFields } from '../fields.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
@@ -248,7 +248,8 @@ async function goneOut(parts: FunctionParts, mails: readonly Mail[], since: stri
   }
   const isIt = (one: Mail) => ({ RelationId, EmailMessage }: JsonObject): boolean => String(RelationId).slice(0, 15) === one.person.slice(0, 15) && squeezed(String((EmailMessage as JsonObject | null)?.Subject ?? '')) === squeezed(one.subject)
   const found = new Set(mails.filter((one) => rows.some(isIt(one))).map(({ person }) => person))
-  if (found.size < mails.length && parts.now().getTime() - Date.parse(since) < CLOCKS_MS) throw new NotYet(nobodyKnows)
+  const comes = stillComing(parts.now(), since)
+  if (found.size < mails.length && comes > 0) throw new NotYet(nobodyKnows, comes)
   return found
 }
 

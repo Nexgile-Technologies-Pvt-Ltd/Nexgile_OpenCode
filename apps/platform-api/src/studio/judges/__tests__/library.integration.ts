@@ -249,7 +249,7 @@ describe('the judges of a project', () => {
     const start = await j.files(project)
     // a ready one comes with its version, and judges every test
     expect((await j.use(project, { name: 'harmful' })).saved).toBe(true)
-    expect(Object.fromEntries((await j.files(project)).files)['judges/harmful.yaml']).toMatch(/^id: harmful\ntitle: .+\nversion: 1\nready: harmful\nfor: every_test\n$/)
+    expect(Object.fromEntries((await j.files(project)).files)['judges/harmful.yaml']).toMatch(/^id: harmful\ntitle: .+\nversion: 1\nready: harmful\nseverity: \{ critical: 0 \}\nfor: every_test\n$/)
     expect(await j.inProject(project, 'harmful')).toMatchObject({ of: { id: 'harmful', version: 1, newest: 1, changed: false }, isOn: true, tests: 0 })
     // a second time: nothing to save
     expect((await j.use(project, { name: 'harmful' })).saved).toBe(false)
@@ -323,7 +323,7 @@ describe('the judges of a project', () => {
     const project = await j.project()
     const { judge } = await j.judge({ ...POLITE, title: 'Broken here' })
     await j.m.save(project, [{ path: `judges/${judge.name}.yaml`, content: `id: ${judge.name}\ntitle: Without a question\nversion: 1\n` }])
-    expect(await j.inProject(project, judge.name)).toEqual({ name: judge.name, title: null, counts: null, of: null, isOn: false, tests: 0 })
+    expect(await j.inProject(project, judge.name)).toEqual({ name: judge.name, title: null, counts: null, of: null, isOn: false, tests: 0, severity: { own: null, organization: null, isLooser: false } })
     expect((await j.refused(A.editor, 'POST', `/projects/${project}/judges/use`, { name: judge.name, on: true, base: 2 }, 409, 'conflict')).details).toMatchObject({ reason: 'broken_judge' })
     await j.use(project, { name: judge.name, version: 1, replace: true })
     expect(await j.inProject(project, judge.name)).toMatchObject({ title: 'Broken here', of: { id: judge.id } })

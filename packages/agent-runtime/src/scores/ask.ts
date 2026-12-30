@@ -7,7 +7,7 @@ import type { JsonSchema, Validator } from '@earendil-works/pi-schema'
 import { compileSchema, readAnswer } from '../agent-step/answer.ts'
 import type { Budgets, SharedBudget } from '../agent-step/budget.ts'
 import { CallRecord } from '../agent-step/call-record.ts'
-import { askPerson, checkAnswer, checkForModel, kindsWith, looksAtAnswers, whyHeld } from '../agent-step/content-step.ts'
+import { askPerson, checkAnswer, checkForModel, cleanAnswer, kindsWith, looksAtAnswers, whyHeld } from '../agent-step/content-step.ts'
 import { emptyUse } from '../agent-step/limits.ts'
 import { callModel, type ToRepair } from '../agent-step/model-step.ts'
 import type { CallRoom } from '../agent-step/room.ts'
@@ -97,6 +97,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
       who: { agentIds: [], workflowId },
       request,
       check: (one, signal) => checkForModel(content, scope, one, allowed, signal, about),
+      clean: (answer, signal) => cleanAnswer(content, scope, answer, signal, about),
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: null, step: of.title, note, until })
         if (isAllowed) allowed.push(...kindsWith(note, 'ask'))

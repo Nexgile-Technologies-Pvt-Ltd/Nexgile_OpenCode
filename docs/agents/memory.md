@@ -249,7 +249,7 @@ The region is where the texts lie: choose it as your company wants it. The Runti
 
 | What the page Problems says | What it means | What to do |
 | --- | --- | --- |
-| Memory service away | It has not answered for a while, or does not take the key. Agents go on with the database, and what is new waits | Give another key on the card, or wait. Nothing is lost |
+| Memory service away | It has not answered for a while, or does not take the key. Agents go on with the database, and what is new waits | Give another key on the card, or wait. Nothing is lost. The Runtime asks it again after two minutes at the latest, one whose quota is used up after ten, and one that names a longer time after that. What you delete here goes there all the same, although it takes nothing new |
 | Changed in the memory service | Somebody has changed or deleted entries there, and not here | **Look at them** on the card. An administrator writes them there again, or deletes them here too |
 | Memory service does not delete | It still shows what it was told to delete | Ask the company behind it. The Runtime goes on asking |
 

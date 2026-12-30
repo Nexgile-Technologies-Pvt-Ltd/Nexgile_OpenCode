@@ -63,6 +63,8 @@ const contentFields = {
   topics: z.array(TopicSchema).max(TOPICS_MOST).refine(...eachNameOnce).optional(),
   readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
   shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
+  /** What a rule hides of these kinds is kept nowhere, not encrypted either: its sign stays, and nobody can put the value back (GRD-1). */
+  notKept: z.array(z.enum(CONTENT_SHAPES)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
   outsideCheckFails: z.enum(OUTSIDE_FAILS).optional(),
   harm: HarmSchema.nullable().optional(),
   /** Every sentence of an answer rests on a source (SAF-5). An empty one asks for 80 % and a person. */

@@ -15,7 +15,7 @@ const turn = (number: number, sheets: TrySheetAbout[], one: object = {}): TurnOf
 const OPEN = { state: 'running', endedAt: null } as const
 const mine = (version: number, more: Partial<ByHand> = {}, change: Partial<ByHand['change']> = {}): ByHand =>
   ({ sheet: 1, version, at: AT, change: { from: version - 1, newest: version - 1, cells: [], ...change }, sentWith: null, ...more })
-const TABLE: SheetContent = { kind: 'table', data: { columns: [{ title: 'Month', kind: 'text' }, { title: 'Sold', kind: 'number' }], rows: [['May', '1.00'], ['June', '2.00']] } }
+const TABLE: SheetContent = { kind: 'table', data: { columns: [{ title: 'Month', kind: 'text' }, { title: 'Sold', kind: 'number' }], rows: [['May', '1.00'], ['June', '2.00']], sources: [] } }
 
 describe('the versions', () => {
   test('are those of all answers in their order, and behind them those of the person', () => {
@@ -46,7 +46,7 @@ describe('what the person has changed by hand', () => {
     expect(changedBy(TABLE, {})).toBe(TABLE)
     expect(changedBy({ kind: 'document', text: 'a' }, { text: 'b' })).toEqual({ kind: 'document', text: 'b' })
     expect(changedBy({ kind: 'code', text: 'a', language: 'sql' }, { text: 'b' })).toEqual({ kind: 'code', text: 'b', language: 'sql' })
-    expect(changedBy({ kind: 'page', html: 'a', refused: ['script'] }, { text: 'b' })).toEqual({ kind: 'page', html: 'b', refused: [] })
+    expect(changedBy({ kind: 'page', html: 'a', refused: [{ what: 'script', text: 'x', times: 1 }] }, { text: 'b' })).toEqual({ kind: 'page', html: 'b', refused: [] })
   })
   test('of a diagram is not drawn here, and of one with the same text the drawing stays', () => {
     const drawn = { kind: 'diagram', text: 'graph', drawn: {}, problem: null } as unknown as SheetContent

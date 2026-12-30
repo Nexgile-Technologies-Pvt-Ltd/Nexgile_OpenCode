@@ -8,7 +8,7 @@ import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { useShellHash } from '../../shell/router'
 import type { StudioClient } from '../home-store'
 import { ShellLink } from '../../shell/ShellLink'
-import { studioTrialPath } from '../paths'
+import { studioHostedPath, studioTrialPath } from '../paths'
 import { Belongs, mayOnThing } from '../units/Belongs'
 import type { RuntimeAction } from './dialogs'
 import { NUMBER_DAYS, Numbers } from './Numbers'
@@ -65,7 +65,9 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
   const isPaired = pairedAt !== null
   // the one that Nexgile runs for a first try has a page of its own, with what can be done with it
   const isTrial = runtime.isTrial === true
-  const mayManage = roleManages && !isTrial && mayOnThing(runtime, 'manage')
+  // and so has the one for real work
+  const isHosted = runtime.isHosted === true
+  const mayManage = roleManages && !isTrial && !isHosted && mayOnThing(runtime, 'manage')
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-runtime={id} data-state={state}>
       <div className="flex min-w-0 items-start gap-3">
@@ -75,6 +77,7 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
             <h2 ref={heading} tabIndex={-1} dir="auto" className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent text-label-lg font-semibold wrap-anywhere">{name}</h2>
             <span className={`rounded-full border px-2 py-0.5 text-label-sm ${TONES[state]}`} data-runtime-state="">{t(STATES[state])}</span>
             {isTrial && <span className="rounded-full border border-info/50 bg-info-tint px-2 py-0.5 text-label-sm text-info" data-runtime-trial="">{t('studio.runtimes.trial')}</span>}
+            {isHosted && <span className="rounded-full border border-info/50 bg-info-tint px-2 py-0.5 text-label-sm text-info" data-runtime-hosted="">{t('studio.runtimes.hosted')}</span>}
           </div>
           <p className="text-label-sm text-secondary wrap-anywhere" data-runtime-line="">{stateLine(t, runtime, now)}</p>
           {isPaired && codeExpiresAt && <p className="text-label-sm text-secondary">{t('studio.runtimes.line.replaced')}</p>}
@@ -114,6 +117,7 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
         </div>
       )}
 
+      {isHosted && <ShellLink href={studioHostedPath(orgSlug)} className="self-start border-t border-border pt-3 text-label font-medium text-accent hover:text-foreground" data-hosted-link="">{t('studio.runtimes.hostedPage')}</ShellLink>}
       {isTrial && <ShellLink href={studioTrialPath(orgSlug)} className="self-start border-t border-border pt-3 text-label font-medium text-accent hover:text-foreground" data-trial-link="">{t('studio.runtimes.trialPage')}</ShellLink>}
       {mayManage && (
         <div role="group" aria-label={t('studio.runtimes.actionsOf', { name })} className="flex flex-wrap gap-2 border-t border-border pt-3">

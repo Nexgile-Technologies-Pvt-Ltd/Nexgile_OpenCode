@@ -1,8 +1,8 @@
 /** Judges (docs/agents/judges.md): what would leave a test without a result, or let a model judge its own work, said before the tests run. */
 import { closest } from '../expr/problem.ts'
-import { JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY, uselessIn } from '../judges/index.ts'
+import { JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY, severityScale, uselessIn } from '../judges/index.ts'
 import { checkPlace, judgedPlace } from '../places/index.ts'
-import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, rangeOfScale, READY_JUDGES, saidInTest, testedBy } from '../schema/index.ts'
+import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, saidInTest, testedBy } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -67,7 +67,7 @@ function checkJudge(known: Known, judge: PackageJudge, isNamed: boolean, add: Ad
     add({ code: 'UNKNOWN_NAME', file, path: ['version'], message: `This program does not know version ${judge.version} of the ready judge "${judge.ready}".`, fix: `Write "version: ${READY.find(({ id }) => id === judge.ready)!.version}" ${HERE}, or use a newer version of the program. The ready judges are ${listed([...READY_JUDGES])}.` })
   }
   if (resolved && judge.severity) {
-    const [{ least }, goodFrom] = resolved.kind === 'program' ? [{ least: 0 }, 1] : [rangeOfScale(resolved.scale), resolved.goodFrom]
+    const { least, goodFrom } = severityScale(resolved)
     const useless = uselessIn(judge.severity, { least, goodFrom })
     if (useless.length > 0) {
       const bad = goodFrom - 1

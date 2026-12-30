@@ -1,4 +1,5 @@
 /** The library of judges in the database (QUA-1; migration 0451_studio_judges.sql says what the rows mean). Rules are in the files beside this one. Every function runs in the caller's organisation transaction. */
+import type { JudgeSeverity } from '@nexgile/agent-spec/schema'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioJudgeAgreement, StudioJudgeCounts, StudioJudgeUse, StudioJudgeVersion } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
@@ -118,6 +119,37 @@ export async function writersOf(tx: OrgTx, id: string, version: number, after: n
   const rows = await tx.named('studio.judges.writers')<{ id: string }>`
     select distinct written_by as id from studio_judge_versions where org_id = ${tx.orgId} and judge_id = ${id} and version > ${after} and version <= ${version} and written_by is not null`
   return rows.map(({ id: writer }) => writer)
+}
+
+// ── how bad a finding is ─────────────────────────────────────────────────────
+
+export interface SeverityRow {
+  severity: JudgeSeverity
+  changedBy: string | null
+  changedByName: string | null
+  changedAt: Date
+}
+/** What the organisation wrote for judges that come with the program, by their ids (migration 0573_severities_of_judges.sql). */
+export async function severities(tx: OrgTx): Promise<Map<string, SeverityRow>> {
+  const rows = await tx.named('studio.judges.severities')<SeverityRow & { ready: string }>`
+    select s.ready, s.severity, s.changed_by as "changedBy", w.display_name as "changedByName", s.changed_at as "changedAt"
+    from studio_judge_severities s left join users w on w.id = s.changed_by where s.org_id = ${tx.orgId}`
+  return new Map(rows.map(({ ready, ...row }) => [ready, row]))
+}
+
+/** One change of them at a time, so that nobody writes over what they did not see. */
+export async function lockSeverities(tx: OrgTx): Promise<void> {
+  await tx.named('studio.judges.severities_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-judge-severities:${tx.orgId}`}, 0))`
+}
+
+export async function setSeverity(tx: OrgTx, ready: string, severity: JudgeSeverity, { userId, at }: { userId: string; at: Date }): Promise<void> {
+  await tx.named('studio.judges.set_severity')`
+    insert into studio_judge_severities (org_id, ready, severity, changed_by, changed_at) values (${tx.orgId}, ${ready}, ${JSON.stringify(severity)}::text::jsonb, ${userId}, ${at})
+    on conflict (org_id, ready) do update set severity = excluded.severity, changed_by = excluded.changed_by, changed_at = excluded.changed_at`
+}
+
+export async function forgetSeverity(tx: OrgTx, ready: string): Promise<void> {
+  await tx.named('studio.judges.forget_severity')`delete from studio_judge_severities where org_id = ${tx.orgId} and ready = ${ready}`
 }
 
 // ── projects that have one ───────────────────────────────────────────────────

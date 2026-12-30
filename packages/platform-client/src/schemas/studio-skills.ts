@@ -52,9 +52,9 @@ export const STUDIO_SKILL_LIMITS = {
 const L = STUDIO_SKILL_LIMITS
 
 /** What a person has to have seen before a version can be approved: `MARKED_NOTICES` of `@nexgile/agent-spec/skills`, which has a sentence for each. */
-export const STUDIO_SKILL_MARKED = ['secret', 'address', 'unseen_sign', 'unseen_text', 'coded', 'wrong_order', 'wants_all', 'program_elsewhere', 'other_kind', 'macro'] as const
+export const STUDIO_SKILL_MARKED = ['secret', 'address', 'unseen_sign', 'unseen_text', 'coded', 'wrong_order', 'wants_all', 'program_elsewhere', 'other_kind', 'macro', 'no_licence', 'licence_forbids'] as const
 /** And what is good to know: `OTHER_NOTICES`. */
-export const STUDIO_SKILL_NOTICES = [...STUDIO_SKILL_MARKED, 'not_for_the_box', 'not_in_the_box', 'needs_network', 'unreadable_program', 'gives_no_tools', 'file_missing'] as const
+export const STUDIO_SKILL_NOTICES = [...STUDIO_SKILL_MARKED, 'not_for_the_box', 'not_in_the_box', 'needs_network', 'unreadable_program', 'gives_no_tools', 'file_missing', 'licence_unknown'] as const
 
 const Count = z.number().int().min(0)
 const Version = z.number().int().min(1).max(STUDIO_TEXT_LIMITS.versionNumber)

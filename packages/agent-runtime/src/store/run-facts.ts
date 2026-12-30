@@ -6,17 +6,13 @@
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
-import { FINAL_RUN_STATES, type RunFilter, type RunState, type StarterKind } from './runs.ts'
+import { ANY_MODEL, askedOf, isTimed, ownRuns, RUN_HAS, type RunAsk, type RunHas, type RunOwner, RUNS_WITH, workedOf } from './run-asks.ts'
+import type { RunFilter, RunState, StarterKind } from './runs.ts'
 
 /** The runs with an error, as the list of the Console has always had them. */
 export const BAD_RUN_STATES = ['failed', 'overdue'] as const satisfies readonly RunState[]
 
-/** In place of the name of a model. */
-export const ANY_MODEL = '*'
-
-/** What a run has when one of the numbers above the list is counted from it (SEE-3). */
-export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache'] as const
-export type RunHas = (typeof RUN_HAS)[number]
+export { ANY_MODEL, RUN_HAS, type RunAsk, type RunHas, RUNS_WITH, workedOf }
 
 export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'states' | 'endedAfter' | 'forPerson' | 'onlyCases'> {
   /** Made at this time or later. */
@@ -27,7 +23,7 @@ export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'sta
   agent?: string
   releaseId?: string
   /** Whose run it is: whoever started it, or in whose name it works, with the runs that these have started. An access key has its id too. */
-  who?: { kind: 'person' | 'api'; id: string }
+  who?: RunOwner
   startedBy?: StarterKind
   /** The connection and the name, as in `RunUse`. `ANY_MODEL`: it has asked one, no matter which. */
   model?: string
@@ -50,10 +46,9 @@ export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'sta
   has?: RunHas
   /** Beside `endedAfter`: ended at this time or before. */
   endedBefore?: Date
+  /** All of these hold too: what has several values, or is asked the other way round. */
+  asks?: readonly RunAsk[]
 }
-
-/** How long a run has worked until now. Null: nobody knows, because its record was deleted before it was counted. */
-export const workedOf = (tx: AreaTx): SqlFragment => partOf(tx)`(case when f.working_since is null then f.worked_ms else f.worked_ms + ms_since(f.working_since, now()) end)`
 
 /** Of the facts `f`: those of the area that a person may see at all. */
 export function mayBeSeen(tx: AreaTx, { from, to, forPerson }: RunFinder): SqlFragment {
@@ -64,63 +59,43 @@ export function mayBeSeen(tx: AreaTx, { from, to, forPerson }: RunFinder): SqlFr
     ${forPerson === undefined ? part`` : part`and f.run_id in (${ownRuns(tx, { kind: 'person', id: forPerson }, false)})`}`
 }
 
-/** The runs in the name of a person, with those that they have started. `orStarted`: also those that the person or the key has started for somebody else, or for nobody. */
-function ownRuns(tx: AreaTx, { kind, id }: NonNullable<RunFinder['who']>, orStarted: boolean): SqlFragment {
-  const part = partOf(tx)
-  return part`
-    with recursive own as (
-      select run_id as id from starts where area_id = ${tx.area} and ${kind === 'person' ? part`for_person` : part`access_key`} = ${id}
-      ${orStarted ? part`union select run_id from run_facts where area_id = ${tx.area} and started_by_kind = ${kind} and started_by = ${id}` : part``}
-      union select c.id from runs c join own on c.parent_run_id = own.id where c.area_id = ${tx.area}
-    ) select id from own`
-}
-
-/** It is over, and it is known how long it worked. */
-const isTimed = (tx: AreaTx): SqlFragment => partOf(tx)`f.worked_ms is not null and f.state = any(string_to_array(${FINAL_RUN_STATES.join(',')}, ','))`
-
-/** Of the facts `f`: those that a number is counted from. */
-export const RUNS_WITH: Readonly<Record<RunHas, (tx: AreaTx) => SqlFragment>> = {
-  time: isTimed,
-  first_word: (tx) => partOf(tx)`f.first_word_ms is not null`,
-  tokens: (tx) => partOf(tx)`f.tokens_in + f.tokens_out > 0`,
-  cost: (tx) => partOf(tx)`f.cost_usd > 0`,
-  talk: (tx) => partOf(tx)`f.workflow like 'chat:%'`,
-  person: (tx) => partOf(tx)`(f.started_by_kind = 'person' or f.run_id in (select run_id from starts where area_id = ${tx.area} and for_person is not null))`,
-  score: (tx) => partOf(tx)`f.run_id in (select run_id from quality_runs where area_id = ${tx.area} and why = 'sample' and state = 'judged')`,
-  wait: (tx) => partOf(tx)`f.person_ms > 0`,
-  tool: (tx) => partOf(tx)`f.tool_calls > 0`,
-  cache: (tx) => partOf(tx)`f.saved_usd <> 0`,
-}
-
 /** What else is asked of the facts `f`. Nothing: every run that may be seen. */
 export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   const part = partOf(tx)
   const nothing = part``
-  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, text, onlyCases, events, from, has, endedBefore } = finder
-  const uses = [agent === undefined ? [] : [`agent:${agent}`], model === undefined || model === ANY_MODEL ? [] : [`model:${model}`], tool === undefined ? [] : [`tool:${tool}`]].flat()
+  const { endedAfter, endedBefore, text, onlyCases } = finder
   return part`true
-    ${name === undefined ? nothing : part`and f.package = ${name}`}
-    ${workflow === undefined ? nothing : part`and f.workflow = ${workflow}`}
-    ${releaseId === undefined ? nothing : part`and f.release_id = ${releaseId}`}
-    ${states === undefined ? nothing : part`and f.state = any(string_to_array(${states.join(',')}, ','))`}
-    ${startedBy === undefined ? nothing : part`and f.started_by_kind = ${startedBy}`}
-    ${error === undefined ? nothing : part`and f.error = ${error}`}
-    ${uses.length === 0 ? nothing : part`and f.uses @> array(select jsonb_array_elements_text(${JSON.stringify(uses)}::text::jsonb))`}
-    ${model === ANY_MODEL ? part`and exists (select 1 from unnest(f.uses) use where use ^@ 'model:')` : nothing}
-    ${costCentre === undefined ? nothing : part`and f.cost_centre is not distinct from ${costCentre}::text`}
-    ${longerThanMs === undefined ? nothing : part`and ${workedOf(tx)} > ${longerThanMs}::bigint`}
-    ${dearerThanUsd === undefined ? nothing : part`and f.cost_usd > ${dearerThanUsd}::numeric`}
-    ${who === undefined ? nothing : part`and f.run_id in (${ownRuns(tx, who, true)})`}
+    ${asksOf(finder).map((ask) => part`and ${askedOf(tx, ask)}`).reduce((before, one) => part`${before} ${one}`, nothing)}
     ${endedAfter === undefined ? nothing : part`and f.run_id in (select id from runs where area_id = ${tx.area} and ended_at > ${endedAfter} ${endedBefore === undefined ? nothing : part`and ended_at <= ${endedBefore}`} and record_deleted_by is null)`}
-    ${has === undefined ? nothing : part`and ${RUNS_WITH[has](tx)}`}
     ${onlyCases ? part`and f.workflow not like 'chat:%' and f.run_id in (select id from runs where area_id = ${tx.area} and parent_run_id is null)` : nothing}
-    ${tag === undefined ? nothing : part`and f.run_id in (select run_id from run_tags where area_id = ${tx.area} and tag = ${tag})`}
-    ${events === undefined ? nothing : part`and exists (select 1 from run_events e where e.area_id = ${tx.area} and e.run_id = f.run_id and e.type = any(string_to_array(${events.join(',')}, ','))
-      ${from === undefined ? nothing : part`and e.at >= ${from}`})`}
     ${text === undefined ? nothing : part`and (f.case_id in (select id from cases where area_id = ${tx.area} and search_key ^@ lower(${text})) or f.run_id in (
       select id from runs where area_id = ${tx.area} and search_subject ^@ lower(${text})
       union all select run_id from action_attempts where area_id = ${tx.area} and receipt = ${text}
       union all select id from runs where area_id = ${tx.area} and id = ${text}))`}`
+}
+
+/** What the single fields ask, and behind them what stands in `asks`. The quick ones come first. */
+function asksOf({ package: name, workflow, releaseId, states, startedBy, error, agent, model, tool, costCentre, longerThanMs, dearerThanUsd, who, has, tag, events, from, asks = [] }: RunFinder): RunAsk[] {
+  // no event of a run is older than the run
+  return ([
+    ...(name === undefined ? [] : [{ by: 'package', any: [name] } as const]),
+    ...(workflow === undefined ? [] : [{ by: 'workflow', any: [{ id: workflow }] } as const]),
+    ...(releaseId === undefined ? [] : [{ by: 'release', any: [releaseId] } as const]),
+    ...(states === undefined ? [] : [{ by: 'state', any: states } as const]),
+    ...(startedBy === undefined ? [] : [{ by: 'startedBy', any: [startedBy] } as const]),
+    ...(error === undefined ? [] : [{ by: 'error', any: [error] } as const]),
+    ...(agent === undefined ? [] : [{ by: 'agent', any: [{ id: agent }] } as const]),
+    ...(model === undefined ? [] : [{ by: 'model', any: [model] } as const]),
+    ...(tool === undefined ? [] : [{ by: 'tool', any: [{ id: tool }] } as const]),
+    ...(costCentre === undefined ? [] : [{ by: 'costCentre', any: [costCentre] } as const]),
+    ...(longerThanMs === undefined ? [] : [{ by: 'workedMs', more: longerThanMs } as const]),
+    ...(dearerThanUsd === undefined ? [] : [{ by: 'costUsd', more: dearerThanUsd } as const]),
+    ...(who === undefined ? [] : [{ by: 'who', any: [who] } as const]),
+    ...(has === undefined ? [] : [{ by: 'has', any: [has] } as const]),
+    ...(tag === undefined ? [] : [{ by: 'tag', any: [tag] } as const]),
+    ...(events === undefined ? [] : [{ by: 'events', any: events } as const]),
+    ...asks,
+  ] satisfies RunAsk[] as RunAsk[]).map((ask) => (ask.by === 'events' && ask.since === undefined && from !== undefined ? { ...ask, since: from } : ask))
 }
 
 /** The ids of the runs that fit, the newest first. */
@@ -341,6 +316,9 @@ export interface RunChoices {
   models: string[]
   /** Null: there are runs without one. */
   costCentres: Array<string | null>
+  /** Of the messages that these runs answer. */
+  channels: string[]
+  languages: string[]
   /** Of the whole area, whatever the time is. */
   tags: string[]
 }
@@ -349,13 +327,14 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
   const sql = sqlOf(tx)
   const where = mayBeSeen(tx, seen)
   // ids of runs that runs have started say nothing, and there are as many of them as runs
-  const [names, uses, people, tags, versions] = await Promise.all([
+  const [names, uses, people, tags, versions, turns] = await Promise.all([
     sql<{ package: string; workflow: string; releaseId: string; kind: StarterKind; id: string | null; error: string | null; centre: string | null }>`
       select distinct f.package, f.workflow, f.release_id as "releaseId", f.started_by_kind as kind, case when f.started_by_kind <> 'workflow' then f.started_by end as id, f.error, f.cost_centre as centre from run_facts f where ${where}`,
     sql<{ package: string; use: string }>`select distinct f.package, use from run_facts f cross join unnest(f.uses) use where ${where}`,
     sql<{ id: string }>`select distinct s.for_person as id from starts s join run_facts f on f.area_id = s.area_id and f.run_id = s.run_id where s.area_id = ${tx.area} and s.for_person is not null and ${where}`,
     sql<{ tag: string }>`select distinct tag from run_tags where area_id = ${tx.area}`,
     sql<{ id: string; version: string }>`select id, version from releases where area_id = ${tx.area}`,
+    sql<{ channel: string | null; language: string | null }>`select distinct t.channel, t.language from conversation_turns t join run_facts f on f.area_id = t.area_id and f.run_id = t.run_id where t.area_id = ${tx.area} and (t.channel is not null or t.language is not null) and ${where}`,
   ])
   const each = <T>(values: T[]): T[] => [...new Map(values.map((value) => [JSON.stringify(value), value])).values()]
   const ofUse = (kind: string) => uses.flatMap(({ package: name, use }) => (use.startsWith(kind) ? [{ package: name, name: use.slice(kind.length) }] : []))
@@ -367,6 +346,7 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
     forPeople: people.map(({ id }) => id),
     errors: each(names.flatMap(({ error }) => (error === null ? [] : [error]))),
     agents: ofUse('agent:'), tools: ofUse('tool:'), models: each(ofUse('model:').map(({ name }) => name)), costCentres: each(names.map(({ centre }) => centre)),
+    channels: each(turns.flatMap(({ channel }) => channel ?? [])).sort(), languages: each(turns.flatMap(({ language }) => language ?? [])).sort(),
     tags: tags.map(({ tag }) => tag).sort(),
   }
 }

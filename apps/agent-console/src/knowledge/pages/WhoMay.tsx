@@ -40,7 +40,7 @@ export function WhoMay(of: OfBase) {
   return (
     <section aria-labelledby={id}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id={id} className="text-label-lg font-semibold">
+        <h2 id={id} className="min-w-0 text-label-lg font-semibold wrap-anywhere">
           {t('bases.who', { title: visible(base.title) })}
         </h2>
         {may.set && (

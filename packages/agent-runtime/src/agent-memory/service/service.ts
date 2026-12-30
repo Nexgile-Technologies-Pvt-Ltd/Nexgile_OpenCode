@@ -78,6 +78,8 @@ export class ServiceProblem extends Error {
     this.name = 'ServiceProblem'
   }
 }
+/** Its quota is used up: it takes nothing new, and deletes all the same. */
+export class NoRoomThere extends ServiceProblem {}
 
 const KEY = /^(memory-[A-Za-z0-9-]{1,80})\/(\d{1,9})$/
 export const keyOfEntry = ({ memory, number }: { memory: string; number: number }): string => `${memory}/${number}`

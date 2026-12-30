@@ -205,7 +205,7 @@ const inSet = (id: LawSetId, change: (set: SetInUse) => SetInUse): Change => (ru
   return set ? { ...rules, sets: { ...rules.sets, [id]: change(set) } } : rules
 }
 /** Null: the answer goes. The server writes down who answered, and when. */
-export const withAnswer = (id: LawSetId, rule: string, answer: Pick<SetAnswer, 'says' | 'words'> | null): Change => inSet(id, ({ answers, ...set }) => {
+export const withAnswer = (id: LawSetId, rule: string, answer: Pick<SetAnswer, 'says' | 'words' | 'on' | 'value'> | null): Change => inSet(id, ({ answers, ...set }) => {
   const { [rule]: _, ...others } = answers ?? {}
   const next = answer ? { ...others, [rule]: answer } : others
   return { ...set, ...(Object.keys(next).length > 0 && { answers: next }) }

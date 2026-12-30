@@ -1428,6 +1428,9 @@
   "studio_runtime_areas": {
     "optional": true
   },
+  "studio_proof_days": {
+    "optional": true
+  },
   "studio_runtime_nonces": {
     "optional": true
   },
@@ -1838,6 +1841,9 @@
     "optional": true
   },
   "studio_judge_measurements": {
+    "optional": true
+  },
+  "studio_judge_severities": {
     "optional": true
   },
   "studio_content_rules": {

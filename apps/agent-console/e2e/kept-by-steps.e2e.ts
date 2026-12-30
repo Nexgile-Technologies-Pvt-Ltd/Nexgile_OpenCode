@@ -109,7 +109,8 @@ test('where the owner has to say yes, the run leads to the version that waits, a
 })
 
 test('in German, in the dark and in a window of 320 pixels everything has room', async ({ page, context, bench }) => {
-  const base = await baseOf(bench)
+  // as long as a name may be, and with everything in it that a name can have
+  const base = await baseOf(bench, { title: `<b>Hilfe</b> äöüß 🙂 שלום עולם ${'Donaudampfschifffahrtsgesellschaft'.repeat(6)}`.slice(0, 200) })
   await bench.tell('tickets', { area: AREA, base })
   const { runId } = await bench.tell('closedTicket', { area: AREA, number: 12, subject: 'Donaudampfschifffahrtsgesellschaftskapitän '.repeat(3).trim() })
   await signIn(bench, context, ['administrator', 'operator', OWNER])
@@ -121,8 +122,15 @@ test('in German, in the dark and in a window of 320 pixels everything has room',
   for (const path of [`runs/${runId}`, `knowledge-bases/${base}`, `knowledge-bases/${base}/document?name=ticket-12`, `knowledge-bases/${base}/who`]) {
     await page.goto(at(bench, path))
     await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(main(page)).toContainText('<b>Hilfe</b> äöüß 🙂 שלום עולם')
     await expect(main(page)).toContainText(path.endsWith('/who') ? 'Abläufe des Pakets closed-tickets' : path.startsWith('runs') ? 'Da seit Version 1' : 'Close a ticket')
     await fits(page)
     await expectAccessible(page)
+  }
+  for (const tab of ['sources', 'how', 'test', 'versions']) {
+    await page.goto(at(bench, `knowledge-bases/${base}/${tab}`))
+    await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(main(page).getByRole('progressbar')).toHaveCount(0)
+    await fits(page)
   }
 })

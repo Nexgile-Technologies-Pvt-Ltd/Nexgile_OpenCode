@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { APIRequestContext } from '@playwright/test'
 import { stringify } from 'yaml'
+import { filesOfReady } from '@nexgile/agent-spec/app-store'
 import { wordsOf } from '@nexgile/agent-spec/files'
 import type { StudioProject } from '@nexgile/platform-client'
 import { REPO_ROOT } from '../../support/people.ts'
@@ -37,3 +38,6 @@ export const projectPath = (org: StudioOrg, project: { id: string }, query: Reco
   const search = new URLSearchParams(query).toString()
   return `/o/${org.slug}/studio/projects/${project.id}${search && `?${search}`}`
 }
+
+/** The files of a ready project of the store, as somebody gets them who begins with it. */
+export const readyProject = async (id: Parameters<typeof filesOfReady>[0]): Promise<TextFile[]> => [...(await filesOfReady(id))].map(([path, bytes]) => ({ path, content: wordsOf(bytes) }))

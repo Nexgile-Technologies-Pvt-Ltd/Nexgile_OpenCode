@@ -63,6 +63,13 @@ export async function newestSigned(tx: OrgTx, before: number | null = null): Pro
   return row ?? null
 }
 
+/** The one that held at this moment: the newest that was signed until then. */
+export async function signedUntil(tx: OrgTx, at: Date): Promise<RulesRow | null> {
+  const [row] = await tx.named('studio.content_rules.until')<RulesRow>`
+    select ${versionsWith(tx)} where r.org_id = ${tx.orgId} and r.state = 'signed' and r.signed_at <= ${at} order by r.number desc limit 1`
+  return row ?? null
+}
+
 export async function findVersion(tx: OrgTx, number: number): Promise<RulesRow | null> {
   const [row] = await tx.named('studio.content_rules.get')<RulesRow>`select ${versionsWith(tx)} where r.org_id = ${tx.orgId} and r.number = ${number}`
   return row ?? null

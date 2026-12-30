@@ -96,7 +96,7 @@ const makeCommit: AppFunction = async ({ input, ask, settings, note, file, known
   const { place, there, head } = await branchNow({ ask, note }, input, branch, changes)
   notMain(settings, branch, place.main)
   canBeChanged(place)
-  if (!head) throw new BadInput(`${nameOf(place.repo)} has no branch "${branch}". Make it first.`)
+  if (!head) throw new BadInput(`"${nameOf(place.repo)}" has no branch "${branch}". Make it first.`)
   stillAt(branch, head.oid, input.lastCommit)
   checked(changes, there, branch)
   const names = await Promise.all(changes.map(async ({ bytes }) => (bytes ? await gitName(bytes) : null)))

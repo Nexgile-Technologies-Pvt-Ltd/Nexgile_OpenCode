@@ -157,6 +157,38 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** The Runtime stands still, as when its server is away, and comes back with `start`. */
   stop: async () => void (await program!.stop()),
   start,
+  settingsFile: async () => ({ settingsFile: text }),
+  /** Somebody writes the settings file anew, as pairs of what stands there and what comes in its place, and starts the Runtime again. */
+  settings: async ({ change }: { change: Array<[string, string]> }) => {
+    for (const [from, to] of change) {
+      if (text.split(from).length !== 2) throw new Error(`The settings file has "${from}" ${text.split(from).length - 1} times.`)
+      text = text.replace(from, () => to)
+    }
+    writeFileSync(file, text)
+    await program!.stop()
+    await start()
+  },
+  /** Where a word stands: the tables of the database, the log of the program and the files of its folder. */
+  async find({ word }: { word: string }) {
+    const columns = (await t.owner`
+      select table_name as "table", column_name as "column", data_type as type from information_schema.columns
+      where table_schema = 'public' and (data_type in ('text', 'character varying', 'json', 'jsonb', 'bytea') or udt_name in ('_text', '_varchar'))`) as Array<{ table: string; column: string; type: string }>
+    const found: string[] = []
+    for (const [table, those] of Map.groupBy(columns, (one) => one.table)) {
+      const any = those.map(({ column, type }) => (type === 'bytea' ? `position(convert_to($1, 'UTF8') in "${column}") > 0` : `position(lower($1) in lower("${column}"::text)) > 0`)).join(' or ')
+      const [row] = (await t.owner.unsafe(`select exists (select 1 from "${table}" where ${any}) as there`, [word])) as Array<{ there: boolean }>
+      if (row!.there) found.push(table)
+    }
+    if (JSON.stringify(t.lines).includes(word)) found.push('the log')
+    for (const name of readdirSync(t.folder, { recursive: true, withFileTypes: true })) if (name.isFile() && readFileSync(join(name.parentPath, name.name)).includes(word)) found.push(name.name)
+    return found
+  },
+  /** As if today had been yesterday, for the numbers of the days (GRD-1): a report is only about days that are over. */
+  dayOver: async () => {
+    await until('today is counted', async () => ((await t.owner`select count(*)::int as days from proof_days where area_id = ${area} and counts is not null and facts is not null`) as Array<{ days: number }>)[0]!.days > 0, 60_000)
+    await t.owner`delete from proof_days where day < (select max(day) from proof_days)`
+    await t.owner`update proof_days set day = day - 1, is_whole = true, version = version + 1`
+  },
   log: async ({ word }: { word: string }) => t.lines.filter(({ event }) => event.includes(word)),
 }
 

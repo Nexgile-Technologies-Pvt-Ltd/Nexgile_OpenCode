@@ -1,7 +1,8 @@
 /** A conversation as a file that a person takes along. */
-import { signOf } from '../agent-step/index.ts'
+import { SHOW_SHEET, signOf } from '../agent-step/index.ts'
 import { unsourcedIn, withWords } from '../claims/index.ts'
 import type { ApprovalRowState, QuestionRowState } from '../store/index.ts'
+import { sheetAsMarkdown } from './sheet-as-markdown.ts'
 import type { MessagePart, MessageView, WholeConversation } from './types.ts'
 import { inLine, inLink, quoted } from './words-of-others.ts'
 
@@ -35,6 +36,8 @@ interface Words {
   before: Record<'thread' | 'elsewhere', string>
   /** What came there since the last message. */
   heard: string
+  /** Of an answer that has put something beside the conversation, and above all of it at the end. */
+  beside: string
   state: Record<'in_line' | 'works' | 'waits' | 'held' | 'stopped' | 'failed', string>
 }
 
@@ -43,6 +46,7 @@ const WORDS: Record<ExportLanguage, Words> = {
     you: 'You', with: (agent, release) => `Conversation with ${agent}, version ${release}.`, begun: (at) => `Begun on ${at}.`, sources: 'Sources', file: 'File', picture: 'Picture made by a model', version: 'version', done: 'Done', approval: 'Approval',
     decided: { open: 'nobody has decided yet', given: 'agreed', used: 'agreed', refused: 'refused', over: 'nobody decided in time', withdrawn: 'not needed any more' }, question: 'Question',
     answered: { open: 'nobody has answered yet', answered: 'answered', over: 'nobody answered in time', withdrawn: 'not needed any more' }, by: (people) => `by ${people}`, goesOn: (message) => `(This goes on from message ${message}, for which somebody had to decide something first.)`,
+    beside: 'Beside the conversation',
     noText: '(This text cannot be read any more.)', noSource: '(No source says this.)', noTitle: 'Conversation', newer: (version) => `(From here on, version ${version} answers.)`, deleted: (count) => (count === 1 ? '(The first message is deleted, because it is not kept for longer.)' : `(The first ${count} messages are deleted, because they are not kept for longer.)`),
     summary: (upTo) => `What the agent hears of the messages up to number ${upTo}`, before: { thread: 'Others had written there before, and the agent has read it', elsewhere: 'This came to the conversation in another place, and the agent has read it' }, heard: 'This came to the conversation in another place since then',
     state: { in_line: '(No answer yet.)', works: '(The answer is being made.)', waits: '(A person has to decide something first.)', held: '(The agent is stopped at the moment.)', stopped: '(This answer was stopped.)', failed: '(There is no answer.)' },
@@ -51,6 +55,7 @@ const WORDS: Record<ExportLanguage, Words> = {
     you: 'Sie', with: (agent, release) => `Gespräch mit ${agent}, Version ${release}.`, begun: (at) => `Begonnen am ${at}.`, sources: 'Quellen', file: 'Datei', picture: 'Von einem Modell erstelltes Bild', version: 'Version', done: 'Erledigt', approval: 'Freigabe',
     decided: { open: 'noch nicht entschieden', given: 'zugestimmt', used: 'zugestimmt', refused: 'abgelehnt', over: 'niemand hat rechtzeitig entschieden', withdrawn: 'nicht mehr nötig' }, question: 'Frage',
     answered: { open: 'noch nicht beantwortet', answered: 'beantwortet', over: 'niemand hat rechtzeitig geantwortet', withdrawn: 'nicht mehr nötig' }, by: (people) => `von ${people}`, goesOn: (message) => `(Das gehört zur Nachricht ${message}, für die zuerst jemand etwas entscheiden musste.)`,
+    beside: 'Neben dem Gespräch',
     noText: '(Dieser Text kann nicht mehr gelesen werden.)', noSource: '(Das sagt keine Quelle.)', noTitle: 'Gespräch', newer: (version) => `(Ab hier antwortet Version ${version}.)`, deleted: (count) => (count === 1 ? '(Die erste Nachricht ist gelöscht, weil sie nicht länger aufbewahrt wird.)' : `(Die ersten ${count} Nachrichten sind gelöscht, weil sie nicht länger aufbewahrt werden.)`),
     summary: (upTo) => `Was der Agent von den Nachrichten bis Nummer ${upTo} erfährt`, before: { thread: 'Andere hatten dort vorher geschrieben, und der Agent hat es gelesen', elsewhere: 'Das kam an einem anderen Ort zum Gespräch dazu, und der Agent hat es gelesen' }, heard: 'Das kam seither an einem anderen Ort zum Gespräch dazu',
     state: { in_line: '(Noch keine Antwort.)', works: '(Die Antwort entsteht gerade.)', waits: '(Zuerst muss ein Mensch etwas entscheiden.)', held: '(Der Agent ist gerade angehalten.)', stopped: '(Diese Antwort wurde angehalten.)', failed: '(Es gibt keine Antwort.)' },
@@ -58,7 +63,7 @@ const WORDS: Record<ExportLanguage, Words> = {
 }
 
 /** Each message is a quotation below its heading. The signs of sources become `[2]`, with a list below the answer. `timeZone`: of the area. */
-export function conversationAsMarkdown({ conversation, deleted, messages, heard, summary }: WholeConversation, { language, timeZone }: { language: ExportLanguage; timeZone: string }): string {
+export function conversationAsMarkdown({ conversation, deleted, messages, heard, summary, sheets }: WholeConversation, { language, timeZone }: { language: ExportLanguage; timeZone: string }): string {
   const words = WORDS[language]
   const format = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone, dateStyle: 'long', timeStyle: 'short' })
   const blocks = [`# ${inLine(conversation.title ?? words.noTitle)}`, `${words.with(inLine(conversation.agentTitle), conversation.release.version)} ${words.begun(format.format(conversation.createdAt))}`]
@@ -95,6 +100,7 @@ export function conversationAsMarkdown({ conversation, deleted, messages, heard,
     for (const { from, messages: others } of partsOf(message, 'before')) blocks.push(saidByOthers(words.before[from], others))
     const files = partsOf(message, 'file')
     if (files.length > 0) blocks.push(files.map(({ name, isDrawn }) => `${isDrawn ? words.picture : words.file}: ${inLine(name)}`).join('\n\n'))
+    for (const { title, sheet } of besideIn(message)) blocks.push(`${words.beside}: ${title === null ? '' : `${inLine(title)}, `}${words.version} ${sheet.version}`)
     if (!isSplit) blocks.push(...listOf(sources))
     if (message.role === 'person') continue
     for (const piece of later.get(message.turn) ?? []) {
@@ -103,6 +109,9 @@ export function conversationAsMarkdown({ conversation, deleted, messages, heard,
     }
   }
   if (heard.length > 0) blocks.push(saidByOthers(words.heard, heard))
+  // the newest version of each, whole. All versions are in the export as JSON
+  const newest = [...new Map(sheets.map((one) => [one.sheet, one])).values()]
+  if (newest.length > 0) blocks.push(`## ${words.beside}`, ...newest.flatMap((one) => sheetAsMarkdown(one, { language, moment: (at) => format.format(at), noText: words.noText })))
   return `${blocks.join('\n\n')}\n`
 }
 
@@ -121,5 +130,8 @@ function pieceOf(message: MessageView, noSource: string, from = 0, to?: number):
 }
 
 const partsOf = <K extends MessagePart['kind']>({ parts }: MessageView, kind: K): Array<Extract<MessagePart, { kind: K }>> => parts.filter((part): part is Extract<MessagePart, { kind: K }> => part.kind === kind)
+/** The sheets that this answer has made, each in its last version. */
+const besideIn = (message: MessageView): Array<{ title: string | null; sheet: { sheet: number; version: number } }> =>
+  [...new Map(partsOf(message, 'tool').flatMap(({ tool, state, title, sheet }) => (tool.id === SHOW_SHEET && state === 'read' && sheet ? [[sheet.sheet, { title: title === SHOW_SHEET ? null : title, sheet }] as const] : []))).values()]
 /** Only an address of the web becomes a link. */
 const link = (title: string, address: string): string => (/^https?:\/\/[^\s()<>]+$/.test(address) ? `[${inLink(title)}](${address})` : inLine(title))

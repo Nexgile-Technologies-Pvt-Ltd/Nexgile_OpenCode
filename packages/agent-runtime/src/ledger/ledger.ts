@@ -53,7 +53,7 @@ import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
-import { LATE_ANSWER_MS, nextLookAt } from './states.ts'
+import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { windowOf, type Window } from './window.ts'
 
@@ -265,7 +265,9 @@ export class PostgresLedger implements Ledger {
         if (evidence.saw === 'at_work') return { kind: 'same', attempt: a.state === 'sent' ? await this.waits(tx, a, now, evidence) : a }
         if (a.state !== 'sent') return evidence.saw === 'not_happened' ? this.didNotHappen(tx, a, now, from, evidence) : this.lookedAgain(tx, a, now, from, false)
 
-        const answerBy = from === 'answer' && now < a.answerBy! ? now : a.answerBy!
+        const clearIn = from === 'answer' && evidence.saw === 'unclear' && a.keyIsSent && a.sent < MOST_SENDS ? Math.min(evidence.clearInMs ?? 0, MOST_CLEAR_MS) : 0
+        // a call is worth something only when it can say more than the one before it, and there are few of them
+        const answerBy = clearIn > 0 ? later(now, clearIn) : from === 'answer' && now < a.answerBy! ? now : a.answerBy!
         const lateUntil = later(answerBy, a.lateMs)
         if (evidence.saw === 'not_happened' && evidence.ofAttempt) return this.didNotHappen(tx, a, now, from, evidence)
         const open = { answerBy, keyIsSent: a.keyIsSent, looks: a.looks, lookedAt: a.lookedAt }
@@ -485,6 +487,9 @@ function assertWhole({ person, where, words }: CouldNotTell): void {
   const missing = person.trim() === '' ? 'the person' : where.trim() === '' ? 'the place where the person looked' : words.trim() === '' ? 'what the person saw' : null
   if (missing) throw new TypeError(`ledger: an answer needs ${missing}`)
 }
+
+/** Whatever a system says, nobody waits longer for the next call. */
+const MOST_CLEAR_MS = 5 * 60_000
 
 /** So long after a failure that only a look or a person saw, its work can still come. */
 const DOUBT_MS = SETTLED_LOOKS_MS.reduce((sum, ms) => sum + ms, 0)

@@ -67,6 +67,8 @@ refusals:
     - { code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }
     # reports have limits of their own, and say them only in words
     - { status: 403, says: "every 60 minutes", means: too_many_calls }
+    # what an action of the platform says of each of its inputs stands deeper in the answer
+    - { status: 400, says: '"INSUFFICIENT_ACCESS', means: not_allowed }
     - { status: 403, says: "requests at a time", means: too_many_calls }
   # the first request with the same key is not done yet
   statuses: { "409": still_running, "410": not_found }

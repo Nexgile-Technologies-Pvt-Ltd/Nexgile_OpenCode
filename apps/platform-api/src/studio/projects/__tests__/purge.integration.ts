@@ -356,6 +356,7 @@ describe('the deletion of an organisation', () => {
     await sql()`insert into studio_runtime_agent_numbers (org_id, runtime_id, day, area, package, agent, runs, failed, cost_usd, told_at) select ${B}, ${runtime!.id}, '2026-01-01'::date + i, 'live', 'refund', 'booker', 1, 0, 0, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_runtime_agents (org_id, runtime_id, area, package, agent, known_since, told_at) select ${B}, ${runtime!.id}, 'live', 'refund', 'booker-' || i, now(), now() from generate_series(1, 4100) i`
     await sql()`insert into studio_runtime_areas (org_id, runtime_id, area, waiting, told_at) select ${B}, ${runtime!.id}, 'area-' || i, 1, now() from generate_series(1, 4100) i`
+    await sql()`insert into studio_proof_days (org_id, runtime_id, area, day, is_whole, told_at) select ${B}, ${runtime!.id}, 'live', '2026-01-01'::date + i, true, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_registry_folders (id, org_id, name, name_key) values (gen_random_uuid(), ${B}, 'Travel', 'travel')`
     await sql()`insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, folder_id, created_at, changed_at) select gen_random_uuid(), ${B}, 'Agent ' || i, 'p', 'x', 'answers', 'nothing', f.id, now(), now() from studio_registry_folders f, generate_series(1, 900) i where f.org_id = ${B}`
     await sql()`insert into studio_registry_views (id, org_id, user_id, name, name_key, query, created_at) values (gen_random_uuid(), ${B}, ${owner}, 'Mine', 'mine', '{}', now())`

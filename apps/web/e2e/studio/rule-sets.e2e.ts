@@ -10,7 +10,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
-import { findLawSet, type SetsInUse, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { findLawSet, LAW_SET_IDS, type SetsInUse, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesReport } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
@@ -74,7 +74,7 @@ const turnOnItsPage = async (page: Page, to: 'on' | 'off') => {
   await ready(page)
 }
 const answer = async (page: Page, id: string, says: string, words = '') => {
-  await rule(page, id).locator('[data-set-give-answer]').click()
+  await rule(page, id).locator('[data-rule-step="answer"]').click()
   await dialog(page).locator(`[data-set-says="${says}"]`).check()
   if (words) await dialog(page).locator('textarea').fill(words)
   await dialog(page).locator('[data-rules-save]').click()
@@ -106,10 +106,10 @@ test('GDPR: switched on after a look at the difference, three questions answered
   await as(browser, ADMIN, rulesPath(org), async (adam) => {
     await adam.setViewportSize({ width: 1440, height: 900 })
     await ready(adam)
-    for (const set of ['eu-ai-act', 'gdpr', 'hipaa', 'finance', 'fair']) await expect(row(adam, set)).toHaveAttribute('data-on', 'false')
+    for (const set of LAW_SET_IDS) await expect(row(adam, set)).toHaveAttribute('data-on', 'false')
     await expect(row(adam, 'eu-ai-act')).toContainText('12 rules, 3 need your answer')
     await expect(row(adam, 'fair')).toContainText('Compares groups of people in tests')
-    await expect(adam.locator('[data-rules-no-advice]')).toHaveText('A set helps you to keep a law. It is no legal advice.')
+    await expect(adam.locator('[data-rules-no-advice]')).toHaveText(en('studio.contentRules.sets.noAdvice'))
 
     // With the keyboard: nothing is different before somebody has seen what would be
     const gdpr = adam.getByRole('switch', { name: 'GDPR' })
@@ -148,10 +148,10 @@ test('GDPR: switched on after a look at the difference, three questions answered
     for (const id of GDPR_ASKS) await expect(rule(adam, id)).toHaveAttribute('data-state', 'needs_answer')
     await expect(rule(adam, 'special').locator('[data-set-law]')).toHaveAttribute('href', 'https://eur-lex.europa.eu/eli/reg/2016/679/art_9/oj')
     await expect(adam.locator('[data-set-report-of]')).toContainText('A report is there as soon as')
-    await expect(adam.locator('[data-set-lawyer="no"]')).toHaveText('No, not yet')
+    await expect(adam.locator('[data-set-lawyer="no"]')).toHaveText('No lawyer and no auditor has checked it.')
 
     // No answer is chosen yet: it is said, and nothing is saved
-    await rule(adam, 'special').locator('[data-set-give-answer]').click()
+    await rule(adam, 'special').locator('[data-rule-step="answer"]').click()
     await dialog(adam).locator('[data-rules-save]').click()
     await expect(dialog(adam).getByRole('alert')).toHaveText('Choose an answer.')
     await expectAccessible(adam)
@@ -162,7 +162,7 @@ test('GDPR: switched on after a look at the difference, three questions answered
     await expect(dialog(adam)).toHaveCount(0)
     await expect(rule(adam, 'special')).toHaveAttribute('data-state', 'kept')
     await expect(rule(adam, 'special').locator('[data-set-answer="yes"]')).toContainText('Written by Adam Admin on')
-    await expect(rule(adam, 'special').locator('[data-set-give-answer]')).toBeFocused()
+    await expect(rule(adam, 'special').locator('[data-rule-step="answer"]')).toBeFocused()
     await answer(adam, 'automated', 'yes')
     await answer(adam, 'processors', 'no', 'One contract is missing.')
     await expect(rule(adam, 'processors')).toHaveAttribute('data-state', 'not_kept')
@@ -239,11 +239,11 @@ test('who may do what: an editor and a viewer read each set and its report and c
     await as(browser, email, rulesPath(org), async (other) => {
       await ready(other)
       const switches = other.locator('[data-rules-set] [role="switch"]')
-      await expect(switches).toHaveCount(5)
+      await expect(switches).toHaveCount(LAW_SET_IDS.length)
       for (const one of await switches.all()) await expect(one).toBeDisabled()
       await row(other, 'gdpr').getByRole('link').click()
       await expect(rule(other, 'special').locator('[data-set-answer="yes"]')).toContainText('Only our own staff.')
-      await expect(other.locator('[data-set-give-answer], [data-set-lawyer-open], [data-set-newer]')).toHaveCount(0)
+      await expect(other.locator('[data-rule-step="answer"], [data-rule-step="holds"], [data-set-lawyer-open], [data-set-newer]')).toHaveCount(0)
       expect(JSON.stringify(JSON.parse((await savedFile(other, 'json')).bytes.toString()))).toContain('Only our own staff.')
       await expectAccessible(other)
     })
@@ -286,7 +286,7 @@ test('two people answer at the same time, one switches the set off meanwhile, an
     await ready(adam)
     await answer(page, 'special', 'yes', 'Olivia wrote this.')
     // Adam's page still shows the version before. It says so, keeps his words, and both answers are there after a second press
-    await rule(adam, 'automated').locator('[data-set-give-answer]').click()
+    await rule(adam, 'automated').locator('[data-rule-step="answer"]').click()
     await dialog(adam).locator('[data-set-says="no"]').check()
     await dialog(adam).locator('textarea').fill('Adam wrote this.')
     await dialog(adam).locator('[data-rules-save]').click()
@@ -307,7 +307,7 @@ test('two people answer at the same time, one switches the set off meanwhile, an
 
     // Olivia switches the set off while Adam still has a question open: his answer has no place any more, and nothing comes back by it
     await open(page, org, '?set=gdpr')
-    await rule(adam, 'special').locator('[data-set-give-answer]').click()
+    await rule(adam, 'special').locator('[data-rule-step="answer"]').click()
     await turnOnItsPage(page, 'off')
     // his page may read the rules again at any moment, and then the question closes under his hand
     const press = (what: string) => dialog(adam).locator(what).click({ timeout: 2_000 }).catch(() => {})
@@ -335,12 +335,12 @@ test('what must not get lost: a sign-in that ends in the middle of an answer, a 
     const kept = () => his.evaluate(() => Object.entries(window.sessionStorage).filter(([name]) => name.includes('.rules.')).map(([, words]) => String(words)).join('\n'))
     const words = dialog(his).locator('textarea')
     await signIn(form)
-    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await rule(his, 'special').locator('[data-rule-step="answer"]').click()
     await dialog(his).locator('[data-set-says="yes"]').check()
     await words.fill('Only health data of our own staff.\nThe agreement is in folder 12.')
     await signInEnds(his, dialog(his).locator('[data-rules-save]'))
     await signIn(form)
-    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await rule(his, 'special').locator('[data-rule-step="answer"]').click()
     await expect(words).toHaveValue('Only health data of our own staff.\nThe agreement is in folder 12.')
     await dialog(his).locator('[data-set-says="yes"]').check()
 
@@ -362,18 +362,18 @@ test('what must not get lost: a sign-in that ends in the middle of an answer, a 
     expect(await kept(), 'it is saved').toBe('')
 
     // Cancel takes back what was typed
-    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await rule(his, 'special').locator('[data-rule-step="answer"]').click()
     await words.fill('No.')
     expect(await kept()).toContain('No.')
     await his.keyboard.press('Escape')
-    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await rule(his, 'special').locator('[data-rule-step="answer"]').click()
     await expect(words).toHaveValue('Only health data of our own staff.\nThe agreement is in folder 12.')
     // Somebody else writes another answer while his words wait in the tab: they do not go over it
     await words.fill('Typed before Olivia wrote.')
     await writeRules(page.request, org, withSet('gdpr', { answers: { special: { says: 'no', words: 'Olivia wrote this.' } } }))
     await his.reload()
     await ready(his)
-    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await rule(his, 'special').locator('[data-rule-step="answer"]').click()
     await expect(words).toHaveValue('Olivia wrote this.')
     await his.keyboard.press('Escape')
 

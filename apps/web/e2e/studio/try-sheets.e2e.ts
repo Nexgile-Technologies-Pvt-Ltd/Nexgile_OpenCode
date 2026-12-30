@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { startConnected } from './support/runtime-program.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
@@ -239,11 +240,9 @@ test('each kind is shown as what it is: a page that runs nothing, a document, a 
   await card(column(page), /^From a Runtime that cleans nothing/).click()
   await expect(sheet.frameLocator('iframe').getByRole('heading', { name: 'Open' })).toBeVisible()
   await sheet.frameLocator('iframe').getByRole('button', { name: 'Send' }).click()
-  await page.waitForTimeout(500)
-  await expect(sheet.frameLocator('iframe').getByRole('heading', { name: 'Open' })).toBeVisible()
+  await holds(() => sheet.frameLocator('iframe').getByRole('heading').first().textContent(), 'Open', 500, 'the page in the frame')
   await card(column(page), /^One that leaves/).click()
-  await page.waitForTimeout(1_000)
-  expect(asked).toEqual([])
+  await holds(() => asked, [], 1_000, 'what got out')
 
   await card(column(page), /^The report/).click()
   await expect(sheet.getByRole('heading', { name: 'Sold' })).toBeVisible()

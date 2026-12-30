@@ -88,10 +88,10 @@ export function RunCards({ area, filter, against, time, pathOf, onAgainst, cards
           {old ? (
             <span>
               {t('runs.cards.beside', { before: besideTime(texts, old.time) })}
-              <span className="hidden @3xl:inline"> ({spanIn(language, old.numbers.timeZone, span!.from, span!.to)})</span>
+              <span className="hidden @5xl:inline"> ({spanIn(language, old.numbers.timeZone, span!.from, span!.to)})</span>
             </span>
           ) : before.is === 'none' ? (
-            <span>{t('runs.cards.noBefore')}</span>
+            <span>· {t('runs.cards.noBefore')}</span>
           ) : null}
         </div>
         {before.is !== 'none' && (

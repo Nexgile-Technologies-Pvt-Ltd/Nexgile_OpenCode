@@ -5,7 +5,7 @@
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { createSealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
-import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
+import { NOT_KEPT, openHiddenValue } from '../content-checks/stored-hidden-values.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { FileParts } from '../files/parts.ts'
 import { openPage } from '../recognition/kept.ts'
@@ -41,7 +41,10 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
     const line = { kind: 'hidden-value', caseId, sign }
     if (row.kind === 'secret') await writeLine({ ...line, value: null, why: 'a key or a password is never given out' })
     else if (keys.lost?.includes(row.keyId)) await writeLine({ ...line, value: null, why: 'nobody has the key any more that opens it' })
-    else await writeLine({ ...line, value: openHiddenValue(sealer, { areaId, caseId }, row) })
+    else {
+      const value = openHiddenValue(sealer, { areaId, caseId }, row)
+      await writeLine(value === NOT_KEPT ? { ...line, value: null, why: 'the rules of the area keep no value of this kind' } : { ...line, value })
+    }
   }
   for (let after: { caseId: string; runId: string } | undefined; ; ) {
     const page = await store.inArea(areaId, (tx) => listRunsByCase(tx, { caseId, limit: 1000, ...(after && { after }) }), 'record.copy')

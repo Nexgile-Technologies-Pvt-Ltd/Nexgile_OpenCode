@@ -327,12 +327,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // OBS-5: what waits in each area, and its budget
   studio_runtime_areas: {
-    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'facts', 'told_at', 'known_since'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_areas')<Row>`
       select org_id, runtime_id, area, waiting, waiting_since, budget_per, to_char(budget_from, 'YYYY-MM-DD') as budget_from, to_char(budget_to, 'YYYY-MM-DD') as budget_to,
-        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, told_at
+        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, facts, told_at, known_since
       from studio_runtime_areas where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text)) order by runtime_id, area limit ${limit}`,
+  },
+  // GRD-1: what proved the rules of a standard on each day
+  studio_proof_days: {
+    columns: ['org_id', 'runtime_id', 'area', 'day', 'counts', 'facts', 'is_whole', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_proof_days')<Row>`
+      select org_id, runtime_id, area, to_char(day, 'YYYY-MM-DD') as day, counts, facts, is_whole, told_at
+      from studio_proof_days where org_id = ${tx.orgId}
+        and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area, day) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'day')}::date)) order by runtime_id, area, day limit ${limit}`,
   },
   // LIB-1: the same for each agent
   studio_runtime_agent_numbers: {
@@ -568,6 +576,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_measurements')<Row>`
       select org_id, id, judge_id, ready, version, (select p.id from studio_projects p where p.org_id = m.org_id and p.id = m.project_id) as project_id, runtime, area, times, answers, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results, compared, agreed
       from studio_judge_measurements m where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_judge_severities: {
+    columns: ['org_id', 'ready', 'severity', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_severities')<Row>`
+      select org_id, ready, severity, changed_by, changed_at from studio_judge_severities
+      where org_id = ${tx.orgId} and (${id(after, 'ready')}::text is null or ready > ${id(after, 'ready')}::text) order by ready limit ${limit}`,
   },
   // what the step looks at and the reasons of the model are encrypted: studio-class-cases.jsonl has them (studio/classes/privacy.ts)
   studio_class_cases: {

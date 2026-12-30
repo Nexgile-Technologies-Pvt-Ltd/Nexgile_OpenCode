@@ -158,13 +158,13 @@ test('the files that the programs read are those of today', () => {
 }, 30_000)
 
 test('the guide of a system has the table of its rights, and it is of today', () => {
-  const guide = guideOf(readApp('microsoft-365'))!
+  const guide = guideOf(appOf('microsoft-365'))!
   expect(guide).not.toBeNull()
   for (const id of appIds()) {
-    const one = guideOf(readApp(id))
+    const one = guideOf(appOf(id))
     if (one) expect(readFileSync(one.path, 'utf8')).toBe(one.text)
   }
-  expect(guideOf({ ...readApp('microsoft-365'), id: 'no-such-guide' })).toBeNull()
+  expect(guideOf({ ...appOf('microsoft-365'), id: 'no-such-guide' })).toBeNull()
 })
 
 test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {

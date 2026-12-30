@@ -15,7 +15,7 @@ import { barsFor, FINDER, finderOf, timesOf } from '../runs/finder.ts'
 import { seesAllRuns } from '../runs/may-see.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
-import { filterOfModel, Known, OF_PAGE, timesOfModel, timeWords, WrongFilter } from './filter-of-model.ts'
+import { filterOfModel, isOfPage, isRead, Known, OF_PAGE, timesOfModel, timeWords, withWords, WrongFilter } from './filter-of-model.ts'
 
 const DAY_MS = 86_400_000
 /** What there is to ask for is that of the runs of so many days. */
@@ -116,7 +116,9 @@ class Looks {
         `  releases, the newest first: ${some(ofThis(choices.releases).toSorted((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true })).map((release) => this.known.release(release.id)), 10)}`,
       ].join('\n')
     })
-    const hidden = OF_PAGE.flatMap((field) => (wanted.filter[field] === undefined ? [] : [{ who: 'that one person or one key has started', tag: 'with one tag', costCentre: 'of one cost centre or without one', proof: 'with one kind of event in their record', search: 'that somebody has looked for by name' }[field]]))
+    const hidden = OF_PAGE.flatMap((field) => (isOfPage(wanted.filter, field) ? [{ who: 'that one person or one key has started', tag: 'with one tag', costCentre: 'of one cost centre or without one', proof: 'with one kind of event in their record', search: 'that somebody has looked for by name' }[field]] : []))
+    // there are too many ways to ask with "or" and with "not" to say each of them
+    if (Object.keys(wanted.filter).some((field) => field !== 'not' && !isRead(wanted.filter, field) && !isOfPage(wanted.filter, field))) hidden.push('for which something else holds that the person has asked for')
     return [
       `Now it is ${momentWords(now, timeZone)} in the area (${timeZone}).`,
       `The last days: ${Array.from({ length: 10 }, (_, back) => dayAfter(today, -back)).map((day) => `${day} is ${dayWords(day).slice(0, 3)}`).join(', ')}.`,
@@ -142,11 +144,12 @@ class Looks {
   filterWords(filter: FilterWords): string {
     const names: Record<string, string> = { startedBy: 'started_by' }
     const words = Object.entries(filter).flatMap(([field, value]) => {
+      if (!isRead(filter, field)) return []
       if (field === 'longerThanMs') return [['longer_than_seconds', Number(value) / 1000]]
       if (field === 'dearerThanUsd') return [['dearer_than_usd', Number(value)]]
       if (field === 'release') return [['release', this.known.release(value)]]
       if (field === 'state') return [['state', value === BAD ? 'bad' : value === 'queued,running,waiting,paused' ? 'open' : value]]
-      return ['package', 'workflow', 'agent', 'tool', 'model', 'error', 'startedBy', 'last', 'from', 'to'].includes(field) ? [[names[field] ?? field, value]] : []
+      return [[names[field] ?? field, value]]
     })
     return JSON.stringify(Object.fromEntries(words))
   }
@@ -274,7 +277,7 @@ class Looks {
     const compared = compareTimes(what, was.time, is.time)
     const examples = await this.inArea((tx) => this.examples(tx, after, what, compared), 'examples')
     const [alone] = compared.releases.filter(({ is: how }) => how === 'alone')
-    const ofRelease = alone && { ...after, package: alone.release.package, release: alone.release.name }
+    const ofRelease = alone && withWords(after, { package: alone.release.package, release: alone.release.name })
     const uses = ofRelease ? await this.inArea((tx) => usesOfRuns(tx, this.finderOf(ofRelease)), 'uses') : []
     lines.push(...this.changeLines(what, compared, after, earlier, ofRelease && { filter: ofRelease, uses }), ...(examples.length > 0 ? [`${what === 'errors' ? 'Some with an error' : what === 'cost' ? 'The dearest since' : 'The slowest since'}: ${examples.map((id) => this.facts.mark({ kind: 'run', value: id, filter: after })).join(', ')}.`] : []))
     const releases = compared.releases.filter(({ is: how }) => how !== 'with_all').map(({ release }) => idOf(this.releaseMark(release.name, after)))
@@ -472,7 +475,7 @@ class Looks {
   }
   private releaseMark(id: string, { release: _, ...filter }: FilterWords): string {
     const of = this.known.choices.releases.find((one) => one.id === id)?.package
-    return this.facts.mark({ kind: 'release', value: id, name: this.known.releaseForPeople(id), filter: { ...filter, ...(of !== undefined && { package: of }), release: id } } as NewFact)
+    return this.facts.mark({ kind: 'release', value: id, name: this.known.releaseForPeople(id), filter: withWords(filter, { ...(of !== undefined && { package: of }), release: id }) } as NewFact)
   }
   private nameOfWorkflow({ package: of, name }: InGroup): string {
     const agent = name.startsWith('chat:') ? name.slice(5) : null
@@ -494,10 +497,10 @@ class Looks {
     }
   }
   private filterOfGroup(filter: FilterWords, by: RunGroupBy, { package: of, name }: InGroup): FilterWords {
-    return { ...filter, package: of, [by === 'start' ? 'startedBy' : by]: name }
+    return withWords(filter, { package: of, [by === 'start' ? 'startedBy' : by]: name })
   }
   private filterOfUse(filter: FilterWords, { package: of, kind, name }: Used): FilterWords {
-    return { ...filter, package: of, ...(name !== '' && { [kind === 'model' ? 'model' : 'tool']: name }) }
+    return withWords(filter, { package: of, ...(name !== '' && { [kind === 'model' ? 'model' : 'tool']: name }) })
   }
 }
 

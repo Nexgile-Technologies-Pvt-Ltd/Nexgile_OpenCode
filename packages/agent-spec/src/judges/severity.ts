@@ -2,7 +2,8 @@
  * How bad a finding is (EVA-2, docs/agents/judges.md). A missing greeting and a leaked account number are both a mark that is not good. A judge says up to which result it is
  * critical, high, medium or low. What stands in the file of a package counts, so a release is held by what was signed; the values here are those that a new one begins with.
  */
-import { type JudgeSeverity, type ReadyJudgeId, SEVERITIES, type Severity } from '../schema/index.ts'
+import { type JudgeSeverity, rangeOfScale, type ReadyJudgeId, SEVERITIES, type Severity } from '../schema/index.ts'
+import type { AnyJudge } from './resolve.ts'
 
 /** Null: the result is good, there is none, or nobody said how bad one is. */
 export function severityOf(severity: JudgeSeverity | undefined, result: number | null, goodFrom: number): Severity | null {
@@ -21,12 +22,28 @@ export interface SeverityScale {
   least: number
   goodFrom: number
 }
+/** A program gives 0 when it is not good. */
+export const severityScale = (judge: AnyJudge): SeverityScale => (judge.kind === 'program' ? { least: 0, goodFrom: 1 } : { least: rangeOfScale(judge.scale).least, goodFrom: judge.goodFrom })
 /** Every result that is not good. */
 const badResults = ({ least, goodFrom }: SeverityScale): number[] => Array.from({ length: Math.max(0, goodFrom - least) }, (_, index) => least + index)
 
 /** The results for which `mine` says that they are less bad than `theirs` does. Nothing said is the least of all. */
 export const looserAt = (mine: JudgeSeverity | undefined, theirs: JudgeSeverity | undefined, scale: SeverityScale): number[] =>
   badResults(scale).filter((result) => rankOf(severityOf(mine, result, scale.goodFrom)) > rankOf(severityOf(theirs, result, scale.goodFrom)))
+
+export interface SaysHowBad {
+  severity: JudgeSeverity | undefined
+  goodFrom: number
+}
+/**
+ * The results for which a project is looser than its organisation (EVA-2). A project may say from which result on an answer is good, and so what is a small thing for others is good there.
+ * What the organisation calls critical or high is never good.
+ */
+export function looserThan(project: SaysHowBad, organization: SaysHowBad, least: number): number[] {
+  const calledGood = badResults({ least, goodFrom: organization.goodFrom }).filter((result) => result >= project.goodFrom && rankOf(severityOf(organization.severity, result, organization.goodFrom)) <= rankOf('high'))
+  const shared = badResults({ least, goodFrom: project.goodFrom }).filter((result) => rankOf(severityOf(project.severity, result, project.goodFrom)) > rankOf(severityOf(organization.severity, result, organization.goodFrom)))
+  return [...shared, ...calledGood]
+}
 
 /** `[{ severity: 'critical', from: 1, to: 2 }, …]`: which results are how bad, the worst first. */
 export function rangesOf(severity: JudgeSeverity | undefined, scale: SeverityScale): Array<{ severity: Severity; from: number; to: number }> {

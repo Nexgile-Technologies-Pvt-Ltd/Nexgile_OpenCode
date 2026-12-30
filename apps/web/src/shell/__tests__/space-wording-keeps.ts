@@ -174,6 +174,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.trial.operators.stop.text': 'otherSpace',
   'studio.trial.try.seen': 'team',
   'studio.trial.whoOpens': 'team',
+  // How bad a finding is: a lower value waits for an Owner or Admin, which the person of a personal space is
+  'studio.judges.refused.needsRulesRole': 'team',
+  'studio.judges.severity.mayNotLower': 'team',
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
   'studio.releases.again.dialogAbout': 'team',
   'studio.releases.ask.notForRole': 'team',
@@ -181,9 +184,13 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.need.connections.missing_one': 'team',
   'studio.releases.need.connections.missing_other': 'team',
   'studio.releases.need.person.alone': 'organisations',
+  'studio.releases.need.person.lowered_one': 'team',
+  'studio.releases.need.person.lowered_other': 'team',
   'studio.releases.need.person.missing': 'team',
+  'studio.releases.need.person.missingLowered': 'team',
   'studio.releases.need.place.none': 'team',
   'studio.releases.refused.cannotApprove': 'team',
+  'studio.releases.review.not.needsRulesRole': 'team',
   'studio.releases.review.not.role': 'team',
   'studio.releases.sign.notForRole': 'team',
   // Units of an organisation: nobody makes one in a personal space, and its page says so (docs/agents/units.md)
@@ -656,6 +663,13 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.own.makeSecretMore': 'team',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
+  // no version of the rules can be approved in a personal space, so no set works there and no report is made
+  'studio.contentRules.sets.period.readme.notSigned': 'team',
+  'studio.contentRules.sets.readBy': 'otherTeam',
+  'studio.contentRules.sets.repair.areaNotTold': 'team',
+  'studio.contentRules.sets.repair.notTaken': 'team',
+  'studio.contentRules.sets.time.notYours': 'team',
+  'studio.contentRules.sets.why.rules_not_taken': 'team',
   'studio.contentRules.sign.others': 'team',
   'studio.person.find.none': 'team',
   'studio.person.gone': 'team',

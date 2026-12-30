@@ -58,7 +58,7 @@ interface Filter { column: string; operator: string; value: string; isRunPageEdi
 interface Grouped { name: string; dateGranularity: string; sortOrder: string; sortAggregate: string | null }
 interface Metadata {
   [name: string]: unknown
-  id: string; name: string; reportFormat: Shape; reportFilters: Filter[]; reportBooleanFilter: string | null; detailColumns: string[]; aggregates: string[]; groupingsDown: Grouped[]; groupingsAcross: Grouped[]
+  id: string; name: string; reportFormat: Shape; sortBy: Array<{ sortColumn: string; sortOrder: string }>; reportFilters: Filter[]; reportBooleanFilter: string | null; detailColumns: string[]; aggregates: string[]; groupingsDown: Grouped[]; groupingsAcross: Grouped[]
   standardDateFilter: { column: string; durationValue: string; startDate: string | null; endDate: string | null }
 }
 interface Report { kind: string; made: Metadata; own: Row[] | null; /** Still at it for so many questions. */ asks: number; fails: boolean }
@@ -73,6 +73,12 @@ const TEXTS = new Set<FieldKind>(['string', 'picklist', 'email', 'phone', 'url',
 const bad = (message: string) => new No(400, 'BAD_REQUEST', message)
 const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
+/** What a filter and the order of the rows go by: the text that people see, and nothing as an empty one. */
+const readerOf = (world: ReportWorld, column: Column) => (row: Row): string | number => {
+  const there = column.of === undefined || column.of === 'Id' ? (row.get(column.field) ?? '') : (world.row(String(row.get(column.field)))?.get('Name') ?? '')
+  return typeof there === 'number' ? there : String(there).toLowerCase()
+}
+
 export class Reports {
   private readonly reports = new Map<string, Report>()
   private readonly dashboards = new Map<string, Dashboard>()
@@ -84,7 +90,7 @@ export class Reports {
   // ── What there is ──────────────────────────────────────────────────────────────────
 
   add(input: Input): string {
-    onlyFields(input, 'name', 'about', 'shape', 'columns', 'down', 'across', 'sums', 'filters', 'rule', 'rows', 'folder', 'asks', 'fails', 'day')
+    onlyFields(input, 'name', 'about', 'shape', 'columns', 'down', 'across', 'sums', 'filters', 'rule', 'rows', 'folder', 'asks', 'fails', 'day', 'sort')
     const name = textIn(input, 'name')
     const kind = (input.about as string | undefined) ?? 'Opportunity'
     const type = TYPES[kind]
@@ -101,10 +107,10 @@ export class Reports {
     const id = this.world.put('Report', { Name: name, DeveloperName: name.replace(/[^A-Za-z0-9]+/g, '_'), FolderName: (input.folder as string | undefined) ?? 'Sales', Format: SHAPES[shape], Description: null, LastRunDate: null })
     const made: Metadata = {
       id, name, developerName: name.replace(/[^A-Za-z0-9]+/g, '_'), reportFormat: shape, reportType: { type: type.type, label: type.label }, folderId: '00l000000000001AAA', description: null, currency: Object.keys(this.world.rates()).length > 1 ? Object.keys(this.world.rates())[0] : null, scope: 'organization', showGrandTotal: true, showSubtotals: true, hasDetailRows: true, hasRecordCount: true,
-      historicalSnapshotDates: [], sortBy: [], detailColumns: list('columns', Object.keys(type.columns).slice(0, 4)), aggregates: list('sums', ['RowCount']), reportFilters: ((input.filters as Filter[] | undefined) ?? []).map((one) => ({ isRunPageEditable: true, ...one })), reportBooleanFilter: (input.rule as string | undefined) ?? null,
+      historicalSnapshotDates: [], sortBy: list('sort', []).map((one) => { const [sortColumn = '', sortOrder = 'Asc'] = one.split(':'); return { sortColumn, sortOrder } }), detailColumns: list('columns', Object.keys(type.columns).slice(0, 4)), aggregates: list('sums', ['RowCount']), reportFilters: ((input.filters as Filter[] | undefined) ?? []).map((one) => ({ isRunPageEditable: true, ...one })), reportBooleanFilter: (input.rule as string | undefined) ?? null,
       groupingsDown: shape === 'TABULAR' ? [] : grouped('down', [kind === 'Opportunity' ? 'STAGE_NAME' : 'STATUS']), groupingsAcross: shape === 'MATRIX' ? grouped('across', ['CLOSE_DATE:Month']) : [], standardDateFilter: { column: (input.day as string | undefined) ?? type.day, durationValue: 'CUSTOM', startDate: null, endDate: null },
     }
-    for (const column of [...made.detailColumns, ...made.groupingsDown.map((one) => one.name), ...made.groupingsAcross.map((one) => one.name)]) if (!Object.hasOwn(type.columns, column)) throw new BadCommand(`${kind} has the columns ${Object.keys(type.columns).join(', ')}`)
+    for (const column of [...made.detailColumns, ...made.groupingsDown.map((one) => one.name), ...made.groupingsAcross.map((one) => one.name), ...made.sortBy.map((one) => one.sortColumn)]) if (!Object.hasOwn(type.columns, column)) throw new BadCommand(`${kind} has the columns ${Object.keys(type.columns).join(', ')}`)
     this.reports.set(id.slice(0, 15), { kind, made, own, asks: typeof input.asks === 'number' ? input.asks : 0, fails: input.fails === true })
     return id
   }
@@ -268,7 +274,7 @@ export class Reports {
     return typeof value === 'number' ? value / (rates[String(row.get('CurrencyIsoCode') ?? '')] ?? 1) : null
   }
   /** The rows that the filters leave. */
-  private picked({ kind, own }: Report, { reportFilters: filters, reportBooleanFilter: rule, standardDateFilter: days }: Metadata): Row[] {
+  private picked({ kind, own }: Report, { reportFilters: filters, reportBooleanFilter: rule, standardDateFilter: days, sortBy: sorts }: Metadata): Row[] {
     const { columns } = TYPES[kind]!
     if (filters.length > MOST_FILTERS) throw bad(`You can add up to ${MOST_FILTERS} filters.`)
     const tests = filters.map((one) => this.test(columns, one))
@@ -278,10 +284,18 @@ export class Reports {
     if (!day) throw bad(`The column ${days.column} specified for the standard date filter is invalid.`)
     if (day.type !== 'date' && day.type !== 'datetime') throw bad(`The column ${days.column} cannot be a standard date filter because it is not a date column.`)
     const [from, to] = this.range(days)
-    return (own ?? this.world.rows(kind)).filter((row) => {
+    const found = (own ?? this.world.rows(kind)).filter((row) => {
       const at = String(row.get(day.field) ?? '').slice(0, 10)
       return (from === null || at >= from) && (to === null || (at !== '' && at <= to)) && passes(row)
     })
+    for (const { sortColumn, sortOrder } of [...(sorts ?? [])].reverse()) {
+      const column = columns[sortColumn]
+      if (!column) throw bad(`The column ${sortColumn} specified for sorting is invalid.`)
+      const read = readerOf(this.world, column)
+      const way = sortOrder.toLowerCase() === 'desc' ? -1 : 1
+      found.sort((a, b) => { const [x, y] = [read(a), read(b)]; return x === y ? 0 : (x === '' || (y !== '' && x < y) ? -1 : 1) * way })
+    }
+    return found
   }
   private range({ column, durationValue, startDate, endDate }: Metadata['standardDateFilter']): [string | null, string | null] {
     for (const [name, day] of [['start', startDate], ['end', endDate]] as const) if (day !== null && day !== undefined && (!/^\d{4}-\d\d-\d\d$/.test(day) || Number.isNaN(Date.parse(day)))) throw bad(`The specified ${name} date of ${column} specified for the standard date filter is invalid.`)
@@ -312,10 +326,7 @@ export class Reports {
       if ((column.type === 'date' || column.type === 'datetime') && !/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\dZ)?$/.test(one)) throw bad("Filter the date in the correct format. Accepted formats are yyyy-MM-dd'T'HH:mm:ss'Z' and yyyy-MM-dd.")
       if (['currency', 'percent', 'double', 'int'].includes(column.type) && !/^-?[\d,]+(?:\.\d+)?$/.test(one)) throw bad(`The filter value ${one} is no number.`)
     }
-    const read = (row: Row): string | number => {
-      const there = column.of === undefined || column.of === 'Id' ? (row.get(column.field) ?? '') : (this.world.row(String(row.get(column.field)))?.get('Name') ?? '')
-      return typeof there === 'number' ? there : String(there).toLowerCase()
-    }
+    const read = readerOf(this.world, column)
     const same = (there: string | number, one: string): boolean => (one === '' ? there === '' : typeof there === 'number' ? there === Number(one.replaceAll(',', '')) : column.type === 'datetime' ? there.slice(0, one.length === 10 ? 10 : 19) === one.slice(0, 19).toLowerCase() : there === one.toLowerCase())
     const order = (there: string | number, one: string): number => (typeof there === 'number' ? there - Number(one.replaceAll(',', '')) : there < one.toLowerCase() ? -1 : there > one.toLowerCase() ? 1 : 0)
     return (row) => {

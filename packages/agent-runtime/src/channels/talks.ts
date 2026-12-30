@@ -43,6 +43,8 @@ export interface TalkAnswer {
   sources: Array<{ title: string; link: string | null }>
   /** What the agent has written, beside its words. */
   files: AnswerFile[]
+  /** The charts, tables, documents and pages that the agent has put beside the conversation with this answer, each where the Console shows it. No chat program shows them. Without a name: null. */
+  beside?: Array<{ title: string | null; link: string }>
   /** The conversation in the Console. */
   link: string | null
   /** Who may read it. What rests on the own rights of the person is for the asker alone, wherever they asked. */

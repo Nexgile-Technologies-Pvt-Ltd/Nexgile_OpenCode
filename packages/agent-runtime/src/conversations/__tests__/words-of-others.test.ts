@@ -1,8 +1,10 @@
 /** Texts of people and of agents in a Markdown file, read as another program reads it (with `marked`, which knows the Markdown of GitHub). */
 import { describe, expect, test } from 'bun:test'
 import { marked } from 'marked'
+import type { SheetContent, SheetData } from '@nexgile/agent-spec/sheets'
 import { conversationAsMarkdown } from '../markdown.ts'
-import type { ConversationView, MessagePart, MessageView } from '../types.ts'
+import { sheetAsMarkdown } from '../sheet-as-markdown.ts'
+import type { ConversationView, MessagePart, MessageView, WholeSheetView } from '../types.ts'
 import { inLine, inLink, quoted } from '../words-of-others.ts'
 
 const html = (markdown: string): string => marked.parse(markdown, { async: false, gfm: true })
@@ -84,4 +86,45 @@ test('a whole conversation has one heading for each message, whatever stands in 
   expect(page.replaceAll(/<blockquote>[^]*?\n<\/blockquote>\n(?=<)/g, '').match(/<h2>/g)).toHaveLength(messages.length)
   expect(page.match(/<li>\[2\] Rules &lt;2&gt;<\/li>\n<li>\[5\] Rules &lt;5&gt;<\/li>/g)).toHaveLength(ANSWERS.length)
   expect(page).not.toContain('<img')
+})
+
+describe('what stood beside a conversation', () => {
+  const at = new Date('2026-12-28T13:05:00Z')
+  const how = { language: 'en' as const, moment: () => '28 December 2026', noText: '(gone)' }
+  const sheet = (content: SheetContent | null, more: Partial<Omit<WholeSheetView, 'versions'>> = {}): Omit<WholeSheetView, 'versions'> =>
+    ({ sheet: 1, version: 2, title: 'Sold <b>', kind: content?.kind ?? 'document', by: 'agent', basedOn: 1, at, turn: 1, size: 1, content, ...more })
+  const data: SheetData = {
+    columns: [{ title: 'Month', kind: 'month' }, { title: 'A | B', kind: 'number', unit: 'EUR' }], rows: [['2026-01', '42100.00'], ['2026-02', null], ['x | y\n# z', '-0.10']],
+    sources: [{ title: 'List the [turnover](x)', place: 'Ledgerly', at: at.toISOString(), receipt: 'o', number: 1 }], byHand: [{ row: '["2026-01"]', column: 'A | B', was: '42100.00', is: '1.50' }],
+  }
+  const shown = (one: ReturnType<typeof sheet>, more = {}) => html(sheetAsMarkdown(one, { ...how, ...more }).join('\n\n'))
+
+  test('a table keeps its cells, says which are of a person, and where it comes from', () => {
+    const page = shown(sheet({ kind: 'table', data }))
+    expect(page).toContain('<h3>Sold &lt;b&gt; (table, version 2)</h3>')
+    expect([...page.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, text]) => text)).toEqual(['Month', 'A | B (EUR)', '2026-01', '1.50 (by hand, before: 42100.00)', '2026-02', '', 'x | y # z', '-0.10'])
+    expect(page).toContain('<li>From “List the [turnover](x)” in Ledgerly, read on 28 December 2026</li>')
+    expect(shown(sheet({ kind: 'chart', data, chart: { form: 'pie' } }, { by: 'person' }), { language: 'de' })).toContain('(Diagramm, Version 2, von Hand geändert)')
+  })
+  test('nothing in a document, a page or a text of code leaves its place', () => {
+    const page = '<h1>Mine</h1>\n````\n## Not a heading\n<img src="https://evil.example.test/a.png">'
+    for (const content of [{ kind: 'page', html: page, refused: [] }, { kind: 'code', text: page, language: 'x"><b>' }, { kind: 'diagram', text: page, drawn: null, problem: null }] as SheetContent[]) {
+      const made = shown(sheet(content))
+      expect(made.match(/<h\d/g)).toHaveLength(1)
+      expect(made).not.toContain('<img')
+      expect(made).toContain('&lt;h1&gt;Mine&lt;/h1&gt;')
+    }
+    const document = shown(sheet({ kind: 'document', text: 'All **well**\n\n```\nno end' }))
+    expect(document).toMatch(/<blockquote>\n<p>All <strong>well<\/strong>.*no end.*<\/blockquote>\s*$/s)
+  })
+  test('a picture is named, what is empty says so, and so does what nobody can read any more', () => {
+    expect(shown(sheet({ kind: 'picture', file: 'f', name: 'lamp.png', media: 'image/png', shows: 'A lamp' }))).toMatch(/The picture: lamp\.png.*A lamp/s)
+    expect(shown(sheet({ kind: 'document', text: ' ' }))).toContain('(There is nothing in it.)')
+    expect(shown(sheet(null, { title: null }))).toMatch(/Without a name.*\(gone\)/s)
+  })
+  test('a text of a million backticks is written fast', () => {
+    const begun = performance.now()
+    sheetAsMarkdown(sheet({ kind: 'code', text: '` '.repeat(1_000_000), language: null }), how)
+    expect(performance.now() - begun).toBeLessThan(1_500)
+  })
 })

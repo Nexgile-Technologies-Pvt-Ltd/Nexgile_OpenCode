@@ -73,6 +73,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   quality: [['one', { package: 'helpdesk', agent: 'refunds', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' }]],
   runQuestions: [[null, { model: 'main', money: '0.50' }]],
   schedules: [['nights_returns__k3f9a2xy', { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: { order: { value: 'O-1' } } }]],
+  tellsWhoChanged: [[null, true]],
   testsFromCases: [[null, false]],
   usage: [[null, { months: 2, byPerson: false, costCentres: [{ id: '4711', title: 'Service' }], costCentre: '4711' }]],
   work: [[null, { name: 'Acme agents', colour: '#123abc', sign: 'AG', contact: 'it-help@acme.test' }]],

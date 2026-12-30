@@ -139,7 +139,7 @@ const makeLabel: AppFunction = async ({ input, ask, note, writeDown }) => {
   const { place } = await placeOf({ ask, note }, repoOf(input.repo))
   canBeChanged(place)
   const { status, value } = await ask({ method: 'GET', path: LABEL }, { ...place.repo, label }, { takes: [404] })
-  if (status !== 404) throw new BadInput(`${nameOf(place.repo)} has the label "${String((value as JsonObject).name)}" already.`)
+  if (status !== 404) throw new BadInput(`"${nameOf(place.repo)}" has the label "${String((value as JsonObject).name)}" already.`)
   await writeDown({ wasFree: true })
   const { value: made } = await ask({ method: 'POST', path: `${REPO_PATH}/labels`, body: '${input.body}' }, { ...place.repo, body: { name: label, ...(color !== null && { color }), ...(about !== '' && { description: about }) } })
   return labelFrom(place.repo, made as JsonObject)
@@ -173,7 +173,7 @@ const isCalled = (title: string) => (one: JsonObject): boolean => String(one.tit
 /** GitHub says of a second one with the same name only that something is wrong. */
 function isFree(all: readonly JsonObject[], repo: Repo, title: string): void {
   const there = all.find(isCalled(title))
-  if (there) throw new BadInput(`${nameOf(repo)} has the milestone "${String(there.title)}" already${there.state === 'closed' ? ', and it is closed' : ''}.`)
+  if (there) throw new BadInput(`"${nameOf(repo)}" has the milestone "${String(there.title)}" already${there.state === 'closed' ? ', and it is closed' : ''}.`)
 }
 
 const makeMilestone: AppFunction = async ({ input, ask, note, writeDown }) => {
@@ -200,7 +200,7 @@ function wantedMilestone(input: JsonObject): JsonObject {
 }
 function milestoneNamed(all: readonly JsonObject[], repo: Repo, title: string): JsonObject {
   const one = all.find(isCalled(title))
-  if (!one) throw new BadInput(`${nameOf(repo)} has no milestone "${title}". ${all.length === 0 ? 'It has none.' : `Its milestones: ${named(all.map((each) => String(each.title)))}.`}`)
+  if (!one) throw new BadInput(`"${nameOf(repo)}" has no milestone "${title}". ${all.length === 0 ? 'It has none.' : `Its milestones: ${named(all.map((each) => String(each.title)))}.`}`)
   return one
 }
 const changeMilestone: AppFunction = async ({ input, ask, note }) => {

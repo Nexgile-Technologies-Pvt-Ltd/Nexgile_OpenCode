@@ -49,6 +49,11 @@ export class FakeGitRepository {
     return r.stdout
   }
 
+  /** Whether it leaves files out, and gives an object by its id. An old server does neither. */
+  allows(leavesOut: boolean): void {
+    for (const what of ['allowFilter', 'allowAnySHA1InWant']) this.git(['config', `uploadpack.${what}`, String(leavesOut)])
+  }
+
   /** Name and commit of every branch. */
   branches(): Record<string, string> {
     return Object.fromEntries(listBranches(this.dir).map((b) => [b.name, b.sha]))

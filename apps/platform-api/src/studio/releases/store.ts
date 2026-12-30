@@ -7,7 +7,8 @@ import type { PackageOffer } from '@nexgile/agent-spec/others'
 import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
-import { uuidList } from '../lists.ts'
+import { POLICY } from '../../authz/policy.ts'
+import { textList, uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
 import { approvesIn } from '../rights.ts'
 import { peopleOf } from '../units/people-store.ts'
@@ -323,20 +324,22 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
 }
 
 /** The rule of a unit that somebody of it approves (ORG-3): those with a place in it or below it. */
+const andRules = (tx: OrgTx, writesRules: boolean) => (writesRules ? tx.fragment`and m.role = any(${textList(tx, POLICY['studio.runtime.manage'] as readonly string[])})` : tx.fragment``)
 const andOf = (tx: OrgTx, unitId: string | null) => (unitId === null ? tx.fragment`` : tx.fragment`and m.user_id in ${peopleOf(tx, unitId)}`)
 
 /** Who may approve a release of the project and is none of `without`. `of`: the unit of which it has to be somebody. */
-export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[], of: string | null): Promise<string[]> {
+/** `writesRules`: only those who may also write the rules of the organisation. */
+export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[], of: string | null, writesRules: boolean): Promise<string[]> {
   const rows = await tx.named('studio.releases.others')<{ id: string }>`
-    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
+    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)} ${andRules(tx, writesRules)}
       and m.user_id <> all(${uuidList(tx, without)})`
   return rows.map(({ id }) => id)
 }
 
 /** Who may approve a release of the project, by name. Those of `last` come behind all others. */
-export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], of: string | null, limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
+export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], of: string | null, writesRules: boolean, limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
   return tx.named('studio.releases.approvers')<{ id: string; name: string | null; role: OrgRole }>`
-    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
+    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)} ${andRules(tx, writesRules)}
     order by m.user_id = any(${uuidList(tx, last)}), lower(u.display_name), m.user_id limit ${limit}`
 }
 

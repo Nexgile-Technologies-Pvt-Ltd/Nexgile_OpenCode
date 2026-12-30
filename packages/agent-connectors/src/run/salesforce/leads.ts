@@ -7,7 +7,7 @@
  */
 import { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { CLOCKS_MS, isText } from '../common.ts'
+import { isText, stillComing } from '../common.ts'
 import type { AppFunction, Prepare, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { seenOf } from './letters.ts'
@@ -176,7 +176,8 @@ const turnLead: AppFunction = async (parts) => {
     madeCompany: turn.accountId === undefined, madeContact: turn.contactId === undefined, madeOpportunity: isText(deal) && turn.opportunityId === undefined,
   })
   if (known && lead.IsConverted === true) return made(lead.ConvertedAccountId, lead.ConvertedContactId, lead.ConvertedOpportunityId)
-  if (known && now().getTime() - Date.parse(String(known.since)) < CLOCKS_MS) throw new NotYet('Its answer was lost, and nobody can say yet whether this lead has become a customer.')
+  const comes = known ? stillComing(now(), known.since) : 0
+  if (comes > 0) throw new NotYet('Its answer was lost, and nobody can say yet whether this lead has become a customer.', comes)
   // a yes can be hours old. Somebody may have made this customer since then, or have changed the lead
   if (JSON.stringify((await turnOf(parts, lead)).turn) !== JSON.stringify(turn)) throw new ChangedThere('The lead, its company or its contact is not in Salesforce any more as it was when somebody said yes.')
   await writeDown({ since: now().toISOString() })

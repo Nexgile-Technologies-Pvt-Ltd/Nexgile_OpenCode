@@ -15,6 +15,8 @@ export interface ReleaseEnv extends StudioEnv {
   asksKnownAnswers: (orgId: string) => boolean
   /** Whether the files of a published release can be signed again with the report of newer tests (`studio.gaps.cnx`). */
   signsAgain: (orgId: string) => boolean
+  /** Whether the organisation says how bad a finding of a judge is (`studio.gaps.qua`): without it no release is compared with that. */
+  saysHowBad: (orgId: string) => boolean
 }
 
 /** 409 of a step of a release. The page reads the reason, and shows what is there now. */

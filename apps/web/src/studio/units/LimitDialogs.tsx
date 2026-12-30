@@ -6,9 +6,10 @@ import { browserTimeZone, formatNumber, timeZones, zoneName } from '../../format
 import { TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { FIELD, LABEL } from '../release/parts'
-import { Frame, placeName, type RuleDialogProps } from './Frame'
-import { amountIn, closes, draftOf, endFault, endFor, limitIn, limitOf, sameLimit, typedAmount, wholeName, type OneLimit } from './limits-words'
+import { Frame, placeName, type RuleDialogProps, useTyped } from './Frame'
+import { amountIn, closes, type Draft, draftOf, endFault, endFor, limitIn, limitOf, sameLimit, typedAmount, wholeName, type OneLimit } from './limits-words'
 import { setOf } from './rules-words'
+import { placeOf } from './store'
 
 const SELECT = `${FIELD} h-9 w-full text-label-sm max-md:h-11`
 
@@ -19,22 +20,22 @@ const others = (now: RuleDialogProps['now'], limit: StudioUnitLimit | null): Stu
 export function LimitDialog({ one, ...props }: RuleDialogProps & { one: OneLimit | null }) {
   const { t } = useTranslation()
   const id = useId()
-  const { now, orgName } = props
+  const { now, orgId, orgName } = props
   const before = one?.limit ?? null
   const rest = others(now, before)
   // hours and days are the same ones for all limits of a place, unless somebody says otherwise
-  const [draft, setDraft] = useState(() => draftOf(before, now.here.limits.find(({ limit }) => limit.timeZone)?.limit.timeZone ?? browserTimeZone() ?? 'UTC'))
+  const typed = useTyped<Draft & { why: string }>(`limit.${placeOf(now.unit?.id ?? null)}.${orgId}.${one?.id ?? 'new'}`, () => ({ ...draftOf(before, now.here.limits.find(({ limit }) => limit.timeZone)?.limit.timeZone ?? browserTimeZone() ?? 'UTC'), why: '' }))
+  const { now: draft, change } = typed
   const [isAsked, setIsAsked] = useState(false)
   const zones = useMemo(() => timeZones(draft.timeZone), [draft.timeZone])
   const read = limitOf(draft, rest, before)
   const wrong = isAsked && 'wrong' in read ? read.wrong : {}
-  const change = (more: Partial<typeof draft>) => setDraft({ ...draft, ...more })
   const amount = typedAmount(draft.what, draft.amount)
   const isShut = closes(draft)
   const rolls = studioUnitLimitRolls(draft.per)
   return (
     <Frame
-      {...props} name="limit" title={one ? t('studio.unit.limits.change.title', { limit: wholeName(t, one) }) : t('studio.unit.limits.new.title', { name: placeName(now, orgName) })} action={t('studio.unit.limits.keep')}
+      {...props} typed={typed} name="limit" title={one ? t('studio.unit.limits.change.title', { limit: wholeName(t, one) }) : t('studio.unit.limits.new.title', { name: placeName(now, orgName) })} action={t('studio.unit.limits.keep')}
       part={() => {
         setIsAsked(true)
         return 'wrong' in read ? null : { limits: [...rest, read.limit] }
@@ -100,15 +101,15 @@ export function MoreDialog({ one, ...props }: RuleDialogProps & { one: OneLimit 
   const { t } = useTranslation()
   const id = useId()
   const { limit } = one
-  const [typed, setTyped] = useState('')
-  const [until, setUntil] = useState(() => endFor(one, serverNow()))
+  const typed = useTyped(`more.${props.orgId}.${one.id}`, () => ({ amount: '', until: endFor(one, serverNow()), why: '' }))
+  const { amount: written, until } = typed.now
   const [isAsked, setIsAsked] = useState(false)
-  const amount = typedAmount(limit.what, typed)
+  const amount = typedAmount(limit.what, written)
   const isAmount = amount !== null && Number(amount) > 0
   const fault = endFault(until, serverNow())
   return (
     <Frame
-      {...props} name="more" title={t('studio.unit.limits.more.title', { limit: wholeName(t, one) })} wide={true} action={t('studio.unit.limits.more.give')} needsWhy
+      {...props} typed={typed} name="more" title={t('studio.unit.limits.more.title', { limit: wholeName(t, one) })} wide={true} action={t('studio.unit.limits.more.give')} needsWhy
       part={() => {
         setIsAsked(true)
         return !isAmount || fault ? null : { limits: [...others(props.now, limit), { ...limit, more: { amount, until: new Date(until).toISOString() } }] }
@@ -116,11 +117,11 @@ export function MoreDialog({ one, ...props }: RuleDialogProps & { one: OneLimit 
     >
       {limit.more && <p className="text-label-sm" data-limit-more-now="">{t('studio.unit.limits.more.instead', { amount: amountIn(t, limit.what, limit.more.amount) })}</p>}
       <TextField
-        id={`${id}-more`} label={t(`studio.unit.limits.more.amount.${limit.what}`)} value={typed} inputMode={limit.what === 'money' ? 'decimal' : 'numeric'} autoComplete="off" autoFocus maxLength={20} className="w-full max-md:h-11" onChange={(event) => setTyped(event.target.value)} data-limit-more-amount=""
+        id={`${id}-more`} label={t(`studio.unit.limits.more.amount.${limit.what}`)} value={written} inputMode={limit.what === 'money' ? 'decimal' : 'numeric'} autoComplete="off" autoFocus maxLength={20} className="w-full max-md:h-11" onChange={(event) => typed.change({ amount: event.target.value })} data-limit-more-amount=""
         error={isAsked && !isAmount ? t(limit.what === 'money' ? 'studio.unit.limits.wrong.moreMoney' : 'studio.unit.limits.wrong.moreWhole') : null}
       />
       <TextField
-        id={`${id}-until`} type="datetime-local" label={t('studio.unit.limits.more.until')} hint={t('studio.unit.limits.more.untilHint', { days: formatNumber(L.moreDays) })} max="2099-12-31T23:59" value={until} className="max-w-full self-start max-md:h-11" onChange={(event) => setUntil(event.target.value)} data-limit-more-until=""
+        id={`${id}-until`} type="datetime-local" label={t('studio.unit.limits.more.until')} hint={t('studio.unit.limits.more.untilHint', { days: formatNumber(L.moreDays) })} max="2099-12-31T23:59" value={until} className="max-w-full self-start max-md:h-11" onChange={(event) => typed.change({ until: event.target.value })} data-limit-more-until=""
         error={isAsked && fault ? t(`studio.unit.limits.wrong.${fault}`, { days: formatNumber(L.moreDays) }) : null}
       />
     </Frame>

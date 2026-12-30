@@ -86,6 +86,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   putStudioRules: 'what the units of the organisation say, which holds in every area',
   getStudioRules: 'as putStudioRules',
   putStudioShares: 'as putStudioRules',
+  wantLargerShare: 'a limit that Studio divides is one for all areas of the Runtime',
   listStudioCosts: 'a unit has one budget for all areas',
   putStudioContentRules: 'as getStudioLink',
   lookAtOrganizationRules: 'the rules of the organisation hold in every area',
@@ -119,6 +120,9 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listUntoldAgentDays: 'as listUntoldDays',
   markAgentDaysTold: 'as listUntoldDays',
   deleteOldAgentDays: 'cleaning up',
+  listUntoldProofDays: 'as listUntoldDays',
+  markProofDaysTold: 'as listUntoldDays',
+  deleteOldProofDays: 'cleaning up',
   tellAllWorkers: 'the programs of one database tell each other which calls of workers have ended, or wait again',
   listAskedFor: 'a program that starts hears what waits for a worker, in all areas',
   endedCalls: 'as listAskedFor',
@@ -134,6 +138,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
 }
 
 const at = new Date('2026-12-04T10:00:00Z')
+const THE_DAY = { from: new Date('2026-12-04T00:00:00Z'), to: new Date('2026-12-05T00:00:00Z') }
 const HAS_VECTOR = await serverHasVector()
 
 /** Rows of `sales`, by their ids. */
@@ -457,6 +462,17 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addStudioScore: { call: (tx) => store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', score: '1' }), answer: undefined },
   readWaitingForPeople: { call: (tx) => store.readWaitingForPeople(tx), answer: { runs: 0, since: null } },
   readProofs: { call: (tx) => store.readProofs(tx, ['run.started'], 5), answer: { events: [], deletedRuns: 0, keepsDays: null, list: null } },
+  // proofs.ts: a sign-in, a changed release and more of `sales` stand on that day
+  countProofs: { call: (tx) => store.countProofs(tx, THE_DAY), answer: expect.objectContaining({ releases: [0, 0], runs: [0, null], sign_ins: [0, 0], settings: [0, 0] }) },
+  listExceptions: { call: (tx) => store.listExceptions(tx, THE_DAY), answer: [] },
+  listAreaChanges: { call: (tx) => store.listAreaChanges(tx, THE_DAY, { types: ['setting.changed', 'role.given', 'key.created'] }), answer: [] },
+  readAreaFacts: { call: async (tx) => ({ ...(await store.readAreaFacts(tx, { now: at, keyName: 'k1', unusedDays: 90 })), clock_off_seconds: null }), answer: expect.objectContaining({ administrators: 0, unused_people: 0, unused_keys: 0, access_key_days: 0, secret_age_days: 0, record_days: null }) },
+  lastChanges: { call: (tx) => store.lastChanges(tx, { releases: { types: ['release.activated', 'release.retired'], settings: ['alerts'] } }), answer: new Map() },
+  noteFactsOfDay: { call: (tx) => store.noteFactsOfDay(tx, at, { administrators: 9 }), answer: undefined },
+  listProofDays: { call: (tx) => store.listProofDays(tx, { from: '2026-12-01', to: '2026-12-31' }), answer: [] },
+  countProofDays: { call: (tx) => store.countProofDays(tx, { from: '2026-12-04', to: '2026-12-04' }), answer: expect.objectContaining({ releases: [0, 0], runs: [0, null], sign_ins: [0, 0], settings: [0, 0] }) },
+  countOpenDays: { call: (tx) => store.countOpenDays(tx, at), answer: { days: 0, isMore: false } },
+  noteSettingsFile: { call: (tx) => store.noteSettingsFile(tx, { digest: 'mine', numbers: {} }), answer: null },
   addAgentCounts: { call: (tx, ids) => store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '2' }], ends: [{ at, package: 'refunds', run: ids.runId, number: 100, failed: true }] }), answer: undefined },
   listAgentSigns: { call: (tx) => store.listAgentSigns(tx), answer: [] },
   // it is another agent of the same name, which was not asked yet
@@ -1662,6 +1678,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addBudgetRun: { call: (tx, ids) => store.addBudgetRun(tx, { ...BUDGET_RUN, runId: ids.runId }), answer: 'refused' },
   beginBudgetRuns: { call: (tx, ids) => store.beginBudgetRuns(tx, [ids.runId], at), answer: undefined },
   waitForBudgets: { call: (tx, ids) => store.waitForBudgets(tx, [{ runId: ids.runId, budget: 'mine', subject: '', said: {} }]), answer: undefined },
+  tellWaitingRuns: { call: (tx) => store.tellWaitingRuns(tx, { budget: 'each', subject: PERSON, said: { share: 'of sales' } }), answer: undefined },
   holdBudgets: { call: (tx) => store.holdBudgets(tx), answer: undefined },
   readBudgets: { call: (tx) => store.readBudgets(tx, [BUDGET_ASKED], at), answer: [{ id: 'each', subject: PERSON, used: '0', guessed: '0', held: '0', working: 0, more: '0', hasLine: false }] },
   readBudgetSubjects: { call: (tx) => store.readBudgetSubjects(tx, BUDGET_ASKED, { limit: 10 }), answer: [] },
@@ -1676,7 +1693,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // a limit of a unit is one for all areas of the Runtime: `read` makes one sum of all, and after it the transaction sees its own area alone
   overAreas: { call: async (tx) => (await store.overAreas(tx, async () => {}), store.listBudgetLines(tx)), answer: [] },
   readBudgetNeeds: { call: (tx) => store.readBudgetNeeds(tx, [{ id: BUDGET_ASKED.id, what: 'runs' }], at, ['sales', 'finance']), answer: [{ line: '0', resting: 0 }] },
-  readStudioShares: { call: (tx) => store.readStudioShares(tx), answer: { shares: {}, heardAt: null } },
+  readStudioShares: { call: (tx) => store.readStudioShares(tx), answer: { shares: {}, wanted: {}, heardAt: null } },
   payerOf: { call: (tx, ids) => store.payerOf(tx, ids.runId), answer: null },
   holdBudgetTurns: { call: (tx) => store.holdBudgetTurns(tx), answer: undefined },
   countBudgetTurns: { call: (tx) => store.countBudgetTurns(tx, TURN_ON_ITS_WAY.budgets, { runId: '', callKey: '' }, at), answer: [{ calls: 0, usd: '0', tokens: 0, resting: 0 }] },
@@ -2224,6 +2241,8 @@ beforeAll(async () => {
     await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
     await store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '1' }], ends: [] })
     await store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', score: '5' })
+    await store.noteFactsOfDay(tx, at, { administrators: 1 })
+    await store.noteSettingsFile(tx, { digest: 'theirs', numbers: { session_hours: 12 } })
     await store.holdDueSign(tx, { ...ASKED, now: at })
     await store.putAgentSign(tx, ASKED, { at, answers: true, tookMs: 5, problem: null })
     await store.putNextSign(tx, ASKED, { at: new Date(0), costs: [[at.getTime(), 5]] })
@@ -2524,8 +2543,8 @@ describe('no function reaches a row of another area', () => {
       // and once more so that what it writes stays: the rows of the other area are the same
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
-      await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      await owner`update areas set event_count = 0, event_digest = null, settings_number = 0, settings_file = null where id = 'finance'`
+      for (const table of ['computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 

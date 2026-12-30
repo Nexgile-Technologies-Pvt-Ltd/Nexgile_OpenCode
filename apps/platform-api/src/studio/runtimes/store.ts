@@ -18,6 +18,8 @@ export const LINK_OF_TEXTS = 6
 export const LINK_OF_CHAT = 7
 /** From this number on, a judge gets what it sees of the work beside an answer. */
 export const LINK_OF_SEEN = 12
+/** From this number on, a Runtime reads how bad a finding is in the file of a judge. One of before refuses the whole package for a field that it does not know. */
+export const LINK_OF_SEVERITY = 13
 
 /** What a Runtime said of itself, as it stands in `said`. */
 export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules' | 'textKey'> & {

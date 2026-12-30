@@ -16,13 +16,13 @@ export const release = (more: Partial<StudioRelease> = {}): StudioRelease => Stu
 
 const ALL_THERE = {
   check: { code: 'check', ok: true, message: '', errors: 0, findings: [], warnings: 0, warned: [] }, map: { code: 'map', ok: true, message: '', waiting: [], left: 0, total: 5 },
-  known_answers: { code: 'known_answers', ok: true, message: '', wrong: [], left: 0, unchecked: 0, total: 3, at: AT }, tests: { code: 'tests', ok: true, message: '', reasons: [] },
+  known_answers: { code: 'known_answers', ok: true, message: '', wrong: [], left: 0, unchecked: 0, total: 3, at: AT }, tests: { code: 'tests', ok: true, message: '', reasons: [] }, severity: { code: 'severity', ok: true, message: '', looser: [], total: 2 },
   number: { code: 'number', ok: true, message: '', problem: 'none', lowerThan: null, elsewhere: null }, owners: { code: 'owners', ok: true, message: '', waiting: [], left: 0, total: 2 },
   connections: { code: 'connections', ok: true, message: '', refused: [], total: 2 }, second_person: { code: 'second_person', ok: true, message: '', people: 2 }, key: { code: 'key', ok: true, message: '' },
 }
-/** All of them, of which some say something else. The one about ready connections is there only where a rule says something about them. */
+/** All of them, of which some say something else. The ones about ready connections and about how bad a finding is are there only where somebody says something about them. */
 export const needs = (more: Partial<Record<StudioReleaseNeed['code'], object>> = {}): StudioReleaseNeed[] =>
-  STUDIO_RELEASE_NEEDS.filter((code) => code !== 'connections' || more.connections).map((code) => StudioReleaseNeed.parse({ ...ALL_THERE[code], ...(more[code] && { ok: false, message: 'Missing.', ...more[code] }) }))
+  STUDIO_RELEASE_NEEDS.filter((code) => (code !== 'connections' && code !== 'severity') || more[code]).map((code) => StudioReleaseNeed.parse({ ...ALL_THERE[code], ...(more[code] && { ok: false, message: 'Missing.', ...more[code] }) }))
 
 export const report = (more: Partial<StudioTestReport> = {}): StudioTestReport => StudioTestReport.parse({
   id: IDS.created, source: 'file', addedBy: EDDIE, addedAt: AT, result: 'passed', reasons: [], testedAt: AT, ageDays: 3, countsDays: { report: null, organization: null },

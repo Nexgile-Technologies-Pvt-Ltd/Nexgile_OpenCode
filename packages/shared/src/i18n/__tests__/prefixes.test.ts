@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6), and the limits of a unit (BLD-10)", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6), and the limits of a unit (BLD-10), and what stands beside a chat that is tried (TLK-1)", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -213,12 +213,27 @@ describe("prefix registry", () => {
       "studio.contentRules.reach.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.reach.problem.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.review.not.*": "apps/web/src/studio/content-rules/Draft.tsx",
+      "studio.contentRules.sets.can.*": "packages/agent-spec/src/content-rules/sets/points.ts",
+      "studio.contentRules.sets.facts.*": "packages/agent-spec/src/content-rules/sets/fact-words.ts",
+      "studio.contentRules.sets.laws.by.*": "apps/web/src/studio/content-rules/laws.ts",
+      "studio.contentRules.sets.laws.tab.*": "apps/web/src/studio/content-rules/LawsPage.tsx",
       "studio.contentRules.sets.of.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.sets.period.*": "apps/platform-api/src/studio/content-rules/period-json.ts",
+      "studio.contentRules.sets.period.csv.*": "apps/platform-api/src/studio/content-rules/period-files.ts",
+      "studio.contentRules.sets.period.how.*": "apps/web/src/studio/content-rules/laws.ts",
+      "studio.contentRules.sets.period.list.*": "apps/web/src/studio/content-rules/LawsPage.tsx",
+      "studio.contentRules.sets.period.verdict.*": "apps/web/src/studio/content-rules/TimeReportPage.tsx",
+      "studio.contentRules.sets.points.*": "packages/agent-spec/src/content-rules/sets/points.ts",
       "studio.contentRules.sets.proof.*": "apps/web/src/studio/content-rules/SetPage.tsx",
       "studio.contentRules.sets.proofState.*": "apps/web/src/studio/content-rules/SetPage.tsx",
+      "studio.contentRules.sets.repair.*": "apps/web/src/studio/content-rules/RuleParts.tsx",
       "studio.contentRules.sets.report.*": "apps/web/src/studio/content-rules/SetPage.tsx",
       "studio.contentRules.sets.says.*": "apps/web/src/studio/content-rules/SetPage.tsx",
       "studio.contentRules.sets.state.*": "apps/web/src/studio/content-rules/SetPage.tsx",
+      "studio.contentRules.sets.time.*": "apps/web/src/studio/content-rules/TimeReportPage.tsx",
+      "studio.contentRules.sets.time.save.*": "apps/web/src/studio/content-rules/TimeReportPage.tsx",
+      "studio.contentRules.sets.time.tab.*": "apps/web/src/studio/content-rules/TimeReportPage.tsx",
+      "studio.contentRules.sets.time.wrong.*": "apps/web/src/studio/content-rules/TimeReportPage.tsx",
       "studio.contentRules.sets.turn.*": "apps/web/src/studio/content-rules/Sets.tsx",
       "studio.contentRules.sets.why.*": "apps/web/src/studio/content-rules/SetPage.tsx",
       "studio.contentRules.signs.*": "apps/web/src/studio/content-rules/try-words.ts",
@@ -275,6 +290,7 @@ describe("prefix registry", () => {
       "studio.try.right.mine.*": "apps/web/src/studio/try/chat/WasItRight.tsx",
       "studio.try.right.other.*": "apps/web/src/studio/try/chat/WasItRight.tsx",
       "studio.try.right.what.*": "apps/web/src/studio/try/chat/WasItRight.tsx",
+      "studio.try.sheet.*": "apps/web/src/studio/try/chat/sheet-words.ts",
       "studio.unit.contentKind.*": "apps/web/src/studio/units/rules-words.ts",
       "studio.unit.contentPlace.*": "apps/web/src/studio/units/rules-words.ts",
       "studio.unit.contentRule.*": "apps/web/src/studio/units/rules-words.ts",

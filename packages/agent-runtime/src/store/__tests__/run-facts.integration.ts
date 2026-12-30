@@ -235,6 +235,16 @@ interface Known {
   savedUsd: number | null
   /** What the judges of a sample gave its agents. */
   scores: number[]
+  /** What they gave one that a person has marked, which is in no number above the list. */
+  otherScore: number | null
+  thinking: number | null
+  /** What people think of it. */
+  marks: Array<'good' | 'bad'>
+  file: 'ready' | 'gone' | null
+  package: string
+  agents: string[]
+  /** Of the message that it answers. */
+  turn: { channel: string | null; language: string | null } | null
 }
 const FINAL: readonly RunState[] = store.FINAL_RUN_STATES
 
@@ -260,8 +270,10 @@ describe('the numbers above a list', () => {
         noted: ['content.checked', 'rule.decided'].filter(() => random() < 0.3), caseId: `case-${id}`,
         firstWordMs: random() < 0.4 ? null : Math.floor(random() * 9_000), tokens: random() < 0.15 ? null : { input: Math.floor(random() * 4) * 1_500, output: Math.floor(random() * 4) * 111 },
         personMs: random() < 0.1 ? null : random() < 0.6 ? 0 : Math.floor(random() * 90_000_000), toolCalls: 0, savedUsd: random() < 0.3 ? null : Math.floor(random() * 9 - 2) / 1000,
-        scores: random() < 0.3 ? Array.from({ length: 1 + below(2) }, () => 1 + below(5)) : [],
+        scores: random() < 0.3 ? Array.from({ length: 1 + below(2) }, () => 1 + below(5)) : [], otherScore: random() < 0.2 ? 1 : null, thinking: random() < 0.4 ? null : below(4) * 700,
+        marks: (['good', 'bad'] as const).filter(() => random() < 0.2), file: pick(['ready', 'gone', null, null, null]), turn: null, package: pick(['refunds', 'refunds', 'letters']), agents: ['clerk', ...(random() < 0.3 ? ['helper'] : [])],
       }
+      if (one.workflow === 'chat:clerk') one.turn = { channel: pick([null, 'slack', 'teams']), language: pick([null, 'de', 'en', 'fr']) }
       one.toolCalls = random() < 0.1 ? null : one.tools.length
       const talk = one.workflow === 'chat:clerk' ? known.filter(({ workflow }) => workflow === one.workflow) : []
       if (talk.length > 0 && random() < 0.6) {
@@ -289,13 +301,21 @@ describe('the numbers above a list', () => {
       await sql`set local session_replication_role = replica`
       // what the runs have counted by themselves is there already
       expect((await sql`select run_id as id, tool_calls::int as calls from run_facts where run_id ^@ 'r-' order by 1`).map(({ id, calls }: { id: string; calls: number }) => [id, calls])).toEqual(known.map(({ id, tools }) => [id, tools.length]))
-      for (const { id, workedMs, centre, caseId, firstWordMs, tokens, personMs, toolCalls, savedUsd, scores } of known) {
-        await sql`update run_facts set worked_ms = ${workedMs}, working_since = null, cost_centre = ${centre}, case_id = ${caseId}, first_word_ms = ${firstWordMs}, tokens_in = ${tokens?.input ?? null}, tokens_out = ${tokens?.output ?? null},
+      for (const { id, workedMs, centre, caseId, firstWordMs, tokens, personMs, toolCalls, savedUsd, scores, otherScore, thinking, marks, file, turn, package: pack, agents } of known) {
+        await sql`update run_facts set worked_ms = ${workedMs}, working_since = null, cost_centre = ${centre}, case_id = ${caseId}, first_word_ms = ${firstWordMs}, tokens_in = ${tokens?.input ?? null}, tokens_out = ${tokens?.output ?? null}, tokens_thinking = ${thinking}, package = ${pack}, uses = uses || case when ${agents.length > 1} then array['agent:helper'] else '{}'::text[] end,
           person_ms = ${personMs}, tool_calls = ${toolCalls}, saved_usd = ${savedUsd === null ? null : String(savedUsd)}::text::numeric where run_id = ${id}`
         // of a run that a person marked, and of one that nobody could judge, nothing counts
-        for (const [index, [score, why]] of [...scores.map((score) => [score, 'sample'] as const), ...(random() < 0.2 ? [[1, 'mark'] as const, [null, 'sample'] as const] : [])].entries()) {
+        for (const [index, [score, why]] of [...scores.map((score) => [score, 'sample'] as const), ...(otherScore === null ? [] : [[otherScore, 'mark'] as const, [null, 'sample'] as const])].entries()) {
           await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, chosen_at, ended_at)
             values ('finance', ${id}, ${`agent-${index}`}, 'refunds', '2026-10-25', '1.0.0', ${why}, 'x', ${score === null ? 'none' : 'judged'}, ${score}, now(), now())`
+        }
+        for (const mark of marks) await sql`insert into run_marks (area_id, run_id, person_id, is_good, at) values ('finance', ${id}, ${mark === 'good' ? 'ada' : 'ben'}, ${mark === 'good'}, now())`
+if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at) values ('finance', ${`file-${crypto.randomUUID()}`}, ${id}, ${caseId}, ${file}, 'letter.txt', 'text/plain', 3, 'person', 'ada', now())`
+        if (turn) {
+          await sql`insert into conversations (area_id, id, person_id, package, agent, case_id, first_run_id, release_id, release_since, title_by, state, created_at, last_at, keep_ms, until)
+            values ('finance', ${`talk-${caseId}`}, 'ada', 'refunds', 'clerk', ${caseId}, ${id}, ${releases.one}, now(), 'program', 'open', now(), now(), 1000, now()) on conflict do nothing`
+          await sql`insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, channel, language)
+            values ('finance', ${`talk-${caseId}`}, ${Number(id.slice(2)) + 1}, ${id}, ${id}, 'x', ''::bytea, now(), ${turn.channel}, ${turn.language})`
         }
       }
     })
@@ -314,11 +334,50 @@ describe('the numbers above a list', () => {
   const HAS: Record<store.RunHas, (run: Known) => boolean> = {
     time: ({ state, workedMs }) => FINAL.includes(state) && workedMs !== null, first_word: ({ firstWordMs }) => firstWordMs !== null, tokens: ({ tokens }) => tokens !== null && tokens.input + tokens.output > 0, cost: ({ cost }) => cost > 0,
     talk: ({ workflow }) => workflow === 'chat:clerk', person: (run) => personOf(run) !== null, score: ({ scores }) => scores.length > 0, wait: ({ personMs }) => (personMs ?? 0) > 0, tool: ({ toolCalls }) => (toolCalls ?? 0) > 0, cache: ({ savedUsd }) => savedUsd !== null && savedUsd !== 0,
+    file: ({ file }) => file === 'ready',
   }
+  /** Whether one thing that is asked holds, without its `not`. */
+  function holds(ask: store.RunAsk, run: Known): boolean {
+    const within = (value: number | null, { more, less }: { more?: number | string; less?: number | string }): boolean => value !== null && (more === undefined || value > Number(more)) && (less === undefined || value < Number(less))
+    const some = (any: readonly store.PartOfPackage[], ids: string[]): boolean => any.some((one) => (one.package ?? run.package) === run.package && ids.includes(one.id))
+    switch (ask.by) {
+      case 'package': return ask.any.includes(run.package)
+      case 'release': return ask.any.includes(run.releaseId)
+      case 'error': return run.error !== null && ask.any.includes(run.error)
+      case 'tag': return run.tag !== null && ask.any.includes(run.tag)
+      case 'model': return ask.any.includes(store.ANY_MODEL) || ask.any.includes(`house/${run.model}`)
+      case 'case': return ask.any.includes(run.caseId)
+      case 'conversation': return ask.any.includes(`talk-${run.caseId}`)
+      case 'workflow': return some(ask.any, [run.workflow])
+      case 'agent': return some(ask.any, run.agents)
+      case 'tool': return some(ask.any, run.tools)
+      case 'state': return ask.any.includes(run.state)
+      case 'startedBy': return ask.any.includes(run.startedBy.kind)
+      case 'costCentre': return ask.any.includes(run.centre)
+      case 'channel': return ask.any.includes(run.turn?.channel ?? null)
+      case 'language': return ask.any.includes(run.turn?.language ?? null)
+      case 'who': return ask.any.some((who) => ofPerson(who).has(run.id))
+      case 'has': return ask.any.some((one) => HAS[one](run))
+      case 'events': return ask.any.some((type) => run.noted.includes(type))
+      case 'mark': return ask.any.some((mark) => run.marks.includes(mark))
+      case 'workedMs': return within(run.workedMs, ask)
+      case 'firstWordMs': return within(run.firstWordMs, ask)
+      case 'tokens': return within(run.tokens && run.tokens.input + run.tokens.output, ask)
+      case 'thinking': return within(run.thinking, ask)
+      case 'costUsd': return within(run.cost, ask)
+      case 'score': {
+        const scores = [...run.scores, ...(run.otherScore === null ? [] : [run.otherScore])]
+        const mean = scores.reduce((sum, one) => sum + one, 0) / scores.length
+        return scores.length > 0 && mean >= (ask.from ?? 1) && mean <= (ask.to ?? 5)
+      }
+      case 'nothing': return false
+    }
+  }
+  const ofPerson = (who: store.RunOwner): Set<string> => withInner(({ forPerson, startedBy }) => (who.kind === 'person' && forPerson === who.id) || (startedBy.kind === who.kind && startedBy.id === who.id))
   function expected(finder: RunFinder): Known[] {
     const own = finder.forPerson === undefined ? null : withInner(({ forPerson }) => forPerson === finder.forPerson)
     const { who } = finder
-    const whose = who === undefined ? null : withInner(({ forPerson, startedBy }) => (who.kind === 'person' && forPerson === who.id) || (startedBy.kind === who.kind && startedBy.id === who.id))
+    const whose = who === undefined ? null : ofPerson(who)
     return known
       .filter((run) =>
         (!own || own.has(run.id)) && (!whose || whose.has(run.id)) && (!finder.from || run.at >= finder.from) && (!finder.to || run.at < finder.to) &&
@@ -326,7 +385,7 @@ describe('the numbers above a list', () => {
         (finder.startedBy === undefined || run.startedBy.kind === finder.startedBy) && (finder.model === undefined || finder.model === store.ANY_MODEL || `house/${run.model}` === finder.model) && (finder.costCentre === undefined || run.centre === finder.costCentre) && (finder.tool === undefined || run.tools.includes(finder.tool)) &&
         (finder.longerThanMs === undefined || (run.workedMs !== null && run.workedMs > finder.longerThanMs)) && (finder.dearerThanUsd === undefined || run.cost > Number(finder.dearerThanUsd)) &&
         (finder.error === undefined || run.error === finder.error) && (finder.tag === undefined || run.tag === finder.tag) && (finder.text === undefined || run.key.toLowerCase().startsWith(finder.text.toLowerCase()) || run.id === finder.text) &&
-        (!finder.events || finder.events.some((type) => run.noted.includes(type))) && (finder.agent === undefined || finder.agent === 'clerk') && (finder.has === undefined || HAS[finder.has](run)) && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
+        (finder.asks ?? []).every((ask) => holds(ask, run) !== (ask.not ?? false)) && (!finder.events || finder.events.some((type) => run.noted.includes(type))) && (finder.agent === undefined || finder.agent === 'clerk') && (finder.has === undefined || HAS[finder.has](run)) && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
       .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
   }
   const rough = (ms: number | null): number | null => (ms === null ? null : store.roughMs(ms))
@@ -371,6 +430,27 @@ describe('the numbers above a list', () => {
   }
 
   const maybe = <T>(value: () => T, share = 0.25): T | undefined => (random() < share ? value() : undefined)
+  const some = <T>(all: readonly T[]): T[] => {
+    const those = all.filter(() => random() < 0.4)
+    return those.length > 0 ? those : [pick(all)]
+  }
+  const numbersAsked = (most: number): { more?: number; less?: number } => (random() < 0.4 ? { more: below(most) } : random() < 0.5 ? { less: below(most) } : { more: below(most / 2), less: most / 2 + below(most / 2) })
+  const partsAsked = (ids: readonly string[]): store.PartOfPackage[] => some(ids).map((id) => ({ id, ...(random() < 0.6 && { package: pick(['refunds', 'refunds', 'letters']) }) }))
+  /** Something with several values, and now and then the other way round. */
+  const ASKS: Record<store.RunAsk['by'], () => store.RunAsk> = {
+    package: () => ({ by: 'package', any: [pick(['refunds', 'letters', 'gone'])] }), release: () => ({ by: 'release', any: some([releases.one, releases.two, 'gone']) }), error: () => ({ by: 'error', any: some(['timeout', 'limit', 'overdue']) }),
+    tag: () => ({ by: 'tag', any: some(['look again', 'a, b']) }), model: () => ({ by: 'model', any: some(['house/large', 'house/small', 'none/x', ...(random() < 0.2 ? [store.ANY_MODEL] : [])]) }), case: () => ({ by: 'case', any: some(known.slice(0, 12)).map(({ caseId }) => caseId) }),
+    conversation: () => ({ by: 'conversation', any: some(known.filter(({ turn }) => turn !== null)).map(({ caseId }) => `talk-${caseId}`) }), workflow: () => ({ by: 'workflow', any: partsAsked(['refund', 'reminder', 'chat:clerk']) }),
+    agent: () => ({ by: 'agent', any: partsAsked(['helper', 'other']) }), tool: () => ({ by: 'tool', any: partsAsked(['list-invoices', 'pay', 'write']) }), state: () => ({ by: 'state', any: some(['done', 'failed', 'waiting', 'canceled'] as const) }),
+    startedBy: () => ({ by: 'startedBy', any: some(['person', 'api', 'schedule', 'event', 'workflow'] as const) }), costCentre: () => ({ by: 'costCentre', any: some([null, '4711', '4712']) }), channel: () => ({ by: 'channel', any: some([null, 'slack', 'teams']) }),
+    language: () => ({ by: 'language', any: some([null, 'de', 'en']) }), who: () => ({ by: 'who', any: some([{ kind: 'person', id: 'ada' }, { kind: 'person', id: 'ben' }, { kind: 'api', id: 'key-1' }] as const) }), has: () => ({ by: 'has', any: some(store.RUN_HAS) }),
+    events: () => ({ by: 'events', any: some(['content.checked', 'rule.decided', 'run.stopped']) }), mark: () => ({ by: 'mark', any: some(['good', 'bad'] as const) }), workedMs: () => ({ by: 'workedMs', ...numbersAsked(30_000) }),
+    firstWordMs: () => ({ by: 'firstWordMs', ...numbersAsked(9_000) }), tokens: () => ({ by: 'tokens', ...numbersAsked(5_000) }), thinking: () => ({ by: 'thinking', ...numbersAsked(2_100) }),
+    costUsd: () => { const { more, less } = numbersAsked(300); return { by: 'costUsd', ...(more !== undefined && { more: String(more / 100) }), ...(less !== undefined && { less: String(less / 100) }) } },
+    score: () => pick([{ by: 'score', from: 3 }, { by: 'score', to: 2.5 }, { by: 'score', from: 2, to: 4 }]), nothing: () => ({ by: 'nothing' }),
+  }
+  /** How often each thing was asked, both ways, and found some of the runs and not all of them. */
+  const saidSomething = new Set<string>()
   const made = (): RunFinder => {
     const [night, hours] = [pick(NIGHTS), Math.floor(random() * 30)]
     const all: RunFinder = {
@@ -383,14 +463,22 @@ describe('the numbers above a list', () => {
     }
     return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)) as RunFinder
   }
+  let turn = 0
+  const kinds = Object.keys(ASKS) as Array<store.RunAsk['by']>
+  /** Each kind in turn, and each other time the other way round. Beside it one or two that chance has chosen. */
+  const madeAsks = (): RunFinder => ({
+    from: new Date(NIGHTS[0]! - 86_400_000), to: new Date(NIGHTS[1]! + 5 * 86_400_000), forPerson: maybe(() => pick(['ada', 'ben']), 0.15),
+asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.length) % 2 === 1 && { not: true }) }, ...Array.from({ length: below(3) }, () => ({ ...ASKS[pick(kinds)](), ...(random() < 0.35 && { not: true }) }))],
+  })
 
-  for (const [name, finder] of [['nothing asked', () => ({ from: new Date(NIGHTS[0]! - 86_400_000), to: new Date(NIGHTS[1]! + 5 * 86_400_000) })], ...Array.from({ length: 100 }, (_, i) => [`made up ${i + 1}`, made] as const)] as const) {
+  for (const [name, finder] of [['nothing asked', () => ({ from: new Date(NIGHTS[0]! - 86_400_000), to: new Date(NIGHTS[1]! + 5 * 86_400_000) })], ...Array.from({ length: 100 }, (_, i) => [`made up ${i + 1}`, made] as const), ...Array.from({ length: 200 }, (_, i) => [`with "or" and "not" ${i + 1}`, madeAsks] as const)] as const) {
     test(`are those of the runs in the list, over the nights in which the clocks change: ${name}`, async () => {
       const asks = finder() as RunFinder & { from: Date; to: Date }
       const runs = expected(asks)
       const say = JSON.stringify(asks)
       const list = await everyRun(asks, 7)
       expect({ say, list }).toEqual({ say, list: runs.map(({ id }) => id) })
+      for (const { by, not } of asks.asks ?? []) if (list.length > 0 && list.length < known.length) saidSomething.add(`${not ? 'not ' : ''}${by}`)
       const { from, to, ...rest } = asks
       for (const [timeZone, per] of [['Europe/Berlin', 'day'], ['Asia/Kolkata', 'hour']] as const) {
         if (to.getTime() - from.getTime() > 5 * 86_400_000 && per === 'hour') continue
@@ -411,10 +499,20 @@ describe('the numbers above a list', () => {
         if (bar >= 0) expect((await everyRun({ ...rest, from: edges[bar]!, to: edges[bar + 1]! }, 50)).length).toBe(answer.parts[bar]!.runs)
       }
       const uses = await inFinance((tx) => store.sumRunUses(tx, asks))
-      for (const tool of ['list-invoices', 'pay', 'write']) expect(uses.find((one) => one.kind === 'read' && one.name === tool)?.times ?? 0).toBe(runs.filter(({ tools }) => tools.includes(tool)).length)
+      for (const tool of ['list-invoices', 'pay', 'write']) expect(uses.filter((one) => one.kind === 'read' && one.name === tool).reduce((sum, one) => sum + one.times, 0)).toBe(runs.filter(({ tools }) => tools.includes(tool)).length)
       expect(uses.filter(({ kind }) => kind === 'model').reduce((sum, one) => sum + one.runs, 0)).toBe(runs.length)
     })
   }
+
+  test('each thing that can be asked was asked both ways, and what it finds and what its "not" finds are all runs, each once', async () => {
+    expect(Object.keys(ASKS).flatMap((by) => [by, `not ${by}`]).filter((one) => !saidSomething.has(one) && one !== 'nothing')).toEqual([])
+    const every = known.map(({ id }) => id).sort()
+    for (const ask of Object.values(ASKS).map((one) => one())) {
+      const [those, others] = [await everyRun({ asks: [ask] }, 200), await everyRun({ asks: [{ ...ask, not: true }] }, 200)]
+      const ofTest = (ids: string[]) => ids.filter((id) => id.startsWith('r-'))
+      expect({ by: ask.by, all: [...ofTest(those), ...ofTest(others)].sort() }).toEqual({ by: ask.by, all: every })
+    }
+  })
 
   test('a time is given to a hundredth, and never as shorter than it was, so that no run of the half worked longer than this', () => {
     expect([0, 7, 199, 201, 499, 501, 999, 1_234, 2_019, 5_049, 10_099, 14_237, 59_999, 754_321, 5_123_456].map(store.roughMs)).toEqual([0, 7, 199, 202, 500, 505, 1_000, 1_240, 2_020, 5_050, 10_100, 14_300, 60_000, 755_000, 5_150_000])
@@ -435,7 +533,7 @@ describe('the numbers above a list', () => {
       expect(await store.sumRunUses(tx, {})).toEqual([])
       expect((await store.factsOfRuns(tx, ['r-007'])).size).toBe(0)
       expect(await store.oldestRunAt(tx, {})).toBeNull()
-      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], costCentres: [], tags: [] })
+      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], costCentres: [], channels: [], languages: [], tags: [] })
     })
   })
 
@@ -457,6 +555,8 @@ describe('the numbers above a list', () => {
       facts: await owner`select run_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd::float8 as cost, by_calls, (select array_agg(u order by u) from unnest(uses) u) as uses from run_facts order by run_id`,
       uses: await owner`select run_id, kind, name, times, errors, refused, took_ms, cost_usd::float8 as cost from run_uses order by run_id, kind, name`,
     })
+    // two things stand only in the facts, written there by hand for the filters
+    await owner`update run_facts f set package = r.package, uses = array_remove(f.uses, 'agent:helper') from runs r where r.area_id = f.area_id and r.id = f.run_id`
     const before = await facts()
     expect(before.facts.length).toBeGreaterThan(160)
     // as the migration finds an installation that has worked before

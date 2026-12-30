@@ -139,12 +139,12 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
     guide: 'memory',
   },
   hst: {
-    title: 'Trial Runtime',
-    does: 'Try a release at once on a Runtime that we run for you for a few days, with made-up business systems.',
-    needs: 'A place where trials run, which we set up',
-    leaves: 'The release and what you type in the trial are at the provider of the place until the trial ends. Do not enter real data.',
-    tried: { with: 'program', on: '2026-12-29', how: 'With the real program and its image on one computer. No trial has run at a provider yet.' },
-    off: 'Nobody asks for a trial or opens one. One that is there sleeps until its last day, and is deleted then, as it would be without this.',
+    title: 'Runtimes hosted by us',
+    does: 'Try a release at once on a Runtime that we run for you for a few days, with made-up business systems. Where we offer it, order one for real work too, which we run in the region that you choose.',
+    needs: 'A place where they run, which we set up',
+    leaves: 'The release and what you type in a trial are at the provider of the place until the trial ends. Do not enter real data there. A Runtime for real work, with everything in it, is in the region that you choose.',
+    tried: { with: 'program', on: '2026-12-29', how: 'With the real program and its image on one computer. Neither a trial nor a Runtime for real work has run at a provider yet.' },
+    off: 'Nobody asks for a trial or opens one, and nobody orders or changes a Runtime for real work. A trial that is there sleeps until its last day, and is deleted then, as it would be without this. A Runtime for real work goes on.',
     guide: 'trial-runtime',
   },
 }

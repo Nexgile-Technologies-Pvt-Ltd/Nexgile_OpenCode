@@ -69,6 +69,7 @@ import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
 import { stopRoutes } from './stops.ts'
+import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
 import { studioRoutes } from './studio.ts'
 import { studioPageRoutes } from './studio-page.ts'
@@ -115,6 +116,7 @@ export const ROUTES: readonly Route[] = [
   ...stopRoutes,
   ...recoveryRoutes,
   ...organizationRulesRoutes,
+  ...evidenceRoutes,
   ...studioPageRoutes,
   ...studioRoutes,
   ...sourceRoutes,

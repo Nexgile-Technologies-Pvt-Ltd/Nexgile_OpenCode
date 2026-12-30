@@ -7240,6 +7240,12 @@ export const AUDIT_ACTIONS = {
     description: 'A version of the content rules was signed: every connected Runtime hears of it, and its file can be taken. `digest`: the SHA-256 of what was signed. `fingerprint`: the SHA-256 of the public key.',
     sample: { number: 9, digest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST },
   },
+  'studio.rules.report_saved': {
+    targetType: 'organization',
+    details: z.strictObject({ sets: z.array(z.string().max(40)).max(20), from: z.iso.date(), to: z.iso.date(), format: z.enum(['pdf', 'csv', 'zip', 'json']), number: Count }),
+    description: 'A person, or a program with their token, saved the report about the ready sets of rules for a time, for an auditor. `number`: the version of the content rules that held at its end. `zip`: with the numbers of every day.',
+    sample: { sets: ['soc2', 'pci-dss'], from: '2026-11-01', to: '2026-11-30', format: 'zip', number: 9 },
+  },
   'studio.signing.key_set': {
     targetType: 'organization',
     details: z.strictObject({ fingerprint: ReleaseDigest, heldBy: z.enum(STUDIO_KEY_HOLDERS), instead: ReleaseDigest.nullable() }),
@@ -7608,6 +7614,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ measurementId: Uuid, projectId: Uuid, version: Count, answers: Count, times: Count }),
     description: 'A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them.',
     sample: { measurementId: '0192f0c1-1111-7000-8000-000000000004', projectId: '0192f0c1-1111-7000-8000-000000000002', version: 2, answers: 20, times: 1 },
+  },
+  // EVA-2: how bad a finding of a judge is (numbers on the scale of the judge)
+  'studio.judge.severity_changed': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ critical: Count.nullable(), high: Count.nullable(), medium: Count.nullable(), low: Count.nullable(), isOwn: z.boolean() }),
+    description: 'A person with the right to write the rules of the organisation said how bad a finding of a judge of the program is: up to which result it is critical, high, medium or low. No project may be looser. `isOwn` is false when the values of the program hold again.',
+    sample: { critical: 0, high: null, medium: null, low: null, isOwn: true },
+  },
+  'studio.judge.severity_set': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ projectId: Uuid, version: Count, judges: Count, lowered: Count, seesPeople: z.boolean() }),
+    description: 'A person said how bad the findings of judges are in a project. `version`: that of the project. `lowered`: judges of which a finding is less bad than before, which takes the right to write the rules where an agent sees people (`seesPeople`). The target is the first judge.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', version: 9, judges: 2, lowered: 1, seesPeople: true },
   },
   // FLW-4: the library of decision tables (ids and numbers; never a word of a table)
   'studio.decision_table.written': {

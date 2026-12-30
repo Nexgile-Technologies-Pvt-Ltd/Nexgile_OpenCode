@@ -146,10 +146,10 @@ export const AREA_PARTS = {
   },
   organization_rules: {
     title: { en: 'Rules of the organization', de: 'Regeln der Organisation' },
-    does: { en: 'A page for the content rules that hold in every area: which version works here, and a way to bring one in from Studio or as a signed file.', de: 'Eine Seite für die Regeln für Inhalte, die in jedem Bereich gelten: welche Version hier arbeitet, und ein Weg, eine aus Studio oder als signierte Datei zu holen.' },
+    does: { en: 'A page for the content rules that hold in every area: which version works here, and a way to bring one in from Studio or as a signed file. And the page “Evidence”: what the record shows for whoever checks the rules of a standard.', de: 'Eine Seite für die Regeln für Inhalte, die in jedem Bereich gelten: welche Version hier arbeitet, und ein Weg, eine aus Studio oder als signierte Datei zu holen. Und die Seite „Nachweise“: was das Protokoll jemandem zeigt, der die Regeln eines Standards prüft.' },
     needs: [{ kind: 'studio', must: false, why: { en: 'to hear of a new version by itself', de: 'um von einer neuen Version von selbst zu erfahren' } }],
-    leaves: { to: 'studio', what: { en: 'Studio hears which version works here, and nothing of a case.', de: 'Studio erfährt, welche Version hier arbeitet, und nichts von einem Fall.' } },
-    tried: { with: 'program', on: '2026-12-29', how: { en: 'With the real Studio and the real Runtime on one machine.', de: 'Mit dem echten Studio und der echten Runtime auf einem Rechner.' } },
+    leaves: { to: 'studio', what: { en: 'Studio hears which version works here. With a set of rules for a law or a standard it also hears numbers: what the record of each day holds, and how the settings stand. Nothing of a case is in them.', de: 'Studio erfährt, welche Version hier arbeitet. Mit einem Satz von Regeln für ein Gesetz oder einen Standard erfährt es auch Zahlen: was das Protokoll jedes Tages enthält und wie die Einstellungen stehen. Nichts von einem Fall ist darin.' } },
+    tried: { with: 'program', on: '2026-12-30', how: { en: 'With the real Studio and the real Runtime on one machine.', de: 'Mit dem echten Studio und der echten Runtime auf einem Rechner.' } },
     guide: 'content-rules',
   },
   outside_index: {

@@ -31,11 +31,14 @@ const peopleOf = (sealer: Sealer, ref: CaseRef, values: readonly ValueToHide[]):
 
 function nameIn(sealer: Sealer, ref: CaseRef, row: HiddenValueRow): string | null {
   try {
-    return openHiddenValue(sealer, ref, row)
+    return openHiddenValue(sealer, ref, row) || null
   } catch {
     return null
   }
 }
+
+/** What stands in the row of a value that nobody keeps: nothing. No hidden value is empty, so such a sign is one that means nothing any more. */
+export const NOT_KEPT = ''
 
 export function storedHiddenValues({ store, keys, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
   const sealer = createSealer(keys)
@@ -46,8 +49,8 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
       const first = new Map<string, ValueToHide>()
       for (const value of values) if (!first.has(idOf(value))) first.set(idOf(value), value)
       const all = [...first.values()]
-      const wanted = all.map(({ kind, key, value }): NewHiddenValue => {
-        const sealed = sealer.seal(value, aboutHiddenValue(ref, kind))
+      const wanted = all.map(({ kind, key, value, isKept = true }): NewHiddenValue => {
+        const sealed = sealer.seal(isKept ? value : NOT_KEPT, aboutHiddenValue(ref, kind))
         return { kind, digests: sealer.digests(key, aboutHiddenValue(ref, kind)), ciphertext: sealed.bytes, keyId: sealed.keyId }
       })
       const known = await store.inArea(ref.areaId, (tx) => hideValues(tx, { caseId: ref.caseId, tag: newTag(), values: wanted, numberPeople: peopleOf(sealer, ref, all), at: now() }), 'hidden_values.hide')
@@ -64,14 +67,15 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
       for (const row of rows) {
         const sign = signOf(row.kind, row.number, row.tag)
         // the number alone is no sign: the letters of the case have to fit too
-        if (wanted.has(sign)) values.set(sign, openHiddenValue(sealer, ref, row))
+        const value = wanted.has(sign) ? openHiddenValue(sealer, ref, row) : NOT_KEPT
+        if (value !== NOT_KEPT) values.set(sign, value)
       }
       return values
     },
 
     async allOf(ref) {
       const rows = await store.inArea(ref.areaId, (tx) => listHiddenValues(tx, ref.caseId), 'hidden_values.all')
-      return new Map(rows.map((row) => [signOf(row.kind, row.number, row.tag), openHiddenValue(sealer, ref, row)]))
+      return new Map(rows.map((row): [string, string] => [signOf(row.kind, row.number, row.tag), openHiddenValue(sealer, ref, row)]).filter(([, value]) => value !== NOT_KEPT))
     },
 
     async forget(ref) {

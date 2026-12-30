@@ -30,6 +30,8 @@ export interface ContentPolicy {
   readable: readonly string[]
   /** Whoever decides about an approval or answers a question reads the true values of these kinds, and no signs. */
   shownToPeople: readonly ContentShape[]
+  /** What a rule hides of these kinds is kept nowhere, not encrypted either: the sign stays, and nobody can put the value back. */
+  notKept: readonly ContentShape[]
   /** Hate, threats, sexual content and self-harm. Null: nobody looks for them. */
   harm: HarmPolicy | null
   /** What follows when an outside check cannot be reached or takes too long. */
@@ -55,6 +57,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   readable: [],
   harm: null,
   shownToPeople: SHOWN_AT_FIRST,
+  notKept: [],
   outsideCheckFails: 'approval',
   sources: null,
 }
@@ -67,6 +70,9 @@ export const NOTHING_ASKED: ContentPolicy = {
   marks: { speaks_to_model: 'note', invisible_characters: 'note', unseen_text: 'note', coded_part: 'note', foreign_sign: 'note' },
   outsideCheckFails: 'note',
 }
+
+/** The kinds of which the area keeps only the sign. One that it does nothing with, anywhere, stands in its texts as it came. */
+export const kindsNotKept = ({ notKept, places }: ContentPolicy): ContentShape[] => notKept.filter((kind) => CONTENT_PLACES.some((place) => places[place][kind] !== 'let_through' && places[place][kind] !== 'note'))
 
 /** Whether a text of the area is looked at for what can hurt people, somewhere. */
 export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => looksForHarm(harm, place))
@@ -127,6 +133,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),
     harm: parseHarmPolicy(own(stored, 'harm')),
     shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
+    notKept: CONTENT_SHAPES.filter((kind) => list(own(stored, 'notKept')).includes(kind)),
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
     sources: sourcesIn(own(stored, 'sources')),
   }

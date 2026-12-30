@@ -86,7 +86,7 @@ export function TextArea<F extends Record<K, string>, K extends string>({ id, fi
 }
 
 /** A question with its answers as radio buttons. */
-export function Choice<T extends string>({ legend, name, value, options, busy, onPick }: { legend: string; name: string; value: T | null; options: ReadonlyArray<{ value: T; label: string; hint?: string }>; busy: boolean; onPick(value: T): void }) {
+export function Choice<T extends string>({ legend, name, value, options, busy, onPick }: { legend: string; name: string; value: T | null; options: ReadonlyArray<{ value: T; label: string; hint?: string; disabled?: boolean }>; busy: boolean; onPick(value: T): void }) {
   const id = useId()
   return (
     <fieldset className="flex flex-col gap-2" disabled={busy}>
@@ -99,6 +99,7 @@ export function Choice<T extends string>({ legend, name, value, options, busy, o
             name={`${id}-${name}`}
             value={option.value}
             checked={value === option.value}
+            disabled={option.disabled}
             aria-describedby={option.hint ? `${id}-${option.value}-hint` : undefined}
             onChange={() => onPick(option.value)}
             className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]"

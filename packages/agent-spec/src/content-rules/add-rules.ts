@@ -44,12 +44,13 @@ function joinHarm(a: Content['harm'], b: Content['harm']): Content['harm'] {
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
     own: byName(a.own, b.own), topics: byName(a.topics, b.topics),
     ...others,
+    notKept: a.notKept || b.notKept ? CONTENT_SHAPES.filter((kind) => a.notKept?.includes(kind) || b.notKept?.includes(kind)) : undefined,
     outsideCheckFails: stricter(OUTSIDE_FAILS, a.outsideCheckFails, b.outsideCheckFails),
     harm: joinHarm(a.harm, b.harm),
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),

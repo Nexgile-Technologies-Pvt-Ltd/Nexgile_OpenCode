@@ -2,12 +2,13 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
-import type { StudioJudgeInfo, StudioProjectJudge } from '@nexgile/platform-client'
+import type { StudioJudgeInfo, StudioJudgeProposal, StudioProjectJudge } from '@nexgile/platform-client'
 import { groupOf, isReadyCheck, JUDGE_GROUPS, looksAt, READY, type JudgeGroup } from '@nexgile/agent-spec/judges'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
+import { whyWords } from './fit-words'
 import { readFile } from './JudgeFacts'
 import { BADGE, Card, Chips, FIELD, Segments, Switch } from './parts'
 import { agreesWords, looksWords } from './words'
@@ -19,6 +20,8 @@ export interface JudgeListProps {
   orgName: string
   library: readonly StudioJudgeInfo[]
   ofProject: readonly StudioProjectJudge[]
+  /** Which of those that come with the program fit the agents here, and why (EVA-2). */
+  proposal: readonly StudioJudgeProposal[]
   /** The files of the judges in this project, by their names. */
   files: Readonly<Record<string, Record<string, unknown>>>
   isProject: boolean
@@ -55,13 +58,15 @@ interface Line {
   agrees: string
   /** What the project has of it, below its title. */
   notes: string[]
+  /** Why nobody offers it here: whoever looks for it reads it. */
+  never: string | null
   /** Null: there is nothing to turn on, or several files of one judge. */
   toggle: { name: string; isOn: boolean } | null
 }
 
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
-export function JudgeList({ heading, orgName, library, ofProject, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch }: JudgeListProps) {
+export function JudgeList({ heading, orgName, library, ofProject, proposal, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch }: JudgeListProps) {
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
@@ -85,20 +90,21 @@ export function JudgeList({ heading, orgName, library, ofProject, files, isProje
         return {
           key: has.name, to: info ? { judge: info.id } : { file: has.name }, title: has.title ?? has.name, about: info?.about ?? '', badge: has.of ? null : t('studio.judges.list.projectOnly'),
           ...(has.counts ? columns(isAsThere && info.isReady ? info.id : undefined, has.counts, isAsThere ? info.looksAt : file ? looksAt(file) : []) : { isProgram: false, group: null, looks: t('studio.judges.kind.broken') }),
-          agrees: has.counts ? agreesWords(t, has.counts, agreement) : '', notes: notesOf(has), toggle: has.counts ? { name: has.name, isOn: has.isOn } : null,
+          agrees: has.counts ? agreesWords(t, has.counts, agreement) : '', never: null, notes: notesOf(has), toggle: has.counts ? { name: has.name, isOn: has.isOn } : null,
         }
       })
     }
+    const nothing = new Map(proposal.flatMap((one) => (one.state === 'nothing' ? [[one.ready as string, whyWords(t, one)] as const] : [])))
     const uses = Map.groupBy(ofProject.filter(({ of }) => of !== null), ({ of }) => of!.id as string)
     return library.map((info) => {
       const has = uses.get(info.id) ?? []
       return {
-        key: info.id, to: { judge: info.id }, title: info.title, about: info.about, badge: info.isReady ? null : t('studio.judges.list.ofOrg', { org: orgName }), ...columns(info.isReady ? info.id : undefined, info.counts, info.looksAt), agrees: agreesWords(t, info.counts, info.agreement),
+        key: info.id, to: { judge: info.id }, title: info.title, about: info.about, badge: info.isReady ? null : t('studio.judges.list.ofOrg', { org: orgName }), ...columns(info.isReady ? info.id : undefined, info.counts, info.looksAt), never: (info.isReady && nothing.get(info.id)) || null, agrees: agreesWords(t, info.counts, info.agreement),
         notes: NEEDS_KNOWN.has(info.id) && has.length < 2 ? [t('studio.judges.has.known'), ...has.flatMap(notesOf)] : has.length > 1 ? [t('studio.judges.has.several', { count: has.length, number: formatNumber(has.length) })] : has.flatMap(notesOf),
         toggle: has.length > 1 ? null : has[0] ? { name: has[0].name, isOn: has[0].isOn } : { name: info.name, isOn: false },
       }
     })
-  }, [t, library, ofProject, files, isProject, orgName])
+  }, [t, library, ofProject, proposal, files, isProject, orgName])
   // every word that somebody typed, in any order
   const [chosen, setGroup] = useState<Group>('all')
   const hasMany = lines.length > FEW
@@ -156,7 +162,7 @@ export function JudgeList({ heading, orgName, library, ofProject, files, isProje
             </tr>
           </thead>
           <tbody ref={body}>
-            {found.slice(0, most).map(({ key, to, title, about, badge, isProgram, looks, agrees, notes, toggle }) => (
+            {found.slice(0, most).map(({ key, to, title, about, badge, isProgram, looks, agrees, notes, never, toggle }) => (
               <tr key={key} className={`border-b border-border align-top last:border-0 ${open === ('judge' in to ? to.judge : to.file) ? 'bg-fill-selected' : ''}`} data-judge={key}>
                 <td className="py-3 ps-1">
                   {toggle && <Switch name={toggle.name} isOn={toggle.isOn} label={t('studio.judges.list.turnOn', { title: written(title) })} isLocked={!mayEdit || (busy !== null && busy !== toggle.name)} isBusy={busy === toggle.name} onChange={(isOn) => onSwitch(toggle.name, isOn)} />}
@@ -169,6 +175,7 @@ export function JudgeList({ heading, orgName, library, ofProject, files, isProje
                   </div>
                   {/* Whoever searches sees why it was found */}
                   {about && wanted !== '' && <p dir="auto" className="mt-0.5 line-clamp-3 text-label-sm text-secondary wrap-anywhere">{written(about)}</p>}
+                  {never && wanted !== '' && <p dir="auto" className="mt-0.5 text-label-sm wrap-anywhere" data-judge-never="">{t('studio.judges.fit.neverHere')} {never}</p>}
                   {/* On a phone the other columns stand here */}
                   <p className="mt-0.5 text-label-sm sm:hidden">{t('studio.judges.list.looksAndAgrees', { looks, agrees })}</p>
                   {notes.map((note) => <p key={note} className="mt-0.5 text-label-sm" data-judge-note="">{note}</p>)}

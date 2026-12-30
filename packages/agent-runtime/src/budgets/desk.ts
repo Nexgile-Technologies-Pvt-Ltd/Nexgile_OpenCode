@@ -180,6 +180,10 @@ export class BudgetDesk implements CallRoom {
   isOn(areaId: string): boolean {
     return this.options.budgetsOf(areaId) !== null
   }
+  /** So many limits hold in the area, those that a unit in Studio has with them. */
+  howMany(areaId: string): number {
+    return Object.keys(this.options.budgetsOf(areaId) ?? {}).length
+  }
 
   /** Before the first look at an area: counts what was used before it had budgets. Null: the area has none. */
   async ready(areaId: string): Promise<{ budgets: Budgets; timeZone: string } | null> {

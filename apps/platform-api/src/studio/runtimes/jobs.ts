@@ -38,9 +38,10 @@ export async function watchRuntimes(db: Db, now: number): Promise<{ ended: numbe
       const [looked, open] = [STUDIO_ANSWER_LIMITS.days, STUDIO_ANSWER_LIMITS.openDays].map((days) => new Date(now - days * DAY_MS))
       await tx.named('studio.runtimes.old_answer_marks')`delete from studio_answer_marks where at < ${looked!} and (is_right or done_at < ${looked!} or at < ${open!})`
       await tx.named('studio.runtimes.old_words')`delete from studio_runtime_nonces where until < ${at}`
-      const oldest = new Date(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS).toISOString().slice(0, 10)
-      await tx.named('studio.runtimes.old_numbers')`delete from studio_runtime_numbers where day < ${oldest}::date`
-      await tx.named('studio.runtimes.old_agent_numbers')`delete from studio_runtime_agent_numbers where day < ${oldest}::date`
+      const [oldest, oldestProof] = [STUDIO_RUNTIME_LIMITS.numberDays, STUDIO_RUNTIME_LIMITS.proofDays].map((days) => new Date(now - days * DAY_MS).toISOString().slice(0, 10))
+      await tx.named('studio.runtimes.old_numbers')`delete from studio_runtime_numbers where day < ${oldest!}::date`
+      await tx.named('studio.runtimes.old_agent_numbers')`delete from studio_runtime_agent_numbers where day < ${oldest!}::date`
+      await tx.named('studio.runtimes.old_proof_days')`delete from studio_proof_days where day < ${oldestProof!}::date`
       // of a limit of a month nothing counts any more after so long, whether the Runtime was removed or only never came back (BLD-10)
       await tx.named('studio.runtimes.old_shares')`delete from studio_limit_shares where told_at < ${new Date(now - SHARE_DAYS * DAY_MS)}`
       return { ended: ended.length + lent, deleted: deleted.length }

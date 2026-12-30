@@ -57,6 +57,10 @@ stops.set POST /api/v1/areas/{area}/stops
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
+evidence.get GET /api/v1/areas/{area}/evidence
+evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
+evidence.changes GET /api/v1/areas/{area}/evidence/changes
+evidence.files GET /api/v1/areas/{area}/evidence/files
 studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install

@@ -1,13 +1,14 @@
 /** A judge to read: one that comes with the program, an older version, and any judge for whoever may not change it (QUA-1). */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { judgeOf, judgeText, JUDGE_ROLE, PAGES, READY, type AnyJudge } from '@nexgile/agent-spec/judges'
+import { judgeOf, judgeText, JUDGE_ROLE, PAGES, READY, severityScale, type AnyJudge } from '@nexgile/agent-spec/judges'
 import { JudgeSchema, rangeOfScale, type JudgeScale, type Json } from '@nexgile/agent-spec/schema'
 import type { StudioJudgeInfo } from '@nexgile/platform-client'
 import { Check, X } from 'lucide-react'
 import { formatList, formatNumber } from '../../format'
 import { judgeCheck } from '../changes/values'
 import { dollars } from '../runtimes/runtime-words'
+import { severityWords } from './severity-fields'
 import { goodFromWords, kindOfScale, resultWords } from './words'
 
 /** What a file of the service says. It was read by the format there, so null is a file of a newer version. */
@@ -39,9 +40,13 @@ export function Scale({ scale }: { scale: JudgeScale }) {
   )
 }
 
-export function JudgeFacts({ judge }: { judge: AnyJudge }) {
+/** `saysHowBad`: false where the page says it in a part of its own. */
+export function JudgeFacts({ judge, saysHowBad = true }: { judge: AnyJudge; saysHowBad?: boolean }) {
   const { t } = useTranslation()
-  if (judge.kind === 'program') return <dl className="flex min-w-0 flex-col gap-3"><Fact name="check" title={t('studio.judges.form.program')}>{judgeCheck(judge.check as unknown as Json, { t, titles: new Map() })}</Fact></dl>
+  const bad = saysHowBad && judge.severity && (
+    <Fact name="severity" title={t('studio.judges.severity.title')}>{formatList(severityWords(t, judge.severity, { kind: judge.kind === 'program' ? 'program' : kindOfScale(judge.scale), ...severityScale(judge) }))}</Fact>
+  )
+  if (judge.kind === 'program') return <dl className="flex min-w-0 flex-col gap-3"><Fact name="check" title={t('studio.judges.form.program')}>{judgeCheck(judge.check as unknown as Json, { t, titles: new Map() })}</Fact>{bad}</dl>
   const { question, scale, goodFrom, role, judges, mayBeWriter, sees, examples, bySentences } = judge
   return (
     <dl className="flex min-w-0 flex-col gap-3">
@@ -49,6 +54,7 @@ export function JudgeFacts({ judge }: { judge: AnyJudge }) {
       {bySentences && <Fact name="looks" title={t('studio.judges.form.looks')}>{t('studio.judges.form.bySentences')}</Fact>}
       <Fact name="scale" title={t('studio.judges.form.scale')}><Scale scale={scale} /></Fact>
       <Fact name="good-from" title={t('studio.judges.form.goodFrom')}>{goodFromWords(t, { kind: kindOfScale(scale), ...rangeOfScale(scale), goodFrom })}</Fact>
+      {bad}
       <Fact name="model" title={t('studio.judges.form.model')}>{t(mayBeWriter ? 'studio.judges.form.roleAny' : 'studio.judges.form.role', { role: role || JUDGE_ROLE })}</Fact>
       <Fact name="many" title={t('studio.judges.form.howOften')}>{t(judges === 2 ? 'studio.judges.form.two' : 'studio.judges.form.one')}</Fact>
       <Fact name="sees" title={t('studio.judges.form.sees')}>{sees.length === 0 ? t('studio.judges.sees.nothing') : formatList(sees.map((one) => t(`studio.judges.sees.${one}`)))}</Fact>

@@ -1712,7 +1712,7 @@ function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: Ren
   }
 }
 
-const HOSTED_PAGE = '/studio/runtimes'
+const HOSTED_PAGE = '/studio/runtimes/hosted'
 /** What stops the work, what goes on with the settings of before, and what only takes longer. */
 const HOSTED_WHY = {
   key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours',

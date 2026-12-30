@@ -88,10 +88,10 @@ async function targetOf({ ask, note }: Asks & Partial<Pick<FunctionParts, 'note'
   canBeChanged(place)
   const name = nameOf(place.repo)
   // whoever says this name afterwards would get the one or the other
-  if (isObject(found.branch)) throw new KeptClosed(`${name} has a branch "${tag}". A tag with the same name would stand in its place wherever somebody names it. Take another one.`)
+  if (isObject(found.branch)) throw new KeptClosed(`"${name}" has a branch "${tag}". A tag with the same name would stand in its place wherever somebody names it. Take another one.`)
   const [there, wanted] = [commitBehind(found.tag), commitBehind(found.from)]
   if (wanted === null) throw new BadInput(place.main === null ? `${name} is empty, so there is nothing that could be released.` : `${name} has no branch, tag or commit "${String(from)}".`)
-  if (there !== null && isText(from) && there !== wanted) throw new BadInput(`${name} has the tag "${tag}" already, and it stands at another commit: ${there}. Leave "from" out to release that one, or take another tag.`)
+  if (there !== null && isText(from) && there !== wanted) throw new BadInput(`"${name}" has the tag "${tag}" already, and it stands at another commit: ${there}. Leave "from" out to release that one, or take another tag.`)
   return { repo: place.repo, me: place.me, commit: there ?? wanted }
 }
 const madeFrom = (repo: Repo, one: JsonObject): JsonObject => ({ repo: nameOf(repo), release: String(one.id), tag: one.tag_name!, commit: one.target_commitish!, link: one.html_url! })

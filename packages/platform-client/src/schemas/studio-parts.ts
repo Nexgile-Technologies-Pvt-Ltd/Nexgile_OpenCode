@@ -40,7 +40,7 @@ export const StudioPart = z.strictObject({
   part: z.string().regex(/^[a-z]{3}$/),
   standing: z.enum(STUDIO_PART_STANDINGS),
   isOn: z.boolean(),
-  /** It is open, and works all the same not here: `place`, this installation has no place where trials run. */
+  /** It is open, and works all the same not here: `place`, this installation has no place where Runtimes of ours run. */
   lacks: z.literal('place').nullable(),
   /** The last time that somebody here turned it. Null: nobody did. `by` null: their account is deleted. */
   turned: z.strictObject({ isOn: z.boolean(), by: StudioPerson.nullable(), at: Timestamp, reason: z.string() }).nullable(),
@@ -63,7 +63,7 @@ export type StudioParts = z.infer<typeof StudioParts>
  * while the organisation has it off, so that nobody gets around it that way. It is changed once the part is on again.
  */
 export const STUDIO_PART_STOPS = ['tokens', 'trial', 'waiting_skills', 'waiting_tests', 'waiting_tables', 'waiting_rules'] as const
-export const STUDIO_PART_HOLDS = ['locks', 'unit_rules', 'shut_projects', 'owners_needed', 'skill_approval', 'known_answers', 'content_rules'] as const
+export const STUDIO_PART_HOLDS = ['locks', 'unit_rules', 'shut_projects', 'owners_needed', 'skill_approval', 'known_answers', 'content_rules', 'severities', 'hosted_runtime'] as const
 export const StudioPartStops = z.strictObject({
   stops: z.array(z.strictObject({ what: z.enum(STUDIO_PART_STOPS), count: z.number().int().min(1) })),
   holds: z.array(z.strictObject({ what: z.enum(STUDIO_PART_HOLDS), count: z.number().int().min(1) })),
@@ -87,7 +87,7 @@ export type StudioPartAsk = z.infer<typeof StudioPartAsk>
 
 /**
  * `details` of 409. `turned`: somebody turned it since the page was read. `closed`: Nexgile has not opened it, or closed it again. `no_place`: this
- * installation has no place where trials run. `open_already`: there is nothing to ask for. `part`: as it is now.
+ * installation has no place where Runtimes of ours run. `open_already`: there is nothing to ask for. `part`: as it is now.
  */
 export const STUDIO_PART_REFUSALS = ['turned', 'closed', 'no_place', 'open_already'] as const
 export const StudioPartRefusal = z.object({ reason: z.enum(STUDIO_PART_REFUSALS), part: StudioPart })

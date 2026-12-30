@@ -10,8 +10,9 @@ import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
+import { isAway } from '../../store/index.ts'
 import { paused } from '../deadline.ts'
-import { CallFailure, VERSION_CHANGED } from '../failure.ts'
+import { CallFailure, SETTINGS_AWAY, VERSION_CHANGED } from '../failure.ts'
 import { fileOf, readFile } from './body.ts'
 
 /** One request of the function, and what came of it. */
@@ -94,8 +95,9 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         const size = JSON.stringify(noted).length
         if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')
         if (kind === 'read' || (holds === undefined && size > MOST_WRITTEN)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
-        await memory?.write(noted).catch(() => {
-          throw notSent('not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
+        if (memory) await writtenDown(() => memory.write(noted), signal).catch((error: unknown) => {
+          // our own database is away, and nothing was changed over there: the run waits for it, and then begins this once more
+          throw notSent(!isChanged && isAway(error) ? SETTINGS_AWAY : 'not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
         })
       },
       // when the time of the call ends meanwhile, a change is on its way whose end nobody has seen
@@ -105,7 +107,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     return { value, at, headers, notes, files: came }
   } catch (error) {
     if (error instanceof WrongFunction) throw error
-    if (error instanceof NotYet) throw new CallFailure('not_known', 'timeout', error.message)
+    if (error instanceof NotYet) throw new CallFailure('not_known', 'timeout', error.message, false, error.clearInMs)
     if (error instanceof NotDone) throw new CallFailure(wasChanged ? 'not_known' : 'refused', 'server_refused', error.message)
     const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
       : error instanceof ChangedThere || error instanceof NotAllowed ? refusedBefore(error)
@@ -122,6 +124,18 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
 
 /** Nobody has to be told which right is missing (`KeptClosed`). */
 export class NoRightHelps extends CallFailure {}
+
+const WRITE_AGAIN_MS = 500
+
+/** While our own database is away for a moment, the call waits for it as long as its own time lasts. */
+async function writtenDown(write: () => Promise<unknown>, signal: AbortSignal): Promise<void> {
+  for (;;) {
+    const away = await write().then(() => null, (error: unknown) => { if (!isAway(error)) throw error; return error })
+    if (away === null) return
+    await paused(WRITE_AGAIN_MS, signal).catch(() => { throw away })
+  }
+}
+
 /** The function has read before the change that it cannot be: the record is not the one that the decision rests on, or the account may not. */
 export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>
   new (error instanceof KeptClosed ? NoRightHelps : CallFailure)('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)

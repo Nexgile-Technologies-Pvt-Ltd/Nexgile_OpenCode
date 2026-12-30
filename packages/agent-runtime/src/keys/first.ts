@@ -6,7 +6,7 @@
  */
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { marksOf } from '../record/signing.ts'
-import { type KnownKey, listKnownKeys, listProgramKeys, lockKnownKeys, putKnownKeys, type Store } from '../store/index.ts'
+import { type AdminTx, type KnownKey, listKnownKeys, listProgramKeys, lockKnownKeys, putKnownKeys, type Store } from '../store/index.ts'
 
 /** The first key of the settings. `current` is the one that encrypts now. */
 export const firstOf = ({ keys }: Pick<RuntimeKeys, 'keys'>): string => keys.keys().next().value!
@@ -30,8 +30,15 @@ export const programsWithout = (name: string, programs: readonly Program[]): str
  */
 export type FirstKey = { kind: 'ready'; isNew: boolean } | { kind: 'waits'; programs: string[] } | { kind: 'lacks'; names: string[] }
 
+/** `onNew`: in the transaction in which another key begins to encrypt, with the name of the one before. */
+interface TakingFirst {
+  store: Store
+  keys: RuntimeKeys
+  onNew?(tx: AdminTx, names: { key: string; before: string }): Promise<void>
+}
+
 /** Lets the first key of the settings encrypt when every program has it. A program asks this once the others can see its own keys: then none of two that start at the same moment can miss the other. */
-export async function takeFirstKey({ store, keys }: { store: Store; keys: RuntimeKeys }): Promise<FirstKey> {
+export async function takeFirstKey({ store, keys, onNew }: TakingFirst): Promise<FirstKey> {
   const first = firstOf(keys)
   const { found, current } = await store.asAdministrator(async (tx): Promise<{ found: FirstKey; current: string }> => {
     await lockKnownKeys(tx)
@@ -43,6 +50,8 @@ export async function takeFirstKey({ store, keys }: { store: Store; keys: Runtim
     const without = programsWithout(first, programs)
     if (without.length > 0) return { found: { kind: 'waits', programs: without }, current }
     await putKnownKeys(tx, [{ name: first, mark: marksOf(keys).get(first)!, isInUse: true }])
+    // the very first one of an installation takes the place of none
+    if (known.some(({ isInUse }) => isInUse)) await onNew?.(tx, { key: first, before: current })
     return { found: { kind: 'ready', isNew: true }, current: first }
   }, 'keys.first')
   keys.current = current

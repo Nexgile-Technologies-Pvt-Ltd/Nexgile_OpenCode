@@ -253,7 +253,7 @@ test('one rule from Studio to a case and a conversation in two Runtimes, and wha
       await page.goto(rulesPath(org, '?set=gdpr'))
       await ready(page)
       for (const id of ['special', 'automated', 'processors']) {
-        await page.locator(`[data-set-rule="${id}"] [data-set-give-answer]`).click()
+        await page.locator(`[data-set-rule="${id}"] [data-rule-step="answer"]`).click()
         await dialog(page).locator('[data-set-says="yes"]').check()
         await saveDialog(page)
       }
@@ -285,7 +285,7 @@ test('one rule from Studio to a case and a conversation in two Runtimes, and wha
           await minimise.locator('summary').click()
           await expect(minimise.locator('[data-set-area="kiel"] [data-set-cases="texts"]')).toBeVisible({ timeout: 2_000 })
         }).toPass({ timeout: 90_000 })
-        await expect(his.locator('[data-set-give-answer], [data-rules-set-turn]')).toHaveCount(0)
+        await expect(his.locator('[data-rule-step="answer"], [data-rules-set-turn]')).toHaveCount(0)
         await expectNoSeriousViolations(his)
         await shot(his, '8-the-report-of-the-auditor')
         const [console] = await Promise.all([his.context().waitForEvent('page'), minimise.locator('[data-set-area="kiel"] [data-set-cases="texts"]').click()])

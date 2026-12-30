@@ -1,4 +1,5 @@
 /** What an area counts for Studio and tells of itself (STU-12). What is of the whole Runtime, such as its key, is in `admin.ts`. */
+import { SIGN_IN } from '@nexgile/agent-spec/content-rules'
 import { sqlOf, type AreaTx } from './internal.ts'
 
 /** What one event adds to the numbers of its day. */
@@ -69,7 +70,7 @@ export interface AreaProofs {
 
 /**
  * How many events of these types the record of the area holds, in its runs and in its own part, and when the first and the last one was. A count ends at
- * `most`, so that it takes no longer in a record of many years; the two times come out of the index.
+ * `most`, so that it takes no longer in a record of many years; the two times come out of the index. Sign-ins stand in a table of their own (`SIGN_IN`).
  */
 export async function readProofs(tx: AreaTx, types: readonly string[], most: number): Promise<AreaProofs> {
   const [row] = await sqlOf(tx)<{ found: string }>`
@@ -79,7 +80,12 @@ export async function readProofs(tx: AreaTx, types: readonly string[], most: num
         cross join lateral (
           select (select count(*) from (select from run_events where area_id = ${tx.area} and type = t.type limit ${most}) x) as count,
             (select at from run_events where area_id = ${tx.area} and type = t.type order by at limit 1) as first, (select at from run_events where area_id = ${tx.area} and type = t.type order by at desc limit 1) as last
-        ) r cross join lateral (select count(*) as count, min(at) as first, max(at) as last from area_events where area_id = ${tx.area} and type = t.type) a
+        ) r cross join lateral (
+          select count(*) as count, min(at) as first, max(at) as last from (
+            select at from area_events where area_id = ${tx.area} and type = t.type
+            union all select s.started_at from sign_ins s where t.type = ${SIGN_IN} and exists (select from area_roles r where r.area_id = ${tx.area} and r.person_id = s.person_id)
+          ) x
+        ) a
         where r.count + a.count > 0),
       'deletedRuns', (select coalesce(sum((details ->> 'runs')::bigint), 0) from area_events where area_id = ${tx.area} and type = 'records.deleted'),
       'keepsDays', record_days(${tx.area}),

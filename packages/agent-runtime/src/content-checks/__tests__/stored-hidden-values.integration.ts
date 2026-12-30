@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { FolderObjects, openStore } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { CannotDecrypt, type RuntimeKeys } from '../../record/index.ts'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type HiddenValues, type ValueToHide } from '../index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type HiddenValues, type OutsideCheckRequest, type ValueToHide } from '../index.ts'
+import { createSealer } from '../seal.ts'
+import { openHiddenValue } from '../stored-hidden-values.ts'
 
 const CARD = '4111 1111 1111 1111'
 const OTHER_CARD = '5555 5555 5555 4444'
@@ -129,6 +131,46 @@ describe('hidden values in the database', () => {
   }, 30_000)
 })
 
+describe('a value that nobody keeps (GRD-1)', () => {
+  const gone = (value: ValueToHide): ValueToHide => ({ ...value, isKept: false })
+
+  test('has one sign in its case, also after a restart and with a new key, and comes back for nobody', async () => {
+    const ref = newCase()
+    const signs = await values.signsFor(ref, [gone(card(CARD)), email('kim@example.com'), gone(card('4111111111111111')), gone(card(OTHER_CARD))])
+    expect(plain(signs)).toEqual(['card 1', 'email 1', 'card 1', 'card 2'])
+    const later = storedHiddenValues({ store: t.store, keys: keys(2, 1) })
+    expect(await later.signsFor(ref, [gone(card(CARD))])).toEqual([signs[0]!])
+    // the value beside it is there as before
+    expect(await later.valuesOf(ref, signs)).toEqual(new Map([[signs[1]!, 'kim@example.com']]))
+    expect(await later.allOf!(ref)).toEqual(new Map([[signs[1]!, 'kim@example.com']]))
+    // whoever has the database and every key finds nothing in the row, not even how long the value was
+    const rows = (await owner`select ciphertext, kind, number, key_id as "keyId" from hidden_values where case_id = ${ref.caseId} and kind = 'card' order by number`) as Array<{ ciphertext: Uint8Array; kind: 'card'; number: number; keyId: string }>
+    expect(rows.map((row) => openHiddenValue(createSealer(keys(1)), ref, row))).toEqual(['', ''])
+    expect(new Set(rows.map(({ ciphertext }) => ciphertext.length)).size).toBe(1)
+  })
+
+  test('twenty programs at once give it one sign, and one that a case kept before stays until the case is deleted', async () => {
+    const ref = newCase()
+    const all = await Promise.all(Array.from({ length: 20 }, () => values.signsFor(ref, [gone(card(CARD))])))
+    expect(new Set(all.flat()).size).toBe(1)
+    const before = newCase()
+    const [sign] = await values.signsFor(before, [card(CARD)])
+    expect(await values.signsFor(before, [gone(card(CARD))])).toEqual([sign!])
+    expect((await values.valuesOf(before, [sign!])).get(sign!)).toBe(CARD)
+    // the other way round: once it was thrown away, nobody writes it in later
+    const after = newCase()
+    const [thrown] = await values.signsFor(after, [gone(card(CARD))])
+    expect(await values.signsFor(after, [card(CARD)])).toEqual([thrown!])
+    expect((await values.valuesOf(after, [thrown!])).size).toBe(0)
+  })
+
+  test('a name that nobody keeps still has its own number, and the next one of the same person another', async () => {
+    const ref = newCase()
+    expect(plain(await values.signsFor(ref, [gone(name('Petra Klein')), name('Omar Haddad')]))).toEqual(['person 1', 'person 2'])
+    expect(plain(await values.signsFor(ref, [name('Klein')]))).toEqual(['person 3'])
+  })
+})
+
 describe('people in the database', () => {
   test('one person has one number in a case, for every program, after a restart and after a change of the key', async () => {
     const ref = newCase()
@@ -203,5 +245,18 @@ describe('the content checks on the database', () => {
     // a card in the one spelling that every system takes
     expect(back.value).toEqual({ note: 'Refund 4111111111111111 please' })
     expect(back.unknown).toEqual([])
+  })
+
+  test('a kind that is not kept: the model reads its sign, the action does not get it back, and an outside check finds it as well', async () => {
+    const ref = newCase()
+    const policy = { ...DEFAULT_CONTENT_POLICY, notKept: ['card', 'phone'] as const, places: { ...DEFAULT_CONTENT_POLICY.places, to_model: { ...DEFAULT_CONTENT_POLICY.places.to_model, phone: 'hide' as const } } }
+    const outside = [{ name: 'finds phones', timeoutMs: 1_000, places: new Set(['to_model'] as const), check: async ({ texts }: OutsideCheckRequest) => ({ values: texts.flatMap((text, at) => (text.includes('extension 77') ? [{ kind: 'phone' as const, text: at, start: text.indexOf('77'), end: text.indexOf('77') + 2 }] : [])), }) }]
+    const checks = createContentChecks({ values, policyOf: () => policy, outside })
+    const hidden = await checks.check({ ...ref, place: 'to_model', value: { note: `Refund ${CARD} please, or call extension 77` } })
+    const words = JSON.stringify(hidden.value)
+    expect(words).toMatch(/Refund \[card 1 \w+\] please, or call extension \[phone 1 \w+\]/)
+    const back = await checks.reveal({ ...ref, value: hidden.value })
+    expect(back.value).toEqual(hidden.value)
+    expect(back.unknown.length).toBe(2)
   })
 })

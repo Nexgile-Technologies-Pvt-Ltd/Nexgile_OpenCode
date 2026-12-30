@@ -122,7 +122,7 @@ export function TurnDialog({ client, orgId, part: { name, about, now }, hasRunti
       actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><Send type="submit" disabled={busy !== null}>{t(isOn ? 'studio.parts.turnOn.do' : 'studio.parts.turnOff.do')}</Send></>}
     >
       {!isOn && (
-        <div className="flex min-w-0 flex-col gap-2 text-label-sm" aria-busy={reading || undefined} aria-live="polite">
+        <div className="flex min-w-0 flex-col gap-2 text-label-sm empty:sr-only" aria-busy={reading || undefined} aria-live="polite">
           {reading && <LoadingRows label={t('studio.parts.turnOff.counting')} />}
           {unread !== null && <p data-part-not-counted="">{t('studio.parts.turnOff.notCounted')}</p>}
           {stops !== null && <Stops stops={stops} />}

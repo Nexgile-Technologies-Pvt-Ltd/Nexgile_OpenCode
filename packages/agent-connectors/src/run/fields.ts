@@ -2,7 +2,7 @@
  * The fields that a kind of record has in one company: what they are called there, what they hold, and what can be chosen. A change is held
  * against them before it leaves, so that a text is not cut over there, and so that whoever wrote it hears the name of the field.
  */
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 
 export const FIELD_TYPES = ['text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'choice', 'choices', 'record', 'other'] as const
@@ -84,6 +84,7 @@ export function writtenFields(kind: RecordKind, values: JsonObject, { isNew, giv
   const written = Object.entries(values).map(([name, value]): [string, Json] => {
     const field = there.get(name)
     if (!field) throw new BadInput(`"${kind.title}" has no field "${name}", or the account may not see it.${near(kind, name)}`)
+    if (field.isFixed && kind.fields.every(({ isFixed }) => isFixed)) throw new NotAllowed(`The account of the connection may only read "${kind.title}", and write none of its fields.`)
     if (field.isFixed) throw new BadInput(`The account may not write the field "${name}" of "${kind.title}".`)
     return [field.key ?? name, value === null ? null : writtenValue(field, value)]
   })

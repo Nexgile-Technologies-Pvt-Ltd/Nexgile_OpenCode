@@ -124,11 +124,12 @@ const WENT: Record<Going['kind'], Awaited<ReturnType<ConversationsOptions['goOn'
 }
 
 /** Where the Console shows a conversation to the person whose it is, on the pages for employees: they are there for everybody who may talk with an agent. */
-export const conversationAddress = ({ origin, path }: Settings['address'], area: string, id: string): string => `${origin}${path}/work/${encodeURIComponent(area)}/chat/${encodeURIComponent(id)}`
+export const conversationAddress = ({ origin, path }: Settings['address'], area: string, id: string, sheet?: { sheet: number; version: number }): string =>
+  `${origin}${path}/work/${encodeURIComponent(area)}/chat/${encodeURIComponent(id)}${sheet ? `?sheet=${sheet.sheet}&version=${sheet.version}` : ''}`
 
 /** The same conversations for the chat programs of people. Where an area has none, nobody finds an agent there. */
 export function talksIn(settings: Pick<Settings, 'address' | 'areas'>, conversations: Conversations, files: FileDesk): Talks {
-  const talks = talksOf({ conversations, files, linkTo: (area, id) => conversationAddress(settings.address, area, id) })
+  const talks = talksOf({ conversations, files, linkTo: (area, id, sheet) => conversationAddress(settings.address, area, id, sheet) })
   const isOn = (area: string): boolean => hasFeature(settings, area, 'chat')
   return {
     agents: (area, person) => (isOn(area) ? talks.agents(area, person) : Promise.resolve([])),

@@ -134,7 +134,7 @@ describe('an email to many', () => {
     const again = world.tries('send-email', { to: [kim(), await lead(1)], ...words })
     world.apps.fault({ fault: 'error_500', service: 'salesforce', method: 'POST', path: 'emailSimple' })
     expect((await again()).kind).toBe('not_known')
-    expect(await again()).toMatchObject({ kind: 'not_known', message: expect.stringContaining('nobody can say yet') })
+    expect(await again()).toMatchObject({ kind: 'not_known', message: expect.stringContaining('nobody can say yet'), clearInMs: MINUTE })
     expect(mails()).toEqual([])
     world.later(2 * MINUTE)
     expect(outputOf(await again()).sent).toHaveLength(2)

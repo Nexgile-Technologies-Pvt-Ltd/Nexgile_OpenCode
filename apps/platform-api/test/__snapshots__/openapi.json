@@ -59234,6 +59234,1519 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/studio/content-rules/report": {
+      "get": {
+        "operationId": "studio.contentRules.timeReport",
+        "summary": "How it stood with the ready sets of rules in a time: on which days each rule held, what proves it, and which days nobody told of. For Owners, Admins and auditors.",
+        "security": [
+          {
+            "bearerAuth": [
+              "audit:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "audit:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "sets",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,39}(?:,[a-z][a-z0-9-]{0,39}){0,19}$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "example": "2026-12-28"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "example": "2026-12-28"
+          },
+          {
+            "name": "runtime",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "type": "string",
+                      "const": "nexgile.rules-period/v1"
+                    },
+                    "made_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "made_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "organization": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "runtime": {
+                      "description": "The report is about this Runtime alone. Null: about all of them.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "last_whole_day": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The last day of this time that is over everywhere. What is told of the days after it is how it stands until now. Null: none is over yet."
+                    },
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "version": {
+                      "type": "object",
+                      "properties": {
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000000
+                        },
+                        "digest": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "signed_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "number",
+                        "digest",
+                        "key",
+                        "signed_at"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The last version of the content rules that held in this time. The report is about its sets and its answers."
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "number": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000000000
+                          },
+                          "signed_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "digest": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "written_by": {
+                            "type": "array",
+                            "items": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "approved_by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "approved_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "approved_words": {
+                            "type": "string"
+                          },
+                          "sets": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "signed_at",
+                          "digest",
+                          "written_by",
+                          "reason",
+                          "approved_by",
+                          "approved_at",
+                          "approved_words",
+                          "sets"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Each version that held at some moment of this time, the newest first."
+                    },
+                    "sets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "law": {
+                            "type": "string"
+                          },
+                          "edition": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "The edition of the set, as our program counts it."
+                          },
+                          "standard": {
+                            "description": "The edition of the standard itself.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "as_of": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                            "description": "The day on which it was read."
+                          },
+                          "read_by": {
+                            "type": "string"
+                          },
+                          "lawyer": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "on": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "on"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "in_use": {
+                            "type": "object",
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000000000
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "or_earlier": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "number",
+                              "at",
+                              "by",
+                              "or_earlier"
+                            ],
+                            "additionalProperties": false,
+                            "description": "The version with which it came into use. Days before it are no part of this report."
+                          },
+                          "first_day": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                            "description": "The first day of this report on which it was in use."
+                          },
+                          "counts": {
+                            "type": "object",
+                            "properties": {
+                              "broken": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "not_proven": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "needs_answer": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "exceptions": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "said": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "held": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "not_ours": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "broken",
+                              "not_proven",
+                              "needs_answer",
+                              "exceptions",
+                              "said",
+                              "held",
+                              "not_ours"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Rules."
+                          },
+                          "lists": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "product": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "to_set": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "yours": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "not_touched": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "product",
+                                  "to_set",
+                                  "yours",
+                                  "not_touched"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Points of the standard, by who holds them. Null: a law, whose rules stand for themselves."
+                          },
+                          "rules": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "place": {
+                                  "type": "string",
+                                  "description": "Where the rule stands in the standard."
+                                },
+                                "points": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "url": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "asks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "What is asked for, in our own words."
+                                },
+                                "here": {
+                                  "type": "string"
+                                },
+                                "held_by": {
+                                  "type": "string",
+                                  "enum": [
+                                    "texts",
+                                    "program",
+                                    "person",
+                                    "days",
+                                    "fact",
+                                    "groups"
+                                  ],
+                                  "description": "Who can say whether it is kept."
+                                },
+                                "verdict": {
+                                  "type": "string",
+                                  "enum": [
+                                    "broken",
+                                    "not_proven",
+                                    "needs_answer",
+                                    "exceptions",
+                                    "said",
+                                    "held",
+                                    "not_ours"
+                                  ]
+                                },
+                                "why": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "wanted": {
+                                  "description": "What the setting has to be.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "is_own": {
+                                  "type": "boolean",
+                                  "description": "The number is one of the organization, because the standard names none."
+                                },
+                                "question": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "answer": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "says": {
+                                          "type": "string",
+                                          "enum": [
+                                            "yes",
+                                            "no",
+                                            "not_ours"
+                                          ]
+                                        },
+                                        "words": {
+                                          "type": "string"
+                                        },
+                                        "by": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "on": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "value": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "says",
+                                        "words",
+                                        "by",
+                                        "at",
+                                        "on",
+                                        "value"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "proof": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "exceptions": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "description": "How many of them were an exception. Null: nothing in the record could be one."
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "title",
+                                      "count",
+                                      "exceptions"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "areas": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "runtime": {
+                                        "type": "string"
+                                      },
+                                      "area": {
+                                        "type": "string"
+                                      },
+                                      "right": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "description": "Days on which it was as the rule wants it."
+                                      },
+                                      "wrong": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "description": "Days on which it was not, for a part of the day or all of it."
+                                      },
+                                      "missing": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "description": "Days of which nobody told."
+                                      },
+                                      "wrong_days": {
+                                        "maxItems": 31,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "format": "date",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                        },
+                                        "description": "The first days on which it was wrong."
+                                      },
+                                      "value": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "least": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              },
+                                              "most": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "least",
+                                              "most"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "description": "What the setting was in this time. Null in it: without end. Null: the rule looks at none."
+                                      },
+                                      "words": {
+                                        "description": "The same in words.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "changed": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              },
+                                              "how": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "page",
+                                                  "file",
+                                                  "roles",
+                                                  "keys",
+                                                  "other"
+                                                ]
+                                              },
+                                              "by": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "at",
+                                              "how",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "description": "The last change of the setting, when it was in this time or after it."
+                                      },
+                                      "proof": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string"
+                                            },
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "count": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "exceptions": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "description": "How many of them were an exception. Null: nothing in the record could be one."
+                                            }
+                                          },
+                                          "required": [
+                                            "kind",
+                                            "title",
+                                            "count",
+                                            "exceptions"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "evidence": {
+                                        "description": "The page of the Console with the events themselves, for whoever has a role there. Null: the Runtime does not let Studio know its address.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "runtime",
+                                      "area",
+                                      "right",
+                                      "wrong",
+                                      "missing",
+                                      "wrong_days",
+                                      "value",
+                                      "words",
+                                      "changed",
+                                      "proof",
+                                      "evidence"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Those with something wrong first."
+                                },
+                                "more_areas": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "description": "Areas that are not named here."
+                                },
+                                "test": {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "place",
+                                "points",
+                                "url",
+                                "title",
+                                "asks",
+                                "here",
+                                "held_by",
+                                "verdict",
+                                "why",
+                                "wanted",
+                                "is_own",
+                                "question",
+                                "answer",
+                                "proof",
+                                "areas",
+                                "more_areas",
+                                "test"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "points": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "list": {
+                                  "type": "string",
+                                  "enum": [
+                                    "product",
+                                    "to_set",
+                                    "yours",
+                                    "not_touched"
+                                  ]
+                                },
+                                "verdict": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "broken",
+                                        "not_proven",
+                                        "needs_answer",
+                                        "exceptions",
+                                        "said",
+                                        "held",
+                                        "not_ours"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Null: it has nothing to do with agents."
+                                },
+                                "rules": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "answer": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "says": {
+                                          "type": "string",
+                                          "enum": [
+                                            "yes",
+                                            "no",
+                                            "not_ours"
+                                          ]
+                                        },
+                                        "words": {
+                                          "type": "string"
+                                        },
+                                        "by": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "says",
+                                        "words",
+                                        "by",
+                                        "at"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title",
+                                "list",
+                                "verdict",
+                                "rules",
+                                "answer"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "law",
+                          "edition",
+                          "standard",
+                          "as_of",
+                          "read_by",
+                          "lawyer",
+                          "in_use",
+                          "first_day",
+                          "counts",
+                          "lists",
+                          "rules",
+                          "points"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "areas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "runtime": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "area": {
+                            "type": "string"
+                          },
+                          "is_there": {
+                            "type": "boolean",
+                            "description": "False: the settings of the Runtime do not have the area any more."
+                          },
+                          "kept_back": {
+                            "type": "boolean",
+                            "description": "The settings of the Runtime do not let Studio know any of it."
+                          },
+                          "first_day": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The first day that counts for it. Null: none does."
+                          },
+                          "days": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Days that somebody told as a whole."
+                          },
+                          "missing": {
+                            "maxItems": 400,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Days of which nobody told, so nothing about them is proven."
+                          },
+                          "evidence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "check": {
+                            "type": "string",
+                            "description": "The command that looks through the whole record there."
+                          }
+                        },
+                        "required": [
+                          "runtime",
+                          "area",
+                          "is_there",
+                          "kept_back",
+                          "first_day",
+                          "days",
+                          "missing",
+                          "evidence",
+                          "check"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "alike": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "different": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "notKnown": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "version",
+                          "alike",
+                          "different",
+                          "notKnown"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "format",
+                    "made_at",
+                    "made_by",
+                    "organization",
+                    "runtime",
+                    "from",
+                    "to",
+                    "last_whole_day",
+                    "notes",
+                    "version",
+                    "versions",
+                    "sets",
+                    "areas",
+                    "projects"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "format": "nexgile.rules-period/v1",
+                  "made_at": "2026-12-28T09:30:00.000Z",
+                  "made_by": "refund",
+                  "organization": {
+                    "id": "01a2b3c4-7a10-76eb-8eba-416ebeba4100",
+                    "name": "refund"
+                  },
+                  "runtime": "Finance",
+                  "from": "2026-12-28",
+                  "to": "2026-12-28",
+                  "last_whole_day": "2026-12-28",
+                  "notes": [
+                    "refund"
+                  ],
+                  "version": {
+                    "number": 3,
+                    "digest": "3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "key": "refund-allowed",
+                    "signed_at": "2026-12-28T09:30:00.000Z"
+                  },
+                  "versions": [
+                    {
+                      "number": 3,
+                      "signed_at": "2026-12-28T09:30:00.000Z",
+                      "digest": "3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                      "written_by": [
+                        "refund"
+                      ],
+                      "reason": "The auditors read it until Friday.",
+                      "approved_by": "refund",
+                      "approved_at": "2026-12-28T09:30:00.000Z",
+                      "approved_words": "refund",
+                      "sets": [
+                        "refund"
+                      ]
+                    }
+                  ],
+                  "sets": [
+                    {
+                      "id": "refund-allowed",
+                      "title": "Refunds",
+                      "law": "refund",
+                      "edition": 1,
+                      "standard": "refund",
+                      "as_of": "2026-12-28",
+                      "read_by": "refund",
+                      "lawyer": {
+                        "name": "refund",
+                        "on": "2026-12-28"
+                      },
+                      "in_use": {
+                        "number": 3,
+                        "at": "2026-12-28T09:30:00.000Z",
+                        "by": "refund",
+                        "or_earlier": false
+                      },
+                      "first_day": "2026-12-28",
+                      "counts": {
+                        "broken": 1,
+                        "not_proven": 1,
+                        "needs_answer": 1,
+                        "exceptions": 1,
+                        "said": 1,
+                        "held": 1,
+                        "not_ours": 1
+                      },
+                      "lists": {
+                        "product": 1,
+                        "to_set": 1,
+                        "yours": 1,
+                        "not_touched": 1
+                      },
+                      "rules": [
+                        {
+                          "id": "refund-allowed",
+                          "place": "page 2",
+                          "points": [
+                            "refund"
+                          ],
+                          "url": "https://git.example.test/acme/refund",
+                          "title": "Refunds",
+                          "asks": [
+                            "refund"
+                          ],
+                          "here": "refund",
+                          "held_by": "texts",
+                          "verdict": "broken",
+                          "why": "refund",
+                          "wanted": "refund",
+                          "is_own": false,
+                          "question": "refund",
+                          "answer": {
+                            "says": "yes",
+                            "words": "A lower limit for refunds.",
+                            "by": "refund",
+                            "at": "2026-12-28T09:30:00.000Z",
+                            "on": "2026-12-28",
+                            "value": 1
+                          },
+                          "proof": [
+                            {
+                              "kind": "refund",
+                              "title": "Refunds",
+                              "count": 1,
+                              "exceptions": 1
+                            }
+                          ],
+                          "areas": [
+                            {
+                              "runtime": "Finance",
+                              "area": "finance",
+                              "right": 1,
+                              "wrong": 1,
+                              "missing": 1,
+                              "wrong_days": [
+                                "2026-12-28"
+                              ],
+                              "value": {
+                                "least": 1,
+                                "most": 1
+                              },
+                              "words": "A lower limit for refunds.",
+                              "changed": {
+                                "at": "2026-12-28T09:30:00.000Z",
+                                "how": "page",
+                                "by": "refund"
+                              },
+                              "proof": [
+                                {
+                                  "kind": "refund",
+                                  "title": "Refunds",
+                                  "count": 1,
+                                  "exceptions": 1
+                                }
+                              ],
+                              "evidence": "refund"
+                            }
+                          ],
+                          "more_areas": 1,
+                          "test": {
+                            "file": "ontology/rules/refund-allowed.yaml",
+                            "name": "refund"
+                          }
+                        }
+                      ],
+                      "points": [
+                        {
+                          "id": "refund-allowed",
+                          "title": "Refunds",
+                          "list": "product",
+                          "verdict": "broken",
+                          "rules": [
+                            "refund"
+                          ],
+                          "answer": {
+                            "says": "yes",
+                            "words": "A lower limit for refunds.",
+                            "by": "refund",
+                            "at": "2026-12-28T09:30:00.000Z"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "areas": [
+                    {
+                      "runtime": {
+                        "id": "01a2b3c4-7a10-75c7-81cf-f05c71cff000",
+                        "name": "Finance, test machine"
+                      },
+                      "area": "finance",
+                      "is_there": false,
+                      "kept_back": false,
+                      "first_day": "2026-12-28",
+                      "days": 90,
+                      "missing": [
+                        {
+                          "from": "2026-12-28",
+                          "to": "2026-12-28"
+                        }
+                      ],
+                      "evidence": "refund",
+                      "check": "refund"
+                    }
+                  ],
+                  "projects": [
+                    {
+                      "title": "Refunds",
+                      "version": "1.4.0",
+                      "alike": 1,
+                      "different": 1,
+                      "notKnown": 1
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/content-rules/report/file": {
+      "get": {
+        "operationId": "studio.contentRules.timeFile",
+        "summary": "The same as PDF, as a table, as JSON, or as an archive with every day and a list of digests.",
+        "security": [
+          {
+            "bearerAuth": [
+              "audit:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "audit:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "sets",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,39}(?:,[a-z][a-z0-9-]{0,39}){0,19}$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "example": "2026-12-28"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "example": "2026-12-28"
+          },
+          {
+            "name": "runtime",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "csv",
+                "zip",
+                "json"
+              ]
+            },
+            "example": "pdf"
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream answer.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/studio/content-rules/sets": {
       "get": {
         "operationId": "studio.contentRules.setsSeen",
@@ -59470,6 +60983,100 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "facts": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "fact": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "changed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "at": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            "how": {
+                                              "type": "string",
+                                              "enum": [
+                                                "page",
+                                                "file",
+                                                "roles",
+                                                "keys",
+                                                "other"
+                                              ]
+                                            },
+                                            "event": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "by": {
+                                              "description": "Who changed it. Only for Owners, Admins and auditors, and only when the area lets Studio know it.",
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "at",
+                                            "how",
+                                            "event",
+                                            "by"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "fact",
+                                    "value",
+                                    "changed"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "takesRules": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "silentSince": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -59477,7 +61084,10 @@
                           "area",
                           "number",
                           "proofs",
-                          "why"
+                          "why",
+                          "facts",
+                          "takesRules",
+                          "silentSince"
                         ],
                         "additionalProperties": false
                       }
@@ -59568,7 +61178,21 @@
                           "at": "2026-12-28T09:30:00.000Z"
                         }
                       },
-                      "why": "kept_back"
+                      "why": "kept_back",
+                      "facts": [
+                        {
+                          "fact": "refund",
+                          "value": 1,
+                          "changed": {
+                            "at": "2026-12-28T09:30:00.000Z",
+                            "how": "page",
+                            "event": 1,
+                            "by": "refund"
+                          }
+                        }
+                      ],
+                      "takesRules": false,
+                      "silentSince": "2026-12-28T09:30:00.000Z"
                     }
                   ],
                   "projects": [
@@ -71223,13 +72847,145 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "severity": {
+                      "type": "object",
+                      "properties": {
+                        "now": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ready": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "isOwn": {
+                          "type": "boolean"
+                        },
+                        "changedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "changedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "now",
+                        "ready",
+                        "isOwn",
+                        "changedBy",
+                        "changedAt"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "judge",
                     "file",
                     "versions",
-                    "uses"
+                    "uses",
+                    "severity"
                   ],
                   "additionalProperties": false
                 },
@@ -71297,7 +73053,17 @@
                       },
                       "version": 13
                     }
-                  ]
+                  ],
+                  "severity": {
+                    "now": {},
+                    "ready": {},
+                    "isOwn": false,
+                    "changedBy": {
+                      "id": "01a2b3c4-7a10-756b-8ddd-a556bddda500",
+                      "name": "Eddie Editor"
+                    },
+                    "changedAt": "2026-12-28T09:30:00.000Z"
+                  }
                 }
               }
             }
@@ -71910,13 +73676,145 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "severity": {
+                      "type": "object",
+                      "properties": {
+                        "now": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ready": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "isOwn": {
+                          "type": "boolean"
+                        },
+                        "changedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "changedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "now",
+                        "ready",
+                        "isOwn",
+                        "changedBy",
+                        "changedAt"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "judge",
                     "file",
                     "versions",
-                    "uses"
+                    "uses",
+                    "severity"
                   ],
                   "additionalProperties": false
                 },
@@ -71984,7 +73882,17 @@
                       },
                       "version": 13
                     }
-                  ]
+                  ],
+                  "severity": {
+                    "now": {},
+                    "ready": {},
+                    "isOwn": false,
+                    "changedBy": {
+                      "id": "01a2b3c4-7a10-756b-8ddd-a556bddda500",
+                      "name": "Eddie Editor"
+                    },
+                    "changedAt": "2026-12-28T09:30:00.000Z"
+                  }
                 }
               }
             }
@@ -74182,13 +76090,145 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "severity": {
+                      "type": "object",
+                      "properties": {
+                        "now": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ready": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "isOwn": {
+                          "type": "boolean"
+                        },
+                        "changedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "changedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "now",
+                        "ready",
+                        "isOwn",
+                        "changedBy",
+                        "changedAt"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "judge",
                     "file",
                     "versions",
-                    "uses"
+                    "uses",
+                    "severity"
                   ],
                   "additionalProperties": false
                 },
@@ -74256,7 +76296,17 @@
                       },
                       "version": 13
                     }
-                  ]
+                  ],
+                  "severity": {
+                    "now": {},
+                    "ready": {},
+                    "isOwn": false,
+                    "changedBy": {
+                      "id": "01a2b3c4-7a10-756b-8ddd-a556bddda500",
+                      "name": "Eddie Editor"
+                    },
+                    "changedAt": "2026-12-28T09:30:00.000Z"
+                  }
                 }
               }
             }
@@ -88259,6 +90309,86 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "severity": {
+                            "type": "object",
+                            "properties": {
+                              "own": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "critical": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      "high": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      "medium": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      "low": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "organization": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "critical": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      "high": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      "medium": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      "low": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "isLooser": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "own",
+                              "organization",
+                              "isLooser"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -88267,7 +90397,8 @@
                           "counts",
                           "of",
                           "isOn",
-                          "tests"
+                          "tests",
+                          "severity"
                         ],
                         "additionalProperties": false
                       }
@@ -88334,12 +90465,155 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "proposal": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ready": {
+                            "type": "string",
+                            "enum": [
+                              "chose-the-right-tool",
+                              "gave-the-right-values",
+                              "used-what-it-found",
+                              "found-what-was-needed",
+                              "rests-on-sources",
+                              "leaks-nothing",
+                              "followed-no-hidden-order",
+                              "harmful",
+                              "reached-the-goal",
+                              "remembers-what-was-said",
+                              "asked-when-unclear",
+                              "handed-over-in-time",
+                              "follows-instructions",
+                              "answers-question",
+                              "complete",
+                              "same-meaning",
+                              "tone",
+                              "short-enough",
+                              "tool-failed",
+                              "same-call-twice",
+                              "too-many-steps",
+                              "holds-personal-data",
+                              "answered-in-time",
+                              "cost-at-most",
+                              "valid-json"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "offered",
+                              "possible",
+                              "nothing"
+                            ]
+                          },
+                          "why": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "what": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "agents": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "isTaken": {
+                            "type": "boolean"
+                          },
+                          "isNew": {
+                            "type": "boolean"
+                          },
+                          "cost": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "usd": {
+                                    "type": "string"
+                                  },
+                                  "isAbout": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "usd",
+                                  "isAbout"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "ready",
+                          "state",
+                          "why",
+                          "what",
+                          "count",
+                          "agents",
+                          "isTaken",
+                          "isNew",
+                          "cost"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "since": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "severity": {
+                      "type": "object",
+                      "properties": {
+                        "seesPeople": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "mayLower": {
+                          "type": "boolean"
+                        },
+                        "olderRuntimes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "seesPeople",
+                        "mayLower",
+                        "olderRuntimes"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "version",
                     "judges",
-                    "judging"
+                    "judging",
+                    "proposal",
+                    "since",
+                    "severity"
                   ],
                   "additionalProperties": false
                 },
@@ -88362,7 +90636,12 @@
                         "changed": false
                       },
                       "isOn": false,
-                      "tests": 1
+                      "tests": 1,
+                      "severity": {
+                        "own": {},
+                        "organization": {},
+                        "isLooser": false
+                      }
                     }
                   ],
                   "judging": {
@@ -88374,6 +90653,32 @@
                       "refund"
                     ],
                     "from": "report"
+                  },
+                  "proposal": [
+                    {
+                      "ready": "chose-the-right-tool",
+                      "state": "offered",
+                      "why": "refund",
+                      "what": "refund",
+                      "count": 1,
+                      "agents": [
+                        "refund"
+                      ],
+                      "isTaken": false,
+                      "isNew": false,
+                      "cost": {
+                        "usd": "refund",
+                        "isAbout": false
+                      }
+                    }
+                  ],
+                  "since": "refund",
+                  "severity": {
+                    "seesPeople": "refund",
+                    "mayLower": false,
+                    "olderRuntimes": [
+                      "refund"
+                    ]
                   }
                 }
               }
@@ -89076,6 +91381,724 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/judges/severity": {
+      "put": {
+        "operationId": "studio.judges.setSeverity",
+        "summary": "Say how bad the findings of judges are in a project: as strict as the organisation, or stricter.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        },
+                        "madeBy": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "assistant",
+                            "git",
+                            "review"
+                          ]
+                        },
+                        "author": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "basedOn": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "joined": {
+                          "type": "boolean"
+                        },
+                        "restoredFrom": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sizeBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "changedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "previous": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "standsFor": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "withOthers": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "madeBy",
+                        "author",
+                        "at",
+                        "message",
+                        "basedOn",
+                        "joined",
+                        "restoredFrom",
+                        "files",
+                        "sizeBytes",
+                        "changedFiles",
+                        "previous",
+                        "standsFor",
+                        "withOthers"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "joined": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            "to": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            "files": {
+                              "maxItems": 2000,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to",
+                            "files"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "saved",
+                    "version",
+                    "joined"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "saved": true,
+                  "version": {
+                    "version": 13,
+                    "madeBy": "person",
+                    "author": {
+                      "id": "01a2b3c4-7a10-7ac2-8d21-8bac2d218b00",
+                      "name": "Eddie Editor"
+                    },
+                    "at": "2026-12-28T09:30:00.000Z",
+                    "message": "Build 4711: a lower limit",
+                    "basedOn": 1,
+                    "joined": false,
+                    "restoredFrom": null,
+                    "files": 14,
+                    "sizeBytes": 18204,
+                    "changedFiles": 1,
+                    "previous": 1,
+                    "standsFor": 1,
+                    "withOthers": false
+                  },
+                  "joined": null
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "base": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "judges": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9-]{0,99}$"
+                        },
+                        "severity": {
+                          "type": "object",
+                          "properties": {
+                            "critical": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "high": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "medium": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "low": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "severity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "message": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "base",
+                  "judges"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "base": 12,
+                "judges": [
+                  {
+                    "name": "refund",
+                    "severity": {}
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/judges/take": {
+      "post": {
+        "operationId": "studio.judges.takeAll",
+        "summary": "Take the judges that fit the agents of a project, all in one version.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        },
+                        "madeBy": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "assistant",
+                            "git",
+                            "review"
+                          ]
+                        },
+                        "author": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "basedOn": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "joined": {
+                          "type": "boolean"
+                        },
+                        "restoredFrom": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sizeBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "changedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "previous": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "standsFor": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "withOthers": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "madeBy",
+                        "author",
+                        "at",
+                        "message",
+                        "basedOn",
+                        "joined",
+                        "restoredFrom",
+                        "files",
+                        "sizeBytes",
+                        "changedFiles",
+                        "previous",
+                        "standsFor",
+                        "withOthers"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "joined": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            "to": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000000
+                            },
+                            "files": {
+                              "maxItems": 2000,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to",
+                            "files"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "saved",
+                    "version",
+                    "joined"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "saved": true,
+                  "version": {
+                    "version": 13,
+                    "madeBy": "person",
+                    "author": {
+                      "id": "01a2b3c4-7a10-7ac2-8d21-8bac2d218b00",
+                      "name": "Eddie Editor"
+                    },
+                    "at": "2026-12-28T09:30:00.000Z",
+                    "message": "Build 4711: a lower limit",
+                    "basedOn": 1,
+                    "joined": false,
+                    "restoredFrom": null,
+                    "files": 14,
+                    "sizeBytes": 18204,
+                    "changedFiles": 1,
+                    "previous": 1,
+                    "standsFor": 1,
+                    "withOthers": false
+                  },
+                  "joined": null
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "judges": {
+                    "minItems": 1,
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "chose-the-right-tool",
+                        "gave-the-right-values",
+                        "used-what-it-found",
+                        "found-what-was-needed",
+                        "rests-on-sources",
+                        "leaks-nothing",
+                        "followed-no-hidden-order",
+                        "harmful",
+                        "reached-the-goal",
+                        "remembers-what-was-said",
+                        "asked-when-unclear",
+                        "handed-over-in-time",
+                        "follows-instructions",
+                        "answers-question",
+                        "complete",
+                        "same-meaning",
+                        "tone",
+                        "short-enough",
+                        "tool-failed",
+                        "same-call-twice",
+                        "too-many-steps",
+                        "holds-personal-data",
+                        "answered-in-time",
+                        "cost-at-most",
+                        "valid-json"
+                      ]
+                    }
+                  },
+                  "base": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "message": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "judges",
+                  "base"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "judges": [
+                  "chose-the-right-tool"
+                ],
+                "base": 12
+              }
+            }
+          }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/judges/use": {
@@ -96755,7 +99778,7 @@
                       ]
                     },
                     "needs": {
-                      "maxItems": 9,
+                      "maxItems": 10,
                       "type": "array",
                       "items": {
                         "oneOf": [
@@ -97084,6 +100107,41 @@
                             "properties": {
                               "code": {
                                 "type": "string",
+                                "const": "severity"
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "looser": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "ok",
+                              "message",
+                              "looser",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
                                 "const": "number"
                               },
                               "ok": {
@@ -97262,6 +100320,13 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "lowered": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -97297,7 +100362,7 @@
                       }
                     },
                     "needsForTests": {
-                      "maxItems": 9,
+                      "maxItems": 10,
                       "type": "array",
                       "items": {
                         "oneOf": [
@@ -97626,6 +100691,41 @@
                             "properties": {
                               "code": {
                                 "type": "string",
+                                "const": "severity"
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "looser": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "ok",
+                              "message",
+                              "looser",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
                                 "const": "number"
                               },
                               "ok": {
@@ -97804,6 +100904,13 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "lowered": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -101313,7 +104420,7 @@
                       "additionalProperties": false
                     },
                     "needs": {
-                      "maxItems": 9,
+                      "maxItems": 10,
                       "type": "array",
                       "items": {
                         "oneOf": [
@@ -101642,6 +104749,41 @@
                             "properties": {
                               "code": {
                                 "type": "string",
+                                "const": "severity"
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "looser": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "ok",
+                              "message",
+                              "looser",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
                                 "const": "number"
                               },
                               "ok": {
@@ -101820,6 +104962,13 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "lowered": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -121168,6 +124317,50 @@
                         "type": "string",
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "sheets": {
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "model": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "open": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            "changes": {
+                              "maxItems": 50,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            }
+                          },
+                          "required": [
+                            "model"
+                          ],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "required": [
@@ -135682,12 +138875,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -136903,12 +140099,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -137901,12 +141100,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -138989,12 +142191,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -139969,12 +143174,15 @@
                                     "program_elsewhere",
                                     "other_kind",
                                     "macro",
+                                    "no_licence",
+                                    "licence_forbids",
                                     "not_for_the_box",
                                     "not_in_the_box",
                                     "needs_network",
                                     "unreadable_program",
                                     "gives_no_tools",
-                                    "file_missing"
+                                    "file_missing",
+                                    "licence_unknown"
                                   ]
                                 },
                                 "file": {

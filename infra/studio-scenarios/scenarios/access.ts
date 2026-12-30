@@ -131,6 +131,8 @@ const QUERIES: Record<string, string> = {
   'studio.documents.read': '?name=a.txt',
   'studio.contentRules.tryFile': '?name=a.txt',
   'studio.contentRules.setReport': '?format=json',
+  'studio.contentRules.timeReport': '?from=2026-12-01&to=2026-12-02',
+  'studio.contentRules.timeFile': '?from=2026-12-01&to=2026-12-02&format=json',
   'studio.store.compare': '?from=1&to=1',
   'studio.given.compare': '?from=1&to=1',
   'studio.skills.file': '?path=SKILL.md',

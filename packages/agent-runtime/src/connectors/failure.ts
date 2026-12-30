@@ -60,7 +60,9 @@ export class CallFailure extends Error {
  */
 export const mayWriteAgain = ({ kind, code }: CallFailure, hasKey: boolean): boolean => hasKey && (isBusy(code) || kind === 'not_sent')
 
-export function outcomeOf({ kind, code, message }: CallFailure, call: 'read' | 'write'): ToolOutcome {
+export function outcomeOf({ kind, code, message, waitMs }: CallFailure, call: 'read' | 'write'): ToolOutcome {
+  // only a function that has looked says so of a call that went out in time
+  if (kind === 'not_known' && code === 'timeout' && waitMs !== null) return { kind, code, message, clearInMs: waitMs }
   if (kind !== 'unusable') return { kind, code, message }
   return { kind: call === 'read' ? 'refused' : 'not_known', code, message }
 }

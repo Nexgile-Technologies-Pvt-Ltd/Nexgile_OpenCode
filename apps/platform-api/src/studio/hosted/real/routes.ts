@@ -18,10 +18,9 @@ import { TRIALS_FLAG } from '../service.ts'
 import { reachOf } from './index.ts'
 import { ownKeysOf } from './keys.ts'
 import {
-  allowAddress, askToEnd, askToLeave, askToStay, disallowAddress, exportAddress, exportKeys, type HostedRights, type HostedServiceEnv, hostedSettings, type InOrg, lookAtHosted, lookAtHostedDomain, orderHosted, renewHostedKey,
+  allowAddress, askToEnd, askToLeave, askToStay, disallowAddress, exportAddress, exportKeys, type HostedRights, type HostedServiceEnv, hostedSettings, type InOrg, isHostedOffered, lookAtHosted, lookAtHostedDomain, orderHosted, renewHostedKey,
   resizeHosted, setHostedDomain, setHostedKey, setHostedSettings, setHostedSignIn, useHostedDomain,
 } from './service.ts'
-import { isHostedFor } from './settings.ts'
 import { findHosted } from './store.ts'
 
 /** The page looks every second while something is under way. */
@@ -44,11 +43,7 @@ export function hostedServiceEnv(deps: Pick<AppDeps, 'auditSink' | 'config' | 'd
 }
 
 export function studioHostedHandlers(deps: AppDeps): Handlers<typeof STUDIO_HOSTED_ROUTES> {
-  const isOffered = async ({ config }: Pick<HostedServiceEnv, 'config'>, ctx: RequestContext): Promise<boolean> => {
-    const { tx } = orgScope(ctx)
-    const [org] = await tx.named('studio.hosted.slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
-    return isHostedFor(config, org!.slug)
-  }
+  const isOffered = ({ config }: Pick<HostedServiceEnv, 'config'>, ctx: RequestContext): Promise<boolean> => isHostedOffered(config, orgScope(ctx).tx)
   /** Those of an organisation that has one go on with it, also when no new ones are made for it. */
   const envFor = async (ctx: RequestContext): Promise<HostedServiceEnv> => {
     const env = hostedServiceEnv(deps)

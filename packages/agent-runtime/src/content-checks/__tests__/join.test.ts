@@ -53,6 +53,18 @@ describe('joined', () => {
     expect(looserPlaces(open, policy({ shownToPeople: ['iban'] })).map(({ path }) => path)).toEqual([['shownToPeople', 'iban']])
   })
 
+  test('what one of the two keeps nowhere is kept nowhere, and to keep it again is looser', () => {
+    const [cards, ibans] = [policy({ notKept: ['card', 'nothing'] }), policy({ notKept: ['iban', 'card'] })]
+    expect(cards.notKept).toEqual(['card'])
+    expect(joinPolicies(cards, ibans).notKept).toEqual(['card', 'iban'])
+    expect(joinPolicies(ibans, policy(undefined)).notKept).toEqual(['card', 'iban'])
+    expect(looserPlaces(ibans, cards)).toEqual([{ path: ['notKept', 'iban'], message: 'is missing, so what is hidden of this kind would be kept, encrypted' }])
+    expect(looserPlaces(cards, ibans)).toEqual([])
+    // it is written only where somebody asked for it: every file and every digest of before stays the same
+    expect(writeContentPolicy(cards).notKept).toEqual(['card'])
+    expect(Object.keys(writeContentPolicy(DEFAULT_CONTENT_POLICY))).not.toContain('notKept')
+  })
+
   test('with itself, and with the rules of nothing, it is the same', () => {
     const file = policy({ places: { to_model: { email: 'hide' } }, own: [{ name: 'A', pattern: 'a+b' }], topics: [{ name: 'Law', about: 'A question about the law' }] })
     expect(joinPolicies(file, file)).toEqual(file)
@@ -72,6 +84,7 @@ describe('joined', () => {
         own: Array.from({ length: next(3) }, (_, at) => ({ name: `rule ${at}`, words: [pick(['alpha', 'beta', 'gamma']), 'delta'], then: pick(CONTENT_RULES) })),
         topics: Array.from({ length: next(3) }, (_, at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), then: pick(['note', 'approval', 'refuse'] as const) })),
         outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
+        notKept: Array.from({ length: next(3) }, () => pick(CONTENT_SHAPES)),
         sources: pick([undefined, {}, { least: '0.95' }, { least: '0.5', below: 'say_so' }, { below: 'try_again' }] as const),
       })
     for (let round = 0; round < 1_000; round++) {

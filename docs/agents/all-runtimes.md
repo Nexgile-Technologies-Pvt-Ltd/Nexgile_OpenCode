@@ -92,7 +92,7 @@ studio:
 | `quality` | What judges said |
 | `budget` | The budget of each area, and what is left of it |
 | `agents` | The numbers of each agent, when it worked last and [whether it answers](connect-studio.md#whether-an-agent-answers) |
-| `proofs` | How many events of each kind the record of an area holds, for the [ready sets of rules for laws](rules-for-laws.md#what-proves-a-rule). Without a set in use, no Runtime tells them |
+| `proofs` | How many events of each kind the record of an area holds, in all and on each day, and how its settings stand, for the [ready sets of rules for laws and standards](rules-for-laws.md#what-proves-a-rule). Without a set in use, no Runtime tells them. Studio deletes what it had of them, so a [report for a time](rules-for-laws.md#the-report-for-a-time) says "not proven" |
 
 It holds from the next start of the program. Studio then forgets the same numbers of the days before, too. Take a word out again, and the Runtime tells the days
 that it still has.

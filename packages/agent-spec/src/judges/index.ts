@@ -4,16 +4,17 @@
  * asks the models.
  */
 export { agreementOf, agreesWithPerson, ENOUGH_MARKS, percentOf, type Agreement } from './agree.ts'
-export { costOfEach, expectedCost, judgingRoles, plannedJudges, testsThatAsk, withLast, type ExpectedJudge, type PlannedJudge } from './cost.ts'
+export { CHARACTERS_OF_TOKEN, costAtPrice, costLike, costOfEach, expectedCost, judgingRoles, plannedJudges, testsThatAsk, TOKENS_SAID, usualLength, USUAL_LENGTHS, withLast, type ExpectedJudge, type PlannedJudge } from './cost.ts'
 export { languageOf } from './language.ts'
 export { needsAnswer, patternProblem, runCheck, textOf, titleOfCheck, type Checked, type CheckedWork } from './program.ts'
 export { hasFor, isSearchRead } from './fits.ts'
 export { groupOf, LOOKS_AT, looksAt, type LooksAt } from './looks.ts'
 export { PAGES, type JudgePage } from './pages.ts'
+export { type JudgeProposal, newSince, PROPOSAL_REASONS, PROPOSAL_STATES, type ProposalReason, type ProposalState, proposeJudges, seesPeople } from './propose.ts'
 export { type AnyReady, isReadyCheck, JUDGE_GROUPS, type JudgeGroup, type JudgeNeeds, READY, type ReadyCheck, readyJudge, type ReadyJudge, readyModelJudges } from './ready.ts'
 export { JUDGE_ROLE, judgementsOf, judgeNeedsKnown, judgeOf, missingFor, type AnyJudge, type Judgement, type ModelJudge, type ProgramJudge } from './resolve.ts'
 export { judgedAlike, type JudgedPlace, judgeText, middleOf, placeOf, sayPlace, sayResult, type JudgeResult } from './result.ts'
-export { looserAt, rangesOf, rankOf, READY_SEVERITIES, severityOf, type SeverityScale, uselessIn, worstOf } from './severity.ts'
+export { looserAt, looserThan, rangesOf, rankOf, READY_SEVERITIES, type SaysHowBad, severityOf, severityScale, type SeverityScale, uselessIn, worstOf } from './severity.ts'
 export {
   cut, isSearch, JUDGE_NAMES, type JudgeNames, type JudgePoint, OF_WORK_SEEN, searchesIn, type SeenCall, type SeenFact, type SeenMessage, type SeenOfWork, type SeenState, seenText, type SeenText, type SeenTool, type SeenWork, seesWork, textsOfWork, titleOfCall,
 } from './seen.ts'

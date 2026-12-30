@@ -17,7 +17,7 @@ test('whoever starts a run reads whose budget it is and until when, and no amoun
   expect(say(de, told({ for: 'other_packages', per: 'week' }), 'refused')).toBe('Das gemeinsame Budget aller anderen Pakete für diese Woche ist aufgebraucht. Starten Sie ihn am MOMENT oder später noch einmal, oder bitten Sie einen Administrator, mehr zu geben.')
   const ofUnit = { for: 'unit', package: undefined, agent: undefined, per: 'month' } as const
   expect(say(en, told({ ...ofUnit, unit: 'Europe' }), 'waits')).toBe('The budget of “Europe” in Studio for this month is used up. The run begins by itself on MOMENT, or when the budget is raised in Studio.')
-  expect(say(en, told({ ...ofUnit, unit: null }), 'refused')).toBe('The budget of the organisation in Studio for this month is used up. Start it again on MOMENT or later, or ask for a higher budget in Studio.')
+  expect(say(en, told({ ...ofUnit, unit: null }), 'refused')).toBe('The budget of the organization in Studio for this month is used up. Start it again on MOMENT or later, or ask for a higher budget in Studio.')
   for (const texts of [en, de]) for (const whom of ['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] as const) for (const isHeld of [true, false]) for (const does of ['waits', 'refused'] as const) expect(say(texts, told({ for: whom, isHeld }), does)).not.toMatch(/\{\{|undefined|USD|\d/)
 })
 

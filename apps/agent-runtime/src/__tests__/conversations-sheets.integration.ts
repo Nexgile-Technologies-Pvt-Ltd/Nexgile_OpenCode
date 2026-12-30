@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readWorkbook } from '@nexgile/file-readers/xlsx-sheets'
+import { talksIn } from '../conversations-part.ts'
 import type { Program } from '../program.ts'
 import { HelpdeskWorld, type Says, type Talker, type Took } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -171,11 +172,32 @@ describe('as a file', () => {
   })
 })
 
+test('in a chat program stands a link to it, which opens the version of that answer', async () => {
+  const { took } = await chart()
+  const { answer } = await asks(mia!, took, 'As a line, and then as an area', shows({ sheet: 1, chart: { form: 'line' } }), shows({ sheet: 1, chart: { form: 'area' } }), 'Done.')
+  const { conversations, files, settings } = program.runtime
+  const chats = talksIn(settings, conversations, files)
+  const beside = async (turn: number) => {
+    const said = await chats.turn('finance', { conversation: took.conversation, turn: String(turn) })
+    return said.kind === 'done' ? said.answer.beside : said.kind
+  }
+  const address = `${settings.address.origin}${settings.address.path}/work/finance/chat/${took.conversation}`
+  expect(await beside(took.turn)).toEqual([{ title: 'Turnover by month', link: `${address}?sheet=1&version=1` }])
+  // changed twice for one answer: what it means is the last one
+  expect(await beside(answer.turn)).toEqual([{ title: 'Turnover by month', link: `${address}?sheet=1&version=3` }])
+  const { took: without } = await asks(mia!, null, 'Good morning', 'Good morning.')
+  expect((await chats.turn('finance', { conversation: without.conversation, turn: String(without.turn) }) as { answer: object }).answer).not.toHaveProperty('beside')
+})
+
 test('goes along with the conversation as a file, and is gone with it', async () => {
   const { took } = await chart()
   await asks(mia!, took, 'As a line', shows({ sheet: 1, chart: { form: 'line' } }), 'Done.')
   const taken = await get(mia!, `/conversations/${took.conversation}/export`)
   expect(taken.sheets.map(({ sheet, version, content }: any) => [sheet, version, content.chart.form])).toEqual([[1, 1, 'columns'], [1, 2, 'line']])
+  // for people: the answer names it, and at the end stands the newest version whole
+  const { body: text } = await mia!.ask('GET', `/conversations/${took.conversation}/export?format=markdown&language=en`)
+  expect(text).toMatch(/Beside the conversation: Turnover by month, version 1\n.*Beside the conversation: Turnover by month, version 2\n.*## Beside the conversation\n\n### Turnover by month \(chart, version 2\)/s)
+  expect(text).toContain('| Month | Lamps (EUR) | Bulbs (EUR) |\n| --- | ---: | ---: |\n| 2026-01 | 42100.00 | 31050.00 |')
   expect((await mia!.ask('DELETE', `/conversations/${took.conversation}`)).status).toBe(204)
   expect((await mia!.ask('GET', at(took))).status).toBe(404)
   expect(await t.owner`select 1 from conversation_sheets where conversation_id = ${took.conversation}`).toHaveLength(0)
