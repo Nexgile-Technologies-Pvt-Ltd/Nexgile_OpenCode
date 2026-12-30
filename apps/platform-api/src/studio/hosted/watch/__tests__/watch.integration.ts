@@ -305,6 +305,8 @@ describe("the customer's own address", () => {
     expect(answers.find(({ status }) => status === 409)!.body.error.details.reason).toBe('changed')
     for (const url of ['ftp://acme.test/x', 'http://acme.test/x', 'https://name:word@acme.test/x', 'nothing']) expect((await set({ url })).status).toBe(400)
     expect((await set({ email: 'x@acme.test' }, world.all.c.members.A.editor)).status).toBe(403)
+    const written = await world.all.w.t.admin`select details from audit_events where action = 'studio.hosted.told_changed' and org_id = ${world.all.c.orgA.id}`
+    expect(written.map(({ details }) => details)).toEqual([{ byMail: true, byAddress: false, signsAnew: false }])
   })
 })
 

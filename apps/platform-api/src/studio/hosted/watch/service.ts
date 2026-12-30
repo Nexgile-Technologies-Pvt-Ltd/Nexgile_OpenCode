@@ -237,7 +237,7 @@ export async function setTold(env: WatchServiceEnv, tx: OrgTx, actor: StudioActo
       tell_by = ${actor.userId}, tell_at = ${new Date(env.now())} where org_id = ${tx.orgId} and hosted_id = ${one.id}`
   // what still waits was meant for the address of before
   if (url !== one.tellUrl) await tx.named('studio.hosted.drop_waiting')`update studio_hosted_messages set next_at = null, problem = 'the address was changed' where org_id = ${tx.orgId} and hosted_id = ${one.id} and next_at is not null`
-  await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.hosted.told_changed', target: { type: 'studio_hosted', id: one.id }, outcome: 'success', ...actor.meta, details: { email: email !== null, url: url !== null, newSecret: isNew } }, tx)
+  await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.hosted.told_changed', target: { type: 'studio_hosted', id: one.id }, outcome: 'success', ...actor.meta, details: { byMail: email !== null, byAddress: url !== null, signsAnew: isNew } }, tx)
   return secret
 }
 

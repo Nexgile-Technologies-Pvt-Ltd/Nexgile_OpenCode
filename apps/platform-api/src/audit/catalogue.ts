@@ -7613,9 +7613,9 @@ export const AUDIT_ACTIONS = {
   },
   'studio.hosted.told_changed': {
     targetType: 'studio_hosted',
-    details: z.strictObject({ email: z.boolean(), url: z.boolean(), newSecret: z.boolean() }),
-    description: 'An Owner or Admin said which address of the customer hears of a break of the hosted Runtime: an email address, an https address, both or none (`newSecret`: the calls to it are signed with a new secret). The addresses themselves are not in the record.',
-    sample: { email: true, url: true, newSecret: true },
+    details: z.strictObject({ byMail: z.boolean(), byAddress: z.boolean(), signsAnew: z.boolean() }),
+    description: 'An Owner or Admin said which address of the customer hears of a break of the hosted Runtime: an email address, an https address, both or none (`signsAnew`: the calls to it are signed with a new secret). The addresses themselves are not in the record.',
+    sample: { byMail: true, byAddress: true, signsAnew: true },
   },
   'studio.hosted.help_asked': {
     targetType: 'studio_hosted',
