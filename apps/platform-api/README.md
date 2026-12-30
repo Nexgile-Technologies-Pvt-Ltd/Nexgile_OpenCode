@@ -853,7 +853,7 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
 
-**What a meeting decided (KNW-4, `src/specs/meetings/`, migration `0498_meeting_points.sql`;
+**What a meeting decided (KNW-4, SOU-4, `src/specs/meetings/`, migrations `0498_meeting_points.sql` and `0633_meeting_cases.sql`;
 [docs/specs/knowledge.md](../../docs/specs/knowledge.md#what-a-meeting-decided)).**
 
 - **The reading.** `spec_meeting_readings` holds one row for a file and a project. The agent job `meeting_points` reads one part of the text (32,000
@@ -864,13 +864,21 @@ create route per role and other organisation).
   new page, the note of a phase or a work item. The point is looked at once more there: whether the statement still stands, whether the words
   are still in the file, and whether the person may suggest on that page. Two presses at once make one result.
 - **Who may not suggest** on a page asks somebody who may: the points wait on that person's home (`meeting`) with one notice (`specs.meeting.asked`).
+- **What a decision needs** (`cases.ts`, `specs.full_depth`). Once the whole meeting was read, the system starts agent jobs of the kind `meeting_cases`,
+  each for up to five decisions, those of one page together. `meeting-cases.ts` of `packages/spec-model` checks the answer: the words were said, no
+  number is new, the statement stands on the page, and the page does not say it already. A criterion is a point below its decision (`decision_id`). What nobody
+  said is a row of `spec_meeting_questions`; its answer (`questions.ts`) makes a criterion with the question as its source, and `askPeople` puts
+  the open ones into a draft of questions to people.
 
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET /spec-projects/:projectId/meetings/:fileId` | `specs.meetings.get` (how far the reading is, and the points as the person may see them) | `specs.project.view` and the file |
 | `POST …/read` | `specs.meetings.read` (`{ again }`; 409 when it has no text or only the person can open it; while it is being read nothing new starts) | `specs.document.suggest` in the project |
 | `PATCH …/points/:pointId` | `specs.meetings.update` (a tick, or another place) | as `suggest` |
-| `POST …/suggest` | `specs.meetings.suggest` (`{ points }`, at most 100) | `specs.document.suggest` on each page; asks somebody else where it is missing |
+| `POST …/suggest` | `specs.meetings.suggest` (`{ points }`, at most 100; a decision brings its ticked criteria) | `specs.document.suggest` on each page; asks somebody else where it is missing |
+| `POST …/cases` | `specs.meetings.cases` (`{ points? }`: an agent goes through the cases of these decisions, or of all where that is still to do) | as `read` |
+| `PATCH …/questions/:questionId` | `specs.meetings.answer` (one of the answers, own words, skip, or open again) | as `suggest` |
+| `POST …/ask` | `specs.meetings.ask` (`{ questions }`: a draft of questions to people) | `specs.document.edit` in the project |
 
 Tests: `src/specs/meetings/__tests__` and `packages/spec-model/src/__tests__/meeting-points.test.ts` with three made-up meetings.
 

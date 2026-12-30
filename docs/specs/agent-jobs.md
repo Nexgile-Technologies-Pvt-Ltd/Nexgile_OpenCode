@@ -458,6 +458,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   ([knowledge.md](knowledge.md#what-a-meeting-decided)). It reads one part of the meeting, about half an hour of talk, the pages that share its
   words and the names of the others, and finds what was decided and where it belongs. It changes nothing: a person presses. The next part of a
   long meeting starts by itself as the person who asked for the first. These routes answer its counts only.
+- Nor is `meeting_cases` (SOU-4): with `specs.full_depth` on it follows by itself when a meeting was read, as the person who had it read, and
+  **Find what they need** starts it for one that was read before. It gets up to five decisions, those of one page together, with their pages and the words around them in
+  the meeting, goes through the 13 cases of a requirement and answers criteria and questions ([knowledge.md](knowledge.md#what-a-decision-needs)).
+  It has no tools and no repository, and changes nothing: a person presses. The jobs of a meeting run side by side, as many as the organisation may run at once.
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.

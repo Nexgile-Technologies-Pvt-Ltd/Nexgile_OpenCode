@@ -1049,6 +1049,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/measurements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.suggest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/targets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.meetings.answer` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/questions/:questionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
+| `specs.meetings.ask` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/ask) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
+| `specs.meetings.cases` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
 | `specs.meetings.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
 | `specs.meetings.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
 | `specs.meetings.suggest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/suggest) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
@@ -2761,6 +2764,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Parts of a meeting that are read | file and project | 16 | — | the rest is not read, and the panel says so | KNW-4 |
 | Decisions, things to do and what was only talked about of a meeting | file and project | 400, 40 of one part | — | the rest is left out, and the panel says how many | KNW-4 |
 | Decisions of a meeting that are suggested at once | request | 100 | — | 400 `validation_failed` | KNW-4 |
+| Decisions of a meeting whose cases an agent goes through at once | agent job | 5 | — | the others are a job of their own | SOU-4 |
+| Criteria that one decision needs besides; questions that it leaves open; possible answers to one | decision | 12; 4; 4 | — | the rest is left out | SOU-4 |
+| Questions of a meeting that go into one draft for people | request | 30 | — | 400 `validation_failed` | SOU-4 |
 | Words changed at once; what a person says about how rules are written | request | 20; 2,000 characters | — | 400 `validation_failed` | OLD-6 |
 | Changes of words under way; changes of a project that are kept | project | 1; 50 | — | 409 `conflict` (`details.reason`: `other_change`); the oldest that are over go | OLD-6 |
 | Rules in one publishing of an old system; areas that it names | request | 30,000; 5,000 | — | 422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed` | OLD-7 |

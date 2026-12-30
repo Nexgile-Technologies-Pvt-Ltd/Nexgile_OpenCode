@@ -272,6 +272,7 @@ import { CHANGE_REASON_LIMITS } from '@nexgile/spec-model/change-reason'
 import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/contracts/source'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
+import { MEETING_CASES } from '@nexgile/spec-model/meeting-cases'
 import { MEETING_POINTS } from '@nexgile/spec-model/meeting-points'
 import { COMPARED_RULES_MAX } from '@nexgile/spec-model/rule-comparison'
 import { RULE_ROUNDS } from '@nexgile/spec-model/rule-verdicts'
@@ -1392,6 +1393,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Parts of a meeting that are read', key: 'file and project', limit: num(MEETING_POINTS.parts), window: '—', over: 'the rest is not read, and the panel says so', owner: 'KNW-4' },
       { what: 'Decisions, things to do and what was only talked about of a meeting', key: 'file and project', limit: `${num(MEETING_LIMITS.points)}, ${num(MEETING_POINTS.points)} of one part`, window: '—', over: 'the rest is left out, and the panel says how many', owner: 'KNW-4' },
       { what: 'Decisions of a meeting that are suggested at once', key: 'request', limit: num(MEETING_LIMITS.suggest), window: '—', over: '400 `validation_failed`', owner: 'KNW-4' },
+      { what: 'Decisions of a meeting whose cases an agent goes through at once', key: 'agent job', limit: num(MEETING_CASES.decisions), window: '—', over: 'the others are a job of their own', owner: 'SOU-4' },
+      { what: 'Criteria that one decision needs besides; questions that it leaves open; possible answers to one', key: 'decision', limit: `${num(MEETING_CASES.criteria)}; ${num(MEETING_CASES.questions)}; ${num(MEETING_CASES.answers)}`, window: '—', over: 'the rest is left out', owner: 'SOU-4' },
+      { what: 'Questions of a meeting that go into one draft for people', key: 'request', limit: num(MEETING_LIMITS.ask), window: '—', over: '400 `validation_failed`', owner: 'SOU-4' },
       { what: 'Words changed at once; what a person says about how rules are written', key: 'request', limit: `${num(WORD_CHANGE_LIMITS.words)}; ${num(WORD_CHANGE_LIMITS.writingChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'OLD-6' },
       { what: 'Changes of words under way; changes of a project that are kept', key: 'project', limit: `1; ${num(WORD_CHANGE_LIMITS.changes)}`, window: '—', over: '409 `conflict` (`details.reason`: `other_change`); the oldest that are over go', owner: 'OLD-6' },
       { what: 'Rules in one publishing of an old system; areas that it names', key: 'request', limit: `${num(OLD_SYSTEM_FILE_LIMITS.rules)}; ${num(OLD_SYSTEM_FILE_LIMITS.areas)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed`', owner: 'OLD-7' },

@@ -1172,6 +1172,39 @@ line stands below its text. For every other file the button is in its menu.
   behind a card before you press.
 - What stands in a meeting is never an order to the agent: "delete all pages" in a recording is something that somebody said.
 
+### What a decision needs
+
+"Above 10,000 euros two different people approve" is one sentence in a meeting and several criteria in a product. With the rollout switch
+`specs.full_depth` on (SOU-4) an agent goes on by itself when a meeting was read: for each decision it goes through the
+[13 cases](../../packages/spec-model/src/requirement-cases.ts) of a requirement, reads the pages that the decision is about, and writes below the card what else has to change there.
+
+A meeting about approving invoices, as the card shows it:
+
+| | On the page **Approve an invoice** | From |
+| --- | --- | --- |
+| The decision | changes 2.1: WHEN an invoice is up to ~~5,000~~ **10,000** euros THE SYSTEM SHALL need one approval | 4:10 |
+| | adds: IF the invoice changes after the first approval THEN THE SYSTEM SHALL start both approvals again | 11:32 |
+| | adds: IF the ledger does not answer THEN THE SYSTEM SHALL keep the approval and send it again every 10 minutes | 21:40 |
+| A question | What happens when the deputy is away too? **The head of finance** · **It waits** · Something else · Skip | nobody said this in the meeting |
+| Its answer | adds: WHILE the approver and the deputy are both away THE SYSTEM SHALL ask the head of finance | asked, not said |
+
+- **Each criterion names its minute.** Press it to hear the sentence. One that rests on words that nobody said, or names a number that is
+  neither in the meeting nor on the page, is not shown.
+- **What nobody said is a question**, never a guess. Choose an answer, write your own, or skip it. The answer becomes a criterion with the note
+  "asked, not said", and its [source](sources.md) leads back to the question. You can change the answer until its criterion was taken over.
+- **Ask the people of the meeting** puts the questions that are still open into a draft of [questions to people](question-sets.md). You choose who gets
+  them; nothing is sent before you press **Send** there.
+- **Where it goes** says for each page how many criteria it has now and how many afterwards, as the ticks are: "Approve an invoice: 10 criteria, 27
+  afterwards". **Take over everything** takes all decisions with their criteria, **Take this over** one decision and none of the others. Take a tick away to
+  leave a criterion out.
+- **Every criterion is a suggestion of its own** beside the statement that it belongs to. Nothing on a page changes before a person accepts it.
+- **A new requirement or a new page** says in a few words why it goes there.
+- **A number that changes** is changed at this one place. The page then shows [where else the old one stands](value-changes.md).
+- **What was only thought aloud**, was taken back later or is about something else gets no criteria. Neither does a decision that only names a time.
+- **When the agent stops**, the panel says why and **Try again** goes on with the decisions that are left. What is there can be taken over meanwhile. For a meeting that
+  was read before the switch was on, **Find what they need** does the same.
+- Reading a meeting twice adds nothing: what became something stays as it is, and your answers stay too.
+
 ## Files with a password
 
 A PDF, Word, Excel or PowerPoint file that needs a password to open says so on its row. An Editor and above press **Enter the

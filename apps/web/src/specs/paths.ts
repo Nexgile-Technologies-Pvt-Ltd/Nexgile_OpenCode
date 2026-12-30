@@ -1110,6 +1110,15 @@ export function knowledgeFilePath(orgSlug: string, key: string | null, fileId: s
 export const MEETING_PANEL = 'meeting'
 export const meetingPath = (orgSlug: string, key: string, fileId: string): string => `${knowledgeFilePath(orgSlug, key, fileId)}?panel=${MEETING_PANEL}`
 export const asksForMeeting = (search: string): boolean => new URLSearchParams(search).get('panel') === MEETING_PANEL
+/** SOU-4: a question beside the meeting whose answer a statement rests on, on the page that the reader is on; null outside a project. */
+export function meetingQuestionHref(pathname: string, fileId: string, questionId: string): string | null {
+  const page = projectOfPath(pathname)
+  return page && `${meetingPath(page.orgSlug, page.key, fileId)}&question=${encodeURIComponent(questionId)}`
+}
+export function meetingQuestionOf(search: string): string | null {
+  const id = (new URLSearchParams(search).get('question') ?? '').toLowerCase()
+  return UUID.test(id) ? id : null
+}
 
 /** The place that an address names; what makes no sense in it is left out. */
 export function knowledgePlaceOf(search: string): KnowledgePlace {

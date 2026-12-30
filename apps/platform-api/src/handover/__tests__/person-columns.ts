@@ -358,6 +358,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_project_members.added_by',
     'spec_meeting_points.asked_by',
     'spec_meeting_points.done_by',
+    'spec_meeting_questions.answered_by',
     'spec_meeting_readings.started_by',
     'spec_project_phases.created_by',
     'spec_project_repositories.created_by',

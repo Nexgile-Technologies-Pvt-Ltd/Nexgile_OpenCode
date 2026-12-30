@@ -19,6 +19,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Undo2, X } from 'lucide-react'
 import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
@@ -41,7 +42,7 @@ import { useOnlyReadWords } from '../components/only-read'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { historyAsked } from '../editor/browser-undo'
-import { choosingWords } from '../editor/chosen-words'
+import { choosingWords, isChosenByPage } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
@@ -335,16 +336,21 @@ function useChosenInText(editor: Editor | null, choose: (ids: readonly { id: str
     /** What the press leads to, once it is over. */
     let due: (() => void) | null = null
     let timer: ReturnType<typeof setTimeout> | undefined
-    const read = () => {
+    /** `isByPage`: the page chose the words (a link to a change, the list beside the text). The focus comes later, or never to a text that is not open for typing yet. */
+    const read = (isByPage = false) => {
       due = null
-      if (editor.isDestroyed || !editor.view.hasFocus()) return
+      if (editor.isDestroyed || !(isByPage || editor.view.hasFocus())) return
       // most texts have none: with every key all of the text would be read for nothing
       if (suggestionMarksKey.getState(editor.state)?.ids.size === 0) return latest.current([])
-      const pos = editor.state.selection.from
-      latest.current([...marksStoreOf(editor).get()].filter(([, m]) => pos >= m.from && pos <= m.to).map(([id, m]) => ({ id, from: m.from })))
+      const { from, to } = editor.state.selection
+      // the end of one new paragraph is the beginning of the next: of two that meet there it is the one whose words are chosen
+      const chosen = (m: { from: number; to: number }) => Math.min(to, m.to) - Math.max(from, m.from)
+      const here = [...marksStoreOf(editor).get()].filter(([, m]) => from >= m.from && from <= m.to)
+      latest.current(here.sort(([, a], [, b]) => chosen(b) - chosen(a)).map(([id, m]) => ({ id, from: m.from })))
     }
-    const onSelection = () => {
-      if (isPressed) due = read
+    const onSelection = ({ transaction }: { transaction: Transaction }) => {
+      if (isChosenByPage(transaction)) read(true)
+      else if (isPressed) due = read
       else read()
     }
     const onDown = () => {
@@ -376,6 +382,8 @@ function useChosenInText(editor: Editor | null, choose: (ids: readonly { id: str
       if (isHeld) release()
     }
     editor.on('selectionUpdate', onSelection)
+    // words that were chosen before this bar was there
+    if (!editor.state.selection.empty) read(true)
     dom.addEventListener('pointerdown', onDown)
     window.addEventListener('pointerup', onUp, true)
     window.addEventListener('pointercancel', onLeave, true)

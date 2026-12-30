@@ -67,6 +67,8 @@ const GOES = [
   // what an agent found in it that a meeting decided (KNW-4)
   'spec_meeting_readings',
   'spec_meeting_points',
+  // and what it left open (SOU-4)
+  'spec_meeting_questions',
   // which parts of it a long recovery run read, and what it promises that no code does (SOU-1)
   'recovery_reads',
   'recovery_promises',
@@ -295,7 +297,9 @@ async function fileEverywhere(mark: string) {
 
   const meeting = Bun.randomUUIDv7()
   await sql`insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_at, updated_at) values (${meeting}, ${org}, ${project}, ${file}, 2, ${KEY}, 1, 1, now(), now())`
-  await sql`insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, text, short, quote, heading, speaker) values (gen_random_uuid(), ${org}, ${project}, ${meeting}, ${file}, 1, 1, 'discussed', ${sentence}, ${`The end of the ${mark} deal`}, ${sentence}, ${`The ${mark} deal`}, ${`Ada ${mark}`})`
+  const decision = Bun.randomUUIDv7()
+  await sql`insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, text, short, quote, heading, speaker) values (${decision}, ${org}, ${project}, ${meeting}, ${file}, 1, 1, 'discussed', ${sentence}, ${`The end of the ${mark} deal`}, ${sentence}, ${`The ${mark} deal`}, ${`Ada ${mark}`})`
+  await sql`insert into spec_meeting_questions (id, org_id, project_id, reading_id, file_id, decision_id, position, text, answers, own, state, words) values (gen_random_uuid(), ${org}, ${project}, ${meeting}, ${file}, ${decision}, 1, ${sentence}, ${[{ answer: mark, text: sentence }]}::jsonb, ${sentence}, 'answered', ${sentence})`
 
   // SOU-1: a long recovery run read it, and found something in it that no code does
   const recovery = Bun.randomUUIDv7()

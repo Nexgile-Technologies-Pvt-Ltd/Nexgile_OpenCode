@@ -2309,6 +2309,11 @@ The base tables:
   workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
   connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and
   without a log), and who used which system how much, by the hour (`relay_system_uses`, kept for 90 days). Expand only.
+- `0633_meeting_cases.sql` (SOU-4, [knowledge.md](../specs/knowledge.md#what-a-decision-needs)) adds `spec_meeting_questions`, what a decision of a meeting leaves open
+  and nobody said there, with its possible answers and the one that somebody gave, under the rules of `spec_meeting_points` (`0498`). A criterion that a decision
+  needs besides is a point below it (`decision_id`) with the case that it answers and the question whose answer it is; of a decision `spec_meeting_points` holds which
+  job goes through its cases and when that answered. Expand only: a new table, and columns that are null for every point of before.
+  `0634_meeting_cases_indexes.sql` builds the indexes of those columns while people write.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

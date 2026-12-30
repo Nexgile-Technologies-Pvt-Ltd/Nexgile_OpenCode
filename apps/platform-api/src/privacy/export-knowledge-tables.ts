@@ -295,14 +295,29 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'reading_id', 'file_id', 'part', 'position', 'kind', 'document_id', 'at', 'title', 'folder', 'found', 'was',
       'text', 'short', 'not_before', 'phase_id', 'quote', 'heading', 'second', 'ticked', 'state', 'dropped_second', 'result_type', 'result_id',
-      'problem', 'speaker', 'who', 'done_by', 'done_at', 'asked_user_id', 'asked_by', 'asked_at',
+      'problem', 'speaker', 'who', 'done_by', 'done_at', 'asked_user_id', 'asked_by', 'asked_at', 'decision_id', 'case_id', 'question_id', 'why',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_meeting_points')<Row>`
         select t.id, t.org_id, t.project_id, t.reading_id, t.file_id, t.part, t.position, t.kind, t.document_id, t.at, t.title, t.folder, t.found, t.was,
           t.text, t.short, t.not_before, t.phase_id, t.quote, t.heading, t.second, t.ticked, t.state, t.dropped_second, t.result_type, t.result_id,
           t.problem, case when p.speaker_names then t.speaker end as speaker, case when p.speaker_names then t.who end as who, t.done_by, t.done_at,
-          t.asked_user_id, t.asked_by, t.asked_at
+          t.asked_user_id, t.asked_by, t.asked_at, t.decision_id, t.case_id, t.question_id, t.why
         from spec_meeting_points t join spec_projects p on p.org_id = t.org_id and p.id = t.project_id
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // What a decision left open, and what people answered (SOU-4)
+  spec_meeting_questions: {
+    columns: [
+      'id', 'org_id', 'project_id', 'reading_id', 'file_id', 'decision_id', 'position', 'case_id', 'document_id', 'at', 'text', 'answers', 'own', 'state',
+      'words', 'answered_by', 'answered_at', 'set_id',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_meeting_questions')<Row>`
+        select t.id, t.org_id, t.project_id, t.reading_id, t.file_id, t.decision_id, t.position, t.case_id, t.document_id, t.at, t.text, t.answers, t.own, t.state,
+          t.words, t.answered_by, t.answered_at, t.set_id
+        from spec_meeting_questions t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id)
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

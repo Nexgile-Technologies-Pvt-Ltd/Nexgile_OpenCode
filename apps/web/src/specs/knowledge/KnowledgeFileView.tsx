@@ -92,6 +92,8 @@ export interface KnowledgeFileViewProps extends FileAsks {
   isPart: boolean
   /** A link asked for what the meeting decided (KNW-4). */
   isMeetingAsked: boolean
+  /** The question beside it that the link leads to (SOU-4). */
+  questionAsked: string | null
   /** The person may have the agent look for what was decided; everybody else sees what was found. */
   mayAskAgent: boolean
   folders: readonly KnowledgeFolder[]
@@ -201,16 +203,23 @@ function useFileBar({ detail, orgSlug, projectKey, actions, connections, onRenam
 const NOTHING = () => undefined
 
 /** What was decided in this file. A guest has no agent, and nothing of this; nor has who sees a part of the project only. */
-function useMeetingOf({ client, actions, projectId, detail: { file }, isPart, isMeetingAsked }: KnowledgeFileViewProps): OpenMeeting | null {
+function useMeetingOf({ client, actions, projectId, detail: { file }, isPart, isMeetingAsked, questionAsked }: KnowledgeFileViewProps): OpenMeeting | null {
   const frame = useDocumentFrame()
   const { orgId } = actions
   const isMember = useSession().session?.memberships.some((m) => m.orgId === orgId) === true
   const meeting = useMeeting(client, orgId, projectId, file, isMeetingAsked, isMember && !isPart && frame !== null)
   const reveal = frame?.reveal
   const isOpen = meeting !== null && isMeetingAsked
+  // on a phone the transcript comes first; who follows a link to one question sees the question
+  const by = questionAsked === null ? 'address' : 'link'
   useEffect(() => {
-    if (isOpen) reveal?.('agent', 'address')
-  }, [isOpen, reveal, file.id])
+    if (isOpen) reveal?.('agent', by)
+  }, [isOpen, reveal, by, file.id])
+  const showCard = meeting?.showCard
+  const isRead = isOpen && questionAsked !== null && meeting.state.meeting !== null
+  useEffect(() => {
+    if (isRead) showCard?.(questionAsked!)
+  }, [isRead, questionAsked, showCard, file.id])
   return meeting
 }
 

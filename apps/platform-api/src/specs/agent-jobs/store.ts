@@ -141,7 +141,7 @@ export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader =
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks', 'meeting_points', 'design_update', 'change_feature_tree', 'weigh_report'])
+const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks', 'meeting_points', 'meeting_cases', 'design_update', 'change_feature_tree', 'weigh_report'])
 
 /**
  * A report as the job routes answer it. What an `explain_rule` (DBR-3.2) or a `feature_second_look` job (RUL-6) read stays
@@ -150,7 +150,7 @@ const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_s
  * job (RVW-5) read is said by its walk, and which ones a `comment_checks` job (RVW-6) looks at by their threads. And what a
  * `difference_changes` job (DFT-4) would change is about documents and tests, which the page of its difference shows to
  * whoever may read those. The specs that a `design_update` job (MAP-4) read are named by the notes of its suggestions. What a
- * `meeting_points` job (KNW-4) found is on the cards beside its meeting, for who may open that.
+ * `meeting_points` job (KNW-4) or a `meeting_cases` job (SOU-4) found is on the cards beside its meeting, for who may open that.
  */
 function reportJson(result: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!result || !READ_ELSEWHERE.has(result.kind)) return result

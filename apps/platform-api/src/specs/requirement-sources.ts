@@ -131,6 +131,7 @@ import { cellIdentity, cellLabel, cellsOfSources, insertSourceCell, takeValueOfN
 import { FIGMA_FRAMES_FLAG } from './frames/read.ts'
 import { checkFrame, frameDeps, type CheckedFrame, type FrameDeps } from './frames/service.ts'
 import { observationsOf } from './lost-programs/store.ts'
+import { askedInMeetings } from './meetings/asked.ts'
 import { insertSourceMeasurement, measurementsOf, takeMeasurementOfNow, type MeasuredLimit } from './measurements/store.ts'
 import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
 import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
@@ -757,6 +758,9 @@ export interface OpenNames {
   change(id: string | null): boolean
 }
 
+/** SOU-4: a statement that is the answer to a question which a meeting left open. */
+const wasAsked = (r: Pick<SourceRow, 'kind' | 'sourceRef'>): boolean => r.kind === 'statement' && r.sourceRef?.meeting === true
+
 /** Whether a reader sees what a source is, and not only that there is one: the one rule for every place that shows sources. */
 export function opensSource(r: Pick<SourceRow, 'kind' | 'fileId' | 'missingFileId' | 'passageRemovedAt' | 'label' | 'refId'>, may: OpenNames): boolean {
   switch (r.kind) {
@@ -802,7 +806,9 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const changes = at ? new Map<string, StoredChange>() : await changesOf(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
   const withdrawals = at ? new Map<string, NonNullable<RequirementSource['withdrawn']>>() : await withdrawnSources(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
   const validity = at ? new Map<string, SourceValidity>() : await validityOfSources(tx, rows.filter((r) => r.kind === 'knowledge' && !r.removedAt))
-  const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
+  // SOU-4: what was asked beside a meeting, and in which one
+  const asked = await askedInMeetings(tx, projectId, rows.flatMap((r) => (wasAsked(r) && r.refId ? [r.refId] : [])))
+  const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...asked.values()].map((a) => a.fileId), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named, { countingIn: projectId }) : new Map<string, ReadableKnowledgeFile>()
   // SRC-8: of a source that is shared with other projects now, not with this one
   const notShared = await filesNotSharedWith(tx, projectId, rows.flatMap((r) => (r.fileId && !files.has(r.fileId) ? [r.fileId] : [])))
@@ -959,6 +965,10 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         case 'ticket': {
           const ticket = tickets.get(r.id)
           return full(ticket ? { ticket } : {})
+        }
+        case 'statement': {
+          const at = r.refId ? asked.get(r.refId) : undefined
+          return full(wasAsked(r) ? { asked: at && files.has(at.fileId) ? at : { fileId: null, second: null } } : {})
         }
         case 'open_point': {
           const point = r.refId ? points.get(r.refId) : undefined

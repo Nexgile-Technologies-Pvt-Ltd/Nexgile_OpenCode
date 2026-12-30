@@ -1337,6 +1337,9 @@
   "spec_meeting_points": {
     "optional": true
   },
+  "spec_meeting_questions": {
+    "optional": true
+  },
   "spec_meeting_readings": {
     "optional": true
   },

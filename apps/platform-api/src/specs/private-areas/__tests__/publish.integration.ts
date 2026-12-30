@@ -663,7 +663,7 @@ describe('keeping a new file private', () => {
     // of the project, which rests on it: `isInUse` asks for each of these before a file is kept private
     const uses = [
       'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id', 'recovery_promises.file_id',
-      'requirement_sources.file_id', 'spec_meeting_points.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
+      'requirement_sources.file_id', 'spec_meeting_points.file_id', 'spec_meeting_questions.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
     ]
     // what the file is made of or was read from it, and what is asked again in the other place: nobody reads these rows who cannot read the file.
     // `recovery_reads` (SOU-1) says which parts a long run was given, without a word of them: what it wrote from them has its sources, which count above.

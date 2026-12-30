@@ -220,6 +220,8 @@ export interface CreateAgentJobInput {
   reviewFindings?: readonly string[]
   /** KNW-4's `meeting_points`: the reading of a meeting that goes on (never taken from a request body). */
   meetingReadingId?: string
+  /** SOU-4's `meeting_cases`: the decisions of that reading whose cases the agent goes through (never taken from a request body). */
+  meetingDecisionIds?: readonly string[]
   /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
   commentChecks?: readonly string[]
   /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */

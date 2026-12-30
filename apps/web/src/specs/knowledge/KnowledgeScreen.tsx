@@ -37,7 +37,7 @@ import { uncoverText } from '../editor/document-frame'
 import { useUnsentHold } from '../editor/unsent-hold'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
+import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, meetingQuestionOf, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
 import type { SpecsProblem } from '../specs-errors'
@@ -555,6 +555,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           place={place}
           isPart={isPart}
           isMeetingAsked={asksForMeeting(search)}
+          questionAsked={asksForMeeting(search) ? meetingQuestionOf(search) : null}
           mayAskAgent={projectAllows(project, 'document.suggest')}
           folders={foldersOf(isMine)}
           connections={connections}

@@ -966,6 +966,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.meetings.read': { action: 'document.suggest', ok: 409, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/read`, {}) },
   'specs.meetings.update': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/points/${crypto.randomUUID()}`, { ticked: false }) },
   'specs.meetings.suggest': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/suggest`, { points: [crypto.randomUUID()] }) },
+  // SOU-4: behind specs.full_depth, which is off here (the rest: meetings/__tests__/cases.integration.ts)
+  'specs.meetings.cases': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/cases`, {}) },
+  'specs.meetings.answer': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/questions/${crypto.randomUUID()}`, { answer: 'skip' }) },
+  'specs.meetings.ask': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/ask`, { questions: [crypto.randomUUID()] }) },
   // KNW-6: a person's own meetings; no place is connected here (the rest: knowledge/meetings/__tests__)
   'specs.arrivals.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', arrivalsPath(s)) },
   'specs.arrivals.series': { action: 'project.keep', ok: 404, call: (s, who) => api(who, 'GET', `${arrivalsPath(s)}/series/${crypto.randomUUID()}`) },

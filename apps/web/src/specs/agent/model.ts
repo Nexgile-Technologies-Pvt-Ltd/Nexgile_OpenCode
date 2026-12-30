@@ -186,6 +186,7 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   // RVW-5: the agent writes a question with answers for each finding of a review
   review_questions: 'specs.agent.panel.kindReviewQuestions',
   meeting_points: 'specs.agent.panel.kindMeetingPoints',
+  meeting_cases: 'specs.agent.panel.kindMeetingCases',
   comment_checks: 'specs.agent.panel.kindCommentChecks',
   // WHL-2: a person said in words what the tree of the product should be
   change_feature_tree: 'specs.agent.panel.kindFeatureTree',

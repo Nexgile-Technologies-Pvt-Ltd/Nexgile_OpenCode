@@ -3,6 +3,8 @@
  * again: what is there already stays, and what an earlier try left in the middle is finished first.
  */
 import type { AgentChatMessage, MeetingPoints, RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
+import { casesSoFar, questionsIn } from '../../../apps/web/src/specs/knowledge/meeting/needs.ts'
+import { TAKE_AT_ONCE } from '../../../apps/web/src/specs/knowledge/meeting/store.ts'
 import { areaErrorKey, chosenFirst, createDocuments, documentKey, isOver, PAUSE_KEYS, REPOSITORY_ERROR_KEYS } from '../../../apps/web/src/specs/recovery/model.ts'
 import { GET_STARTED_SOURCE } from '../../../packages/spec-model/src/skills/rubric-checks.ts'
 import { all } from '../all-pages.ts'
@@ -292,6 +294,37 @@ async function readMeeting(w: World): Promise<void> {
     const end = await keepReading(w, points, w.now() - begun, begun)
     if (points.reading?.state !== 'done' && tries >= TRIES) throw new Failed(end)
   }
+  await findCases(w, params, points)
+}
+
+/**
+ * SOU-4: an agent goes through the cases of what was decided, as soon as the meeting was read. With `specs.full_depth` off no decision has any.
+ * Decisions where it stopped for good can be taken over all the same.
+ */
+async function findCases(w: World, params: { orgId: string; projectId: string; fileId: string }, read: MeetingPoints): Promise<void> {
+  let { points } = read
+  if (!points.some((p) => p.cases)) return
+  for (let tries = 1; ; tries++) {
+    const begun = w.now()
+    while (casesSoFar(points).looking > 0) {
+      goOn(w)
+      if (w.now() - begun > STILL_MS) throw new Failed('Going through the cases did not end within 40 minutes')
+      await w.sleep(LOOK_MS)
+      points = (await w.api.call('specs.meetings.get', { params })).points
+    }
+    const { none, stopped, problem } = casesSoFar(points)
+    const isDone = none + stopped === 0
+    const model = isDone ? null : await modelProblem(w, begun)
+    const why = isDone ? null : (model?.what ?? `Going through the cases of ${none + stopped} decisions stopped: ${problem?.reason ?? problem?.code ?? 'not begun'}`)
+    const criteria = points.flatMap((p) => p.criteria).length
+    const asked = questionsIn(points, 'open').length
+    w.part.requests.push({ id: `cases:${w.part.requests.length + 1}`, what: `Cases of ${MEETING}`, ended: !isDone ? 'failed' : criteria + asked > 0 ? 'written' : 'nothing', why, code: isDone ? null : (model?.code ?? problem?.code ?? 'internal'), seconds: Math.round((w.now() - begun) / 1_000), usd: 0, steps: [] })
+    w.save()
+    w.say(`Cases of ${MEETING}: ${why ?? `${criteria} criteria, ${asked} questions`}`)
+    if (isDone || tries >= TRIES) return
+    goOn(w)
+    points = (await w.api.call('specs.meetings.cases', { params, body: {} })).points
+  }
 }
 
 /** One request for each time that the agent read it. Answers why it did not come to the end. */
@@ -323,12 +356,20 @@ const SUGGESTED_AT_ONCE = 10
 async function takeMeeting(w: World): Promise<void> {
   const { params } = await meetingOf(w)
   const { points } = await w.api.call('specs.meetings.get', { params })
+  // a decision brings its criteria
   const wanted = points.filter((p) => p.ticked && p.maySuggest && p.result === null)
-  for (let i = 0; i < wanted.length; i += SUGGESTED_AT_ONCE) await w.api.call('specs.meetings.suggest', { params, body: { points: wanted.slice(i, i + SUGGESTED_AT_ONCE).map((p) => p.id) } })
+  const size = wanted.some((p) => p.criteria.length > 0) ? TAKE_AT_ONCE : SUGGESTED_AT_ONCE
+  for (let i = 0; i < wanted.length; i += size) await w.api.call('specs.meetings.suggest', { params, body: { points: wanted.slice(i, i + size).map((p) => p.id) } })
   const after = (await w.api.call('specs.meetings.get', { params })).points
-  for (const p of after) if (p.problem) note(w, p.short || p.text.slice(0, 80), { code: p.problem, what: 'It could not be suggested' })
+  for (const p of after) {
+    for (const x of [p, ...p.criteria]) if (x.problem) note(w, ('short' in x && x.short) || x.text.slice(0, 80), { code: x.problem, what: 'It could not be suggested' })
+    // who plays the person knows no more than the meeting said: what it left open stays a question of its page (answers.ts)
+    const page = p.place?.type === 'page' ? p.place.documentId : null
+    for (const q of questionsIn([p], 'open')) if (!w.part.questions.some((one) => one.id === q.id)) w.part.questions.push({ id: q.id, page, text: `${p.short}: ${q.text}` })
+  }
   const taken = await acceptAll(w, projectOf(w))
-  w.say(`${wanted.length} of ${points.length} points suggested, ${taken} suggestions accepted`)
+  const criteria = wanted.flatMap((p) => p.criteria).length
+  w.say(`${wanted.length} of ${points.length} points suggested${criteria > 0 ? ` with ${criteria} criteria` : ''}, ${taken} suggestions accepted`)
   w.part.places += taken + (await changeEverywhere(w, projectOf(w)))
 }
 

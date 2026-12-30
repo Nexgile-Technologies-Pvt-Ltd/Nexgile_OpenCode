@@ -1026,12 +1026,14 @@ function ruleSampleFixture(make: (c: { projectId: string; systemId: string; samp
 }
 
 /** KNW-4: a meeting of A that was read, with one decision for a page of the project. */
-function meetingFixture(make: (m: { projectId: string; fileId: string; pointId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function meetingFixture(make: (m: { projectId: string; fileId: string; pointId: string; questionId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const f = await aKnowledgeFile(ctx)
-      const [readingId, pointId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [readingId, pointId, criterionId, questionId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       const words = `We keep the higher number of ${crypto.randomUUID()}.`
+      // SOU-4: a criterion that the decision needs, and a question that nobody answered
+      const [needs, asks] = [`The basket says so of ${crypto.randomUUID()}.`, `Who hears of ${crypto.randomUUID()}?`]
       const by = ctx.members.A.owner.userId
       await ctx.world.t.admin`
         insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_by, started_at, updated_at)
@@ -1039,8 +1041,14 @@ function meetingFixture(make: (m: { projectId: string; fileId: string; pointId: 
       await ctx.world.t.admin`
         insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, document_id, text, short, quote, speaker)
         values (${pointId}, ${A(ctx)}, ${f.projectId}, ${readingId}, ${f.fileId}, 1, 1, 'add', ${f.documentId}, ${words}, ${words}, ${words}, 'A secret speaker')`
-      const input = make({ projectId: f.projectId, fileId: f.fileId, pointId }, ctx)
-      return { input, ids: [...f.ids, readingId, pointId, words, 'A secret speaker'], mixed: underB(ctx, input) }
+      await ctx.world.t.admin`
+        insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, text, short, quote, decision_id)
+        values (${criterionId}, ${A(ctx)}, ${f.projectId}, ${readingId}, ${f.fileId}, 1, 1, 'add', ${needs}, ${words}, ${words}, ${pointId})`
+      await ctx.world.t.admin`
+        insert into spec_meeting_questions (id, org_id, project_id, reading_id, file_id, decision_id, position, text, answers)
+        values (${questionId}, ${A(ctx)}, ${f.projectId}, ${readingId}, ${f.fileId}, ${pointId}, 1, ${asks}, ${[{ answer: 'Nobody', text: 'Nobody hears.' }, { answer: 'Everybody', text: 'Everybody hears.' }]}::jsonb)`
+      const input = make({ projectId: f.projectId, fileId: f.fileId, pointId, questionId }, ctx)
+      return { input, ids: [...f.ids, readingId, pointId, criterionId, questionId, words, needs, asks, 'A secret speaker'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -7044,6 +7052,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.meetings.read': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId }, body: { again: true } })),
   'specs.meetings.update': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId, pointId: m.pointId }, body: { ticked: false } })),
   'specs.meetings.suggest': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId }, body: { points: [m.pointId] } })),
+  'specs.meetings.cases': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId }, body: { points: [m.pointId] } })),
+  'specs.meetings.answer': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId, questionId: m.questionId }, body: { answer: 'chosen', choice: 0 } })),
+  'specs.meetings.ask': meetingFixture((m, ctx) => ({ params: { orgId: A(ctx), projectId: m.projectId, fileId: m.fileId }, body: { questions: [m.questionId] } })),
   // RUL-3: the rules of A that were sent, to whom, and answering in the place of A's owner
   'specs.ruleChecks.progress': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
   'specs.ruleChecks.areas': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),

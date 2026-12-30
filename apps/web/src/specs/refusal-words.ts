@@ -43,6 +43,8 @@ export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
   // meetings
   no_other_place: 'specs.refusals.noOtherPlace',
   point_taken: 'specs.refusals.pointTaken',
+  not_read: 'specs.refusals.meetingNotRead',
+  nothing_to_ask: 'specs.refusals.nothingToAsk',
   private: 'specs.knowledge.meeting.not.private',
   // somebody from outside the organisation
   question_set: 'specs.refusals.endsWithQuestions',
