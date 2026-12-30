@@ -185,7 +185,14 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
       expect((await call(program, who.ada, 'GET', path)).body.workbenches).toEqual([])
       for (const more of ['/acts?step=repair', '/folder?step=repair', '/folder/file?step=repair&path=a.txt']) expect([more, (await call(program, who.ada, 'GET', `${path}${more}`)).status]).toEqual([more, 404])
       expect((await call(program, who.vera, 'GET', path)).status).toBe(404)
-      expect([403, 404, 409]).toContain((await runs.post(run, 'take', { step: 'repair' }, who.ada)).status)
+      // whoever sees the run hears that it is not for them, and nothing of how it stands. For everybody else it is not there, also for whoever guesses its number
+      const hand = { step: 'repair', act: { do: 'run', command: 'ls' } }
+      for (const [act, body] of [['take', { step: 'repair' }], ['hand', hand]] as const) expect([act, (await runs.post(run, act, body, who.ada)).body.error]).toMatchObject([act, { reason: 'not_asked' }])
+      for (const [act, body] of [['take', { step: 'repair' }], ['give-back', { step: 'repair' }], ['hand', hand]] as const) {
+        const [here, nowhere] = [await runs.post(run, act, body, who.vera), await runs.post('run-unknown', act, body, who.vera)]
+        expect([act, here.status, here.body.error.message]).toEqual([act, 404, nowhere.body.error.message])
+        expect([act, (await runs.post(run, act, body, who.sam)).status]).toEqual([act, 404])
+      }
     })
   })
 

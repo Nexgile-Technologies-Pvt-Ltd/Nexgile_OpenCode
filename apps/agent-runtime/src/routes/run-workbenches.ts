@@ -125,6 +125,15 @@ const nothing = (): HttpError => new HttpError('not_found', 'This does not exist
 const watcherOf = async ({ runtime, area, caller }: Context, run: string): Promise<BenchWatcher> =>
   ({ person: caller.kind === 'person' ? caller.id : null, seesValues: (await wordsFor(runtime, area, run, caller)) === 'shown' })
 
+/** Whoever may watch none of them hears of the run only when they see it in the list. */
+async function benchesOf(ctx: Context, run: string, signal: AbortSignal): Promise<WorkbenchNow[]> {
+  const { runtime, area, caller } = ctx
+  const found = await runtime.workbenches.look(area, run, await watcherOf(ctx, run), signal)
+  const isTheirs = found !== null && (found.length > 0 || (await runtime.store.inArea(area, (tx) => isThere(tx, run, caller, area), 'runs.workbenches')))
+  if (!isTheirs) throw nothing()
+  return found
+}
+
 /** What a page shows of one output. */
 const MOST_SHOWN = 6_000
 /** Of a command, and of the text that was written into a file. */
@@ -146,11 +155,8 @@ export const runWorkbenchRoutes = [
     params: Run,
     answer: z.object({ workbenches: z.array(Workbench) }),
     async handle(ctx) {
-      const { runtime, area, caller, params: { run }, request } = ctx
-      const found: WorkbenchNow[] | null = await runtime.workbenches.look(area, run, await watcherOf(ctx, run), request.signal)
-      // whoever may watch none of them hears of the run only when they see it in the list
-      const isTheirs = found !== null && (found.length > 0 || (await runtime.store.inArea(area, (tx) => isThere(tx, run, caller, area), 'runs.workbenches')))
-      if (!isTheirs) throw nothing()
+      const { runtime, area, params: { run }, request } = ctx
+      const found = await benchesOf(ctx, run, request.signal)
       const names = await namesIn(runtime, area, found.flatMap(({ takenBy, running }) => [takenBy, ...running.map(({ by }) => by)].flatMap((one) => one ?? [])))
       const named = (id: string | null) => (id === null ? null : { id, name: names.get(id) ?? null })
       return {
@@ -250,7 +256,9 @@ export const runWorkbenchRoutes = [
     body: z.strictObject({ step: Step }),
     errors: ['conflict'],
     answer: null,
-    async handle({ runtime, area, params, body: { step }, caller }) {
+    async handle(ctx) {
+      const { runtime, area, params, body: { step }, caller, request } = ctx
+      await benchesOf(ctx, params.run, request.signal)
       done(await runtime.workbenches.take({ areaId: area, runId: params.run, step, person: personOf(caller).id }))
     },
   }),
@@ -265,7 +273,9 @@ export const runWorkbenchRoutes = [
     body: z.strictObject({ step: Step }),
     errors: ['conflict'],
     answer: null,
-    async handle({ runtime, area, params, body: { step }, caller }) {
+    async handle(ctx) {
+      const { runtime, area, params, body: { step }, caller, request } = ctx
+      await benchesOf(ctx, params.run, request.signal)
       done(await runtime.workbenches.giveBack({ areaId: area, runId: params.run, step, person: personOf(caller).id }))
     },
   }),
@@ -280,7 +290,9 @@ export const runWorkbenchRoutes = [
     body: z.strictObject({ step: Step, act: z.discriminatedUnion('do', [z.strictObject({ do: z.literal('run'), command: z.string().min(1).max(20_000) }), z.strictObject({ do: z.literal('stop') })]) }),
     errors: ['conflict'],
     answer: null,
-    async handle({ runtime, area, params, body: { step, act }, caller, request }) {
+    async handle(ctx) {
+      const { runtime, area, params, body: { step, act }, caller, request } = ctx
+      await benchesOf(ctx, params.run, request.signal)
       done(await runtime.workbenches.hand({ areaId: area, runId: params.run, step, person: personOf(caller).id, act, key: idempotencyKey(request) ?? crypto.randomUUID() }, request.signal))
     },
   }),

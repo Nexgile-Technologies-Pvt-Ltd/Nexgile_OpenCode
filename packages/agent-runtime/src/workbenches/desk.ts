@@ -1006,7 +1006,7 @@ export class StoredWorkbenches {
   async take({ areaId, runId, step, person }: BenchPlace & { person: string }): Promise<{ kind: 'done' } | No> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
-      const held = await this.heldFor(tx, { areaId, runId, step }, person)
+      const held = await this.held(tx, { areaId, runId, step }, person)
       if ('kind' in held) return held
       const { row, scope } = held
       if (row.takenBy === person) return { kind: 'done' }
@@ -1027,7 +1027,7 @@ export class StoredWorkbenches {
     const before = await store.inArea(areaId, (tx) => getWorkbench(tx, runId, step), 'workbenches.row')
     if (before?.takenBy === person) await this.settles(at, before, { isForced: true })
     const given = await store.inArea(areaId, async (tx) => {
-      const held = await this.held(tx, at)
+      const held = await this.held(tx, at, person, true)
       if ('kind' in held) return held
       const { row, scope } = held
       // a second press is no error
@@ -1049,7 +1049,7 @@ export class StoredWorkbenches {
     const from = performance.now()
     const at = { areaId, runId, step }
     const found = await store.inArea(areaId, async (tx) => {
-      const held = await this.heldFor(tx, at, person)
+      const held = await this.held(tx, at, person)
       if ('kind' in held) return held
       const { row, scope } = held
       if (row.takenBy !== person) return row.takenBy === null ? no('not_taken', 'The agent works on it. Take the workbench over first.') : no('taken', 'Somebody else works on this workbench.')
@@ -1215,18 +1215,16 @@ export class StoredWorkbenches {
 
   // --- Who may ------------------------------------------------------------------------------------------------------------------------------
 
-  private async held(tx: AreaTx, { areaId, runId, step }: BenchPlace): Promise<{ row: WorkbenchRow; scope: RunScope } | No> {
+  /** What the person may is asked before anything else is said about it. `isGivenBack`: whoever has it may give it back, also when they lost their role since, and once more is no error. */
+  private async held(tx: AreaTx, { areaId, runId, step }: BenchPlace, personId: string, isGivenBack = false): Promise<{ row: WorkbenchRow; scope: RunScope } | No> {
     const run = await holdRun(tx, runId)
     if (!run) return no('no_run', 'There is no such run in this area.')
     const row = await getWorkbench(tx, runId, step, { hold: true })
     if (!row) return NO_WORKBENCH
+    const refused = isGivenBack && (row.takenBy ?? personId) === personId ? null : await this.mayTake(tx, row, personId)
+    if (refused) return refused
     if (row.endedAt !== null || (FINAL_RUN_STATES as readonly string[]).includes(run.state)) return OVER
     return { row, scope: { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest } }
-  }
-  private async heldFor(tx: AreaTx, at: BenchPlace, personId: string): Promise<{ row: WorkbenchRow; scope: RunScope } | No> {
-    const held = await this.held(tx, at)
-    if ('kind' in held) return held
-    return (await this.mayTake(tx, held.row, personId)) ?? held
   }
 
   /** Null: they may. The people whom the package asks, and the operators of the area. An administrator sees no values of the cases, and so no folder. */

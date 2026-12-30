@@ -113,7 +113,8 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       const { activeMs, seen } = await runs.computer(run, paul)
       // the page of the question says why it waits, in the language of whoever reads it
       expect(seen.says).toBeNull()
-      expect((await runs.post(run, 'take', { step: 'fetch' }, hanna)).body.error).toMatchObject({ reason: 'not_asked' })
+      // the run is not there for her before
+      expect((await runs.post(run, 'take', { step: 'fetch' }, hanna)).status).toBe(404)
       expect(await runs.computer(run, hanna)).toBeUndefined()
       await t.owner.unsafe(`update questions set remind_at = remind_at - interval '241 minutes', due_at = due_at - interval '241 minutes', remind_stand_in_at = remind_stand_in_at - interval '241 minutes', ends_at = ends_at - interval '241 minutes', next_at = next_at - interval '241 minutes' where id = $1`, [asked.id])
       await until('Hanna is asked', async () => (await runs.computer(run, hanna))?.mayTake === true)
@@ -434,6 +435,14 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect([await picture(olga), await picture(paul), await picture(anna), await picture(vera), await picture(sam), await picture(sam, path.replace('finance', 'sales'))]).toEqual([200, 200, 404, 404, 404, 404])
       expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).body.error).toMatchObject({ reason: 'over' })
       expect((await runs.post(run, 'take', { step: 'other' }, paul)).status).toBe(404)
+      // whoever sees the run hears that it is not for them, and nothing of how it stands. For everybody else it is not there, also for whoever guesses its number
+      const hand = { step: 'fetch', act: { do: 'key', name: 'Tab' } }
+      for (const [act, body] of [['take', { step: 'fetch' }], ['hand', hand]] as const) expect([act, (await runs.post(run, act, body, anna)).body.error]).toMatchObject([act, { reason: 'not_asked' }])
+      for (const [act, body] of [['take', { step: 'fetch' }], ['give-back', { step: 'fetch' }], ['hand', hand]] as const) {
+        const [here, nowhere] = [await runs.post(run, act, body, vera), await runs.post('run-unknown', act, body, vera)]
+        expect([act, here.status, here.body.error.message]).toEqual([act, 404, nowhere.body.error.message])
+        expect([act, (await runs.post(run, act, body, sam)).status]).toEqual([act, 404])
+      }
     }, 120_000)
 
     test('hands work only on a computer that the person has taken over, and not while somebody has stopped it', async () => {

@@ -683,7 +683,7 @@ export class StoredComputers {
   async take({ areaId, runId, step, person }: ComputerPlaceInRun & { person: string }): Promise<{ kind: 'done' } | No> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
-      const held = await this.heldFor(tx, { areaId, runId, step }, person)
+      const held = await this.held(tx, { areaId, runId, step }, person)
       if ('kind' in held) return held
       const { row, scope } = held
       if (row.takenBy === person) return { kind: 'done' }
@@ -701,7 +701,7 @@ export class StoredComputers {
   async giveBack({ areaId, runId, step, person }: ComputerPlaceInRun & { person: string }): Promise<{ kind: 'done' } | No> {
     const { store, questions, clock } = this.options
     const given = await store.inArea(areaId, async (tx) => {
-      const held = await this.held(tx, { areaId, runId, step })
+      const held = await this.held(tx, { areaId, runId, step }, person, true)
       if ('kind' in held) return held
       const { row, scope } = held
       // a second press is no error
@@ -724,7 +724,7 @@ export class StoredComputers {
     const { store, stops, clock } = this.options
     const from = performance.now()
     const found = await store.inArea(areaId, async (tx) => {
-      const held = await this.heldFor(tx, { areaId, runId, step }, person)
+      const held = await this.held(tx, { areaId, runId, step }, person)
       if ('kind' in held) return held
       const { row, scope } = held
       if (row.takenBy !== person) return row.takenBy === null ? no('not_taken', 'The agent works on it. Take the computer over first.') : no('taken', 'Somebody else works on this computer.')
@@ -763,20 +763,16 @@ export class StoredComputers {
     return { kind: 'seen', seen: forPeople(seen) }
   }
 
-  private async held(tx: AreaTx, { areaId, runId, step }: ComputerPlaceInRun): Promise<{ row: ComputerRow; scope: RunScope } | No> {
+  /** What the person may is asked before anything else is said about it. `isGivenBack`: whoever has it may give it back, also when they lost their role since, and once more is no error. */
+  private async held(tx: AreaTx, { areaId, runId, step }: ComputerPlaceInRun, personId: string, isGivenBack = false): Promise<{ row: ComputerRow; scope: RunScope } | No> {
     const run = await holdRun(tx, runId)
     if (!run) return no('no_run', 'There is no such run in this area.')
     const row = await getComputer(tx, runId, step, { hold: true })
     if (!row) return NO_COMPUTER
+    const refused = isGivenBack && (row.takenBy ?? personId) === personId ? null : await this.mayTake(tx, row, personId)
+    if (refused) return refused
     if (row.endedAt !== null || (FINAL_RUN_STATES as readonly string[]).includes(run.state)) return OVER
     return { row, scope: { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest } }
-  }
-
-  /** The same for one of the people who may say yes: whoever works on it can press what the agent has to ask for. */
-  private async heldFor(tx: AreaTx, at: ComputerPlaceInRun, personId: string): Promise<{ row: ComputerRow; scope: RunScope } | No> {
-    const held = await this.held(tx, at)
-    if ('kind' in held) return held
-    return (await this.mayTake(tx, held.row, personId)) ?? held
   }
 
   /** Null: they may. Whoever stands in may once they are asked, as with the question itself: what they do here answers it. */
