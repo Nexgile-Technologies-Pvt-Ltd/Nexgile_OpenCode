@@ -426,7 +426,7 @@ test('a system with many actions shows them under headings, and the list can be 
   await expect(row(page, 'Delete a file').getByRole('cell').nth(1)).toHaveText(/ChangesFor good$/)
   await expect(row(page, 'Find mails').getByRole('cell').nth(1)).toHaveText(/Reads$/)
   // a heading is no action, and stands before what belongs to it
-  await expect(row(page, /^Teams$/)).toHaveCount(1)
+  await expect(row(page, /^Teams: write$/)).toHaveCount(1)
   await looksRight(page)
 
   await show('Changes').press('Enter')
@@ -435,7 +435,7 @@ test('a system with many actions shows them under headings, and the list can be 
   await expect(main(page).getByRole('table', { name: 'Starts a run' })).toHaveCount(0)
   await main(page).getByLabel('What it is about').selectOption('Lists in SharePoint')
   await expect(links).toHaveText(['Add an entry to a list', 'Change an entry of a list', 'Delete an entry of a list'])
-  await expect(row(page, /^Teams$/)).toHaveCount(0)
+  await expect(row(page, /^Teams: write$/)).toHaveCount(0)
   await main(page).getByLabel('Find an action').fill('refund a payment')
   await expect(main(page)).toContainText('No action does that.')
   await main(page).getByLabel('Find an action').fill('')
@@ -443,8 +443,16 @@ test('a system with many actions shows them under headings, and the list can be 
   await expect(links).toHaveText(['List the lists of a site', 'Find entries of a list', 'Read an entry of a list'])
   await looksRight(page)
 
-  await main(page).getByLabel('What it is about').selectOption('Everything')
+  // of the starts, those stand there that belong to the chosen heading
   await show('All').click()
+  await expect(main(page).getByRole('table', { name: 'Starts a run' })).toHaveCount(0)
+  await main(page).getByLabel('What it is about').selectOption('Teams: find and read')
+  await expect(links).toHaveCount(11)
+  await expect(main(page).getByRole('table', { name: 'Starts a run' }).getByRole('link', { name: /./ }).first()).toHaveText('Somebody wrote in a channel')
+  await expect(main(page).getByRole('table', { name: 'Starts a run' }).getByRole('row')).toHaveCount(2)
+  await looksRight(page)
+
+  await main(page).getByLabel('What it is about').selectOption('Everything')
   await german(page)
   await expect(row(page, 'Eine Datei löschen')).toContainText('Endgültig')
   await fits(page)

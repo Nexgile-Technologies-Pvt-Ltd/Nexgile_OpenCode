@@ -109,7 +109,7 @@ test('a team with two channels and three people is made, somebody is answered by
   await expect(looks(answer)).toContainText('Adam Admin')
   await looksRight(page)
 
-  const [message, parent] = [await told(answer, 'Number of the message'), await told(answer, 'Number of the message that it answers')]
+  const [message, parent] = [await told(answer, 'Number of the message'), await told(answer, 'For an answer, number of the message that begins the talk')]
   const place = { 'Number of the channel': number, 'Number of the message, or': message, 'For an answer in a channel': parent }
   const changed = await press(page, 'Change an own message', { ...place, Text: '15 are open.' }, { empty: ['The text that stands there now'] })
   await done(changed)

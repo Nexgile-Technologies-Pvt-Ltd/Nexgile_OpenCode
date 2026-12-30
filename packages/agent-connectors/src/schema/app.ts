@@ -385,6 +385,7 @@ export type AppEvent = z.infer<typeof EventSchema>
 export const StartDescriptionSchema = z
   .strictObject({
     version: z.string().regex(/^[1-9][0-9]{0,3}$/),
+    part: IdSchema.describe('The heading of "parts" under which its actions stand. The page shows it beside them when somebody has chosen that heading.').optional(),
     title: WordsSchema,
     about: WordsSchema.describe('What somebody has to know before they use it, such as whose account it needs beside the right. Whoever reads that the system said no reads this too.').optional(),
     words: SearchWordsSchema,
@@ -798,6 +799,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   for (const [id, start] of Object.entries(app.starts ?? {})) {
     startIsRight(['starts', id], start)
+    if (start.part !== undefined && !Object.hasOwn(app.parts ?? {}, start.part)) say(['starts', id, 'part'], `"parts" of the system has no "${start.part}".`)
     // the settings of an area name both in one list: `only`
     if (Object.hasOwn(app.actions, id)) say(['starts', id], 'An action has this id already.')
   }

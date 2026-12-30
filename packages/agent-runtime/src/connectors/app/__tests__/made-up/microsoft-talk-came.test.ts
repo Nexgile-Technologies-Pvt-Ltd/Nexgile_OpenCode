@@ -51,6 +51,11 @@ describe('somebody writes in a channel', () => {
     expect(await texts({ names: MIA, from: ADAM })).toEqual([])
     for (const chosen of [{ from: 'eddie' }, { names: 'everybody' }, { from: OTTO }, { channel: 'Invoices' }] as JsonObject[]) expect(await look({ channel: invoices, ...chosen })).toMatchObject({ ok: false, code: 'bad_input' })
   })
+  test('one who is no mail address is said by name, before anybody asks Teams', async () => {
+    w.asked.length = 0
+    expect(await look({ channel: invoices, from: MIA, names: 'Mia Member' })).toMatchObject({ ok: false, code: 'bad_input', message: expect.stringContaining('"Mia Member" is no mail address') })
+    expect(w.asked).toEqual([])
+  })
   test('the own ones start nothing, or a workflow that writes there would start itself again', async () => {
     await w.done('post-in-channel', { channel: invoices, text: 'Mine' })
     expect(await texts({})).toEqual([])
@@ -77,6 +82,12 @@ describe('somebody writes in a channel', () => {
       since = found.entries.at(-1)!.at
     }
     expect(all).toEqual(Array.from({ length: 700 }, (_, one) => `${one}`))
+  }, 60_000)
+  test('more than 3,000 talks since the last look: it says so with a way out, and no message is left out in silence', async () => {
+    await w.talk('Finance/Invoices', ...Array.from({ length: 3_001 }, (_, one): Talk => ({ person: 'eddie', text: `${one}`, at: new Date(w.now().getTime() - 60 * MINUTE + one * 1000).toISOString() })))
+    expect(await look({ channel: invoices }, 90)).toMatchObject({ ok: false, code: 'server_refused', message: expect.stringMatching(/^More than 3,000 talks of this channel have moved .+ begins anew\.$/) })
+    // up to there it goes on
+    expect(await look({ channel: invoices }, 60)).toMatchObject({ ok: true })
   }, 60_000)
   test('a channel that the account may not see is a refusal, and not silence', async () => {
     await w.signIn('nora')

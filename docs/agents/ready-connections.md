@@ -412,7 +412,11 @@ parts:
   tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
 actions:
   make-folder: { part: files, added: 2027-01-15, ... }
+starts:
+  row-added: { part: tables, ... }
 ```
+
+A start may name a heading too. The page of the system shows it then when somebody has chosen this heading.
 
 `added` is the day on which an action came into the catalogue. The pages mark it as new for 90 days.
 

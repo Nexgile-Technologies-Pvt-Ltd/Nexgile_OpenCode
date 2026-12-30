@@ -159,6 +159,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['neither of them', (a) => { delete a.actions['read-task'].request }, 'It has either a request or a function in "code".'],
   ['an action without a heading beside others with one', (a) => { inParts(a); delete a.actions['read-task'].part }, 'actions.read-task.part: Say under which heading of "parts" it stands.'],
   ['a heading that is not there', (a) => { a.actions['read-task'].part = 'tasks' }, 'actions.read-task.part: "parts" of the system has no "tasks".'],
+  ['a start under a heading that is not there', (a) => { inParts(a); a.starts['task-finished'].part = 'nothing' }, 'starts.task-finished.part: "parts" of the system has no "nothing".'],
   ['a heading over nothing', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks' }, 'parts.projects: No action stands under it.'],
   ['one heading over everything', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks'; delete a.parts.projects }, 'One heading over everything says nothing.'],
   ['a day that is none', (a) => { a.actions['read-task'].added = 'yesterday' }, 'actions.read-task.added'],
@@ -346,6 +347,7 @@ const inParts = (a: Record<string, any>): void => {
 }
 
 const TAKEN: Array<[string, Change]> = [
+  ['a start under a heading, and one without', (a) => { inParts(a); a.starts['task-finished'].part = 'tasks' }],
   ['a SOAP message for the one call that a system has only there', (a) => { withSoap(a) }],
   ['a service account', (a) => { withServiceAccount(a) }],
   ['mailboxes beside the own one, and rights with other names for a program', (a) => { withMailboxes(a) }],

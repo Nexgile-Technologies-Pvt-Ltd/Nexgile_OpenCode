@@ -3,17 +3,17 @@
  * money for some of them (https://learn.microsoft.com/en-us/graph/teams-changenotifications-chatmessage), so the channel is asked every minute. The talks
  * come from the one that moved last, so a quiet channel costs one request.
  */
-import { BadInput } from '../../calls/fill.ts'
+import { BadInput, NotDone } from '../../calls/fill.ts'
 import { isAddress, timeIn } from '../asking.ts'
 import { isText, squeezed } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { readTeams } from '../texts/teams-read.ts'
 import { peopleWith } from './people.ts'
 import { channelIn, numberOf } from './talk-places.ts'
-import { type Message, shownMessage, talksIn, writtenAt } from './talk-read.ts'
+import { type Message, shownMessage, TALKS, talksIn, writtenAt } from './talk-read.ts'
 
 const MOST_TEXT = 20_000
-/** So many pages of 50 talks each. More can move only while nobody has asked for a long time. */
+/** More talks can move only while nobody has asked for a long time. */
 const MOST_PAGES = 60
 
 /** Whether the message names what `names` says: a person by their number, the channel or the team. */
@@ -39,7 +39,7 @@ const messagesSince: AppFunction = async (parts) => {
   const isAbout = isText(input.words) ? hasWords(input.words) : () => true
   // the last look has seen everything before `since`, and what came after `until` is for the next one
   const { talks, goesOnAt } = await talksIn(parts, channel, { since, until: null }, { most: Infinity, withAnswers: input.answers !== false, pages: MOST_PAGES })
-  if (goesOnAt !== null) throw new TypeError('Too much was written in this channel since the last look.')
+  if (goesOnAt !== null) throw new NotDone(`More than ${(MOST_PAGES * TALKS).toLocaleString('en-US')} talks of this channel have moved since the last look, and nobody can say which messages are new. A release in which this start has another channel or other words begins anew.`)
   const found = talks.flat().filter((one) => writtenAt(one) >= since && writtenAt(one) < until && !isText(one.deletedDateTime) && one.from?.user?.id !== me
     && (!isText(input.from) || one.from?.user?.id === people.get(input.from)) && (!isText(input.names) || namesIn(one, people.get(input.names) ?? input.names)))
     .map((one) => shownMessage(one, null)).filter(({ subject, text }) => isAbout(`${String(subject ?? '')}\n${String(text)}`))

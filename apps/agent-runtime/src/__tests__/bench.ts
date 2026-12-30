@@ -461,8 +461,8 @@ const githubLine = (name: string, settings: object, more: object): string => `  
 const EXCEL = ['read-cells', 'change-cells', 'put-cells-back', 'format-cells', 'sort-cells', 'list-sheets', 'make-sheet', 'delete-sheet', 'find-row', 'change-row', 'make-chart', 'read-chart-as-picture', 'share-file', 'make-workbook']
 await apps.do('microsoft', 'workbook', { in: 'mia', path: 'Budget 2027.xlsx', sheets: { January: { rows: [['Item', 'Plan'], ['Rent', 4000], ['Wages', 3900], ['Power', 600], ['All', '=SUM(B2:B4)']] } } })
 const excelLine = `      books: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain }, actions: EXCEL, starts: ['workbook-changed', 'row-added'], only: { 'share-file': { mail: ['acme.test'] } }, made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
-/** Teams in depth (#2136): every action of its part, but for the notes of a meeting, which are more private. */
-const TEAMS = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part, when_named: isNamed }]) => (part === 'teams' && !isNamed ? [id] : []))
+/** Teams in depth (#2136): every action under its headings, but for the notes of a meeting, which are more private. */
+const TEAMS = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part, when_named: isNamed }]) => (['talks', 'messages', 'teams'].includes(part ?? '') && !isNamed ? [id] : []))
 const teamsLine = `      talks: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain }, actions: TEAMS, starts: ['message-came'], made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
 /** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
 const toTryIn = (): string => [

@@ -37,7 +37,7 @@ export interface Message {
 
 /** Texts are long, and one page has up to 50 talks with 200 answers each. */
 const MOST_PAGE = 50 * 1024 * 1024
-const TALKS = 50
+export const TALKS = 50
 /** What `$expand=replies` gives of one talk. */
 export const ANSWERS = 200
 /** So many pages take half a minute. */

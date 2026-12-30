@@ -52,7 +52,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
   const shown = actions.filter(([id, one]) => isShown('action', id) && IS_OF[kind](one, now) && (part === '' || one.part === part))
   // a start is no action, so it stands there only when nobody asked for a kind of action
-  const begins = kind === 'all' && part === '' ? starts.filter(([id]) => isShown('start', id)) : []
+  const begins = kind === 'all' ? starts.filter(([id, one]) => isShown('start', id) && (part === '' || one.part === part)) : []
   const kinds = KINDS.filter((one) => one === 'all' || actions.some(([, action]) => IS_OF[one](action, now)))
   const isNothing = shown.length + begins.length === 0
   useHeard(() => (isNothing ? t('connections.actions.find.none') : ''), { when: isNothing })

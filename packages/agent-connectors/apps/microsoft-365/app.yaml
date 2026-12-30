@@ -176,7 +176,9 @@ parts:
   charts: { en: "Excel: charts and workbooks", de: "Excel: Diagramme und Arbeitsmappen" }
   lists: { en: Lists in SharePoint, de: Listen in SharePoint }
   tasks: { en: Tasks in Planner and To Do, de: Aufgaben in Planner und To Do }
-  teams: { en: Teams, de: Teams }
+  talks: { en: "Teams: find and read", de: "Teams: finden und lesen" }
+  messages: { en: "Teams: write", de: "Teams: schreiben" }
+  teams: { en: "Teams: channels, meetings", de: "Teams: Kanäle, Besprechungen" }
 
 actions:
   # ── Mail ──────────────────────────────────────────────────────────────────────────────────
@@ -2972,7 +2974,7 @@ actions:
   # ── Teams ─────────────────────────────────────────────────────────────────────────────
   find-channels:
     version: "1"
-    part: teams
+    part: talks
     title: { en: Find channels of Teams, de: Kanäle von Teams finden }
     about: { en: "Those of all teams in which the account is.", de: "Die aller Teams, in denen das Konto ist." }
     words:
@@ -3000,7 +3002,7 @@ actions:
 
   find-chats:
     version: "1"
-    part: teams
+    part: talks
     title: { en: Find chats of Teams, de: Chats von Teams finden }
     about: { en: "Who is in them, and not what is written.", de: "Wer darin ist, und nicht, was geschrieben steht." }
     words:
@@ -3027,7 +3029,7 @@ actions:
 
   list-teams:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: List the own teams, de: Die eigenen Teams auflisten }
     about: { en: "Those in which the account is.", de: "Die, in denen das Konto ist." }
@@ -3053,7 +3055,7 @@ actions:
 
   read-team:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: Read a team with its channels, de: Ein Team mit seinen Kanälen lesen }
     about:
@@ -3108,7 +3110,7 @@ actions:
 
   list-members:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: See who is in a team, de: "Sehen, wer in einem Team ist" }
     about: { en: "Or in one of its private or shared channels, or in a chat.", de: "Oder in einem seiner privaten oder geteilten Kanäle, oder in einem Chat." }
@@ -3143,7 +3145,7 @@ actions:
   # A person reads what they can read in Teams: https://learn.microsoft.com/en-us/graph/api/channel-list-messages
   read-channel-messages:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: Read the messages of a channel, de: Die Nachrichten eines Kanals lesen }
     about:
@@ -3191,7 +3193,7 @@ actions:
 
   read-answers:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: Read the answers to a message, de: Die Antworten auf eine Nachricht lesen }
     about: { en: "Of one talk in a channel, however long it is.", de: "Einer Unterhaltung in einem Kanal, wie lang sie auch ist." }
@@ -3217,7 +3219,7 @@ actions:
 
   read-chat-messages:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: Read the messages of a chat, de: Die Nachrichten eines Chats lesen }
     about: { en: "Of a chat in which the account is, also the one of a meeting.", de: "Eines Chats, in dem das Konto ist, auch den einer Besprechung." }
@@ -3242,7 +3244,7 @@ actions:
 
   read-message:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: Read one message of Teams, de: Eine Nachricht von Teams lesen }
     words:
@@ -3270,7 +3272,7 @@ actions:
 
   read-message-picture:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: Read a picture in a message, de: Ein Bild in einer Nachricht lesen }
     about:
@@ -3290,7 +3292,7 @@ actions:
 
   find-messages:
     version: "1"
-    part: teams
+    part: talks
     added: 2026-12-30
     title: { en: Search the messages of Teams, de: Die Nachrichten von Teams durchsuchen }
     about:
@@ -3332,7 +3334,7 @@ actions:
 
   post-in-channel:
     version: "2"
-    part: teams
+    part: messages
     title: { en: Write into a channel of Teams, de: In einen Kanal von Teams schreiben }
     about:
       en: "In the name of the account. It goes once. To look for it after a lost answer, the account needs the right to read there."
@@ -3371,7 +3373,7 @@ actions:
             link: { type: string, format: uri, title: Address behind its button, maxLength: 2000 }
             linkTitle: { type: string, title: Words on its button, maxLength: 50 }
         answerTo: { type: string, title: 'Number of the message that this answers, or its address from "Copy link"', maxLength: 1000 }
-        files: &talk_files { type: array, title: "Files. In a channel they lie in its folder afterwards, and else in the OneDrive of the account", maxItems: 10, items: { type: string, format: file } }
+        files: &talk_files { type: array, title: "Files. In a channel they lie in its folder afterwards, and else in the OneDrive of the account", maxItems: 10, items: { type: string, format: file, title: File } }
       required: [channel]
     output: &message_there
       type: object
@@ -3390,7 +3392,7 @@ actions:
 
   answer-in-thread:
     version: "1"
-    part: teams
+    part: messages
     added: 2026-12-30
     title: { en: Answer in a talk of a channel, de: In einer Unterhaltung eines Kanals antworten }
     about:
@@ -3424,7 +3426,7 @@ actions:
 
   write-in-chat:
     version: "2"
-    part: teams
+    part: messages
     title: { en: Write into a chat of Teams, de: In einen Chat von Teams schreiben }
     about:
       en: "Into a chat that is there, or to one person of the company, in the name of the account. It goes once. To look for it after a lost answer, the account needs the right to read there."
@@ -3467,7 +3469,7 @@ actions:
 
   change-message:
     version: "1"
-    part: teams
+    part: messages
     added: 2026-12-30
     title: { en: Change an own message, de: Eine eigene Nachricht ändern }
     about:
@@ -3505,7 +3507,7 @@ actions:
 
   put-message-back:
     version: "1"
-    part: teams
+    part: messages
     added: 2026-12-30
     title: { en: Put the text of a message back, de: Den Text einer Nachricht zurücksetzen }
     about: { en: "Only when nobody has changed the message since.", de: "Nur wenn seither niemand die Nachricht geändert hat." }
@@ -3529,7 +3531,7 @@ actions:
 
   take-message-back:
     version: "1"
-    part: teams
+    part: messages
     added: 2026-12-30
     title: { en: Take an own message back, de: Eine eigene Nachricht zurücknehmen }
     about:
@@ -3551,7 +3553,7 @@ actions:
 
   bring-message-back:
     version: "1"
-    part: teams
+    part: messages
     added: 2026-12-30
     title: { en: Bring an own message back, de: Eine eigene Nachricht wiederherstellen }
     about: { en: "One that the account has taken back before.", de: "Eine, die das Konto vorher zurückgenommen hat." }
@@ -3569,7 +3571,7 @@ actions:
 
   react-to-message:
     version: "1"
-    part: teams
+    part: messages
     added: 2026-12-30
     title: { en: React to a message, de: Auf eine Nachricht reagieren }
     about: { en: "With one emoji, in the name of the account.", de: "Mit einem Emoji, im Namen des Kontos." }
@@ -3588,7 +3590,7 @@ actions:
 
   take-reaction-back:
     version: "1"
-    part: teams
+    part: messages
     added: 2026-12-30
     title: { en: Take a reaction back, de: Eine Reaktion zurücknehmen }
     about: { en: "Only the one of the account.", de: "Nur die des Kontos." }
@@ -4012,6 +4014,7 @@ actions:
 starts:
   workbook-changed:
     version: "1"
+    part: tables
     title: { en: A workbook was changed, de: Eine Arbeitsmappe wurde geändert }
     about:
       en: "It starts when nobody has changed the workbook for some minutes, once for all changes until then. A new workbook in the folder counts too."
@@ -4052,6 +4055,7 @@ starts:
 
   row-added:
     version: "1"
+    part: tables
     title: { en: A row was added to a table, de: Eine Zeile kam in eine Tabelle }
     about:
       en: "Once for each new row that somebody has filled in, when nobody has changed the workbook for some minutes. A workflow that adds rows to this table starts itself again."
@@ -4096,6 +4100,7 @@ starts:
 
   mail-came:
     version: "1"
+    part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     about:
       en: "It counts when the mail came into the mailbox. One that somebody moves into the folder later starts nothing."
@@ -4138,6 +4143,7 @@ starts:
 
   message-came:
     version: "1"
+    part: talks
     title: { en: Somebody wrote in a channel, de: Jemand hat in einem Kanal geschrieben }
     about:
       en: "Once for each new message, also an answer. It can wait for a word, for a person who writes, or for one who is named. A message of the account itself starts nothing."

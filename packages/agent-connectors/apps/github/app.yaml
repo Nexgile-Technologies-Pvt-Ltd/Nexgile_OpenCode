@@ -2674,6 +2674,7 @@ older:
 starts:
   issue-made:
     version: "1"
+    part: issues
     title: { en: There is a new issue, de: Es gibt ein neues Issue }
     words:
       en: [when a bug is reported, issue opened, new request]
@@ -2702,6 +2703,7 @@ starts:
 
   issue-changed:
     version: "1"
+    part: issues
     title: { en: An issue was changed, de: Ein Issue wurde geändert }
     words:
       en: [when an issue is updated, label added, issue assigned, milestone changed, text edited]
@@ -2733,6 +2735,7 @@ starts:
 
   issue-moved:
     version: "1"
+    part: issues
     title: { en: An issue was closed or opened again, de: Ein Issue wurde geschlossen oder wieder geöffnet }
     words:
       en: [when an issue is closed, bug fixed, issue is done, issue reopened]
@@ -2770,6 +2773,7 @@ starts:
 
   comment-written:
     version: "1"
+    part: issues
     title: { en: Somebody has commented, de: Jemand hat kommentiert }
     words:
       en: [new comment, when somebody answers, reply in an issue, comment on a pull request]
@@ -2792,6 +2796,7 @@ starts:
 
   pull-request-made:
     version: "1"
+    part: pulls
     title: { en: There is a new pull request, de: Es gibt einen neuen Pull Request }
     words:
       en: [when a pull request is opened, new change to review, new PR]
@@ -2808,6 +2813,7 @@ starts:
 
   review-written:
     version: "1"
+    part: pulls
     title: { en: A review was written, de: Ein Review wurde geschrieben }
     about: { en: "An answer to a remark is a review too, without a text of its own: \"remarks\" says how many there are, and \"read-reviews\" gives them.", de: "Auch eine Antwort auf eine Anmerkung ist ein Review, ohne eigenen Text: „remarks“ sagt, wie viele es sind, und „read-reviews“ gibt sie." }
     words:
@@ -2849,6 +2855,7 @@ starts:
 
   commits-pushed:
     version: "1"
+    part: branches
     title: { en: There are new commits in a branch, de: Es gibt neue Commits in einem Branch }
     about: { en: "Also when a pull request was merged, a branch was made, or its commits were replaced by others. Not when a branch or a tag goes away.", de: "Auch wenn ein Pull Request zusammengeführt, ein Branch angelegt oder seine Commits durch andere ersetzt wurden. Nicht, wenn ein Branch oder Tag gelöscht wird." }
     words:
@@ -2886,6 +2893,7 @@ starts:
 
   workflow-run-failed:
     version: "1"
+    part: runs
     title: { en: A workflow run failed, de: Ein Lauf eines Workflows ist fehlgeschlagen }
     about: { en: "One that the account of the connection has set off, such as by its commit, counts only with \"alsoOwn\".", de: "Ein Lauf, den das Konto der Verbindung ausgelöst hat, etwa durch seinen Commit, zählt nur mit „alsoOwn“." }
     words:
@@ -2909,6 +2917,7 @@ starts:
 
   release-published:
     version: "1"
+    part: releases
     title: { en: A release was published, de: Ein Release wurde veröffentlicht }
     about: { en: "Whoever has made the draft counts as the one who did it, also when somebody else publishes it.", de: "Es zählt, wer den Entwurf angelegt hat, auch wenn jemand anders ihn veröffentlicht." }
     words:
