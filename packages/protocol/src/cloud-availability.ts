@@ -845,6 +845,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeHistory:lines': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api\'s specs-agent service (runner only).' },
   'codeHistory:merged': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'PAS-1: what was merged into the default branch of a repository, the newest first and some at a time, with its texts and the paths of its files, from platform-api\'s specs-agent service (runner only).' },
 
+  // machine (2): The workspace stands still while its volume is copied for a thread (MCH-1), for platform-api only.
+  'machine:hold': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api\'s thread-machines service (runner only).' },
+  'machine:release': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: lets the programs of the workspace go on, from platform-api\'s thread-machines service (runner only).' },
+
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:writeTextFile': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },

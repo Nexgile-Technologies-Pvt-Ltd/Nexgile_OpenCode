@@ -10,6 +10,7 @@
  * value a person typed (workspace or repository names) is ever passed to the provider's tooling.
  */
 import { RESOURCE_CLASS_SIZES, type ResourceClassName } from '@nexgile/platform-client'
+import type { VolumeCopies } from './volume-copies.ts'
 
 export type ResourceClass = ResourceClassName
 
@@ -32,6 +33,8 @@ export interface RunnerVolumeSpec {
   name: 'data'
   sizeGiB: number
   mountPath: '/data'
+  /** MCH-1: the volume of a thread's machine is made from this copy (`volume-copies.ts`), never empty. */
+  from?: { copyRef: string }
 }
 
 /** How a runner is confined, from the provider's `runnerSecurity` (`runnerSpec` in env.ts). */
@@ -126,6 +129,8 @@ export interface RunnerProvider {
   deleteWorkspaceResources?(workspaceId: string): Promise<void>
   /** Called once by the reconciler when the instance becomes running (the Docker provider deletes the bootstrap file). */
   onRunning?(providerRef: string): Promise<void>
+  /** Optional: copies of a workspace's volume for its threads (MCH-1). Without it no thread gets a machine of its own. */
+  readonly copies?: VolumeCopies
 }
 
 /** The labels of a runner: ids only. */

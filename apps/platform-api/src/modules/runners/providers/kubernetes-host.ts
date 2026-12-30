@@ -17,6 +17,7 @@
  * - The pod's DNS name is `<sandbox>.<service>.<namespace>.svc.<cluster domain>`: `hostname` is the sandbox's name
  *   and `subdomain` the runners' headless Service (runner-hosts creates it with `publishNotReadyAddresses`, so the
  *   name resolves while the runner starts). The adapter's `dnsName` (its TLS certificate's name) must be exactly that.
+ * - The copy of a volume for its workspace's threads (MCH-1) is a VolumeSnapshot too, under a label of its own.
  * - A snapshot is a VolumeSnapshot (snapshot.storage.k8s.io/v1) of the configured class, labelled with its claim; its
  *   tags (keys with colons, which labels cannot hold) are a JSON annotation. `createdAt` is the object's creation time
  *   (whole seconds). A restore is a new claim whose dataSource is the snapshot. A copy to another region is refused
@@ -102,7 +103,7 @@ import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { checkPodSecurity, type RunnerPodSecurity } from './hosted-security.ts'
-import { RunnerHostError, type HostCall, type HostSandbox, type HostSandboxRequest, type HostSecretFiles, type HostSnapshot, type HostVolume, type RunnerHost, type RunnerHostErrorCode } from './runner-host.ts'
+import { RunnerHostError, type HostCall, type HostCopy, type HostSandbox, type HostSandboxRequest, type HostSecretFiles, type HostSnapshot, type HostVolume, type RunnerHost, type RunnerHostErrorCode } from './runner-host.ts'
 
 export const SERVICE_ACCOUNT_DIR = '/var/run/secrets/kubernetes.io/serviceaccount'
 /** The label RUN-09's NetworkPolicy and the headless Service select runner pods by. */
@@ -116,6 +117,8 @@ export const BINDING_LABELS = Object.freeze({
   volume: 'nexgile.com/volume',
   /** The sandbox a gateway pod or Service belongs to. */
   sandbox: 'nexgile.com/sandbox',
+  /** On a VolumeSnapshot that threads' volumes are made from (MCH-1); a backup has none. */
+  copy: 'nexgile.com/volume-copy',
 })
 /** The label runner-hosts' gateway NetworkPolicy (egress) and the binding's per-workspace policies (ingress) select gateway pods by. */
 export const GATEWAY_APP_LABEL = Object.freeze({ key: 'app.kubernetes.io/name', value: 'nexgile-egress-gateway' })
@@ -1823,5 +1826,64 @@ export class KubernetesRunnerHost implements RunnerHost {
       'invalid',
       `kubernetes: copy snapshot ${copy.snapshotName} to ${copy.region}: a cluster's VolumeSnapshots stay in its region (${this.region}) and this provider makes no cross-region copies, so BACKUP_REGION is not used with RUNNER_PROVIDER=kubernetes`,
     )
+  }
+
+  // ── copies for threads (MCH-1) ──
+
+  /**
+   * A CSI driver cuts a snapshot in a second or a few. The controller writes `status.creationTime` once the driver has, and
+   * `readyToUse` once a volume can be made from it, which may be later.
+   */
+  readonly copyHoldMaxMs = 10_000
+
+  private copyOf(vs: Obj): HostCopy {
+    const message = vs.status?.error?.message as string | undefined
+    const isReady = vs.status?.readyToUse === true
+    return {
+      name: vs.metadata.name,
+      createdAt: isoOf(vs.metadata.creationTimestamp) ?? new Date(0).toISOString(),
+      isCut: isReady || typeof vs.status?.creationTime === 'string',
+      isReady,
+      ...(vs.status?.error && !isReady ? { failed: message ?? 'the snapshot failed' } : {}),
+    }
+  }
+
+  async createCopy(copy: { name: string; volumeName: string }, c: HostCall): Promise<HostCopy> {
+    checkName('copy', copy.name)
+    const what = `create copy ${copy.name}`
+    const claim = isObjectName(copy.volumeName) ? await this.find<Obj>(what, this.core('persistentvolumeclaims', copy.volumeName), c) : null
+    if (!claim) throw new RunnerHostError('not_found', `kubernetes: ${what}: no volume ${copy.volumeName}`)
+    if (claim.status?.phase !== 'Bound') invalid(`${what}: volume ${copy.volumeName} is ${claim.status?.phase ?? 'Pending'}, not Bound; no runner has used it yet, so there is nothing to copy`)
+    const body = {
+      apiVersion: 'snapshot.storage.k8s.io/v1',
+      kind: 'VolumeSnapshot',
+      metadata: { name: copy.name, namespace: this.ns, labels: { ...this.baseLabels(), [BINDING_LABELS.copy]: 'thread' } },
+      spec: { volumeSnapshotClassName: this.o.snapshotClass, source: { persistentVolumeClaimName: copy.volumeName } },
+    }
+    return this.copyOf(await this.api.send<Obj>(what, 'POST', this.snapshots(), { signal: c.signal, body }))
+  }
+
+  private async copy(what: string, name: string, c: HostCall): Promise<Obj | null> {
+    const vs = isObjectName(name) ? await this.find<Obj>(what, this.snapshots(name), c) : null
+    return vs?.metadata.labels?.[BINDING_LABELS.copy] ? vs : null
+  }
+
+  async getCopy(name: string, c: HostCall): Promise<HostCopy | null> {
+    const vs = await this.copy(`get copy ${name}`, name, c)
+    return vs ? this.copyOf(vs) : null
+  }
+
+  async listCopies(c: HostCall): Promise<HostCopy[]> {
+    const items = await this.list<Obj>('list copies', this.snapshots(), `${BINDING_LABELS.copy}=thread,${BINDING_LABELS.managedBy}=${MANAGED_BY}`, c)
+    return items.map((vs) => this.copyOf(vs))
+  }
+
+  async deleteCopy(name: string, c: HostCall): Promise<void> {
+    if (!(await this.copy(`delete copy ${name}`, name, c))) throw new RunnerHostError('not_found', `kubernetes: delete copy ${name}: no such copy`)
+    await this.deleteSnapshot(name, c)
+  }
+
+  createVolumeFromCopy(from: { copyName: string; volume: HostVolume }, c: HostCall): Promise<HostVolume> {
+    return this.restoreSnapshot({ snapshotName: from.copyName, volume: from.volume }, c)
   }
 }

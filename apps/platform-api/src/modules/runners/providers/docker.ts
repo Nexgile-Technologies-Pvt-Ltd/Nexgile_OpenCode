@@ -16,6 +16,8 @@
  *   four. A plain volume of that name (made before this, or by Docker itself for a missing name) is refused, never
  *   mounted without the flags, and a daemon that cannot mount the overlay fails with `OVERLAY_MOUNT_FAILED`'s message.
  *   No volume here has a size limit, so `sizeGiB` is not enforced (staging's provider sizes it).
+ * - The volume of a thread's machine (MCH-1) is the same overlay on a copy of its workspace's files in place of the empty
+ *   folder (`docker-copies.ts`).
  * - Container `nexgile-runner-<runnerInstanceId>` (the provider ref) on `RUNNER_DOCKER_NETWORK`, created when missing.
  * - Limits `--cpus`, `--memory`, `--memory-swap` (equal to `--memory`) and `--pids-limit` always come from the resource
  *   class. `security.dockerArgs` may not set them, nor the name, network, ports or privileges.
@@ -58,6 +60,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } 
 import { isAbsolute, join } from 'node:path'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
+import { DockerVolumeCopies } from './docker-copies.ts'
+import { checkCopyRef, VolumeCopyError, type VolumeCopies } from '../volume-copies.ts'
 import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSecuritySpec, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 
 export const RPC_PORT = 9100
@@ -215,6 +219,46 @@ async function runDocker(binary: string, args: readonly string[], opts: { timeou
 
 /** The default exec: the `docker` CLI on PATH. */
 export const spawnDocker: DockerExec = createDockerExec()
+
+/** `docker <args>` with its stdin and stdout open: a program in a container that waits for a word (MCH-1). */
+export interface DockerTalk {
+  say(line: string): void
+  /** The next line of its output, or null when it ended. */
+  hear(): Promise<string | null>
+  /** Its exit code and what it wrote to stderr. */
+  ended(): Promise<{ code: number; stderr: string }>
+  kill(): void
+}
+export type DockerTalker = (args: readonly string[]) => DockerTalk
+
+export const talkToDocker: DockerTalker = (args) => {
+  const proc = Bun.spawn(['docker', ...args], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+  const reader = proc.stdout.getReader()
+  const decoder = new TextDecoder()
+  const stderr = new Response(proc.stderr).text()
+  let rest = ''
+  return {
+    say(line) {
+      proc.stdin.write(`${line}\n`)
+      void proc.stdin.flush()
+    },
+    async hear() {
+      for (;;) {
+        const at = rest.indexOf('\n')
+        if (at >= 0) {
+          const line = rest.slice(0, at)
+          rest = rest.slice(at + 1)
+          return line
+        }
+        const { value, done } = await reader.read()
+        if (done) return null
+        rest += decoder.decode(value, { stream: true })
+      }
+    },
+    ended: async () => ({ code: await proc.exited, stderr: await stderr }),
+    kill: () => proc.kill('SIGKILL'),
+  }
+}
 
 export type DockerErrorKind = 'not_found' | 'conflict' | 'in_progress' | 'exists' | 'other'
 
@@ -390,6 +434,16 @@ export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): 
   return args
 }
 
+/** MCH-1: the label of a thread's volume that names the copy it lies on. */
+export const COPIED_FROM_LABEL = 'nexgile.copied-from'
+/** The folder of a copy's volume that holds the files. */
+export const COPY_FILES_FOLDER = 'files'
+
+function copyVolumeOf(copyRef: string): string {
+  checkCopyRef(copyRef)
+  return copyRef
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The workspace volume: an overlay with nosuid,nodev over three plain volumes (see the header).
 
@@ -423,7 +477,7 @@ function workspaceOfVolume(volumeRef: string): string | null {
  */
 export async function ensureWorkspaceVolume(
   exec: DockerExec,
-  o: { orgId: string; workspaceId: string; labels?: Record<string, string> },
+  o: { orgId: string; workspaceId: string; labels?: Record<string, string>; from?: { copyRef: string } },
 ): Promise<{ volumeRef: string }> {
   if (!ID.test(o.workspaceId)) throw new TypeError('docker provider: workspaceId is not an id')
   if (!ID.test(o.orgId)) throw new TypeError('docker provider: orgId is not an id')
@@ -437,15 +491,20 @@ export async function ensureWorkspaceVolume(
   const found = await options()
   refusePlain(found)
   if (found.kind === null) return { volumeRef: name }
-  const labels = ['--label', 'nexgile.managed=1', '--label', `nexgile.org=${o.orgId}`, '--label', `nexgile.workspace=${o.workspaceId}`, ...extra.flatMap(([k, v]) => ['--label', `${k}=${v}`])]
-  const layers = VOLUME_LAYERS.map((layer) => layerVolumeName(o.workspaceId, layer))
-  for (const [i, layer] of layers.entries()) await dockerCall(exec, ['volume', 'create', ...labels, '--label', `nexgile.volume-layer=${VOLUME_LAYERS[i]}`, layer])
+  const copied = o.from ? copyVolumeOf(o.from.copyRef) : null
+  const labels = ['--label', 'nexgile.managed=1', '--label', `nexgile.org=${o.orgId}`, '--label', `nexgile.workspace=${o.workspaceId}`, ...(copied ? ['--label', `${COPIED_FROM_LABEL}=${copied}`] : []), ...extra.flatMap(([k, v]) => ['--label', `${k}=${v}`])]
+  // MCH-1: a thread's volume lies on the workspace's copy, in place of an empty folder
+  if (copied && (await dockerCall(exec, ['volume', 'inspect', '--format', '{{.Name}}', copied], { ok: ['not_found'] })).kind === 'not_found') throw new VolumeCopyError('copy_missing', `docker: there is no copy ${copied}`)
+  const layers = VOLUME_LAYERS.map((layer) => (copied && layer === 'lower' ? copied : layerVolumeName(o.workspaceId, layer)))
+  for (const [i, layer] of layers.entries()) if (layer !== copied) await dockerCall(exec, ['volume', 'create', ...labels, '--label', `nexgile.volume-layer=${VOLUME_LAYERS[i]}`, layer])
   const paths = (await dockerCall(exec, ['volume', 'inspect', '--format', '{{.Mountpoint}}', ...layers])).stdout.trim().split('\n').map((l) => l.trim())
   if (paths.length !== layers.length || !paths.every((p) => LAYER_PATH.test(p))) {
     throw new DockerError('volume inspect', 0, 'other', `the daemon keeps volumes where overlayfs cannot name them (an absolute path without a comma, colon or space): ${paths.join(' ').slice(0, 200)}`)
   }
   const [lower, upper, work] = paths as [string, string, string]
-  await dockerCall(exec, ['volume', 'create', '--driver', 'local', '--opt', 'type=overlay', '--opt', 'device=overlay', '--opt', `o=lowerdir=${lower},upperdir=${upper},workdir=${work},${VOLUME_MOUNT_FLAGS.join(',')}`, ...labels, name])
+  // `redirect_dir`: a folder of the copy can be renamed; without it overlayfs refuses that, and `npm install` renames folders
+  const under = copied ? `lowerdir=${lower}/${COPY_FILES_FOLDER},redirect_dir=on` : `lowerdir=${lower}`
+  await dockerCall(exec, ['volume', 'create', '--driver', 'local', '--opt', 'type=overlay', '--opt', 'device=overlay', '--opt', `o=${under},upperdir=${upper},workdir=${work},${VOLUME_MOUNT_FLAGS.join(',')}`, ...labels, name])
   const made = await options()
   if (made.kind !== null) throw new DockerError('volume inspect', 1, 'not_found', `${name} was removed while it was made`)
   refusePlain(made)
@@ -549,6 +608,8 @@ export interface DockerRunnerProviderOptions {
    * `providerFor` always passes. Default `{ profile: 'none' }`, which only the stub image works under (tests).
    */
   security?: RunnerSecuritySpec
+  /** RUNNER_IMAGE: the image in which volumes are copied for threads (MCH-1). Without it the provider makes no copies. */
+  copyImage?: string
   logger?: Logger
   exec?: DockerExec
   /** Default `process.platform`. */
@@ -561,6 +622,7 @@ export class DockerRunnerProvider implements RunnerProvider {
   /** Its runners (the stub, RUN-02's image) register with PLT-15's control channel. */
   readonly registers = true
   readonly runnerSecurity: RunnerSecuritySpec
+  readonly copies?: VolumeCopies
   private readonly exec: DockerExec
   private readonly hostPlatform: NodeJS.Platform
   private network: Promise<void> | null = null
@@ -581,6 +643,10 @@ export class DockerRunnerProvider implements RunnerProvider {
     if (this.runnerSecurity.profile === 'runner') checkSecurityArgs(this.runnerSecurity.dockerArgs)
     this.exec = o.exec ?? spawnDocker
     this.hostPlatform = o.hostPlatform ?? process.platform
+    if (o.copyImage) {
+      if (!IMAGE.test(o.copyImage)) throw new TypeError('docker provider: copyImage is not an image reference')
+      this.copies = new DockerVolumeCopies({ exec: this.exec, image: o.copyImage })
+    }
   }
 
   reachableFromRunner(url: string): string {
@@ -662,13 +728,13 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
     checkSpec(spec)
-    return ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId })
+    return ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: spec.volume.from }) })
   }
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
     checkSpec(spec)
     // First: Docker would make a missing volume plain, and a plain one is never mounted (wake comes here too).
-    await ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId })
+    await ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: spec.volume.from }) })
     const name = containerName(spec.runnerInstanceId)
     let network = this.o.network
     let extraEnv: Record<string, string> = {}

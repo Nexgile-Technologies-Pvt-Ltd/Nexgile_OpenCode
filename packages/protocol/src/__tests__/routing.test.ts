@@ -230,6 +230,18 @@ describe('the channels of the history of lines (DBR-3.2) and of what was merged 
   })
 })
 
+describe('the channels that hold a workspace for the copy of its volume (MCH-1)', () => {
+  test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
+    const { HOLD, RELEASE } = RPC_CHANNELS.machine
+    expect([HOLD, RELEASE]).toEqual(['machine:hold', 'machine:release'])
+    for (const channel of [HOLD, RELEASE]) {
+      expect(isRemoteEligible(channel)).toBe(true)
+      expect(isLocalOnly(channel)).toBe(false)
+      expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+    }
+  })
+})
+
 describe('work item thread channel (HND-02)', () => {
   // platform-api's handoff service starts a work item's thread on the workspace's runner through PLT-15's callRunner;
   // in the threads group, it is remote-eligible like the rest

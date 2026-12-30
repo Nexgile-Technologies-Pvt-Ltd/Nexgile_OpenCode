@@ -41,6 +41,8 @@ export interface RunnerConfig {
   runnerId: string
   /** Earlier runners of this workspace that platform-api knows to have ended (`NEXGILE_RUNNER_ENDED_IDS`, #591). */
   endedRunnerIds: string[]
+  /** MCH-1: this is a thread's machine, and its volume a copy of that workspace's (`NEXGILE_RUNNER_COPY_OF`). */
+  copyOf: string | null
   /** platform-api's base URL for the internal calls; undefined in dev mode without one. */
   platformUrl?: string
   /** PLT-15's single-use bootstrap token file; set whenever `platformUrl` is. */
@@ -245,6 +247,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   let workspaceId = 'dev'
   let runnerId = 'dev-runner'
   let endedRunnerIds: string[] = []
+  let copyOf: string | null = null
   let platformUrl: string | undefined
   let tokenIssuer: string | undefined
   let jwksUrl: string | undefined
@@ -261,6 +264,10 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     const ended = (get('NEXGILE_RUNNER_ENDED_IDS') ?? '').split(',').map(id => id.trim().toLowerCase()).filter(Boolean)
     if (ended.some(id => !uuid.safeParse(id).success)) problems.push('NEXGILE_RUNNER_ENDED_IDS must be runner instance ids (uuid), separated by commas')
     else endedRunnerIds = ended.filter(id => id !== runnerId)
+    const of = get('NEXGILE_RUNNER_COPY_OF')?.toLowerCase()
+    if (of && !uuid.safeParse(of).success) problems.push('NEXGILE_RUNNER_COPY_OF must be a workspace id (uuid)')
+    else if (of && of === workspaceId) problems.push('NEXGILE_RUNNER_COPY_OF must be another workspace than NEXGILE_WORKSPACE_ID')
+    else copyOf = of || null
     platformUrl = url('NEXGILE_PLATFORM_URL', true)
     tokenIssuer = get('NEXGILE_RUNNER_TOKEN_ISSUER')
     if (!tokenIssuer) problems.push('NEXGILE_RUNNER_TOKEN_ISSUER is required in platform mode')
@@ -405,6 +412,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     workspaceId,
     runnerId,
     endedRunnerIds,
+    copyOf,
     ...(platformUrl ? { platformUrl } : {}),
     ...(credentialFile ? { credentialFile } : {}),
     ...(tokenIssuer ? { tokenIssuer } : {}),

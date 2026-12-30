@@ -380,6 +380,8 @@ const EXPECTED_CHANNELS: string[] = [
   'lsp:didSave',
   'lsp:getState',
   'lsp:status',
+  'machine:hold',
+  'machine:release',
   'managedSettings:changed',
   'managedSettings:get',
   'managedSettings:refresh',

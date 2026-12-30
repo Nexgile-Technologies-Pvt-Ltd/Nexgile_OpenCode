@@ -100,6 +100,11 @@ export const PLATFORM_SERVICES = {
    * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.
    */
   skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
+  /**
+   * Machines of threads (MCH-1): the workspace stands still for the moment in which its volume is copied (`machine:hold`)
+   * and goes on (`machine:release`). Nothing is pushed back.
+   */
+  'thread-machines': { channels: ['machine:hold', 'machine:release'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

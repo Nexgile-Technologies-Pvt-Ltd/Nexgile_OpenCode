@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-959 channels.
+961 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 749 | 0 |
+| Served by runner | 751 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1380,6 +1380,17 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `codeHistory:lines` | Served by runner | platform services only | DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api's specs-agent service (runner only). |
 | `codeHistory:merged` | Served by runner | platform services only | PAS-1: what was merged into the default branch of a repository, the newest first and some at a time, with its texts and the paths of its files, from platform-api's specs-agent service (runner only). |
+
+### machine
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `machine:hold` | Served by runner | platform services only | MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api's thread-machines service (runner only). |
+| `machine:release` | Served by runner | platform services only | MCH-1: lets the programs of the workspace go on, from platform-api's thread-machines service (runner only). |
 
 ### workbench
 

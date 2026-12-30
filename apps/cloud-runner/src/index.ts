@@ -77,6 +77,7 @@ import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
+import { VolumeHold } from './volume-hold.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
 import { claimVolume, EXIT_TEMPFAIL, scaledVolumeTimings, VolumeClaimError, type VolumeClaim } from './volume.ts'
 
@@ -223,6 +224,7 @@ if (cfg.claimVolume) {
       workspaceId: cfg.workspaceId,
       runnerId: cfg.runnerId,
       endedRunnerIds: cfg.endedRunnerIds,
+      ...(cfg.copyOf ? { copyOf: cfg.copyOf } : {}),
       timings: scaledVolumeTimings(cfg.timeScale),
       onLeaseLost: holder => fail(`volume lease taken over by runner ${holder ?? 'unknown'}; stopping so two runners never write one volume`, EXIT_TEMPFAIL),
     })
@@ -1019,7 +1021,9 @@ const scheduleWatch = new ScheduleWatch({
 })
 
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
-const guard = createRunnerGuard(cfg.testHandlers)
+// MCH-1: the workspace stands still for the moment in which its volume is copied for a thread
+const volumeHold = new VolumeHold({ dataDir: cfg.dataDir, workspaceRoot: cfg.workspaceRoot, ownsContainer: cfg.mode === 'platform' })
+const guard = createRunnerGuard(cfg.testHandlers, ctx => volumeHold.waitsFor(ctx))
 
 // RUN-06: the agent's browser, headless Chromium behind the browser proxy (browser.ts). Chromium starts
 // on the first browser call, not here. Each chat's browser uses the main profile of the member who
@@ -1386,6 +1390,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
     codeHistory,
     webReader,
+    volumeHold,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -1487,6 +1492,7 @@ const shutdown = createShutdown({
   limitMs: cfg.shutdownMs,
   announce: line => console.log(line),
   beginStopping: () => {
+    volumeHold.close()
     runnerState.stopping = true
     void health.refresh()
   },

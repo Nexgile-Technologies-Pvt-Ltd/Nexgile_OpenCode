@@ -243,6 +243,14 @@ describe('every value is checked and never printed', () => {
     expect(problems(platform({ NEXGILE_RUNNER_ENDED_IDS: 'runner-1' }))).toEqual(['NEXGILE_RUNNER_ENDED_IDS must be runner instance ids (uuid), separated by commas'])
   })
 
+  it('reads the workspace of which the volume is a copy (MCH-1): another one, or none', () => {
+    const of = '01970000-0000-7000-8000-0000000000c1'
+    expect(readRunnerConfig(platform()).copyOf).toBeNull()
+    expect(readRunnerConfig(platform({ NEXGILE_RUNNER_COPY_OF: of.toUpperCase() })).copyOf).toBe(of)
+    expect(problems(platform({ NEXGILE_RUNNER_COPY_OF: 'workspace-1' }))).toEqual(['NEXGILE_RUNNER_COPY_OF must be a workspace id (uuid)'])
+    expect(problems(platform({ NEXGILE_RUNNER_COPY_OF: platform().NEXGILE_WORKSPACE_ID }))).toEqual(['NEXGILE_RUNNER_COPY_OF must be another workspace than NEXGILE_WORKSPACE_ID'])
+  })
+
   it('reads the turn time limit (OPS-13): 1 to 1,440 minutes', () => {
     expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1' })).maxTurnMinutes).toBe(1)
     expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1440' })).maxTurnMinutes).toBe(1440)

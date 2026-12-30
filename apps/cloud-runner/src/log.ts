@@ -39,6 +39,8 @@ export type RunnerLogEvent =
   | 'runner.register'
   | 'runner.heartbeat'
   | 'volume.claim'
+  | 'volume.copy'
+  | 'volume.hold'
   | 'volume.lease_wait'
   | 'data_key.fetch'
   | 'credentials.reencrypted'

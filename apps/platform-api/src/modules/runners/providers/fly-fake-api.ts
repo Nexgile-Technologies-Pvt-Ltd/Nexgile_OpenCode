@@ -8,6 +8,7 @@
  * - a Machine whose host Fly.io could not ask is answered all the same (200): `host_status` `unreachable`, no `config`,
  *   no events, the state Fly.io last knew, and `incomplete_config` with what Fly.io keeps itself (`unreachable()`);
  * - `exec` answers 412 on a Machine that is not started; a missing Machine is 404 `machine not found`;
+ * - a volume with `source_volume_id` is a fork: the source's size, no `size_gb`, `hydrating` for a while; a volume grows and never shrinks;
  * - two volumes may share a name; a volume is attached to the one Machine that mounts it;
  * - a Machine's private address is fixed when it is made.
  *
@@ -15,7 +16,7 @@
  * as it is started. And it is stricter than Fly.io where the binding must never go: an update of a started Machine
  * is refused, as is a start while a Machine is `replacing`.
  *
- * With `health: true` a Machine's address is a loopback one (127.77.x.y) and a started runner answers `GET /health`
+ * With `health: true` a Machine's address is a loopback one (127.77.x.y, and the next number for each further fake) and a started runner answers `GET /health`
  * on its health port there, as a runner does on 6PN: PLT-07's provider contract asks it. Loopback addresses beyond
  * 127.0.0.1 exist on Linux and Windows, not on macOS.
  *
@@ -90,6 +91,8 @@ function answer(status: number, body: unknown): Response {
   return new Response(body === undefined ? '' : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
+let withHealth = 0
+
 export class FakeFlyApi {
   readonly url = 'https://fly-api.stub.invalid'
   readonly calls: FakeCall[] = []
@@ -101,17 +104,23 @@ export class FakeFlyApi {
   readonly authorizations = new Map<string, Set<string>>()
   /** How many reads answer `replacing` after an update (Fly.io: a few seconds). */
   settleReads = 0
+  /** How many reads a fork of a volume answers `hydrating` before `created` (Fly.io moves the data in the background). */
+  forkReads = 0
+  private readonly hydrating = new Map<string, number>()
   private readonly dir = mkdtempSync(join(tmpdir(), 'fly-fake-api-'))
   private readonly tokens = new Map<string, string>()
   private readonly failures: Array<{ method: string; path: RegExp; status: number; body: unknown; times: number }> = []
   private readonly servers = new Map<string, ReturnType<typeof Bun.serve>>()
   private serial = 0
+  /** Two fakes of one test file serve health at the same time, each on addresses of its own. */
+  private readonly net: number
   private clock = Date.parse('2026-12-17T22:00:00Z')
 
   constructor(
     readonly apps: readonly string[],
     private readonly o: { health?: boolean } = {},
   ) {
+    this.net = 77 + (o.health ? withHealth++ % 100 : 0)
     for (const app of apps) this.setToken(app, `FlyV1 fm2_${app}_${'t'.repeat(48)}`)
   }
 
@@ -188,7 +197,7 @@ export class FakeFlyApi {
   private address(app: string): string {
     if (this.o.health) {
       const n = ++this.serial
-      return `127.77.${(n >> 8) & 255}.${n & 255}`
+      return `127.${this.net}.${(n >> 8) & 255}.${n & 255}`
     }
     return `fdaa:0:${(this.apps.indexOf(app) + 1).toString(16)}:a7b:${(++this.serial).toString(16)}:0:0:2`
   }
@@ -215,8 +224,19 @@ export class FakeFlyApi {
     return { ...structuredClone(rest), host_status: 'ok' }
   }
 
+  private volumeId(): string {
+    return `vol_${(++this.serial).toString(36).padStart(8, '0')}`
+  }
+
   private volumeView(v: FakeVolume): Record<string, unknown> {
     const { app: _app, files: _files, ...rest } = v
+    const left = this.hydrating.get(v.id)
+    if (left !== undefined) {
+      if (left <= 1) {
+        this.hydrating.delete(v.id)
+        v.state = 'created'
+      } else this.hydrating.set(v.id, left - 1)
+    }
     return { ...rest }
   }
 
@@ -259,10 +279,30 @@ export class FakeFlyApi {
       if (method === 'GET') return answer(200, [...this.volumes.values()].filter((v) => v.app === app).map((v) => this.volumeView(v)))
       if (method === 'POST') {
         if (typeof body?.name !== 'string' || !/^[a-z0-9_]{1,30}$/.test(body.name)) return answer(400, { error: 'invalid volume name' })
-        const v: FakeVolume = { app, id: `vol_${(++this.serial).toString(36).padStart(8, '0')}`, name: body.name, state: 'created', size_gb: body.size_gb, region: body.region, encrypted: body.encrypted !== false, attached_machine_id: null, created_at: new Date(this.tick()).toISOString(), files: new Map() }
+        if (body.source_volume_id !== undefined) {
+          // A fork has the size and the encryption of its source; a request that names a size as well is refused
+          const source = this.volumes.get(body.source_volume_id)
+          if (!source || source.app !== app) return answer(404, { error: 'source volume not found' })
+          if (body.size_gb !== undefined || body.snapshot_id !== undefined) return answer(400, { error: 'size_gb and snapshot_id cannot be set with source_volume_id' })
+          if (source.state !== 'created') return answer(412, { error: `failed_precondition: source volume is ${source.state}` })
+          const fork: FakeVolume = { ...source, id: this.volumeId(), name: body.name, state: this.forkReads > 0 ? 'hydrating' : 'created', region: body.region ?? source.region, attached_machine_id: null, created_at: new Date(this.tick()).toISOString(), files: new Map(source.files) }
+          if (this.forkReads > 0) this.hydrating.set(fork.id, this.forkReads)
+          this.volumes.set(fork.id, fork)
+          return answer(201, this.volumeView(fork))
+        }
+        if (!Number.isInteger(body.size_gb)) return answer(400, { error: 'size_gb is required' })
+        const v: FakeVolume = { app, id: this.volumeId(), name: body.name, state: 'created', size_gb: body.size_gb, region: body.region, encrypted: body.encrypted !== false, attached_machine_id: null, created_at: new Date(this.tick()).toISOString(), files: new Map() }
         this.volumes.set(v.id, v)
         return answer(201, this.volumeView(v))
       }
+    }
+    const extended = /^\/volumes\/([^/]+)\/extend$/.exec(rest)
+    if (extended && method === 'PUT') {
+      const v = this.volumes.get(extended[1] as string)
+      if (!v || v.app !== app) return answer(404, { error: 'volume not found' })
+      if (!Number.isInteger(body?.size_gb) || body.size_gb < v.size_gb) return answer(422, { error: 'a volume can only be extended' })
+      v.size_gb = body.size_gb
+      return answer(200, { needs_restart: v.attached_machine_id !== null, volume: this.volumeView(v) })
     }
     const volume = /^\/volumes\/([^/]+)$/.exec(rest)
     if (volume && method === 'DELETE') {

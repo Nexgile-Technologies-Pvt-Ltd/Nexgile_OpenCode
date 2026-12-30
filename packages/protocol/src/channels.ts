@@ -970,6 +970,16 @@ export const RPC_CHANNELS = {
     // (workspaceId, MergedWorkRequest) → MergedWorkAnswer
     MERGED: 'codeHistory:merged',
   },
+  /**
+   * The workspace's machine stands still while its volume is copied for a thread (MCH-1: protocol/machine.ts), answered only
+   * by a cloud runner and called only by platform-api's thread-machines service.
+   */
+  machine: {
+    // (MachineHoldRequest) → MachineHoldAnswer
+    HOLD: 'machine:hold',
+    // ({ id }) → MachineReleaseAnswer
+    RELEASE: 'machine:release',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',

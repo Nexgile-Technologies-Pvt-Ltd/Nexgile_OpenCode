@@ -176,6 +176,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_WORKSPACE_ID` | (required in `platform`) | Cloud workspace id (uuid); the token audience must be `nexgile-runner:<id>` |
 | `NEXGILE_RUNNER_ID` | (required in `platform`) | This runner instance (uuid, `register`'s `runnerInstanceId`); every client token's `rid` must equal it |
 | `NEXGILE_RUNNER_ENDED_IDS` | (none) | Earlier runner instances of the workspace whose process platform-api saw end (uuids, comma-separated; #591). Their volume lease does not hold ("The volume" below) |
+| `NEXGILE_RUNNER_COPY_OF` | (none) | The workspace whose volume this one is a copy of (uuid), for the machine of a thread (MCH-1). The runner cleans such a volume and makes it its own ("The volume of a thread" below) |
 | `NEXGILE_PLATFORM_URL` | (required in `platform`) | Base URL of platform-api for the internal calls |
 | `NEXGILE_RUNNER_CREDENTIAL_FILE` | `/run/nexgile/runner-credential` | File with PLT-15's single-use bootstrap token (`nrb_...`): read once, then deleted when the mount allows it. PLT-07's Docker provider mounts it read-only at `/run/nexgile-bootstrap/runner-credential` and sets this variable |
 | `NEXGILE_RUNNER_TOKEN_ISSUER` | (required in `platform`) | Expected `iss` of client tokens |
@@ -347,6 +348,31 @@ Before anything is written to it (step 4 of the start, `src/volume.ts`):
   PID it names, since each container numbers its PIDs from 1. The engine overwrites a lock whose live PID started after
   the lock was written (Linux, from `/proc`; `packages/server-core/src/bootstrap/lock-identity.ts` `startedAfterLock`),
   so such a start no longer stops with `Another server instance is already running`.
+
+### The volume of a thread (MCH-1)
+
+The machine of a thread starts on a copy of its workspace's volume. platform-api names that workspace in
+`NEXGILE_RUNNER_COPY_OF`, and the first start makes the copy its own (`src/volume-copy.ts`) before anything else reads it:
+
+- The identity file still names the workspace. The lease beside it is that of the workspace's runner, which writes another
+  volume, so it does not hold here.
+- Everything goes that is not on the list of what a thread gets (`THREAD_COPY_KEEPS` in
+  `packages/platform-client/src/internal/thread-copy.ts`): the checkouts with the packages in them, and the folders of the
+  home folder in which programs and caches live. So `/data/config` with the chats, the other threads, their worktrees and
+  `credentials.enc` goes, as do `~/.ssh`, `~/.config`, the shell's history and the files in which package managers keep a
+  sign-in.
+- In each repository go the records and branches of the other threads' worktrees, and every credential in a remote's
+  address or in Git's settings. A rebase that somebody had begun in the checkout stays as it is.
+- The identity of this machine is written last. A start that was cut off cleans again, and
+  `/data/.nexgile-copy.json` says meanwhile that a lease beside it is one of this machine's own runners.
+- An empty volume is refused: exit 78, `no_copy`. A thread never starts without its code.
+
+**The workspace stands still for a moment** while its volume is copied (`src/volume-hold.ts`). `machine:hold` stops every
+program of the container beside the runner itself (SIGSTOP), after which no Git command and no database is in the middle of a
+write, and `machine:release` lets them go on. Both take calls of platform-api's `thread-machines` service only. A hold ends by
+itself after the time that the request names, at most 15 seconds, and says so afterwards: platform-api throws that copy away.
+Meanwhile the runner answers heartbeats and health checks, and what a person asks for waits until the end. The log line
+`volume.hold` names how long it took.
 
 **What a copied volume reveals.** Everything but the provider keys: chats, files, settings and shell history are in the
 clear on the volume (encryption at rest is the provider's disk encryption, OPS-02), while `credentials.enc` needs the
@@ -2102,8 +2128,9 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `runner.uv_cache`, `runner.tool_folder` (a tool folder of the home folder could not be made), `runner.override_unused`, `runner.trash`, `runner.engine_workspace`, `runner.process_limits`,
 `runner.sandbox_bridge`, `runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
 `refreshed`, `refresh_failed`), `runner.heartbeat`, `volume.claim` (`first_start`, `ok`, `other_workspace`, `no_identity`,
-`unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,
-`seconds`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
+`no_copy`, `unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,
+`seconds`), `volume.copy` (`removed`, `branches`, `settings`, `ms`: a thread's machine made a copy its own), `volume.hold`
+(`released` or `expired`, `heldMs`, `stopped`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
 `credentials.reencrypted` (`from`, `to`), `credentials.locked` (`reason`), `secrets.fetch`, `secrets.name_skipped` and
 `secrets.env_too_large`; `rpc.url_refused` (`reason`: `scheme`, `local_name`, `direct_host`, `private_address`,
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,

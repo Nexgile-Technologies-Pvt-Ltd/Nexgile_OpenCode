@@ -22,7 +22,7 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
-import { createChannelGuard, type ChannelGuard, type ChannelTable } from './channel-guard.ts'
+import { createChannelGuard, type ChannelGuard, type ChannelGuardOptions, type ChannelTable } from './channel-guard.ts'
 import { logEvent } from './log.ts'
 import { redactText } from './telemetry/redact.ts'
 import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
@@ -38,6 +38,7 @@ import { registerRunnerBrowserSettingsHandlers, type BrowserSettingsOverrideOpti
 import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } from './browser-workflows.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 import { registerTestAccountsFileHandler } from './test-accounts-file.ts'
+import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
 import type { SourceSignInRecordRequest } from '@nexgile/platform-client/internal'
@@ -47,8 +48,8 @@ export function runnerChannelTable(testHandlers: boolean): ChannelTable {
   return testHandlers ? { ...CLOUD_CHANNELS, ...TEST_CHANNEL_ENTRIES } : CLOUD_CHANNELS
 }
 
-export function createRunnerGuard(testHandlers: boolean): ChannelGuard {
-  return createChannelGuard(runnerChannelTable(testHandlers))
+export function createRunnerGuard(testHandlers: boolean, waitsFor?: ChannelGuardOptions['waitsFor']): ChannelGuard {
+  return createChannelGuard(runnerChannelTable(testHandlers), waitsFor ? { waitsFor } : {})
 }
 
 type ServerHandlerContext = Parameters<typeof registerCoreRpcHandlers>[2]
@@ -89,6 +90,8 @@ export interface RunnerHandlerOptions {
    * one (any other workspace, or no gateway) every `specs:agentWebOpen` answers `failed` / `no_browser`.
    */
   webReader?: SpecAgentWebReader | null
+  /** MCH-1: lets the workspace stand still while its volume is copied for a thread; without one the copy is refused. */
+  volumeHold?: VolumeHold | null
   /** RUN-18: the browser's Chromium version for Settings > Browser's "check browser", without starting it. */
   chromiumVersion?: () => string | null
   /** RUN-18: where the test account and project file events go, and the checkouts their paths are read against. */
@@ -164,6 +167,8 @@ export function registerRunnerHandlers(
   // #793: specs:testAccountsFile (platform-api's specs-agent service only), the test agent's .nexgile/browser.json for
   // the project's Test accounts settings, read against the same checkouts as Settings > Browser
   registerTestAccountsFileHandler(guarded, options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {})
+  // MCH-1: machine:hold and machine:release (platform-api's thread-machines service only)
+  registerMachineHandlers(guarded, options.volumeHold ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')
