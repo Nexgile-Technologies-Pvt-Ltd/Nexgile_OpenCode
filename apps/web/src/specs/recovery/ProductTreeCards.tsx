@@ -4,6 +4,7 @@
  */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { BookOpen, Circle, CircleCheck, CodeXml, FileText, LoaderCircle, Mic, Plus, SquareCheckBig, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { MODEL_WORDS, type ProjectModelWords, type RecoveryTree, type RecoveryTreeRead } from '@nexgile/platform-client'
 import type { ProductTreeEstimate } from '@nexgile/spec-model/product-tree'
@@ -31,6 +32,14 @@ export function Card({ title, children, className = '', ...data }: { title: Reac
   )
 }
 
+/** The name of a source with how many files it has. The guides of a repository have its id, beside the row of its code. */
+const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
+  const said = { name: r.name, count: r.files, number: formatNumber(r.files) }
+  if (r.kind === 'documents' && r.id !== null) return t('specs.recovery.tree.read.guides', said)
+  if (r.kind === 'tickets') return r.files > 0 ? t('specs.recovery.tree.read.withTickets', said) : r.name
+  return r.files > (r.kind === 'repository' ? 0 : 1) ? t('specs.recovery.tree.read.withFiles', said) : r.name
+}
+
 const iconOf = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig }[kind])
 
 export function WhatWasRead({ read, closed, addHref }: { read: readonly RecoveryTreeRead[]; /** Documents that the person may not open. */ closed: number; /** Null for who may add nothing. */ addHref: string | null }) {
@@ -41,7 +50,7 @@ export function WhatWasRead({ read, closed, addHref }: { read: readonly Recovery
     return (
       <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5" data-tree-read={r.kind}>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />
-        <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{r.files > 1 || (r.files === 1 && (r.kind === 'repository' || r.kind === 'tickets')) ? t(r.kind === 'tickets' ? 'specs.recovery.tree.read.withTickets' : 'specs.recovery.tree.read.withFiles', { name: r.name, count: r.files, number: formatNumber(r.files) }) : r.name}</span>
+        <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{sourceName(r, t)}</span>
         <span className="shrink-0 text-secondary">{much}</span>
         {why && <span className="w-full ps-6 text-info" data-tree-read-why={r.why ?? undefined}>{why}</span>}
       </li>

@@ -83,6 +83,11 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       // what somebody may not open is a number, never a name
       await put(page, { closed: 2, version: 2 })
       expect(await page.locator('[data-tree-read-closed]').textContent()).toBe('And 2 documents that you may not open. What differs from them is not shown to you.')
+      // the guides of a repository do not look like its code a second time
+      const from = { why: null, id: '01a2273d-97a2-7000-9e62-918f72541c99', name: 'acme/shop' }
+      await put(page, { read: [{ ...from, kind: 'repository', files: 1, read: 1 }, { ...from, kind: 'documents', files: 1, read: 1 }, { ...from, kind: 'documents', id: null, name: 'Wiki', files: 1, read: 1 }], version: 3 })
+      await page.locator('[data-tree-read]', { hasText: 'Wiki' }).waitFor()
+      expect(await page.locator('[data-tree-read]').allTextContents()).toEqual(['acme/shop, 1 fileAll read', 'Guides in acme/shop, 1 fileAll read', 'WikiAll read'])
     })
   }, 60_000)
 
