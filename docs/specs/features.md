@@ -209,6 +209,24 @@ knows the words of the form, `feature-rules.ts` reads the page.)
 - **In a work item** a whole requirement (`REQ-ORD-002`) is said with all its criteria, and its brief lists them below it. An item can also
   name one criterion.
 
+### Numbers come by themselves
+
+With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) nobody has to write a number.
+
+- **Insert requirement** (in the menu of the page, and with `/`) writes the parts of a requirement at the end of **Requirements**, in the language of
+  the page. Its title gets the number a few seconds after the first words. The same happens to a heading that somebody types, with
+  **Acceptance Criteria** below it.
+- A new criterion gets the next number that its requirement has never had. One that is taken out leaves a gap: `1`, `3`, `4`. A list of
+  bullets that begins below **Acceptance Criteria** becomes a numbered one.
+- A copy of a requirement gets a number of its own, on the same page and on the page of another feature. The first one keeps its number, with all that hangs on it.
+- A number that was given once is not given again, also after its requirement was deleted.
+- Nothing older than a day is numbered by itself: for the rules of an old page there is **Number the rules**. An approved page is left as it is.
+- In the history the number counts as the change of the person who wrote last. Ctrl+Z takes back what a person typed, and never a number alone.
+
+How it works: after each stored revision of a feature `apps/platform-api/src/specs/rule-numbers.ts` asks `numbersToGive`
+(`packages/spec-model/src/feature-numbers.ts`) what lacks a number. It takes the numbers from the project's counters and changes the live text,
+one change of a page at a time, so two people on two servers never get the same one.
+
 **In a file.** The text above is what an export writes and an import reads: the page's own Markdown, byte for byte
 ([In a repository](#in-a-repository)). A file from before has rules of one line and is imported as before.
 

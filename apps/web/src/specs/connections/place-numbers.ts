@@ -13,6 +13,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import { writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { editMapping } from '../editor/edit-mapping'
 import { beforeOf, topBlocks } from '../editor/top-blocks'
@@ -32,8 +33,8 @@ export interface PlaceNumber {
 
 interface NumbersMeta {
   numbers: readonly PlaceNumber[]
-  /** "Connections of 1.3". */
-  label(number: string): string
+  /** "Connections of 1.3", or "Connections of criterion 3 of MAT-001". */
+  label(number: string, anchor: string): string
   open(anchor: string): void
 }
 interface NumbersState extends NumbersMeta {
@@ -68,6 +69,13 @@ export function numbersOfPlaces(doc: ProseMirrorNode, places: readonly PlacedAnc
   })
 }
 
+/** What the button of a place is called: a criterion with a lasting number is told with its requirement, as `001.3` alone says too little to who hears it. */
+export function placeWords(number: string, anchor: string, t: (key: string, values: Record<string, unknown>) => string): string {
+  const of = parseStableCriterionId(writtenAnchorId(anchor).id)
+  if (!of) return t('specs.connections.number', { place: number })
+  return t('specs.connections.numberOfCriterion', { number: of.item, requirement: of.requirementId.replace(/^REQ-/, '') })
+}
+
 const SVG = 'http://www.w3.org/2000/svg'
 /** The picture of the button **Connections** (lucide's Waypoints), in a 24 by 24 box. */
 const circle = (x: number, y: number) => `M${x} ${y - 2.5}a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5`
@@ -80,7 +88,7 @@ export function numberElement(place: Pick<PlaceNumber, 'anchor' | 'number' | 'is
   button.contentEditable = 'false'
   button.className = 'spec-place-number'
   button.setAttribute('data-place-number', place.anchor)
-  const words = label(place.number)
+  const words = label(place.number, place.anchor)
   button.setAttribute('aria-label', words)
   button.title = words
   if (place.isWritten) {
@@ -112,7 +120,7 @@ function drawnOf(doc: Pick<ProseMirrorNode, 'content' | 'nodeAt'>, meta: Numbers
     const inItem = isItem(node)
     if (!node || !(inItem || node.isTextblock)) return []
     seen.add(place.anchor)
-    const key = `place-number:${place.anchor}:${place.isWritten}:${meta.label(place.number)}`
+    const key = `place-number:${place.anchor}:${place.isWritten}:${meta.label(place.number, place.anchor)}`
     return [
       Decoration.node(place.pos, place.pos + node.nodeSize, { class: inItem ? 'spec-numbered' : 'spec-numbered-line' }, { placeAnchor: place.anchor }),
       Decoration.widget(place.pos + 1, () => numberElement(place, meta), { side: -1, key, ignoreSelection: true, stopEvent: () => true, placeAnchor: place.anchor, placeNumber: place.number }),

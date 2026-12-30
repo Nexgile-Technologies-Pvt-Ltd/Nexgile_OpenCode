@@ -187,6 +187,8 @@ import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
 import { startExpertInterviews } from './specs/expert-interviews/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
+import { fullDepthOn } from './specs/full-depth.ts'
+import { startRuleNumbers } from './specs/rule-numbers.ts'
 import { featureUpdatesEnv, registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { apiLookEnv, registerApiCallerJobs } from './specs/api-callers/index.ts'
 import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
@@ -730,6 +732,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
     const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
     deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
+    // DPH-1: the requirements of a feature get their numbers by themselves, before its rules are read
+    const stopRuleNumbers = startRuleNumbers({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) && fullDepthOn(deps.flags, orgId) })
+    deps.lifecycle.onShutdown('specs.rule_numbers', async () => stopRuleNumbers())
     // IMP-3: each new revision of a feature document reads its rules again (where the rooms are)
     const stopFeatureRules = startFeatureRules({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('specs.feature_rules', async () => stopFeatureRules())

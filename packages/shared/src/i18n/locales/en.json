@@ -14709,6 +14709,7 @@
   "specs.connections.missing": "Could not be read just now: {{parts}}. The rest is shown.",
   "specs.connections.nothing": "Nothing is connected yet.",
   "specs.connections.number": "Connections of {{place}}",
+  "specs.connections.numberOfCriterion": "Connections of criterion {{number}} of {{requirement}}",
   "specs.connections.of.hint": "Press a requirement in the text to see only what is connected to it.",
   "specs.connections.of.label": "What the connections are of",
   "specs.connections.of.only": "Only {{place}}",

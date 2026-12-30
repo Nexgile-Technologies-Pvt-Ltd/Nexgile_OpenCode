@@ -278,11 +278,14 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   if (!seen) return null
   const doc: FeatureDocumentRow = { id: seen.id, projectId: seen.projectId, name: seen.name, title: seen.title }
   if (!seen.behind && !opts.force) return doc
-  const [locked] = await tx.named('specs.feature_rules.lock')<{ markdown: string; revision: string; behind: boolean }>`
-    select markdown, revision::text as revision, ${BEHIND(tx)} as behind
+  const [locked] = await tx.named('specs.feature_rules.lock')<{ markdown: string; revision: string; behind: boolean; createdAt: Date; isSameText: boolean }>`
+    select markdown, revision::text as revision, ${BEHIND(tx)} as behind, created_at as "createdAt", rules_revision is null or rules_revision = revision as "isSameText"
     from spec_documents d where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for no key update`
   if (!locked) return null
   if (!locked.behind && !opts.force) return doc
+
+  // a text that nobody read before, or that is read in a new way: its lines are as old as the page, as far as anybody knows
+  const since = locked.isSameText ? locked.createdAt : at
 
   const rows = await ruleRows(tx, documentId)
   const parsed = rulesWithValues(locked.markdown).map((r) => ({ ...r, text: clean(r.text, FEATURE_RULE_LIMITS.ruleChars), heading: r.heading ? clean(r.heading, 200) : null }))
@@ -393,7 +396,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   if (changed.length > 0) {
     await tx.named('specs.feature_rules.write')`
       insert into feature_rules (id, org_id, project_id, document_id, ref, text, section, heading, position, live_since, live_spec_id, gone_at, retired_at, retired_reason, retired_spec_id, replaced_by, text_key, kind, requirement_id, has_criteria, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${doc.projectId}, ${doc.id}, w.ref, w.text, w.section, w.heading, w.position, w.live_since, w.live_spec_id, w.gone_at, w.retired_at, w.retired_reason, w.retired_spec_id, w.replaced_by, w.text_key, w.kind, w.requirement_id, w.has_criteria, ${at}, ${at}
+      select w.id, ${tx.orgId}, ${doc.projectId}, ${doc.id}, w.ref, w.text, w.section, w.heading, w.position, w.live_since, w.live_spec_id, w.gone_at, w.retired_at, w.retired_reason, w.retired_spec_id, w.replaced_by, w.text_key, w.kind, w.requirement_id, w.has_criteria, ${since}, ${at}
       from jsonb_to_recordset(${changed}::jsonb) as w(id uuid, ref text, text text, section text, heading text, position integer, live_since timestamptz, live_spec_id uuid, gone_at timestamptz, retired_at timestamptz, retired_reason text, retired_spec_id uuid, replaced_by uuid, text_key text, kind text, requirement_id uuid, has_criteria boolean)
       on conflict (id) do update set ref = excluded.ref, text = excluded.text, section = excluded.section, heading = excluded.heading, position = excluded.position,
         live_since = excluded.live_since, live_spec_id = excluded.live_spec_id, gone_at = excluded.gone_at, retired_at = excluded.retired_at, retired_reason = excluded.retired_reason,

@@ -19,6 +19,7 @@ import { earsPatterns, type EarsPatternId } from '@nexgile/spec-model/ears'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
+import { flagsStore, type FlagsStore } from '../../shell/flags'
 import type { SpecDocumentContext } from '../editor/registries'
 import { revealRange } from '../editor/reveal'
 import { useWordHelp } from '../help/useWordHelp'
@@ -52,8 +53,8 @@ function setOpen(next: OpenMenu | null) {
 }
 
 /** Opens the dialog for the cursor of `editor` (the toolbar's, the selection menu's and `/`'s action). */
-export function openInsertEars(documentId: string, editor: Pick<Editor, 'state'>) {
-  setOpen({ documentId, place: criteriaPlaceAt(editor.state), language: languageOfDocument(editor.state.doc) })
+export function openInsertEars(documentId: string, editor: Pick<Editor, 'state'>, kind?: string) {
+  setOpen({ documentId, place: criteriaPlaceAt(editor.state), language: languageOfDocument(editor.state.doc, 'en', kind === 'feature' ? 'feature' : 'requirements') })
 }
 
 function useOpenMenu(documentId: string): OpenMenu | null {
@@ -68,25 +69,32 @@ function useOpenMenu(documentId: string): OpenMenu | null {
   return current?.documentId === documentId ? current : null
 }
 
-/** Whether the action shows: a requirements document someone is editing. A suggestion holds text, not a new item of a list. */
-export function insertEarsVisible(ctx: Pick<SpecDocumentContext, 'kind' | 'mode' | 'editor'>): boolean {
-  return ctx.kind === 'requirements' && ctx.mode === 'editing' && Boolean(ctx.editor?.isEditable)
+/**
+ * Whether the action shows: a requirements document someone is editing, or, with `specs.full_depth`, the page of a feature
+ * (DPH-1). A suggestion holds text, not a new item of a list.
+ */
+export function insertEarsVisible(ctx: Pick<SpecDocumentContext, 'kind' | 'mode' | 'editor' | 'orgId'>, store: Pick<FlagsStore, 'isSetOn'> = flagsStore): boolean {
+  const hasRequirements = ctx.kind === 'requirements' || (ctx.kind === 'feature' && store.isSetOn(ctx.orgId, 'specs.full_depth'))
+  return hasRequirements && ctx.mode === 'editing' && Boolean(ctx.editor?.isEditable)
 }
 
 export const insertEarsSlashKey = new PluginKey('specInsertEarsSlash')
 
-/** `/` typed in an empty line inside a requirement's acceptance criteria opens the dialog instead of writing `/`. */
-export function insertEarsSlashPlugin(documentId: string, onOpen: (place: CriteriaPlace, language: SpecLanguage) => void = (place, language) => setOpen({ documentId, place, language })): Plugin {
+/**
+ * `/` typed in an empty line inside a requirement's acceptance criteria opens the dialog instead of writing `/`; on the page
+ * of a feature while `isFeatureOn` says so.
+ */
+export function insertEarsSlashPlugin(documentId: string, onOpen: (place: CriteriaPlace, language: SpecLanguage) => void = (place, language) => setOpen({ documentId, place, language }), isFeatureOn?: () => boolean): Plugin {
   return new Plugin({
     key: insertEarsSlashKey,
     props: {
       handleTextInput(view, from, to, text) {
-        if (text !== '/' || from !== to || !view.editable || isSuggesting(view.state)) return false
+        if (text !== '/' || from !== to || !view.editable || isSuggesting(view.state) || isFeatureOn?.() === false) return false
         const $from = view.state.doc.resolve(from)
         if (!$from.parent.isTextblock || $from.parent.content.size !== 0) return false
         const place = criteriaPlaceAt(view.state, from)
         if (!place) return false
-        onOpen(place, languageOfDocument(view.state.doc))
+        onOpen(place, languageOfDocument(view.state.doc, 'en', isFeatureOn ? 'feature' : 'requirements'))
         return true
       },
     },

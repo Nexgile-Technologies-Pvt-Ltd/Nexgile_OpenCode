@@ -21,7 +21,7 @@ import { useSheet } from '../components/sheet-address'
 import { connectionsPlace, documentOfRef, refOfPlace } from './connections-address'
 import { openConnections } from './ConnectionsSheet'
 import { placeMarkKey, setPlaceMark } from './place-mark'
-import { hasPlaceNumbers, numbersOfPlaces, setPlaceNumbers, showsNumbers } from './place-numbers'
+import { hasPlaceNumbers, numbersOfPlaces, placeWords, setPlaceNumbers, showsNumbers } from './place-numbers'
 import { offerLinking, offerText, placeWasPressed } from './pressed-place'
 
 /** After the last change of the text the mark is put at its place again. */
@@ -132,7 +132,7 @@ export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
       if (editor.isDestroyed) return
       try {
         const numbers = numbersOfPlaces(editor.state.doc, placesIn(editor, kind))
-        if (!showsNumbers(editor.state, numbers)) editor.view.dispatch(setPlaceNumbers(editor.state.tr, { numbers, open, label: (place) => t('specs.connections.number', { place }) }))
+        if (!showsNumbers(editor.state, numbers)) editor.view.dispatch(setPlaceNumbers(editor.state.tr, { numbers, open, label: (number, anchor) => placeWords(number, anchor, t) }))
       } catch (error) {
         // a text that cannot be written as Markdown right now keeps the numbers it has
         reportEditorProblem(error, 'sources', documentId)

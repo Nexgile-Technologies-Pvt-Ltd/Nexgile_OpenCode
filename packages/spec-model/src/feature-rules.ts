@@ -165,11 +165,7 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
   /** The level of the heading **Not live** we are under, or null. */
   let notLive: number | null = null;
   let fence: string | null = null;
-  let start = 0;
-  if (/^\ufeff?---[ \t]*$/.test(lines[0] ?? '')) {
-    const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/.test(l));
-    if (end > 0) start = end + 1;
-  }
+  const start = afterFrontMatter(lines);
   const form = mayHaveRequirementForm(markdown) ? formOf(lines, start) : null;
   /** The requirement in full depth we are in, and its place in `out` (-1: over the limit). */
   let deep: { of: DeepRequirement; at: number; name: string } | null = null;
@@ -301,6 +297,29 @@ interface RequirementForm {
   requirements: ReadonlyMap<number, DeepRequirement>;
   /** What the lines below them are; a line that is not there is read as anywhere else. */
   parts: ReadonlyMap<number, 'story' | 'label' | 'criterion' | 'note'>;
+}
+
+/** A requirement in full depth as its page has it, also one that nobody filled in yet: its heading and what stands below it. */
+export interface RequirementBlock {
+  /** The line of its heading, and the line after all that belongs to it. */
+  line: number;
+  end: number;
+  ref: string | null;
+  title: string;
+}
+
+/** The first line after the front matter of a page. */
+function afterFrontMatter(lines: readonly string[]): number {
+  if (!/^\ufeff?---[ \t]*$/.test(lines[0] ?? '')) return 0;
+  const end = lines.findIndex((l, i) => i > 0 && /^---[ \t]*$/.test(l));
+  return end > 0 ? end + 1 : 0;
+}
+
+/** The requirements in full depth of a feature document, in its order. */
+export function requirementBlocksOf(markdown: string): RequirementBlock[] {
+  if (!mayHaveRequirementForm(markdown)) return [];
+  const lines = markdown.split(/\r?\n/);
+  return [...formOf(lines, afterFrontMatter(lines)).requirements].map(([line, { ref, title, end }]) => ({ line, end, ref, title })).sort((a, b) => a.line - b.line);
 }
 
 const indentOf = (line: string): number => /^\s*/.exec(line)![0].replace(/\t/g, '    ').length;

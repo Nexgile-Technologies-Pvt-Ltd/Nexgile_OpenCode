@@ -2,7 +2,7 @@
  * LNG-3: the language an agent writes a document in, and what keeps a document's own language when it answers with a
  * whole new text. Pure and browser-safe.
  */
-import { proseLanguage, writtenLanguage, type SpecLanguage } from './ears-languages.ts';
+import { EARS_LANGUAGES, plainWords, proseLanguage, SPEC_LANGUAGES, writtenLanguage, type SpecLanguage } from './ears-languages.ts';
 import { parseRequirementsMd } from './ears.ts';
 import { hasOwnText } from './starter-text.ts';
 
@@ -15,15 +15,31 @@ export interface LanguageDocument {
 const hasCriteria = (kind: string) => kind === 'requirements' || kind === 'bugfix';
 const FENCED = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm;
 
+/** The language of the headings that hold a feature's requirements and rules, or null: a new page has no other words yet. */
+function headingLanguage(markdown: string): SpecLanguage | null {
+  for (const [, heading] of markdown.replace(FENCED, '').matchAll(/^ {0,3}#{2,6}[ \t]+(.+?)[ \t#]*$/gm)) {
+    const words = plainWords(heading!);
+    const found = SPEC_LANGUAGES.find((language) => {
+      const { requirements, criteria, behaviourRules } = EARS_LANGUAGES[language].headings;
+      return new RegExp(`^(?:${requirements.read}|${criteria.read}|${behaviourRules.read})$`, 'iu').test(words);
+    });
+    if (found && found !== 'en') return found;
+  }
+  return null;
+}
+
 /**
  * The language `document` is written in: requirements and a bug report say it or show it (`documentLanguage`); any
- * other document shows it in text of its own (a starting text with nothing added does not count); else it follows its
+ * other document shows it in text of its own (a starting text with nothing added does not count), the page of a feature
+ * else in its headings; else it follows its
  * spec's requirements or bug report (among `others`), else the project's language.
  */
 export function writingLanguageOf(document: LanguageDocument, others: readonly LanguageDocument[], project: SpecLanguage): SpecLanguage {
   if (hasCriteria(document.kind)) return parseRequirementsMd(document.markdown, { language: project }).language ?? project;
   const own = hasOwnText(document.markdown) ? proseLanguage(document.markdown.replace(FENCED, '').replace(/`[^`\n]*`/g, '')) : null;
   if (own) return own;
+  const headings = document.kind === 'feature' ? headingLanguage(document.markdown) : null;
+  if (headings) return headings;
   const base = others.find((other) => hasCriteria(other.kind));
   return base ? writingLanguageOf(base, [], project) : project;
 }

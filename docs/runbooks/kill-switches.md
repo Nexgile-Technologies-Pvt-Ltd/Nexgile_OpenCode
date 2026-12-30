@@ -904,7 +904,8 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   product as one tree that a person changes and approves. Off, nobody changes or approves it (403 `feature_disabled`), and what the agent
   still answers to a change in words changes nothing; the tree can be read. A run that works goes on; [`specs.recovery_runs`](#specsrecovery_runs) pauses it.
 - **Requirements in full depth** on the page of a feature: agents may propose a feature whose requirements have a story and numbered criteria
-  ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)). Off, such a proposal is refused as before. A page that has
+  ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)), people insert one from the page's menu, and numbers come by themselves
+  (log line `specs.rule_numbers.given`). Off, such a proposal is refused as before, and nothing is inserted or numbered. A page that has
   the form is read as one with and without the switch, and keeps its numbers and what hangs on them.
 - **Each automation is offered** on the project's home at the moment when it would have helped
   ([../specs/automations.md](../specs/automations.md#offered-at-the-right-moment)); the question about the comparison of code and documents then
