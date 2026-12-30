@@ -325,7 +325,7 @@ export function TheAddress({ address }: { address: string }) {
   return (
     <div>
       <p className="mb-1 text-label font-medium">{t('addresses.address')}</p>
-      <CopyText text={address} name={t('addresses.address')} label={t('addresses.address.copy')} copied="addresses.address.copied" notCopied="keys.copied.not" />
+      <CopyText text={address} name={t('addresses.address')} label={t('addresses.address.copy')} copied="addresses.address.copied" notCopied="shell.copied.not" />
     </div>
   )
 }

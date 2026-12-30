@@ -1,9 +1,11 @@
 /** Below the table: the reports that go out by themselves, when each one is due, to whom it goes and what became of the last one. An administrator makes and changes them here. */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Changing } from '../../alerts/pages/AlertList.tsx'
+import { withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -15,9 +17,11 @@ import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import type { Asked, Column } from '../asked.ts'
 import { isReadable, lastIn, newDraft, type Planned, type PlannedOfArea, ruleOf, settingOf, titleIn, toIn, whatIn, whenIn, whoIn, whyIn } from '../planned.ts'
-import { PlannedForm } from './PlannedForm.tsx'
+import type { PlannedFormProps } from './PlannedForm.tsx'
 
 const EVERY_MS = 60_000
+/** Large, and most people never open it. */
+const FORM = { path: 'cost/planned', load: async () => (await withLateTexts(import('./PlannedForm.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'setting', 'severity', 'tries.why', 'usage')).PlannedForm }
 /** Of those whom the last one did not reach. The record of the area has them all. */
 const FIRST_PEOPLE = 5
 /** In place of a name: the form for a new one. */
@@ -101,8 +105,9 @@ function Changeable({ area, me, data, asked, columns, open, setOpen, refresh, to
       )}
       <Said className="px-4 text-label empty:hidden">{said !== null && <p className="mt-3 font-medium">{said}</p>}</Said>
       {open === NEW || (one && isReadable(ruleOf(one))) ? (
-        <PlannedForm
+        <OpenPage<PlannedFormProps>
           key={open}
+          page={FORM}
           area={area}
           all={data}
           one={one}

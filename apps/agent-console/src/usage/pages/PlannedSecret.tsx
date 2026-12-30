@@ -100,7 +100,8 @@ export function PlannedSecret({ area, changing, chosen, error, choose }: Planned
         refresh={changing.refresh}
         at={changing.at}
         hasArrived={({ reason }) => {
-          const setting = `secrets.${sent.current.name}`
+          // the name of a setting, and written so that it does not look like the beginning of a text (`scripts/size-budget.ts`)
+          const setting = ['secrets', sent.current.name].join('.')
           const isMine = (one: { by: { id: string }; reason: string } | null | undefined): boolean => one?.by.id === changing.me && one.reason === reason
           sent.current.waits = changing.proposals.some((one) => one.name === setting && isMine(one))
           return sent.current.waits || changing.settings.some((one) => one.name === setting && isMine(one.change))

@@ -42,7 +42,7 @@ const NONE: Wrong = new Map()
 const WAITS_MS = 90_000
 const NOBODY = 'none'
 
-interface PlannedFormProps {
+export interface PlannedFormProps {
   area: AreaOfMe
   all: PlannedOfArea
   /** Null: a new one. */

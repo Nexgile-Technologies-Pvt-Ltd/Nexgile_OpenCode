@@ -28,7 +28,7 @@ export function ServerList({ area, known, above }: { area: AreaOfMe; known: Show
   const mayAdd = known.data?.canSave === true && maySee({ needs: 'mcp_servers.save' }, area.roles)
   const nothing = t(all.length === 0 ? 'mcp.none' : 'mcp.nothing')
   return (
-    <Page title={t('mcp.servers')} above={above} known={known} actions={mayAdd && <LinkButton look="main" to={newServerPath(area.id)}>{t('mcp.add')}</LinkButton>}>
+    <Page title={t('connections.servers')} above={above} known={known} actions={mayAdd && <LinkButton look="main" to={newServerPath(area.id)}>{t('mcp.add')}</LinkButton>}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('mcp.what')}</p>
       <div className="max-w-6xl space-y-4">
         {known.data?.canSave === false && maySee({ needs: 'mcp_servers.save' }, area.roles) && <Notice>{t('mcp.onlyFile')}</Notice>}
@@ -43,7 +43,7 @@ export function ServerList({ area, known, above }: { area: AreaOfMe; known: Show
         {found.length === 0 ? (
           <Notice>{nothing}</Notice>
         ) : (
-          <section aria-label={t('mcp.servers')} className="min-w-0 rounded-lg border bg-paper">
+          <section aria-label={t('connections.servers')} className="min-w-0 rounded-lg border bg-paper">
             <div aria-hidden className={`hidden border-b border-subtle px-4 py-2 text-label text-secondary ${COLUMNS}`}>
               <span>{t('mcp.server')}</span>
               <span>{t('mcp.signIn')}</span>

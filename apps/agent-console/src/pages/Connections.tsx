@@ -31,8 +31,8 @@ const CATALOGUE = {
 }
 const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }
 const TOGETHER = { path: 'connections/together', load: async () => (await withLateTexts(import('../systems/pages/Together.tsx'), 'connect', 'connections', 'connections.actions', 'connections.together')).Together }
-const AGENTS = { path: 'connections/a2a', load: async () => (await import('../other-agents/pages/OtherAgents.tsx')).OtherAgents }
-const SERVERS = { path: 'connections/mcp', load: async () => (await import('../mcp/pages/Servers.tsx')).Servers }
+const AGENTS = { path: 'connections/a2a', load: async () => (await withLateTexts(import('../other-agents/pages/OtherAgents.tsx'), 'a2a', 'changes', 'connect', 'connections', 'connections.account', 'connections.actions', 'content.kind', 'mcp', 'setting')).OtherAgents }
+const SERVERS = { path: 'connections/mcp', load: async () => (await withLateTexts(import('../mcp/pages/Servers.tsx'), 'changes', 'connections', 'documents', 'mcp')).Servers }
 
 /** Each of them stands in the address before the name of a connection. `http` and `database` are from before all kinds had one page. */
 const ONE = ['all', 'http', 'database']
@@ -70,8 +70,8 @@ function Lists({ area, shown, list }: { area: string; shown: readonly List[]; li
   const tabs = {
     all: { to: connectionsPath(area), name: t('connect.list.all') },
     ready: { to: cataloguePath(area), name: t('connections.ready') },
-    agents: { to: agentsPath(area), name: t('a2a.agents') },
-    mcp: { to: serversPath(area), name: t('mcp.servers') },
+    agents: { to: agentsPath(area), name: t('connections.agents') },
+    mcp: { to: serversPath(area), name: t('connections.servers') },
   }
   return <Tabs label={t('connections.lists')} tabs={shown.map((one) => ({ ...tabs[one], isShown: one === list }))} />
 }
