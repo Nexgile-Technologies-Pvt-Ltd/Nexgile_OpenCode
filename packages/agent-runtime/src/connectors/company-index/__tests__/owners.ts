@@ -193,11 +193,13 @@ async function vertexAiSearch(owner: Owner, { name, parts, size, isNested }: Fil
 
 export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { 'vertex-ai-search': vertexAiSearch, qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
 
-export async function pgvector(url: string, { name, parts, size, element, isNested }: Fill): Filled {
+/** YugabyteDB makes an index over vectors, or over words, in its own way. */
+export async function pgvector(url: string, { name, parts, size, element, isNested }: Fill, isYugabyte = false): Filled {
+  const near = isYugabyte ? 'nonconcurrently on' : 'on'
   const client = new pg.Client({ connectionString: url })
   await client.connect()
   try {
-    const type = element === 'float16' ? 'halfvec' : 'vector'
+    const type = element === 'float16' && !isYugabyte ? 'halfvec' : 'vector'
     await client.query('create extension if not exists vector')
     await client.query(`drop table if exists ${name}`)
     await client.query(`create table ${name} (id uuid primary key, text text not null, ${isNested ? 'metadata jsonb not null' : 'title text, address text, groups text[] not null, label text, year integer, price double precision, changed timestamptz, open boolean, region text'}, vector ${type}(${size}))`)
@@ -205,8 +207,9 @@ export async function pgvector(url: string, { name, parts, size, element, isNest
       const rows = some.map((part) => ({ id: part.id, ...written(part, isNested), vector: `[${part.vector.join(',')}]` }))
       await client.query(`insert into ${name} select * from jsonb_populate_recordset(null::${name}, $1::jsonb)`, [JSON.stringify(rows)])
     }
-    if (size <= (element === 'float16' ? 4_000 : 2_000)) await client.query(`create index on ${name} using hnsw (vector ${type}_cosine_ops)`)
-    await client.query(`create index on ${name} using gin (to_tsvector('english', text))`)
+    if (size <= (isYugabyte ? 16_000 : element === 'float16' ? 4_000 : 2_000)) await client.query(`create index ${near} ${name} using ${isYugabyte ? 'ybhnsw' : 'hnsw'} (vector ${type}_cosine_ops)`)
+    await client.query(`create index ${near} ${name} using ${isYugabyte ? 'ybgin' : 'gin'} (to_tsvector('english', text))`)
+    if (isYugabyte && !isNested) await client.query(`create index ${near} ${name} using ybgin (groups)`)
     await client.query(`analyze ${name}`)
   } finally {
     await client.end()

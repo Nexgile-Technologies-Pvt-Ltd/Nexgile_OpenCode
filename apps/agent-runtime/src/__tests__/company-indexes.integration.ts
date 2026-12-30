@@ -4,6 +4,7 @@
  * Qdrant that answers as the real one does.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { STORE_NAMES } from '@nexgile/agent-runtime/connectors/company-index'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
 import { listSecrets } from '@nexgile/agent-runtime/store'
@@ -115,7 +116,7 @@ test('the page of a base says what can be connected, what each store asks for, a
   const base = await newBase()
   const said = await page(base)
   expect(said).toMatchObject({ status: 200, connection: `index-${base}`, now: null, whyNot: null, documents: 0, models: { area: 'made-up@1:384', connections: [] } })
-  expect(said.stores).toHaveLength(13)
+  expect(said.stores.map(({ store }: { store: string }) => store)).toEqual([...STORE_NAMES])
   const qdrant = said.stores.find((one: { store: string }) => one.store === 'qdrant')
   expect(qdrant).toMatchObject({ title: 'Qdrant' })
   expect(qdrant.signIn.map(({ way, parts }: { way: string; parts: Array<{ name: string }> }) => [way, parts.map(({ name }) => name)])).toContainEqual(['key', ['key']])

@@ -47,6 +47,7 @@ const RAG_REGIONS = [
 
 export const STORES = {
   pgvector: { title: 'PostgreSQL with pgvector', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
+  yugabytedb: { title: 'YugabyteDB', over: 'sql', ways: ['password', 'certificate'], example: 'documents-db.example.com' },
   'azure-ai-search': { title: 'Azure AI Search', over: 'http', ways: ['machine', 'key', 'oauth'], example: 'https://example.search.windows.net', audience: 'https://search.azure.com', isOnlyMadeUp: true },
   opensearch: { title: 'OpenSearch', over: 'http', ways: ['aws', 'password', 'none'], example: 'https://search.example.com:9200', signsAs: 'es' },
   elasticsearch: { title: 'Elasticsearch', over: 'http', ways: ['key', 'password', 'none'], example: 'https://search.example.com:9200' },
@@ -167,7 +168,7 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
   } else {
     if (url !== undefined) say(['url'], `${about.title} is a database: write "host" and "database" in place of an address.`)
     if (settings.host === undefined) say(['host'], `Write the machine, such as "${about.example}".`)
-    if (settings.database === undefined && (store === 'pgvector' || use === 'write')) say(['database'], 'Write the name of the database.')
+    if (settings.database === undefined && (about.over === 'sql' || use === 'write')) say(['database'], 'Write the name of the database.')
     if (settings.user === undefined && !(store === 'mongodb-atlas' && way === 'machine')) say(['user'], 'Write the name of the account.')
   }
   if (way === 'machine' && about.google) {

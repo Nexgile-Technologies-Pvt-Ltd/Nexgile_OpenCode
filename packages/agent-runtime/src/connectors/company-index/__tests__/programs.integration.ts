@@ -1,14 +1,17 @@
 /**
  * The stores themselves, each as a container on this machine (docs/agents/company-index.md, "Try it against the programs"). `NEXGILE_INDEX_PROGRAMS`
- * says where they are; what it does not name is left out. None of them is a service of a company: every key here is made up.
+ * says where they are; what it does not name is left out. None of them is a service of a company: every key here is made up. With
+ * `NEXGILE_INDEX_PARTS=100000` they get so many parts in place of the list of tests, which takes some minutes for each.
  */
 import { describe, expect, test } from 'bun:test'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
+import { manyParts } from './many.ts'
 import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
 import { mongodb, type Owner, OWNERS, pgvector } from './owners.ts'
 
 const PLACES = Object.fromEntries((process.env.NEXGILE_INDEX_PROGRAMS ?? '').split(/[\s,]+/).filter((one) => one !== '').map((one) => [one.slice(0, one.indexOf('=')), one.slice(one.indexOf('=') + 1)])) as Partial<Record<StoreName, string>>
+const PARTS = Number(process.env.NEXGILE_INDEX_PARTS ?? 0)
 
 const overHttp = (store: StoreName, settings: OpenedStore['settings'], secret: string | null, headers: Record<string, string>) => (): Promise<OpenedStore> => {
   const url = PLACES[store]!
@@ -48,6 +51,13 @@ const ABOUT: Array<Omit<AboutTests, 'what'>> = [
     },
   },
   {
+    store: 'yugabytedb',
+    async open() {
+      const { password, ...place } = inPlace(PLACES.yugabytedb!)
+      return { settings: { store: 'yugabytedb', sign_in: 'password', ...place, tls: 'off' }, secret: password, fill: (fill) => pgvector(PLACES.yugabytedb!, fill, true) }
+    },
+  },
+  {
     store: 'mongodb-atlas',
     async open() {
       const { password, database: _, ...place } = inPlace(PLACES['mongodb-atlas']!)
@@ -66,6 +76,10 @@ for (const about of PROGRAMS) {
   const { store } = about
   const url = PLACES[store]
   if (url === undefined) continue
+  if (PARTS > 0) {
+    manyParts(about, PARTS)
+    continue
+  }
   everyStore(about)
   if (!WAYS[store]) continue
   otherWay(store, 'the program', async () => {

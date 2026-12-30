@@ -65487,6 +65487,7 @@
                             "type": "string",
                             "enum": [
                               "pgvector",
+                              "yugabytedb",
                               "azure-ai-search",
                               "opensearch",
                               "elasticsearch",

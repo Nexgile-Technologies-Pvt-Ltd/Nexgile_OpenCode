@@ -14,6 +14,7 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 | `store` | Finds by | Signs in with | Writes |
 | --- | --- | --- | --- |
 | `pgvector`: PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) | Meaning and words | Password, certificate, managed identity | Yes |
+| `yugabytedb`: [YugabyteDB](https://docs.yugabyte.com/stable/additional-features/pg-extensions/extension-pgvector/) 2025.1 or later | Meaning and words | Password, certificate | Yes |
 | `azure-ai-search`: [Azure AI Search](https://learn.microsoft.com/azure/search/vector-search-how-to-query) | Meaning and words | Managed identity, key, OAuth | Yes |
 | `opensearch`: [OpenSearch](https://docs.opensearch.org/latest/) | Meaning and words | Signed requests of AWS, name and password | Yes |
 | `elasticsearch`: [Elasticsearch](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-knn-query) | Meaning and words | Key, name and password | Yes |
@@ -29,7 +30,7 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 
 Where a store only says which parts have a word, the Runtime orders them by the words that stand in them. What an index cannot do, its test says in a sentence, before anybody works with it.
 
-**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, YugabyteDB, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 ## Connect one on a page
 
@@ -101,6 +102,8 @@ areas:
 **A pooler in front of PostgreSQL**, such as PgBouncer, may give each transaction another connection: a search says all that it needs in its own transaction. With `pool_mode = statement` it does not work.
 
 **A large table in PostgreSQL** needs three indexes: over the vectors (`hnsw` or `ivfflat`), over the words (`gin (to_tsvector('english', content))`, in the language of the texts) and over the field with the rights (`gin`). Tried on 29 December 2026 with 10 million parts: the three that a person might see were found in 31 ms, and a question whose words stand in every part took 1.4 seconds. Without an index for words, a table of more than 20,000 parts is searched by meaning only. A word that stands in more than 20,000 parts is left out while the question has a rarer one. A table in partitions and a view can be searched, too. A view has no index of its own, so a large one is searched by meaning only.
+
+**YugabyteDB** is asked as PostgreSQL is, and these things are different. Its port is 5433 when the settings name none. The version 2024.2 has no index over vectors, so it is refused at the setup with the version that is needed. A vector has 32 bits for each number, and one with up to 16,000 of them has an index (`using ybhnsw`). A table of yours needs that index and, for words, one with `using ybgin (to_tsvector('english', content))`. An index with `ybgin` finds one word or one group at a time, so the Runtime asks for several of them one by one in the same question. For a condition that few parts fit, it finds these parts first and compares each one, which is exact.
 
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
 
@@ -305,6 +308,7 @@ Give the Runtime an account of its own that can do only this:
 | Store | To read | To write, beside that |
 | --- | --- | --- |
 | `pgvector` | `SELECT` on the table or the view | `CREATE` on one schema, best one of its own. The extension `vector` is there already |
+| `yugabytedb` | `SELECT` on the table or the view | `CREATE` on one schema, best one of its own. The extension `vector` is there already |
 | `azure-ai-search` | The roles [Search Index Data Reader and Reader](https://learn.microsoft.com/azure/search/search-security-rbac): the definition of the index says what its fields are. A query key is not enough for that | Search Service Contributor and Search Index Data Contributor |
 | `opensearch` | `read` and `indices:admin/mappings/get` on the index | `create_index`, `crud` and `indices:admin/delete` on `nexgile-*`, and `cluster_composite_ops` |
 | `elasticsearch` | [`read` and `view_index_metadata`](https://www.elastic.co/guide/en/elasticsearch/reference/current/security-privileges.html) on the index | `create_index`, `delete_index`, `write` and `maintenance` on `nexgile-*` |
@@ -326,11 +330,13 @@ With `use: read` the Runtime sends no request that could change something, and r
 The list of tests that every store passes runs against the programs, too. With Docker, one command starts each as a container, runs the list and removes the container again:
 
 ```sh
-bun run test:indexes                    # all eight, one after the other
-bun run test:indexes qdrant pgvector    # some of them
+bun run test:indexes                                # all of them, one after the other
+bun run test:indexes qdrant pgvector                # some of them
+bun run test:indexes yugabytedb@2025.1              # another version that its vendor still looks after
+bun run test:indexes yugabytedb --parts 100000      # so many parts: how long they take, and how much is found
 ```
 
-`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. The workflow `agent-indexes.yml` runs all of it each night. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
 
 A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
 
