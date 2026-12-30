@@ -3,7 +3,7 @@ name: design-writing-rules
 description: "How this project writes designs: the sections of design.md at each level, how a design traces to the requirements, and what it leaves to the tasks. Read it before writing or changing a design document or a system design document."
 category: design
 rules: [design.write]
-version: 3
+version: 4
 ---
 
 # Design writing rules
@@ -44,6 +44,76 @@ What the sections hold:
 - **Name the constraints that apply:** access rights, privacy (what is never logged or sent elsewhere), performance targets with numbers, accessibility, and compatibility with what is already released.
 - **Keep it easy to review.** Short paragraphs, lists and tables rather than long prose, and one clear design rather than a catalogue of possibilities.
 
+## Pages of the whole system
+
+A system design document of the scope overview, service or module describes the system as it is. Whoever starts tomorrow reads these pages first, a person or an agent: they say what runs, what each part answers for, and what must not be broken.
+
+What holds for all of them:
+
+- **Lines behind every statement about the code**, as `#[[file:<repository>//<path>#L10-L20]]`, right behind the statement. The lines hold what the sentence says.
+- **What was concluded says so:** a sentence that the code does not show directly begins with "Concluded:" and says from what.
+- **A decision has its reason and the place where it is said:** a commit, a ticket, a document, a remark. Where nothing says it, write "reason not known", and ask. A reason that only sounds right is worse than none.
+- **A feature is linked, not repeated.** Amounts, deadlines, messages and what a person sees stand on the page of the feature.
+- **Settings by their names, never a value.**
+- **What nobody knows has a section of its own**, with who may know it.
+
+### A part that runs
+
+A service, an application or a job (scope service). It says what the part is responsible for and what it leaves to which other part; what it offers and to whom (routes, events, messages); the data that only it writes; for each thing it uses, what happens here while that is away; its settings; how it is started, tested and deployed; what looks wrong and is there on purpose; the decisions; and what is not known.
+
+A good page is short and exact. In part:
+
+```markdown
+## Responsibility
+
+Library Loans lends books and takes them back. It does not know who may borrow: Members decides that, and this part asks for each loan #[[file:acme/library//loans/src/lend.ts#L18-L31]].
+
+## Interfaces
+
+| What | Who uses it | Where |
+| --- | --- | --- |
+| `POST /loans` | Web app, desk app | #[[file:acme/library//loans/src/routes.ts#L12-L40]] |
+| Event `loan.overdue` | Letters | #[[file:acme/library//loans/src/overdue.ts#L22-L29]] |
+
+## Depends on
+
+- **Members:** may this person borrow. While it does not answer, a loan is refused with 503 after two seconds, and nothing is stored #[[file:acme/library//loans/src/lend.ts#L20-L27]].
+- **Queue:** `loan.overdue`. While it is away the event stays in the table `outbox` and is sent later #[[file:acme/library//loans/src/outbox.ts#L8-L35]].
+
+## Do not clean this up
+
+- The two reads of the same copy in `lend` #[[file:acme/library//loans/src/lend.ts#L33-L46]]: do not clean this up, because the second one holds the lock. With one read, one copy was lent twice (commit `4c1e9ab`).
+
+## Decisions
+
+- Overdue loans are looked for once a night and not at each request, because the desk was slow on Mondays (ticket LIB-212).
+- The table `outbox` is emptied after 14 days #[[file:acme/library//loans/src/outbox.ts#L41]]. Reason not known.
+```
+
+### A shared piece
+
+Code that two or more parts use (scope module). It says what the piece promises to those who use it, what it offers, who uses it and for what, what breaks in which part when it changes, and what has to be released together.
+
+A good page, in part:
+
+```markdown
+## Purpose
+
+Dates of the library: opening days, and the day on which a loan ends. It promises that a loan never ends on a day on which the library is closed #[[file:acme/library//packages/calendar/src/due.ts#L9-L24]].
+
+## Used by
+
+- **Library Loans** asks for the end of each loan #[[file:acme/library//loans/src/lend.ts#L52]].
+- **Letters** writes the date into a reminder #[[file:acme/library//letters/src/reminder.ts#L17]].
+
+## When it changes
+
+- `dueOn` gives a day without a time. When it gives a time, Letters prints it, and Library Loans compares it with a day and finds loans overdue on their last day. Release all three together.
+- A new closing day changes no loan that began before it #[[file:acme/library//packages/calendar/src/due.ts#L26-L33]].
+```
+
+Not a good page: "This service handles loans. It uses the database and has error handling. Settings can be configured." Nobody can do anything with it: it names no line, no part, no reason, and it would be true of any service.
+
 ## What does not belong in a design
 
 - New requirements. A behaviour the requirements do not state goes there first.
@@ -56,5 +126,6 @@ What the sections hold:
 
 - Every acceptance criterion is cited at least once, and every component traces back to a criterion.
 - Every section of the layout is filled in, or says why it does not apply.
+- On a page of the whole system: every statement about the code has its lines, or says that it was concluded, and every link opens them.
 - Every choice gives its reason, and every error case says what the person or the caller sees.
 - Someone who did not see the conversation could write the tasks from this design alone.

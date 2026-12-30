@@ -267,6 +267,41 @@ With the switch `specs.full_depth` (DGN-1, off by default) a run draws the [map 
   minutes, and nothing is there twice. After three tries, or when the person may not create a document, `map.state` is `failed`; *Update from the code* draws it then.
 - An overview gets at most 190 parts of a run, and other pages 150 suggestions; `left` counts the rest, which *Update from the code* goes on with.
 
+### The pages of the design
+
+With `specs.full_depth` (DGN-2) the run also writes how the system is built. After the features, so that it can link to them, come
+
+- **one page for each part that runs** (a service, an application, a job; [scope](design-documents.md#scopes-and-templates) service): what it is responsible for and what not, what it offers and to
+  whom, the data that only it writes, what happens here while something that it uses is away, its settings by name, how it is started, tested and deployed, what looks wrong and is there on
+  purpose ("do not clean this up, because …"), its decisions, and what is not known;
+- **one page for each shared piece** (scope module): what it promises, who uses it, what breaks when it changes;
+- **the overview**, last: what the system is for, its parts in one table, how the two or three most important requests go through it, what it stands on, the rules that hold everywhere.
+
+**Which pages** follows from the map (`recovery/pages.ts`). A part has one page in a run, whatever repositories show it: when two repositories have a part with one name, the page is told to
+find out first whether they are one. A database, a queue and a system of another company have none: the parts that use them say what for. A part without code of its own is only in the
+overview, and so is one whose code is in a repository that the run does not write about. A library, where nothing runs, has no pages. A run writes at most 120.
+
+**What is held to, not only asked for:**
+
+- A page has all its sections, those of the project's template of its scope when it has one, and none of them is empty. What is missing is said to the agent, and the run has a page that ends in the
+  middle gone on with before it calls it done (`page_not_whole`).
+- The lines that a page names are looked up on the default branch. One behind the end of its file, and a name that stands elsewhere in the file, are told to the agent with the right line.
+- An answer writes its own page and nothing else, whatever it calls it. A credential refuses the page.
+- What the code does not show begins with "Concluded:". A decision names where its reason is said, or says "reason not known".
+
+**A page that is there is not written again.** When the project has a design for the part (its box on the map belongs to a document of the scope service or module), or an overview, the answer suggests in that document
+what is new or wrong. It is told what waits there already and what a person refused. The overview that the run made with the map is filled in this way, too: each line in italics gets a suggestion with the text of its
+section.
+
+**A page that cannot be written** fails after three tries, and the run goes on. The overview names the part without a link and says that it has no page yet.
+
+**A part whose code is gone.** When a project has a page about a part or a piece and none of the places in the code that it names is on the default branch any more, the run says so in one suggestion at the beginning of
+the page and names these pages on its own page (`map.gone`). It deletes nothing. It says this only when every one of these repositories was read just now. A page that nobody needs is deleted by a person, and can be
+restored for 30 days.
+
+On the page of the run the pages stand below the areas, each with what it is about. One is created, left out and tried again as an area is. It cannot be renamed, moved, divided or put together with another
+(`recovery_page`). Pages count in the cost and the time of the run, and not among its areas and files (`pages` of the run has their numbers).
+
 ### What a run reads
 
 Code says what happens, never what people were promised. So a run reads what people wrote beside the code: the files in
@@ -325,7 +360,7 @@ run ends when all rules are checked, and the checks count in its budget: [rule-v
 
 An area is **tried three times**, each time after the areas that still wait. Then it has failed, with the reason, and the run goes on
 with the others: `turn_failed` (the model or the workspace answered with an error), `timeout`, `cost_limit`, `lost` (the service was
-started again in the middle), `no_documents` (it proposed nothing), `tools_unreachable`, `code_unavailable` (the agent's
+started again in the middle), `no_documents` (it proposed nothing), `page_not_whole` (sections of a [page of the design](#the-pages-of-the-design) are not written), `tools_unreachable`, `code_unavailable` (the agent's
 workspace could not get the repository, most often because its sign-in no longer works: no model is asked, so nothing is spent),
 `context_full` (the files of the area fill the model's context window: split it, or use a model with a larger one),
 `repository_removed` (the repository is no longer connected). What an earlier try proposed stays, and the next one is told of it.
@@ -530,6 +565,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `PUT /:runId/budget` | what it may cost |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
+| | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part` or `piece`, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
 | `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
 | `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |

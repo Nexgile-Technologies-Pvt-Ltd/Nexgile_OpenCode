@@ -2245,6 +2245,9 @@ The base tables:
   event starts one thread), its state, question, report, pull request and cost; `cowork_thread_changes`, each state with its time;
   `cowork_thread_messages`, the later messages in their order; and `cowork_thread_files`, what came along. The task, the messages and the files are
   deleted as soon as the runner has them. Expand only: new tables.
+- `0609_recovery_run_pages.sql` and `0610_recovery_run_pages_index.sql` (DGN-2, [the pages of the design](../specs/recovery-runs.md#the-pages-of-the-design)) add `page`, `page_key`, `page_name` and `suggested` to
+  `recovery_areas`: a page about the whole system that a long run writes after its features is a row there, with the part that it is about and the file name that
+  its document gets, so that other pages can link to it before it is written. One index, built while runs go on, keeps one page for a part in a run. Expand only: the release before makes no such row.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

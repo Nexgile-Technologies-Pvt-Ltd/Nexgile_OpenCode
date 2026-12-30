@@ -236,7 +236,7 @@ export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: str
       const run = await readRun(tx, runId)
       if (!run?.endedAt) return null
       // a branch of a tree has places in other repositories too (WHL-1)
-      const places = (await readAreas(tx, runId)).flatMap(({ id, state, repositoryId, commitSha, paths, branch }): Place[] => [{ id, state, repositoryId, commitSha, paths }, ...(branch?.others ?? []).map((o) => ({ id, state, repositoryId: o.repositoryId, commitSha: o.commitSha, paths: o.paths }))])
+      const places = (await readAreas(tx, runId, { codeOnly: true })).flatMap(({ id, state, repositoryId, commitSha, paths, branch }): Place[] => [{ id, state, repositoryId, commitSha, paths }, ...(branch?.others ?? []).map((o) => ({ id, state, repositoryId: o.repositoryId, commitSha: o.commitSha, paths: o.paths }))])
       return { project: await readProject(tx, run.projectId), areas: places.filter((a) => a.repositoryId && a.commitSha) }
     },
     { name: 'specs.recovery.compare_read' },

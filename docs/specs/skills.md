@@ -337,7 +337,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 6, design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 11 (HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |

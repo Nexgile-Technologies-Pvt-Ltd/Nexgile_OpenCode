@@ -101,8 +101,8 @@ describe('the rules a skill holds', () => {
       expect(skillIssues(fm)).toEqual([]);
     }
     // Requirements 5 since German and French (LNG-3), work items 7 since a task creates the project of an empty repository and names no criterion;
-    // 6, 3 and 8 since a criterion's number is the written one (#1736).
-    expect(WRITING_RULES.map((s) => s.version)).toEqual([6, 3, 8]);
+    // 6, 3 and 8 since a criterion's number is the written one (#1736). Design 4 since the pages of the whole system (DGN-2).
+    expect(WRITING_RULES.map((s) => s.version)).toEqual([6, 4, 8]);
   });
 
   it('asks of a task list, in the guide of the writer and in the rules of the project, for the task that starts what the others build', () => {

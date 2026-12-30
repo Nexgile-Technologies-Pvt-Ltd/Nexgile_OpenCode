@@ -35,6 +35,10 @@ A category's document also has `category: "<its name>"` in its front matter, so 
 category of that name, which it makes when the project has none (at 50 categories it becomes an Overview). The design of a feature has `feature: <its name>` in the
 same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
+A long run in full depth writes the Overview, a Service for each part that runs and a Module for each shared piece by itself, each as a
+proposal: [the pages of the design](recovery-runs.md#the-pages-of-the-design). They have more sections than the templates above (their rules are in the
+[writing rules](skills.md#the-writing-rules) of the design), and a template of the project for a scope is kept.
+
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
 `auto` once a description is set in the document's section **Front matter**. `kind` and `scope` tell an import that the file
 is a system design document. The templates are `DESIGN_TEMPLATES` in `packages/spec-model/src/project-docs.ts`, so

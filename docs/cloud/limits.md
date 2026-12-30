@@ -2712,6 +2712,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Length of a step of a switch-over, and of its window | plan | 7 days and 31 days | — | 400 `validation_failed` | RPL-5 |
 | Long recovery runs that have not ended | project | 1 | — | 409 `conflict` (`details.reason`: `recovery_active`) | RPO-7 |
 | Areas of a long recovery run | run | 2,000 | — | the files of any more are left out of the plan; dividing one more: 422 `limit_reached` (`details.limit`: `recovery_areas`) | RPO-7 |
+| Pages of the design that a long recovery run writes beside its features (only with `specs.full_depth`), the overview among them | run | 120 | — | the parts of the system that come after have no page; the overview names them | DGN-2 |
 | Features of the tree of a long recovery run; levels | run | 1,000; 5 | — | 409 `conflict` (`details.reason`: `tree_too_many`, `tree_too_deep`) | WHL-2 |
 | Changes of a tree in one request; that can be taken back | run | 50; 30 | — | 400 `validation_failed`; older ones stay as they are | WHL-2 |
 | Files that a place of a tree shows; the text of one | answer | 500; 200,000 characters | — | the answer says how many more there are, or that the text is cut | WHL-2 |

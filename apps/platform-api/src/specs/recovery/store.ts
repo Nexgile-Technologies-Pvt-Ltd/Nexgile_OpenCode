@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState, RecoveryRunWay } from '@nexgile/platform-client'
+import type { DesignPageKind } from '@nexgile/spec-model/design-pages'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { RunMap } from './run-map.ts'
@@ -45,6 +46,9 @@ export interface RunRow {
   modelWord: ModelWord | null
   /** DGN-1: how far it is with the map of the system (`readRunMap` has all of it); null: it draws none. */
   mapState: RunMap['state'] | null
+  /** DGN-2: its rows for the pages of the system's design are made; before that, how many it will write by what is known. */
+  hasPages: boolean
+  pagesToWrite: number
   createdAt: Date
   /** WHL-1: when the reading was over and the tree was there. A run that is paused before that goes on reading. */
   readAt: Date | null
@@ -62,6 +66,13 @@ export interface AreaBranch {
   neighbours: string[]
   /** Its places in other repositories than the area's own. */
   others: Array<{ repositoryId: string; repositoryName: string; commitSha: string | null; paths: RecoveryPath[] }>
+}
+
+/** `key`: of a part on the run's map (`OVERVIEW_KEY` for the overview). */
+export interface AreaPage {
+  kind: DesignPageKind
+  key: string
+  name: string
 }
 
 export interface AreaRow {
@@ -83,6 +94,10 @@ export interface AreaRow {
   changedFiles: number | null
   /** SOU-1: what its files are about, of a run that reads what people wrote. */
   words: string[]
+  /** DGN-2: it is a page of the system's design, about this part of the run's map, and the file name of its document; null: an area of code. */
+  page: AreaPage | null
+  /** What its answers suggested in a document that existed before. */
+  suggested: number
   startedAt: Date | null
   finishedAt: Date | null
   version: number
@@ -92,7 +107,7 @@ export interface AreaRow {
 
 const RUN = (tx: OrgTx) => tx.fragment`
   id, project_id as "projectId", kind, way, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
-  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", map ->> 'state' as "mapState", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
+  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", map ->> 'state' as "mapState", (map ->> 'pages') is not null as "hasPages", coalesce((map ->> 'toWrite')::int, 0) as "pagesToWrite", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
 export async function readRuns(tx: OrgTx, projectId: string, limit: number): Promise<RunRow[]> {
@@ -176,14 +191,16 @@ export async function readRepositories(tx: OrgTx, runId: string): Promise<Recove
 
 const AREA = (tx: OrgTx) => tx.fragment`
   id, position, repository_id as "repositoryId", repository_name as "repositoryName", name, paths, files, state, reason, commit_sha as "commitSha", cost_usd::float8 as "costUsd", tries,
-  last_error as "lastError", documents, questions, changed_files as "changedFiles", words, started_at as "startedAt", finished_at as "finishedAt", version, branch`
+  last_error as "lastError", documents, questions, changed_files as "changedFiles", words,
+  case when page is not null then jsonb_build_object('kind', page, 'key', page_key, 'name', page_name) end as page, suggested, started_at as "startedAt", finished_at as "finishedAt", version, branch`
 
-/** Areas in the order of the run, from the position after `after`. */
-export async function readAreas(tx: OrgTx, runId: string, opts: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number } = {}): Promise<AreaRow[]> {
+/** Areas in the order of the run, from the position after `after`; `codeOnly`: without the pages of the design (DGN-2). */
+export async function readAreas(tx: OrgTx, runId: string, opts: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number; codeOnly?: boolean } = {}): Promise<AreaRow[]> {
   return tx.named('specs.recovery.areas')<AreaRow>`
     select ${AREA(tx)} from recovery_areas
     where org_id = ${tx.orgId} and run_id = ${runId} and position > ${opts.after ?? 0}
       and (${opts.state ?? null}::text is null or state = ${opts.state ?? null}) and (${opts.repositoryId ?? null}::uuid is null or repository_id = ${opts.repositoryId ?? null}::uuid)
+      and (page is null or not ${opts.codeOnly ?? false})
     order by position, id limit ${opts.limit ?? null}`
 }
 
@@ -205,7 +222,7 @@ export async function writeOrder(tx: OrgTx, runId: string, ids: readonly string[
     where a.org_id = ${tx.orgId} and a.run_id = ${runId} and a.id = o.id and a.position <> o.n`
 }
 
-export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words' | 'branch'>>
+export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words' | 'branch' | 'page'>>
 
 /** Areas in one statement: a chunk with the many file names of flat folders stays a few megabytes. */
 const AREAS_AT_ONCE = 200
@@ -213,10 +230,10 @@ const AREAS_AT_ONCE = 200
 export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, areas: readonly NewArea[], at: Date): Promise<void> {
   for (let i = 0; i < areas.length; i += AREAS_AT_ONCE) {
     await tx.named('specs.recovery.areas_insert')`
-      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, words, branch, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", coalesce(w.words, '{}'), nullif(w.branch, 'null'::jsonb), ${at}, ${at}
+      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, words, branch, page, page_key, page_name, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", coalesce(w.words, '{}'), nullif(w.branch, 'null'::jsonb), w.page ->> 'kind', w.page ->> 'key', w.page ->> 'name', ${at}, ${at}
       from jsonb_to_recordset((${{ v: areas.slice(i, i + AREAS_AT_ONCE) }}::jsonb) -> 'v')
-        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text, words text[], branch jsonb)
+        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text, words text[], branch jsonb, page jsonb)
       -- a repository that was disconnected while its files were read has no row any more
       left join spec_project_repositories r on r.org_id = ${tx.orgId} and r.id = w."repositoryId"`
   }
@@ -226,7 +243,7 @@ export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId
 export async function writeArea(tx: OrgTx, area: AreaRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.area_update')`
     update recovery_areas set name = ${area.name}, paths = (${{ v: area.paths }}::jsonb) -> 'v', files = ${area.files}, state = ${area.state}, reason = ${area.reason}, commit_sha = ${area.commitSha},
-      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, words = ${textArray(area.words)}::text[], started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
+      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, suggested = ${area.suggested}, words = ${textArray(area.words)}::text[], started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
       version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${area.id}`
 }
@@ -243,11 +260,12 @@ export async function writeChangedFiles(tx: OrgTx, counts: ReadonlyArray<{ id: s
     update recovery_areas a set changed_files = w.files from jsonb_to_recordset((${{ v: counts }}::jsonb) -> 'v') as w(id uuid, files int) where a.org_id = ${tx.orgId} and a.id = w.id`
 }
 
-/** The areas of these runs by state, with their files. */
-export async function countAreas(tx: OrgTx, runIds: readonly string[]): Promise<Array<{ runId: string; state: RecoveryAreaState; areas: number; files: number }>> {
+/** The areas of these runs by state, with their files; `pages`: and how many pages of the design there are (DGN-2). */
+export async function countAreas(tx: OrgTx, runIds: readonly string[]): Promise<Array<{ runId: string; state: RecoveryAreaState; areas: number; files: number; pages: number }>> {
   if (runIds.length === 0) return []
-  return tx.named('specs.recovery.counts')<{ runId: string; state: RecoveryAreaState; areas: number; files: number }>`
-    select run_id as "runId", state, count(*)::int as areas, sum(files)::int as files from recovery_areas where org_id = ${tx.orgId} and run_id = any(${uuidArray(runIds)}::uuid[]) group by run_id, state`
+  return tx.named('specs.recovery.counts')<{ runId: string; state: RecoveryAreaState; areas: number; files: number; pages: number }>`
+    select run_id as "runId", state, count(*) filter (where page is null)::int as areas, sum(files)::int as files, count(page)::int as pages
+    from recovery_areas where org_id = ${tx.orgId} and run_id = any(${uuidArray(runIds)}::uuid[]) group by run_id, state`
 }
 
 /** What the areas of a run asked in all, and a mark that is another whenever one of them changed. */
@@ -262,4 +280,11 @@ export async function sumAreas(tx: OrgTx, runId: string): Promise<{ questions: n
 export async function readCosts(tx: OrgTx, runId: string): Promise<Array<{ files: number; costUsd: number }>> {
   return tx.named('specs.recovery.costs')<{ files: number; costUsd: number }>`
     select files, cost_usd::float8 as "costUsd" from recovery_areas where org_id = ${tx.orgId} and run_id = ${runId} and state in ('done', 'failed') and files > 0`
+}
+
+/** DGN-2: what the pages that ended cost, each. */
+export async function readPageCosts(tx: OrgTx, runId: string): Promise<number[]> {
+  const rows = await tx.named('specs.recovery.page_costs')<{ costUsd: number }>`
+    select cost_usd::float8 as "costUsd" from recovery_areas where org_id = ${tx.orgId} and run_id = ${runId} and state in ('done', 'failed') and page is not null`
+  return rows.map((r) => r.costUsd)
 }

@@ -127,7 +127,7 @@ export const RECOVERY_REFUSALS = [
   'recovery_no_repository',
   /** An admin of the project has not said yet what the run may cost. */
   'recovery_no_budget',
-  /** Every area is left out, or the plan has none. */
+  /** Every area is left out, or the plan has none, and there is no page of the design to write either. */
   'recovery_no_areas',
   /** Of a run of the kind `check`: every rule with a line of code is checked already, as it is and with its code of now. */
   'recovery_no_rules',
@@ -144,6 +144,8 @@ export const RECOVERY_REFUSALS = [
   'recovery_area_too_large',
   /** WHL-1: its work is cut along its tree: its branches are not divided or put together. */
   'recovery_tree',
+  /** DGN-2: a page of the system's design is left out or written again; it has the name and the place of its part, and is never divided or put together. */
+  'recovery_page',
 ] as const
 export type RecoveryRefusal = (typeof RECOVERY_REFUSALS)[number]
 
@@ -183,6 +185,10 @@ export const RecoveryPath = z.strictObject({
 })
 export type RecoveryPath = z.infer<typeof RecoveryPath>
 
+/** The kinds of page of the system's design (`DESIGN_PAGE_KINDS` of `@nexgile/spec-model/design-pages`; a test keeps them equal). */
+export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece'] as const
+export type RecoveryPageKind = (typeof RECOVERY_PAGE_KINDS)[number]
+
 export const RecoveryArea = z.strictObject({
   id: Id,
   /** Its place in the order of the run, from 1. */
@@ -214,6 +220,11 @@ export const RecoveryArea = z.strictObject({
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
   version: Version,
+  /**
+   * DGN-2: it is no area of code but a page of the system's design: the overview, a part that runs, or a piece that parts share. `name` is that of
+   * its document, `documentId` the document once the project has it, and `suggested` how much was suggested there. Its `files` are 0.
+   */
+  page: z.strictObject({ kind: z.enum(RECOVERY_PAGE_KINDS), name: z.string().max(64), documentId: Id.nullable(), suggested: Count }).optional(),
 })
 export type RecoveryArea = z.infer<typeof RecoveryArea>
 
@@ -300,8 +311,10 @@ const Head = {
   pause: z.enum(RECOVERY_PAUSES).nullable(),
   /** With `failed`: why no repository could be read. */
   error: z.enum(RECOVERY_ERRORS).nullable(),
-  /** Areas by state. */
+  /** Areas of code by state. */
   areas: z.strictObject({ waiting: Count, running: Count, done: Count, failed: Count, left_out: Count }),
+  /** DGN-2: pages of the system's design by state, which come after the areas; absent: it writes none. */
+  pages: z.strictObject({ waiting: Count, running: Count, done: Count, failed: Count, left_out: Count }).optional(),
   /** Files in the areas that are not left out, and in those that are done. */
   files: Count,
   filesDone: Count,
@@ -341,6 +354,8 @@ export const RecoveryRunMap = z.strictObject({
   broken: z.array(z.strictObject({ repository: z.string().max(512), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.broken),
   /** Parts that had no room any more: "Update from the code" goes on with them. */
   left: Count,
+  /** DGN-2: pages about parts whose code is gone; each has a suggestion that says so. */
+  gone: z.array(z.strictObject({ id: Id, name: z.string().max(64).nullable(), title: z.string().max(400) })).max(50).default([]),
 })
 export type RecoveryRunMap = z.infer<typeof RecoveryRunMap>
 

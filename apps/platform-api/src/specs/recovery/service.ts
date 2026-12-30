@@ -12,6 +12,8 @@
  * - What a run may cost is set by an admin of the project; nothing starts without it.
  * - Who starts a run, or has it go on, is who the agent works as from then on (work.ts): each of these, and a stop, has
  *   the work looked at at once.
+ * - DGN-2: a page of the system's design is a row beside the areas, made by the work itself (page-rows.ts): a person can leave it out, or have it written
+ *   again, and nothing else. The counts of areas and files leave the pages out.
  * - Audit entries and activity hold ids, codes and counts, never a path, a name or a reason.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
@@ -48,8 +50,9 @@ import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store
 import { collectExisting } from '../rule-verdicts/collect.ts'
 import { countVerdicts, openRulesOf, openVerdicts, verdictCosts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
-import { estimateOf, MEASURED_FROM, timeLeftOf, withChecks } from './estimate.ts'
+import { estimateOf, timeLeftOf, withChecks, withPages } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
+import { designIdsOf } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
 import { moveSources } from './source-store.ts'
@@ -57,7 +60,7 @@ import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
 import { readReadingHeads, type ReadingRow } from './reading-store.ts'
 import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
-import { countAreas, deleteArea, insertAreas, insertRun, isReading, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
+import { countAreas, deleteArea, insertAreas, insertRun, isReading, readActiveRun, readArea, readAreas, readCosts, readOrder, readPageCosts, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
 export const RECOVERY_PLAN_JOB = 'specs.recovery.plan'
@@ -102,8 +105,16 @@ const personJson = (p: { id: string; name: string | null } | null) => (p ? { id:
 
 type Counts = Awaited<ReturnType<typeof countAreas>>
 
-function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>, rules: RuleVerdictCounts | undefined): RecoveryRunSummary {
+/** DGN-2: the pages of the design by state; before their rows are made, as many wait as the map says until now. Undefined: it writes none. */
+function pagesOfRun(run: RunRow, counts: Counts): RecoveryRunSummary['pages'] {
+  const of = (state: RecoveryAreaState) => counts.find((c) => c.runId === run.id && c.state === state)?.pages ?? 0
+  const pages = { waiting: of('waiting') + (run.hasPages || run.endedAt ? 0 : run.pagesToWrite), running: of('running'), done: of('done'), failed: of('failed'), left_out: of('left_out') }
+  return Object.values(pages).some((n) => n > 0) ? pages : undefined
+}
+
+function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>, rules: RuleVerdictCounts | undefined, isDeep: boolean): RecoveryRunSummary {
   const of = (state: RecoveryAreaState) => counts.find((c) => c.runId === run.id && c.state === state) ?? { areas: 0, files: 0 }
+  const pages = isDeep ? pagesOfRun(run, counts) : undefined
   return {
     id: run.id,
     ...(run.kind === 'write' ? {} : { kind: run.kind }),
@@ -113,6 +124,7 @@ function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof
     pause: run.pause,
     error: run.error,
     areas: { waiting: of('waiting').areas, running: of('running').areas, done: of('done').areas, failed: of('failed').areas, left_out: of('left_out').areas },
+    ...(pages ? { pages } : {}),
     files: of('waiting').files + of('running').files + of('done').files + of('failed').files,
     filesDone: of('done').files,
     budgetUsd: run.budgetUsd,
@@ -130,7 +142,7 @@ export async function runList(tx: OrgTx, runs: readonly RunRow[]): Promise<Recov
   const names = await peopleOf(tx, runs.flatMap((r) => [r.createdBy, r.startedBy]))
   const counts = await countAreas(tx, runs.map((r) => r.id))
   const rules = await countVerdicts(tx, runs.map((r) => r.id))
-  return runs.map((r) => summaryOf(r, counts, names, rules.get(r.id)))
+  return runs.map((r) => summaryOf(r, counts, names, rules.get(r.id), fullDepthOf(tx.orgId)))
 }
 
 /** What the organisation's long runs may cost in a day (`limitUsd`), what of it is left today, and what one area may (work.ts). */
@@ -141,25 +153,29 @@ export interface DayLimit {
 }
 
 /** The time that the areas left will take. An area starts only with its whole limit left of the day, so a day holds a little less than its limit. */
-async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, areasLeft: number, at: Date, day: DayLimit): Promise<RecoveryTimeLeft | null> {
+async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, left: number, at: Date, day: DayLimit): Promise<RecoveryTimeLeft | null> {
   // areas are done and cost nothing: the model has no known price, so no limit of the day holds the run back
   const free = run.spentUsd === 0
   const money = { lowUsd: free ? 0 : Math.max(0, estimate.lowUsd - run.spentUsd), highUsd: free ? 0 : Math.max(0, estimate.highUsd - run.spentUsd) }
-  const usual = Math.min(day.areaUsd, (money.lowUsd + money.highUsd) / 2 / areasLeft)
+  const usual = Math.min(day.areaUsd, (money.lowUsd + money.highUsd) / 2 / left)
   const usable = (usd: number) => usd - day.areaUsd + usual
-  return timeLeftOf({ now: at.getTime(), areas: await readAreaWork(tx, run.id, at), money: { ...money, limitUsd: day.limitUsd, todayUsd: Math.max(0, usable(day.leftUsd)), dayUsd: Math.max(usual, usable(day.limitUsd)) } })
+  const isDeep = fullDepthOf(tx.orgId)
+  const areas = (await readAreaWork(tx, run.id, at)).filter((a) => isDeep || !a.isPage)
+  return timeLeftOf({ now: at.getTime(), areas, pagesToCome: isDeep && !run.hasPages ? run.pagesToWrite : 0, money: { ...money, limitUsd: day.limitUsd, todayUsd: Math.max(0, usable(day.leftUsd)), dayUsd: Math.max(usual, usable(day.limitUsd)) } })
 }
 
 /** `day`: asked only for a run that works or is paused. */
 export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at: Date, day: () => Promise<DayLimit>): Promise<RecoveryRun> {
   const [summary] = await runList(tx, [run])
-  const { areas, files, filesDone } = summary!
+  const { areas, pages, files, filesDone } = summary!
   const counts = await countAreas(tx, [run.id])
   const failedFiles = counts.find((c) => c.state === 'failed')?.files ?? 0
   const going = run.state === 'planned' || run.state === 'running' || run.state === 'paused'
   const left = areas.waiting + areas.running
+  const pagesLeft = pages ? pages.waiting + pages.running : 0
   const checks = { open: summary!.rules?.open ?? 0, ended: await verdictCosts(tx, run.id), only: run.kind === 'check' }
-  const estimate = going ? withChecks(estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }), run.spentUsd, checks) : null
+  const ofAreas = going ? withChecks(estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }), run.spentUsd, checks) : null
+  const estimate = ofAreas && pagesLeft > 0 ? withPages(ofAreas, { left: pagesLeft, ended: await readPageCosts(tx, run.id) }) : ofAreas
   const { uncreated, ...proposed } = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
   const waitsForTree = await waitsForApproval(tx, run)
@@ -176,8 +192,8 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     repositories: await readRepositories(tx, run.id),
     merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
     estimate,
-    timeLeft: estimate && run.state !== 'planned' && left > 0 && areas.done >= MEASURED_FROM ? await timeLeft(tx, run, estimate, left, at, await day()) : null,
-    noMachine: run.state === 'running' && areas.running === 0 && withoutMachine(await readJobs(tx, run.id)) !== null,
+    timeLeft: estimate && run.state !== 'planned' && left + pagesLeft > 0 ? await timeLeft(tx, run, estimate, left + pagesLeft, at, await day()) : null,
+    noMachine: run.state === 'running' && areas.running + (pages?.running ?? 0) === 0 && withoutMachine(await readJobs(tx, run.id)) !== null,
     ...proposed,
     questions,
     ...(map ? { map: mapJson(map) } : {}),
@@ -192,7 +208,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
 /** WHL-2: what was approved of the tree is written, and a person has not said yet what becomes of the rest: it goes on with an approval (tree-service.ts). */
 const waitsForApproval = async (tx: OrgTx, run: RunRow): Promise<boolean> => run.state === 'paused' && run.pause === 'part' && (await hasOpenFeatures(tx, run.id))
 
-function mapJson({ state, found, drawn, notRead, hidden, broken }: RunMapHead): RecoveryRunMap {
+function mapJson({ state, found, drawn, notRead, hidden, broken, gone }: RunMapHead): RecoveryRunMap {
   return {
     state: state === 'answered' ? 'drawing' : state,
     parts: drawn?.parts ?? found,
@@ -205,6 +221,7 @@ function mapJson({ state, found, drawn, notRead, hidden, broken }: RunMapHead): 
     hidden,
     broken,
     left: drawn?.left ?? 0,
+    gone: gone ?? [],
   }
 }
 
@@ -226,8 +243,10 @@ export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRo
   const chats = await readAreaChats(tx, runId)
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const created = await countCreated(tx, runId)
-  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, words: _words, branch: _branch, ...rest }) => ({
+  const documents = await designIdsOf(tx, runId, areas.flatMap((a) => (a.page ? [a.page.name] : [])))
+  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, words: _words, branch: _branch, page, suggested, ...rest }) => ({
     ...rest,
+    ...(page ? { page: { kind: page.kind, name: page.name, documentId: documents.get(page.name) ?? null, suggested } } : {}),
     repository: { id: repositoryId, fullName: repositoryName },
     created: created.get(rest.id) ?? 0,
     chatId: chats.get(rest.id)?.chatId ?? null,
@@ -239,7 +258,7 @@ export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRo
 
 export async function areaPage(tx: OrgTx, runId: string, query: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number }): Promise<RecoveryAreaPage> {
   const limit = query.limit ?? RECOVERY_LIMITS.areasPage
-  const rows = await readAreas(tx, runId, { ...query, limit: limit + 1 })
+  const rows = await readAreas(tx, runId, { ...query, limit: limit + 1, codeOnly: !fullDepthOf(tx.orgId) })
   const items = rows.slice(0, limit)
   return { items: await areasJson(tx, runId, items), next: rows.length > limit ? items.at(-1)!.position : null }
 }
@@ -373,11 +392,14 @@ export function hasBudget(run: RunRow): void {
   if (run.spentUsd >= run.budgetUsd) throw refused('recovery_budget_spent', 'The run has spent its budget.')
 }
 
-/** How many areas wait for a run; refuses to start one that has nothing to do. */
+/** How many areas wait for a run; refuses to start one that has nothing to do. A run whose code is all described already may still have the pages of the design to write (DGN-2). */
 export async function areasToWorkOn(tx: OrgTx, run: RunRow): Promise<number> {
-  const waiting = (await countAreas(tx, [run.id])).filter((c) => c.state === 'waiting' || c.state === 'running').reduce((n, c) => n + c.areas, 0)
+  const counts = await countAreas(tx, [run.id])
+  const waiting = counts.filter((c) => c.state === 'waiting' || c.state === 'running').reduce((n, c) => n + c.areas, 0)
   const { open } = await openVerdicts(tx, run.id)
-  if (waiting === 0 && open === 0) throw refused('recovery_no_areas', run.kind === 'check' ? 'No rule waits to be checked.' : 'No area waits to be worked on.')
+  const pages = fullDepthOf(tx.orgId) ? pagesOfRun(run, counts) : undefined
+  const hasPages = (pages?.waiting ?? 0) > 0 && !(run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id)))
+  if (waiting === 0 && open === 0 && !hasPages) throw refused('recovery_no_areas', run.kind === 'check' ? 'No rule waits to be checked.' : 'No area waits to be worked on.')
   return waiting
 }
 
@@ -430,7 +452,7 @@ export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext & Recover
   await writeRun(tx, next, at)
   const counts = await countAreas(tx, [run.id])
   const done = counts.find((c) => c.state === 'done')
-  if (done) await createJobQueue(db).enqueue({ kind: RECOVERY_COMPARE_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-compare:${run.id}`, runAt: at, maxAttempts: RECOVERY_COMPARE_ATTEMPTS }, tx)
+  if (done?.areas) await createJobQueue(db).enqueue({ kind: RECOVERY_COMPARE_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-compare:${run.id}`, runAt: at, maxAttempts: RECOVERY_COMPARE_ATTEMPTS }, tx)
   if (run.kind === 'write' && fullDepthOf(tx.orgId)) {
     // what stopped it is known now only: the run that ended is not paused any more
     await writeRunReport(tx, run.id, { early: state === 'stopped' ? (run.pause ?? 'person') : null, order: null })
@@ -463,6 +485,11 @@ async function openArea(tx: OrgTx, run: RunRow, areaId: string, version: number)
   return area
 }
 
+/** DGN-2: a page has the name and the code of its part, and is about nothing else. */
+const isOfCode = (area: AreaRow) => {
+  if (area.page) throw refused('recovery_page', 'A page of the system\u2019s design is left out or written again. Its name and its place are those of its part.')
+}
+
 /** The order with `id` after another area, or (null) before the first that has not started. */
 function moved(order: ReadonlyArray<Pick<AreaRow, 'id' | 'state'>>, id: string, after: string | null): string[] {
   const rest = order.filter((a) => a.id !== id)
@@ -482,6 +509,7 @@ export async function updateArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const run = await openRun(tx, projectId, runId)
   inState(run, 'plan')
   const area = await openArea(tx, run, areaId, body.version)
+  if (body.name !== undefined || body.after !== undefined) isOfCode(area)
   const at = new Date(ctx.now())
   const next: AreaRow = { ...area, name: body.name ?? area.name }
   let change: RecoveryChange = body.name !== undefined ? 'area_changed' : 'area_moved'
@@ -517,6 +545,7 @@ export async function splitArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   inState(run, 'plan')
   isNoBranch(run)
   const area = await openArea(tx, run, areaId, body.version)
+  isOfCode(area)
   const taken = area.paths.filter((p) => body.paths.includes(p.path))
   if (taken.length !== body.paths.length) throw invalid('body.paths', 'names a place that the area does not have')
   const kept = area.paths.filter((p) => !body.paths.includes(p.path))
@@ -542,6 +571,8 @@ export async function mergeAreas(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   if (body.areaId.toLowerCase() === areaId.toLowerCase()) throw invalid('body.areaId', 'is the same area')
   const area = await openArea(tx, run, areaId, body.version)
   const other = await openArea(tx, run, body.areaId, body.areaVersion)
+  isOfCode(area)
+  isOfCode(other)
   if (area.repositoryName !== other.repositoryName || area.repositoryId !== other.repositoryId) throw refused('recovery_other_repository', 'The two areas are in different repositories.')
   const files = area.files + other.files
   if (files > RECOVERY_LIMITS.filesPerAreaMax) throw refused('recovery_area_too_large', `An area has at most ${RECOVERY_LIMITS.filesPerAreaMax} files.`, { files, max: RECOVERY_LIMITS.filesPerAreaMax })

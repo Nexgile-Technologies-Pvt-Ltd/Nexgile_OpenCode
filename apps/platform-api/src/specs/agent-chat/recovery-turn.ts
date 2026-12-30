@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
 import { agentChatFeatureTemplateLines, agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { designPageScope, designPageTemplateLines } from '@nexgile/spec-model/design-pages'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
@@ -24,6 +25,8 @@ import { readMap } from '../design-map/read.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { branchLines, branchPrompt } from '../recovery/branch-prompt.ts'
 import { keptFeatures } from '../recovery/cut.ts'
+import { decidedIn, featureAddress, isUnwritten, liveDesign, pagesOfDesign, proposedPage } from '../recovery/page-docs.ts'
+import { pagePromptLines, type PagePrompt } from '../recovery/page-prompt.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
 import { areaFinder } from '../recovery/plan.ts'
 import { mapFor, mapPromptLines, systemLines } from '../recovery/run-map.ts'
@@ -35,7 +38,7 @@ import { sourcesOfArea } from '../recovery/sources.ts'
 import { readAreas, readRunMap } from '../recovery/store.ts'
 import { readFeatures } from '../recovery/tree-store.ts'
 import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
-import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
+import { featureTemplateOf, projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { AgentChatEnv } from './service.ts'
@@ -214,6 +217,72 @@ async function mapPrompt(env: AgentChatEnv, tx: OrgTx, { work, repositoryNames, 
   return { ...prompts({ writes: false, questions: false, repositories: { repositories, ...(onDemand.length > 0 ? { repositoriesOnDemand: onDemand } : {}) }, lines: () => lines }), workingDirectory: REPOSITORY_MOUNT_ROOT, repositories }
 }
 
+const overlaps = (a: string, b: string) => a === '' || b === '' || a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+const plainPlace = (path: string) => path.replace(/\/?\*?$/, '')
+
+/** The features that a page can link to: those that the run found in the code of the page first, then the others of the run and of the project. */
+async function featuresFor(tx: OrgTx, work: RecoveryTurn, places: readonly string[]): Promise<PagePrompt['features']> {
+  const areas = new Map((await readAreas(tx, work.runId, { codeOnly: true })).map((a) => [a.id, a]))
+  const own = places.map((p) => ({ repository: p.split('//')[0]!.toLowerCase(), path: plainPlace(p.split('//').slice(1).join('//')) }))
+  const isHere = (areaId: string) => {
+    const area = areas.get(areaId)
+    const code = area && [area, ...(area.branch?.others ?? [])]
+    return code !== undefined && own.some((o) => code.some((c) => o.repository === c.repositoryName.toLowerCase() && c.paths.some((x) => overlaps(plainPlace(x.path), o.path))))
+  }
+  const proposed = (await readDocuments(tx, work.runId)).filter((d) => d.kind === 'feature').map((d) => ({ name: d.name, title: d.title, isHere: isHere(d.areaId) }))
+  const names = new Set(proposed.map((d) => d.name))
+  const there = await tx.named('specs.recovery.page_features')<{ name: string; title: string }>`
+    select name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${work.projectId} and kind = 'feature' and spec_id is null and name is not null and deleted_at is null and retired_at is null order by name limit ${PROJECT_FEATURES}`
+  return [...proposed.filter((d) => d.isHere), ...proposed.filter((d) => !d.isHere), ...there.filter((d) => !names.has(d.name)).map((d) => ({ ...d, isHere: false }))].map((d) => ({ title: d.title, address: featureAddress(d.name), isHere: d.isHere }))
+}
+
+/** DGN-2: the answer that writes a page of the design reads all of the project's code that its person may open; null when its own is not among it. */
+async function designPagePrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput, language: SpecLanguage, prompts: PromptsOf): Promise<RecoveryPrompt | null> {
+  const { work, repositoryNames, readingNames } = input
+  const area = work.area!
+  const page = area.page!
+  const found = await readRunMap(tx, work.runId)
+  if (!found) return null
+  const all = await projectRepositories(tx, work.projectId)
+  const isRead = new Set(all.filter((r) => !r.forkOf || r.fullName.toLowerCase() === area.repositoryName.toLowerCase()).map((r) => r.fullName.toLowerCase()))
+  const isOwn = (name: string) => name.toLowerCase() === area.repositoryName.toLowerCase()
+  // the one that its code is in first
+  const [repositories, onDemand] = [repositoryNames, readingNames].map((names) => names.filter((n) => isRead.has(n.toLowerCase())).toSorted((a, b) => Number(isOwn(b)) - Number(isOwn(a)))) as [string[], string[]]
+  const readable = [...repositories, ...onDemand]
+  if (readable.length === 0 || (page.kind !== 'overview' && !readable.some(isOwn))) return null
+  const map = mapFor(found, readable)
+  const mayRead = new Set(readable.map((n) => n.toLowerCase()))
+  const places = page.kind === 'overview' ? [] : area.paths.map((x) => (x.path.includes('//') ? x.path : `${area.repositoryName}//${x.path === '/' ? '' : x.path}`)).filter((x) => mayRead.has(x.split('//')[0]!.toLowerCase()))
+  const doc = await liveDesign(tx, work.projectId, page.name)
+  const template = await projectTemplateText(tx, work.projectId, `system-design-${designPageScope(page.kind)}`)
+  const pages = (await pagesOfDesign(tx, work.runId, work.projectId, { texts: page.kind === 'overview' })).filter((x) => x.id !== area.id)
+  const p: PagePrompt = {
+    kind: page.kind,
+    title: doc?.title ?? area.name,
+    existing: doc && { id: doc.id, markdown: doc.markdown, isNew: isUnwritten(doc.markdown), ...(await decidedIn(tx, doc.id)) },
+    proposed: doc ? null : await proposedPage(tx, work.runId, area.id),
+    places,
+    repositories,
+    onDemand,
+    template: designPageTemplateLines(page.kind, language, template),
+    system: systemLines(map, { repository: area.repositoryName, places: [], page: page.key }),
+    features: await featuresFor(tx, work, places),
+    pages: page.kind === 'overview' ? pages.map((x) => ({ ...x, isMissing: x.text === null })) : pages.filter((x) => x.isThere).map((x) => ({ ...x, isMissing: false })),
+    gone: page.kind === 'overview' ? (found.gone ?? []).map((g) => g.title) : [],
+    questions: input.questions,
+    ...(work.withSources ? { sources: { ...input.sources, ...(await sourcesOfArea(tx, env.retriever, { userId: input.userId, projectId: work.projectId, knowledge: input.sources.knowledge, tickets: input.sources.tickets }, area.words)) } } : {}),
+  }
+  const lines = pagePromptLines(p)
+  return {
+    ...prompts({ writes: input.writes, questions: input.questions, repositories: { repositories, ...(onDemand.length > 0 ? { repositoriesOnDemand: onDemand } : {}) }, lines: () => lines }),
+    // without the tools nothing it writes would be kept, so it does not read the system for nothing
+    promptWithoutTools: AREA_WITHOUT_TOOLS,
+    workingDirectory: REPOSITORY_MOUNT_ROOT,
+    // the commit it read is reported for the repository of its part, also when it is opened first
+    repositories: [...repositories, ...onDemand.filter(isOwn)],
+  }
+}
+
 /** The prompts of the answer and what its runner lets it read; null: the area or its repository is gone, or the person may not read it. */
 export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput): Promise<RecoveryPrompt | null> {
   const { work, messages } = input
@@ -255,6 +324,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   }
   const { area } = work
   if (!area) return null
+  if (area.page) return designPagePrompt(env, tx, input, language, prompts)
   const is = (name: string) => name.toLowerCase() === area.repositoryName.toLowerCase()
   const kept = input.repositoryNames.find(is)
   const onDemand = input.readingNames.find(is)

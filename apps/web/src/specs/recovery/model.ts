@@ -12,6 +12,7 @@ import {
   type RecoveryDocument,
   type RecoveryError,
   type RecoveryLeftOut,
+  type RecoveryPageKind,
   type RecoveryPause,
   type RecoveryRefusal,
   type RecoveryRun,
@@ -150,6 +151,7 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   cost_limit: 'specs.recovery.failed.costLimit',
   lost: 'specs.recovery.failed.lost',
   no_documents: 'specs.recovery.failed.noDocuments',
+  page_not_whole: 'specs.recovery.failed.pageNotWhole',
   tools_unreachable: 'specs.recovery.failed.toolsUnreachable',
   code_unavailable: 'specs.recovery.failed.codeUnavailable',
   context_full: 'specs.recovery.failed.contextFull',
@@ -157,7 +159,22 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   running_limit: 'specs.recovery.failed.runningLimit',
   canceled: 'specs.recovery.failed.canceled',
 }
-export const areaErrorKey = (code: string): string => (Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other')
+/** The same for a page of the design, which nobody can split. */
+const PAGE_ERROR_KEYS: Readonly<Record<string, string>> = {
+  cost_limit: 'specs.recovery.failed.pageCostLimit',
+  context_full: 'specs.recovery.failed.pageContextFull',
+}
+export const areaErrorKey = (code: string, isPage = false): string => {
+  if (isPage && Object.hasOwn(PAGE_ERROR_KEYS, code)) return PAGE_ERROR_KEYS[code]!
+  return Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other'
+}
+
+/** DGN-2: what a page of the system's design is about. */
+export const PAGE_KIND_KEYS = {
+  overview: 'specs.recovery.pages.overview',
+  part: 'specs.recovery.pages.part',
+  piece: 'specs.recovery.pages.piece',
+} as const satisfies Record<RecoveryPageKind, string>
 
 /** The area whose agent stopped last for no reason of its own: what the provider of the AI connection said then may be why. */
 export const lastStopped = (areas: readonly RecoveryArea[]): RecoveryArea | null =>
@@ -220,7 +237,15 @@ export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_END
 /** Every area has ended, and the rules of the documents are read beside their code (OLD-3). */
 export const isCheckingRules = ({ state, areas, rules }: Pick<RecoveryRun, 'state' | 'areas' | 'rules'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0 && (rules?.open ?? 0) > 0
 /** Every area has ended, and the run looks for features that describe the same thing. */
-export const isComparing = (run: Pick<RecoveryRun, 'kind' | 'state' | 'areas' | 'rules'>): boolean => !isCheckRun(run) && run.state === 'running' && run.areas.waiting === 0 && run.areas.running === 0 && !isCheckingRules(run)
+export const isComparing = (run: Pick<RecoveryRun, 'kind' | 'state' | 'areas' | 'rules' | 'pages'>): boolean => !isCheckRun(run) && run.state === 'running' && run.areas.waiting === 0 && run.areas.running === 0 && !isCheckingRules(run) && !isWritingPages(run)
+/** DGN-2: the pages of the system's design are written, which come after everything else. */
+export const isWritingPages = ({ state, areas, pages }: Pick<RecoveryRun, 'state' | 'areas' | 'pages'>): boolean =>
+  state === 'running' && areas.waiting === 0 && areas.running === 0 && pages !== undefined && (pages.running > 0 || (pages.waiting > 0 && pages.done + pages.failed > 0))
+/** The pages that the run writes: those that are left out are not; how many of them are written, or cannot be. */
+export const pagesOf = ({ pages }: Pick<RecoveryRun, 'pages'>): { total: number; ended: number } =>
+  pages ? { total: pages.waiting + pages.running + pages.done + pages.failed, ended: pages.done + pages.failed } : { total: 0, ended: 0 }
+/** What the time that is left was worked out from: pages once no area is left and one of them has ended. */
+export const isTimeOfPages = (run: Pick<RecoveryRun, 'areas' | 'pages'>): boolean => run.areas.waiting + run.areas.running === 0 && pagesOf(run).ended > 0
 /** DGN-1: nothing is worked on yet but the map of the system. */
 export const isDrawingMap = ({ state, map, areas }: Pick<RecoveryRun, 'state' | 'map' | 'areas'>): boolean => state === 'running' && areas.running === 0 && (map?.state === 'found' || map?.state === 'drawing')
 /** What the run says of the map of the system, a sentence each: where it is, what the agent concluded, what waits, and what may be missing. */
@@ -258,14 +283,14 @@ export function shownAreas(run: Pick<RecoveryRun, 'state'>, areas: readonly Reco
 export const canChange = (area: Pick<RecoveryArea, 'state'>): boolean => area.state === 'waiting' || area.state === 'failed' || area.state === 'left_out'
 /** The areas that `area` can become one with. */
 export const canJoin = (area: RecoveryArea, areas: readonly RecoveryArea[]): RecoveryArea[] =>
-  areas.filter((a) => a.id !== area.id && canChange(a) && a.repository.id === area.repository.id && a.repository.fullName === area.repository.fullName && a.files + area.files <= RECOVERY_LIMITS.filesPerAreaMax)
+  areas.filter((a) => a.id !== area.id && !a.page && canChange(a) && a.repository.id === area.repository.id && a.repository.fullName === area.repository.fullName && a.files + area.files <= RECOVERY_LIMITS.filesPerAreaMax)
 
 /** An area after its page was read again: the same object while it did not change, so that a row of 400 is not drawn again. */
 export function kept(before: readonly RecoveryArea[] | null, now: readonly RecoveryArea[]): RecoveryArea[] {
   const known = new Map((before ?? []).map((a) => [a.id, a]))
   return now.map((a) => {
     const was = known.get(a.id)
-    return was && was.version === a.version && was.position === a.position && was.created === a.created && was.changedFiles === a.changedFiles && was.chatId === a.chatId ? was : a
+    return was && was.version === a.version && was.position === a.position && was.created === a.created && was.changedFiles === a.changedFiles && was.chatId === a.chatId && was.page?.documentId === a.page?.documentId ? was : a
   })
 }
 
@@ -361,9 +386,10 @@ const REFUSAL_KEYS = {
   recovery_area_too_large: 'specs.recovery.errors.tooLarge',
   recovery_no_rules: 'specs.recovery.errors.noRules',
   recovery_tree: 'specs.recovery.errors.tree',
+  recovery_page: 'specs.recovery.errors.page',
 } as const satisfies Record<RecoveryRefusal, string>
 /** Refusals about what the person sees; every other one means that somebody else was faster. */
-const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree'])
+const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree', 'recovery_page'])
 
 /** Why a document could not be created, and so the ones after it. */
 export function createProblem(error: unknown): SpecsProblem {

@@ -182,6 +182,22 @@ export function areaSourceLines(s: SourceList, opts: { questions: boolean }): st
   ]
 }
 
+/** DGN-2: what the answer that writes a page of the design is told of what people wrote: why something was decided often stands there and nowhere in the code. */
+export function pageSourceLines(s: SourceList): string[] {
+  if (!hasSources(s)) return []
+  return [
+    '## What people wrote about this part',
+    '',
+    'Look here for the reasons of decisions, for what the part has to keep to, and for what was agreed with other systems. The code says what is; a text that says something else is named in one sentence with its name and its day.',
+    '',
+    ...rulesOf(s),
+    ...readingRules(s),
+    '- Where a sentence of the page comes from a file or a ticket, say so in it: its name, and the section or the comment. What is only wished for or planned is not on the page.',
+    '',
+    ...listLines(s, 'those first in which the words of this part were found'),
+  ]
+}
+
 /** A promise that an answer looks for in all of the code. */
 export interface ListedPromise {
   id: string

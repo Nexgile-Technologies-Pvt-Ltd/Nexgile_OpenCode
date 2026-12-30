@@ -159,6 +159,7 @@ import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
 import { wordingKey } from '../../specs/rule-certainty.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
+import { asPage, checkPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
 import { chatImports, ticketsAt, ticketsNamed, type LinkedTicket } from '../../trackers/groups.ts'
@@ -362,8 +363,9 @@ async function askedDocument(
   const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, place.org.id)
   const states = namedConclusions(deps, ctx, place.org.id, input.states, input.type === 'feature')
   // RUL-1: the hosts are asked before the transaction that makes the proposal
-  // RPO-7.2: an area of a long recovery run is in one repository, which its answer does not have to name
-  const inRepository = place.turn.recovery?.area?.repositoryId ?? undefined
+  // RPO-7.2: an area of a long recovery run is in one repository, which its answer does not have to name; a page of the system's design can be about several
+  const area = place.turn.recovery?.area
+  const inRepository = area && !area.page ? (area.repositoryId ?? undefined) : undefined
   const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId, ...(inRepository ? { inRepository } : {}) }, evidence) : { checked: [], unchecked: 0 }
   // SOU-2: what the sources of the page do not agree on goes with it, each at its line
   const flags = input.flags ?? []
@@ -639,12 +641,12 @@ async function askedDocument(
 }
 
 /** What is wrong with the code links of a proposed design (outside a transaction: it may ask the Git hosts); null for any other document. */
-async function linksOfDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, input: ProposeDocumentInput) {
+async function linksOfDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, input: ProposeDocumentInput, page: PageWork | null = null) {
   const name = input.name ?? docNameOf(input.title)
   if (input.type !== 'system_design' || !name) return null
   return designLinkProblems(
     { ...coverageEnv(deps.app), access: { db: deps.app.db, git: deps.app.git } },
-    { orgId: place.org.id, projectId: place.projectId, userId: ctx.principal.userId, name, markdown: input.markdown },
+    { orgId: place.org.id, projectId: place.projectId, userId: ctx.principal.userId, name, markdown: input.markdown, ...(page ? { documents: await pageAddresses(deps, place.org.id, page) } : {}) },
   )
 }
 
@@ -738,7 +740,7 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
   }
   const claim = await claimDocument(
     tx,
-    { runId: turn.recovery.runId, areaId: area.id, kind, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id },
+    { runId: turn.recovery.runId, areaId: area.id, kind, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id, isPage: area.page !== null },
     new Date(deps.app.now()),
   )
   if (claim.taken) throw taken(claim.taken.name, claim.taken.areaId === area.id ? 'this area has' : 'another area of this run has')
@@ -761,21 +763,31 @@ export const proposeDocumentTool = defineSpecsTool(
   async (deps, given, ctx) => {
     const place = await turnPlace(deps, ctx, 'propose_document')
     const { text: markdown, said: markers } = await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')
-    const input = { ...given, markdown }
+    // DGN-2: the page of the system's design that this answer writes
+    const page = pageWorkOf(place.turn)
+    const input = page ? asPage({ ...given, markdown }, page) : { ...given, markdown }
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
     const asked = await askedDocument(deps, ctx, place, input)
-    const proposed = await propose(deps, ctx, 'propose_document', place, asked.check, async (tx, made) => {
+    let pageSaid = ''
+    const check = async (tx: OrgTx) => {
+      if (page) await refuseWhenThere(tx, page)
+      const made = await asked.check(tx)
+      if (page) pageSaid = await checkPage(tx, page, made.markdown, given.goesOn === true || given.outline !== undefined)
+      return made
+    }
+    const proposed = await propose(deps, ctx, 'propose_document', place, check, async (tx, made) => {
       await keepInCommonList(deps, tx, place.turn, made)
-      return asked.said() + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline))
+      return asked.said() + pageSaid + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline))
     }, undefined, () => {
       const { page } = asked.written()
       return page?.messageId === place.turn.messageId ? page.proposal.id : undefined
     })
     // the epic BRN (#615): links off the default branch, told at once
-    const problems = await linksOfDesign(deps, ctx, place, input)
+    const problems = await linksOfDesign(deps, ctx, place, input, page)
+    const lines = page ? await linesNote(deps, ctx, { orgId: place.org.id, projectId: place.projectId }, input.markdown) : ''
     // RPO-1: links into a repository the project does not connect, in any document but a knowledge note
     const unconnected = input.type === 'note' || input.type === 'system_design' ? null : await deps.app.db.withOrg(place.org.id, (tx) => unconnectedNamesIn(tx, place.projectId, input.markdown), { name: 'mcp.propose_document.repositories' })
-    return { ...proposed, text: proposed.text + (problems ? designLinksNote(problems) : unconnectedNote(unconnected)) }
+    return { ...proposed, text: proposed.text + (problems ? designLinksNote(problems) : unconnectedNote(unconnected)) + lines }
   },
   {
     // RPO-8: what the call would be refused for, and links that lead nowhere, while the agent can still correct them

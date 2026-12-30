@@ -33,7 +33,7 @@ async function about(tx: OrgTx, run: RunRow) {
   return userId && project ? { recipients: [userId], payload: { projectId: run.projectId, projectKey: project.key, runId: run.id, ...(run.kind === 'check' ? { kind: run.kind } : {}) } } : null
 }
 
-/** Areas that became ready: at once, or (`next`) once an hour is over since the last notification. */
+/** Areas that became ready (the pages of the design come right before the end, which says how many documents wait): at once, or (`next`) once an hour is over since the last notification. */
 export async function tellReady(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, at: Date): Promise<{ run: RunRow; next: Date | null }> {
   const [row] = await tx.named('specs.recovery.areas_ready')<{ areas: number; documents: number; questions: number; name: string | null }>`
     select count(*)::int as areas, coalesce(sum(a.documents), 0)::int as documents, coalesce(sum(a.questions), 0)::int as questions, min(a.name) as name from recovery_areas a
@@ -41,7 +41,7 @@ export async function tellReady(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, 
         select coalesce(bool_or(v.state in ('check', 'rewrite') or v.to_place is not null), false) as open, max(v.checked_at) as at
         from recovery_documents d join rule_verdicts v on v.recovery_document_id = d.id where d.org_id = a.org_id and d.area_id = a.id
       ) c
-    where a.org_id = ${tx.orgId} and a.run_id = ${run.id} and a.state = 'done' and a.documents + a.questions > 0 and not (c.open and ${run.state === 'running'})
+    where a.org_id = ${tx.orgId} and a.run_id = ${run.id} and a.state = 'done' and a.page is null and a.documents + a.questions > 0 and not (c.open and ${run.state === 'running'})
       and (${run.readyToldAt}::timestamptz is null or greatest(a.finished_at, c.at) > ${run.readyToldAt}::timestamptz)`
   const { areas, documents, questions, name } = row!
   if (areas === 0) return { run, next: null }

@@ -294,6 +294,7 @@ import { READ_LIMITS } from '../../apps/platform-api/src/specs/recovery/read-par
 import { READING_LIMITS } from '../../apps/platform-api/src/specs/recovery/reading.ts'
 import { PRODUCT_TREE_LIMITS } from '@nexgile/spec-model/product-reading'
 import { APART_MAX, COMPARED_TOGETHER, ONE_SIDED, REPAIR_ROUNDS } from '../../apps/platform-api/src/specs/recovery/reading-tree.ts'
+import { RUN_MAP_LIMITS } from '../../apps/platform-api/src/specs/recovery/run-map.ts'
 import { AREA_TIMEOUT_MS, MAP_MAX_USD, MAP_TIMEOUT_MS, MAP_TRIES, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -1404,6 +1405,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Length of a step of a switch-over, and of its window', key: 'plan', limit: `${num(CUTOVER_LIMITS.stepMinutes / 1440)} days and ${num(CUTOVER_LIMITS.windowDays)} days`, window: '—', over: '400 `validation_failed`', owner: 'RPL-5' },
       { what: 'Long recovery runs that have not ended', key: 'project', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `recovery_active`)', owner: 'RPO-7' },
       { what: 'Areas of a long recovery run', key: 'run', limit: num(RECOVERY_LIMITS.areas), window: '—', over: `the files of any more are left out of the plan; dividing one more: ${reached('recovery_areas')}`, owner: 'RPO-7' },
+      { what: 'Pages of the design that a long recovery run writes beside its features (only with `specs.full_depth`), the overview among them', key: 'run', limit: num(RUN_MAP_LIMITS.pages), window: '—', over: 'the parts of the system that come after have no page; the overview names them', owner: 'DGN-2' },
       { what: 'Features of the tree of a long recovery run; levels', key: 'run', limit: `${num(RECOVERY_TREE_LIMITS.features)}; ${num(RECOVERY_TREE_LIMITS.levels)}`, window: '—', over: '409 `conflict` (`details.reason`: `tree_too_many`, `tree_too_deep`)', owner: 'WHL-2' },
       { what: 'Changes of a tree in one request; that can be taken back', key: 'run', limit: `${num(RECOVERY_TREE_LIMITS.changes)}; ${num(RECOVERY_TREE_LIMITS.undoSteps)}`, window: '—', over: '400 `validation_failed`; older ones stay as they are', owner: 'WHL-2' },
       { what: 'Files that a place of a tree shows; the text of one', key: 'answer', limit: `${num(RECOVERY_TREE_LIMITS.placeFiles)}; ${num(RECOVERY_TREE_LIMITS.fileChars)} characters`, window: '—', over: 'the answer says how many more there are, or that the text is cut', owner: 'WHL-2' },

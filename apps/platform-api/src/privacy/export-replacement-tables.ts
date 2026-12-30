@@ -319,12 +319,13 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
   recovery_areas: {
     columns: [
       'id', 'org_id', 'project_id', 'run_id', 'position', 'repository_id', 'repository_name', 'name', 'paths', 'files', 'state', 'reason',
-      'commit_sha', 'cost_usd', 'documents', 'changed_files', 'started_at', 'finished_at', 'created_at', 'questions', 'branch',
+      'commit_sha', 'cost_usd', 'documents', 'changed_files', 'started_at', 'finished_at', 'created_at', 'questions', 'branch', 'page', 'page_name', 'suggested',
     ],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_areas')<Row>`
         select t.id, t.org_id, t.project_id, t.run_id, t.position, t.repository_id, t.repository_name, t.name, t.paths, t.files, t.state, t.reason,
-        t.commit_sha, t.cost_usd, t.documents, t.changed_files, t.started_at, t.finished_at, t.created_at, t.questions, t.branch
+        t.commit_sha, t.cost_usd, t.documents, t.changed_files, t.started_at, t.finished_at, t.created_at, t.questions, t.branch, t.page, t.page_name,
+        t.suggested
         from recovery_areas t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)

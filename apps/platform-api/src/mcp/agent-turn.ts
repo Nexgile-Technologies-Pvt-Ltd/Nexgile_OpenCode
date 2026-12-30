@@ -105,18 +105,27 @@ export interface AgentTurnRef {
 /** Whether a person let this one call through after its answer ended (AUTO-1.2, TRC-9). */
 export const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === true || turn.automation?.approved === true
 
+/** What an answer of a long run does: `page` writes a page of the system's design (DGN-2), whose row is one of the run's areas. */
+type RecoveryWork = RecoveryTurn['kind'] | 'page'
+const workOf = (work: RecoveryTurn): RecoveryWork => (work.kind === 'area' && work.area?.page ? 'page' : work.kind)
+
 /** RPO-7.2: the tools of an answer that works on an area, of the one that only compares the list of features in its prompt, and of the one that looks for the parts of the system (DGN-1). */
-const RECOVERY_TOOLS: Record<RecoveryTurn['kind'], ReadonlySet<string>> = {
+const RECOVERY_TOOLS: Record<RecoveryWork, ReadonlySet<string>> = {
   area: new Set(['propose_document', 'ask_questions', 'open_repository', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   merge: new Set(['read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   sources: new Set(['open_repository', 'search_code_all', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   map: new Set(['open_repository', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
+  page: new Set(['propose_document', 'suggest_spec_change', 'ask_questions', 'open_repository', 'search_code_all', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
 }
 
 /** SOU-1: what an answer of a run that reads what people wrote has beside those; the one that only compares features needs none of them. */
 const SOURCE_TOOLS: ReadonlySet<string> = new Set([...KNOWLEDGE_SOURCE_TOOLS, ...TICKET_SOURCE_TOOLS, NOTE_ONLY_ON_PAPER])
 
-const isRecoveryTool = (work: RecoveryTurn, tool: string): boolean => RECOVERY_TOOLS[work.kind].has(tool) || (work.withSources && work.kind !== 'merge' && SOURCE_TOOLS.has(tool))
+function isRecoveryTool(work: RecoveryTurn, tool: string): boolean {
+  const kind = workOf(work)
+  if (RECOVERY_TOOLS[kind].has(tool)) return true
+  return work.withSources && kind !== 'merge' && SOURCE_TOOLS.has(tool) && !(kind === 'page' && tool === NOTE_ONLY_ON_PAPER)
+}
 
 /** RPO-7.2: why an answer that works on a long recovery run may not call `tool` (null: it may, or it is another answer). */
 export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): string | null {
@@ -124,7 +133,9 @@ export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): st
   if (!work) return null
   if (work.runState !== 'running' && work.runState !== 'paused') return 'This recovery run has ended; nothing more can be done from it.'
   if (isRecoveryTool(work, tool)) return null
-  if (work.kind === 'sources') return `${tool} is not there for this answer of a long recovery run: it reads what people wrote and looks for it in the code, and writes no document. Go on without it.`
+  const kind = workOf(work)
+  if (kind === 'page') return `${tool} is not there for a page of the system's design: read the code, propose the page or suggest what is new in it, and go on without this tool.`
+  if (kind === 'sources') return `${tool} is not there for this answer of a long recovery run: it reads what people wrote and looks for it in the code, and writes no document. Go on without it.`
   return work.kind === 'area'
     ? `${tool} is not there for an area of a long recovery run: it reads the code of its area and the list in your instructions, and proposes features and designs. Go on without it.`
     : work.kind === 'map'

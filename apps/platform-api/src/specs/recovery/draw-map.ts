@@ -16,15 +16,20 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
+import { newDesignPageMarkdown } from '@nexgile/spec-model/design-pages'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { hostIn } from '../design-docs/coverage.ts'
-import { boxesOfParts, FROM_CODE, newBlockOf, openOf, overviewOf, proposalsOf, readSystem, requireOverview, suggestParts, type FromCodeEnv, type SystemNow } from '../design-map/from-code/propose.ts'
+import { boxesOfParts, FROM_CODE, newBlockOf, openOf, OVERVIEW_TITLES, overviewOf, proposalsOf, readSystem, requireOverview, suggestParts, type FromCodeEnv, type SystemNow } from '../design-map/from-code/propose.ts'
 import type { FoundPart } from '../design-map/from-code/find.ts'
 import { readPlaces } from '../design-map/from-code/read-parts.ts'
 import { overviewWith } from '../design-map/new-overview.ts'
 import type { MapOptions } from '../design-map/read.ts'
+import { projectTemplateText, projectWritingStandard } from '../templates.ts'
+import { sayWhatIsGone } from './gone-parts.ts'
+import { namesOfRun } from './page-rows.ts'
+import { pagesOf } from './pages.ts'
 import { filesNamed, keptPart, RUN_MAP_LIMITS, withConcluded, type RunMap, type RunMapDrawn } from './run-map.ts'
 import { said } from './service.ts'
 import { readRun, readRunMap, writeRunMap, type RunRow } from './store.ts'
@@ -59,12 +64,13 @@ const seenOf = (seen: SystemNow): Pick<RunMap, 'read' | 'notRead' | 'hidden' | '
 const runs = (p: Pick<FoundPart, 'kind'>) => p.kind === 'application' || p.kind === 'service' || p.kind === 'job'
 
 /** What the rules see for the person who made the run; null: this run draws no map. */
-export async function findRunMap(env: RunMapEnv, orgId: string, run: Pick<RunRow, 'id' | 'projectId' | 'kind' | 'createdBy'>): Promise<RunMap | null> {
+export async function findRunMap(env: RunMapEnv, orgId: string, run: Pick<RunRow, 'id' | 'projectId' | 'kind' | 'createdBy' | 'repositoryIds'>): Promise<RunMap | null> {
   const userId = run.createdBy
   if (run.kind !== 'write' || userId === null || !env.deepEnabled(orgId, userId)) return null
   const seen = await readFor(env, orgId, run.projectId, userId)
   env.logger.info('The parts of a system were found for a recovery run', { event: 'specs.recovery.map_found', run_id: run.id, parts: seen.parts.length, read: seen.read, not_read: seen.notRead.length, hidden: seen.hidden, broken: seen.broken.length })
-  return { state: 'found', at: new Date(env.now()).toISOString(), parts: seen.parts.slice(0, RUN_MAP_LIMITS.parts).map((p) => keptPart(p)), ...seenOf(seen), said: null, drawing: null, drawn: null }
+  const parts = seen.parts.slice(0, RUN_MAP_LIMITS.parts).map((p) => keptPart(p))
+  return { state: 'found', at: new Date(env.now()).toISOString(), parts, ...seenOf(seen), said: null, drawing: null, drawn: null, toWrite: pagesOf({ parts }, namesOfRun(run, seen.repositories)).pages.length }
 }
 
 interface Claimed {
@@ -123,7 +129,7 @@ async function draw(env: RunMapEnv, orgId: string, { run, map, tries }: Claimed)
     const named = (parts: readonly FoundPart[]) => new Map([...boxesOfParts(parts, seen.map)].map(([key, box]) => [key, box.name]))
     const { parts, concluded, unproved } = map.said && evidence ? withConcluded(seen.parts, map.said, evidence, named(seen.parts)) : { parts: seen.parts, concluded: 0, unproved: 0 }
     const { proposals, known } = proposalsOf(parts, seen.map)
-    return { ...openOf(proposals, seen.earlier), known, concluded, unproved, kept: parts.slice(0, RUN_MAP_LIMITS.parts).map((p) => keptPart(p, named(parts).get(p.key))), isSystem: parts.some(runs) }
+    return { ...openOf(proposals, seen.earlier), known, concluded, unproved, found: parts, kept: parts.slice(0, RUN_MAP_LIMITS.parts).map((p) => keptPart(p, named(parts).get(p.key))), isSystem: parts.some(runs) }
   }
   const repository = seen.mayOpen[0]?.fullName ?? null
   let p = plan()
@@ -137,6 +143,7 @@ async function draw(env: RunMapEnv, orgId: string, { run, map, tries }: Claimed)
     return { document: at && { id: at.id, name: at.name, title: at.title }, suggested: (made?.suggested.length ?? 0) + (made?.waiting ?? 0) + p.waiting, left: made?.more ? Math.max(0, open.length - made.suggested.length - made.waiting) : 0 }
   }
   let inOthers = await suggest()
+  const gone = await sayWhatIsGone(env, actor, { orgId, projectId, now: new Date(env.now()) }, seen, p.found)
 
   const drawnOf = (o: { document: RunMapDrawn['document']; isNew: boolean; left: number }): RunMapDrawn => ({ ...o, at: new Date(env.now()).toISOString(), parts: p.kept.length, concluded: p.concluded, suggested: inOthers.suggested, known: p.known, rejected: p.rejected, unproved: p.unproved })
   const end = (o: { document: RunMapDrawn['document']; isNew: boolean; left: number; make?: (tx: OrgTx) => Promise<RunMapDrawn['document']> }) =>
@@ -152,7 +159,7 @@ async function draw(env: RunMapEnv, orgId: string, { run, map, tries }: Claimed)
         // somebody made an overview in this moment: then all of it is a suggestion there
         if (make && document === null) return 'other'
         const at = new Date(env.now())
-        await writeRunMap(tx, run.id, { ...as, state: 'drawn', at: at.toISOString(), parts: p.kept, ...seenOf(seen), said: null, drawing: null, drawn: drawnOf({ ...drawn, document }) }, at)
+        await writeRunMap(tx, run.id, { ...as, state: 'drawn', at: at.toISOString(), parts: p.kept, ...seenOf(seen), said: null, drawing: null, drawn: drawnOf({ ...drawn, document }), ...(gone.length > 0 ? { gone } : {}) }, at)
         await said(tx, env.specs, null, run, 'map_drawn')
         return 'drawn'
       },
@@ -170,7 +177,9 @@ async function draw(env: RunMapEnv, orgId: string, { run, map, tries }: Claimed)
       isNew: true,
       left: inOthers.left + Math.max(0, blocks.length - OVERVIEW_BLOCKS),
       make: async (tx) => {
-        const made = await requireOverview(env, tx, actor, projectId, (start) => overviewWith(start, blocks.slice(0, OVERVIEW_BLOCKS)))
+        const own = await projectTemplateText(tx, projectId, 'system-design-overview')
+        const { language } = await projectWritingStandard(tx, projectId)
+        const made = await requireOverview(env, tx, actor, projectId, (start) => overviewWith(own === undefined ? newDesignPageMarkdown('overview', OVERVIEW_TITLES[language], language) : start, blocks.slice(0, OVERVIEW_BLOCKS)))
         return made.isNew ? { id: made.id, name: made.name, title: made.title } : null
       },
     })

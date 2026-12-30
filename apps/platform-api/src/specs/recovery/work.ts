@@ -19,8 +19,10 @@
  * - **The map of the system comes first** (DGN-1, `specs.full_depth`; draw-map.ts): one answer of the agent looks for the parts that no build file shows,
  *   then the map is drawn from the code and that answer, without a person, and only then the areas start, which are told of it. Whatever goes wrong
  *   with it, the areas are written.
- * - **At the end** one answer reads what people wrote and no area read, where the run reads that too (SOU-1, sources.ts), and one
- *   reads the list of all features and names those that describe the same thing; then the run is done.
+ * - **The pages of the design come after the features** (DGN-2, pages.ts), so that they can link to them: one for each part that runs and for each piece that parts share, two
+ *   at a time, and the overview last, since it says something of all of them, also which part has no page.
+ * - **At the end of the areas** one answer reads what people wrote and no area read, where the run reads that too (SOU-1, sources.ts), and one
+ *   reads the list of all features and names those that describe the same thing; then come the pages, and the run is done.
  *
  * WHL-1: a run that makes a tree reads first (reading.ts); nothing of the above happens before the tree is there.
  *
@@ -51,6 +53,9 @@ import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import type { RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verdicts/work.ts'
 import { drawRunMap, type RunMapEnv } from './draw-map.ts'
+import { headingsOfPage, leftOfPage, suggestedBy } from './page-docs.ts'
+import { PAGE_GOES_ON_TEXT, PAGE_TEXT } from './page-prompt.ts'
+import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
@@ -191,23 +196,34 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     return plan
   }
 
-  const areas = await readAreas(tx, run.id)
+  const map = await mapStep(env, tx, run, at)
+  const isDeep = env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, ...(run.startedBy ? { userId: run.startedBy } : {}) })
+  if (isDeep && !run.hasPages && (run.mapState === 'drawn' || run.mapState === 'failed')) {
+    await makePages(tx, env.map.mapOptions(tx.orgId), run, at)
+    run = { ...run, hasPages: true }
+  }
+  const all = await readAreas(tx, run.id)
   // its repository was disconnected: there is nothing to read any more
-  for (const area of areas.filter((a) => a.state === 'waiting' && a.repositoryId === null)) {
+  for (const area of all.filter((a) => a.state === 'waiting' && a.repositoryId === null)) {
     Object.assign(area, { state: 'failed', lastError: 'repository_removed', finishedAt: at } satisfies Partial<AreaRow>)
     await writeArea(tx, area, at)
   }
+  const areas = all.filter((a) => a.page === null)
+  // a run that began with the switch ends without them once it is off
+  const pages = isDeep ? all.filter((a) => a.page !== null) : []
   const waiting = areas.filter((a) => a.state === 'waiting')
   const checks = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
-  const map = await mapStep(env, tx, run, at)
   // it costs nothing, so no budget and no limit of the day holds it up
   if (map === 'draw') return { ...plan, draws: true }
-  const over = !map && waiting.length === 0 && running.length === 0
+  const isWritten = !map && waiting.length === 0 && running.length === 0
   // WHL-2: a person had only a part of the tree written first, to look at it
-  const isPart = over && run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id))
+  const isPart = isWritten && run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id))
   // what no area read is read first: it can say more of the features than their names do
-  const last = over && !isPart && (await wantsSources(env, tx, run)) ? 'sources' : over && (await wantsMerge(tx, run, areas)) ? 'merge' : null
-  if (over && !last && !checks.left) {
+  const last = isWritten && !isPart && (await wantsSources(env, tx, run)) ? 'sources' : isWritten && (await wantsMerge(tx, run, areas)) ? 'merge' : null
+  const areasOver = !map && !last && !isPart && waiting.length === 0 && running.every((j) => pages.some((p) => p.id === j.areaId))
+  const nextPages = areasOver ? pagesNow(pages) : []
+  const over = isWritten && !last && nextPages.length === 0
+  if (over && !checks.left) {
     if (isPart) {
       await pauseFor(env, tx, run, 'part', at)
       return plan
@@ -224,7 +240,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const agent = await agentOf(env, tx, run)
   if (!agent) return pause('agent_unavailable')
   // what checks the last rules now may be all that is left: its end has the run looked at again
-  const lastAtWork = checks.running > 0 && waiting.length === 0 && running.length === 0
+  const lastAtWork = checks.running > 0 && over
   if (run.failures >= RECOVERY_LIMITS.failuresInARow) return lastAtWork ? plan : pause('failures')
   if (run.spentUsd >= run.budgetUsd!) return lastAtWork ? plan : pause('budget')
 
@@ -238,11 +254,12 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
   const mapAtWork = running.some((j) => j.kind === 'map')
-  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
+  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? waiting : nextPages).toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
   for (const work of next) {
     const area = typeof work === 'string' ? null : work
     if (running.length + plan.starts.length >= atOnce || usd(run.spentUsd + reserved) >= run.budgetUsd!) break
-    if (area && busy.has(area.repositoryId)) continue
+    // a page reads the code of the whole system and opens what it needs in a chat of its own, so nobody closes a repository under another
+    if (area && area.page === null && busy.has(area.repositoryId)) continue
     const day = await dayHasRoom(env, tx, run, at)
     // what works now holds money of the day that it may not need: it is looked at again when that ended
     if (!day.room) return day.later ? plan : pause('daily_limit')
@@ -253,7 +270,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       projectId: run.projectId,
       userId: run.startedBy!,
       chatId: area ? (jobs.findLast((j) => j.areaId === area.id && j.chatId !== null)?.chatId ?? null) : null,
-      ...(typeof work === 'string' ? OF_THE_RUN[work] : { title: work.name, text: jobs.some((j) => j.areaId === work.id) ? AREA_GOES_ON_TEXT : AREA_TEXT }),
+      ...(typeof work === 'string' ? OF_THE_RUN[work] : { title: work.name, text: textOf(work, jobs.some((j) => j.areaId === work.id)) }),
       maxCostUsd: cap,
       timeoutMs: work === 'map' ? MAP_TIMEOUT_MS : AREA_TIMEOUT_MS,
     })
@@ -268,6 +285,15 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     plan.starts.push(turn)
   }
   return plan
+}
+
+const textOf = (area: AreaRow, isAgain: boolean) => (area.page ? (isAgain ? PAGE_GOES_ON_TEXT : PAGE_TEXT) : isAgain ? AREA_GOES_ON_TEXT : AREA_TEXT)
+
+/** The pages that may be written now: the overview once no other one waits or works. */
+function pagesNow(pages: readonly AreaRow[]): AreaRow[] {
+  const open = pages.filter((p) => p.state === 'waiting' || p.state === 'running')
+  const others = open.filter((p) => p.page!.kind !== 'overview')
+  return (others.length > 0 ? others : open).filter((p) => p.state === 'waiting')
 }
 
 /** Pauses a run by itself, and says so. */
@@ -321,17 +347,23 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
   } else if (area) {
     const own = (await readDocuments(tx, run.id)).filter((d) => d.areaId === area.id)
     // the workspace says which commit an answer read: without one it never had the code, whatever the answer proposes
-    if (!error && !calledOff && !message!.toolsUnreachable && job.commitSha === null) error = 'code_unavailable'
-    if (!error && !calledOff && own.length === 0 && !run.withCovered) error = message!.toolsUnreachable ? 'tools_unreachable' : 'no_documents'
-    const changed: AreaRow = { ...area, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
+    // (the overview is made of the pages, and may need none)
+    if (!error && !calledOff && !message!.toolsUnreachable && job.commitSha === null && area.page?.kind !== 'overview') error = 'code_unavailable'
+    const { page } = area
+    const suggested = page ? await suggestedBy(tx, job.messageId) : 0
+    // DGN-2: an answer about a page that exists may find nothing to change in it; one that nobody wrote has to say something under each heading
+    const unsaid = page && !error && !calledOff ? await leftOfPage(tx, run, { ...area, page }, () => headingsOfPage(tx, run.projectId, page)) : []
+    if (!error && !calledOff && (page ? unsaid === null : own.length === 0 && !run.withCovered)) error = message!.toolsUnreachable ? 'tools_unreachable' : 'no_documents'
+    if (unsaid && unsaid.length > 0) error = 'page_not_whole'
+    const changed: AreaRow = { ...area, suggested: area.suggested + suggested, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
     if (calledOff) changed.state = 'waiting'
     else if (error === NO_MACHINE) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
     else if (!error) {
       Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
       next.failures = 0
-    } else if ((error === 'timeout' || error === 'lost') && own.some((d) => d.messageId === job.messageId) && (await tryHasRoom(tx, run, area, job, costUsd))) {
+    } else if ((error === 'timeout' || error === 'lost' || error === 'page_not_whole') && (suggested > 0 || own.some((d) => d.messageId === job.messageId)) && (await tryHasRoom(tx, run, area, job, costUsd))) {
       goesOn = true
-      // it wrote something and only ran out of time: that is no failure, and it goes on from there
+      // it wrote something and only ran out of time, or ended before the page was whole: that is no failure, and it goes on from there
       Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
     } else {
       const tries = area.tries + 1
