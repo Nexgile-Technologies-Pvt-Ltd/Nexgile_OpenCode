@@ -3,4 +3,6 @@ title: Gave the right values
 version: 1
 ready: gave-the-right-values
 severity: { high: 2, medium: 3 }
+# in real work, it looks at single calls too
+real_work: [run, answer, call]
 for: every_test

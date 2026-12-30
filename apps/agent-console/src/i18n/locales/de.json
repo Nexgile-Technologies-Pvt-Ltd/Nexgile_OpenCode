@@ -854,6 +854,7 @@
   "agents.change.judge.own_model": "Darf das Modell sein, das die Antwort schrieb",
   "agents.change.judge.question": "Frage an den Bewerter",
   "agents.change.judge.ready": "Der fertige Bewerter, der er ist",
+  "agents.change.judge.real_work": "Welche echte Arbeit er beurteilt",
   "agents.change.judge.scale": "Wie er zählt",
   "agents.change.judge.sees": "Was er neben der Antwort sieht",
   "agents.change.judge.severity": "Wie schlimm ein schlechtes Ergebnis ist",

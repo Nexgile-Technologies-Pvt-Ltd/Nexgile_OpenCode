@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
 import { SEVERITIES, type Severity } from '../severity/index.ts'
+import { WORK_KINDS } from '../work-kinds/index.ts'
 import { DataSchemaSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, TitleSchema, text } from './text.ts'
@@ -132,6 +133,7 @@ export const goodFromOf = (scale: JudgeScale, goodFrom: number | undefined): num
 
 const upTo = (word: Severity) => z.int().min(0).max(100).describe(`Up to this result, a finding is ${word}.`).optional()
 export { SEVERITIES, type Severity } from '../severity/index.ts'
+export { WORK_KINDS, type WorkKind } from '../work-kinds/index.ts'
 export const JudgeSeveritySchema = z
   .strictObject({ critical: upTo('critical'), high: upTo('high'), medium: upTo('medium'), low: upTo('low') })
   .superRefine((severity, ctx) => {
@@ -165,6 +167,7 @@ export const JudgeSchema = z
     question: text({ max: PACKAGE_LIMITS.judgeQuestion }).describe('What a model is asked about the answer.').optional(),
     check: JudgeCheckSchema.describe('What a program looks at. No model is asked.').optional(),
     sees: z.array(z.enum(JUDGE_SEES)).max(JUDGE_SEES.length).describe('What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written.').optional(),
+    real_work: z.array(z.enum(WORK_KINDS)).min(1).max(WORK_KINDS.length).describe('Which real work of an agent it judges: a run of a workflow ("run"), one answer in a conversation ("answer"), a whole conversation that is over ("talk"), or one call of a tool ("call"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees "talk", and calls when it sees "calls".').optional(),
     scale: JudgeScaleSchema.describe('How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means.').optional(),
     good_from: z.int().min(1).max(100).describe('From which result on the answer is good. Without it, all points, or yes.').optional(),
     severity: JudgeSeveritySchema.describe('How bad a result is that is not good: "critical: 2, high: 3" says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. Without this field nobody says how bad it is. A program gives 0 when something is not right.').optional(),
@@ -179,6 +182,7 @@ export const JudgeSchema = z
     const wrong = (message: string, path: Array<string | number> = []) => ctx.addIssue({ code: 'custom', message, path })
     const kinds = (['ready', 'question', 'check'] as const).filter((field) => judge[field] !== undefined)
     if (kinds.length !== 1) return wrong('Say how it is judged: exactly one of "ready", "question" and "check".')
+    if (judge.real_work && new Set(judge.real_work).size !== judge.real_work.length) wrong('Something stands here twice.', ['real_work'])
     const known = kinds[0] === 'question' ? [] : [...OF_A_MODEL, ...(kinds[0] === 'check' ? OF_EVERY_MODEL : [])].filter((field) => judge[field] !== undefined)
     for (const field of known) wrong(kinds[0] === 'check' ? 'A program needs no such field. It belongs to a judge that asks a model.' : 'A ready judge has this already. To change it, write a judge of your own with "question".', [field])
     // a program that comes with the Runtime asks nobody either

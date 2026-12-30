@@ -854,6 +854,7 @@
   "agents.change.judge.own_model": "May be the model that wrote the answer",
   "agents.change.judge.question": "Question to the judge",
   "agents.change.judge.ready": "The ready judge that it is",
+  "agents.change.judge.real_work": "Which real work it judges",
   "agents.change.judge.scale": "How it counts",
   "agents.change.judge.sees": "What it sees beside the answer",
   "agents.change.judge.severity": "How bad a low result is",

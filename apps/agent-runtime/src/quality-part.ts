@@ -24,8 +24,8 @@ export interface QualityTimes {
   /** For so long a run belongs to the program that judges it. */
   leaseMs?: number
 }
-/** In one area. The model that judges can be the one of a role that works, and then they share what its vendor lets through. */
-const AT_ONCE = 2
+/** In one area. The model that judges can be the one of a role that works, and then they share what its vendor lets through. Four are through with the sample of a busy day in the same night. */
+const AT_ONCE = 4
 
 export interface QualityBase {
   settings: Pick<Settings, 'areas' | 'encryptionKeys'>
@@ -58,8 +58,8 @@ export function createQuality({ settings, areaSettings, store, record, releases,
     while (!signal.aborted) {
       try {
         const { sampled, warned } = await quality.round(area)
-        for (const { package: name, agent, day, runs, chosen } of sampled) if (runs > 0) log.info('quality_sampled', { area, package: name, agent, day, runs, chosen })
-        for (const { package: name, agent, warning } of warned) log.info('quality_warned', { area, package: name, agent, why: warning.why, version: warning.version })
+        for (const { package: name, agent, day, kind, runs, chosen } of sampled) if (runs > 0) log.info('quality_sampled', { area, package: name, agent, day, kind, runs, chosen })
+        for (const { package: name, agent, kind, tool, warning } of warned) log.info('quality_warned', { area, package: name, agent, kind, ...(tool !== undefined && { tool }), why: warning.why, version: warning.version })
         const began = clock.now().getTime()
         const judge = async (): Promise<void> => {
           // a new day, a new setting: from time to time it looks again, also in the middle of a long sample

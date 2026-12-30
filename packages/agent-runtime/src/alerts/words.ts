@@ -3,6 +3,7 @@
  * is in a case. The Console has the same in the language of whoever reads it.
  */
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
+import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { JsonObject } from '../contracts/index.ts'
 import { dayOf, momentOf } from '../ledger/index.ts'
 import type { AlertMessageKind, AlertTimeRow } from '../store/index.ts'
@@ -25,6 +26,10 @@ const dollars = (usd: string): string => `US$ ${Number(usd).toLocaleString('en-U
 
 /** `of the agent "clerk" of "refunds"`, or nothing for the whole area. */
 const whose = ({ package: name, agent }: Record<string, string | undefined>): string => (agent !== undefined ? ` of the agent "${agent}" of "${name}"` : name !== undefined ? ` of "${name}"` : '')
+
+/** Of which kind of work, when the alert is about one alone. */
+const ofWork = ({ work, tool }: Record<string, string | undefined>): string => (work === undefined ? '' : work === 'call' ? ` of the calls${tool === undefined ? '' : ` of "${tool.slice(tool.indexOf(':') + 1)}"`}` : ` of the ${KINDS[work as WorkKind].toLowerCase()}`)
+const KINDS: Readonly<Record<WorkKind, string>> = { run: 'Runs', answer: 'Answers', talk: 'Conversations', call: 'Calls of tools' }
 
 /** `2 high, 4 medium and 6 low` */
 const bySeverity = (found: JsonObject): string => {
@@ -69,10 +74,10 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'run_slow': return `${number('runs') === 1 ? 'A run' : many(number('runs'), 'run')} of "${about.package}.${about.workflow}" ${number('runs') === 1 ? 'takes' : 'take'} longer than ${seconds(when.seconds)}`
     case 'cost': return `The models${whose(about)} have cost ${dollars(text('usd'))} ${when.per === 'day' ? 'today' : 'this month'}, which is more than ${dollars(when.usd)}`
     case 'budget': return `The budget "${about.budget}" is ${isUsedUp({ about, found }) && found.subjects === undefined ? `used up, at ${text('percent')} %` : `at ${text('percent')} %`}${number('subjects') > 1 ? `, for ${number('subjects')} of those who have a part of it` : ''}`
-    case 'score': return `The score${whose(about)} is ${text('score')}, which is under ${when.under}`
+    case 'score': return `The score${ofWork(about)}${whose(about)} is ${text('score')}, which is under ${when.under}`
     case 'finding':
-      if (isOfDay({ about })) return `Judges found ${number('findings') === 1 ? 'one thing that is' : `${many(number('findings'), 'thing')} that are`} not good${whose(about)}: ${bySeverity(found)}`
-      return `The judge "${text('title')}" found something critical in the work of the agent "${about.agent}" of "${about.package}"`
+      if (isOfDay({ about })) return `Judges found ${number('findings') === 1 ? 'one thing that is' : `${many(number('findings'), 'thing')} that are`} not good${about.work === undefined ? '' : ` in${ofWork(about).slice(3)}`}${whose(about)}: ${bySeverity(found)}`
+      return `The judge "${text('title')}" found something critical in ${about.work === undefined ? 'the work' : ofWork(about).slice(4)} of the agent "${about.agent}" of "${about.package}"`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'model_away': return `The model "${about.model}" of the connection "${about.connection}" ${MODEL_SAYS[text('reason')] ?? MODEL_SAYS.away}`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
@@ -92,7 +97,7 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
     case 'runs_failed': return [['Runs', `${String(found.failed)} of ${String(found.ended)}`], ...(found.most === undefined ? [] : [['Most of them', String(found.most)] as [string, string]])]
     case 'run_slow': return [['The slowest', seconds(Number(found.slowestSeconds))]]
     case 'budget': return found.until === undefined ? [] : [['Until', momentOf(new Date(String(found.until)), timeZone)]]
-    case 'score': return [['Runs that were judged', String(found.judged)]]
+    case 'score': return [[`${KINDS[when.work ?? 'run']} that were judged`, String(found.judged)]]
     case 'finding': return [['Findings', Number(found.findings).toLocaleString('en-US')], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
     default: return []

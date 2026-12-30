@@ -1,4 +1,4 @@
-"""packages/agent-spec/fixtures/v1/severe-desk in Python: judges that say how bad each result is that is not good."""
+"""packages/agent-spec/fixtures/v1/severe-desk in Python: judges that say how bad each result is."""
 
 from nexgile_adk import (
     agent,
@@ -96,6 +96,7 @@ package = agent_package(
             version=1,
             ready="gave-the-right-values",
             severity=judging.severity(high=2, medium=3),
+            real_work=["run", "answer", "call"],
             for_="every_test",
         ),
         judge("short-enough", version=1, ready="short-enough", severity=judging.severity(low=3), for_="every_test"),

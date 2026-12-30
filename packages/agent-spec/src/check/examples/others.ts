@@ -86,6 +86,11 @@ const WRITES_AGAIN = `    kind: improve
     max: 6
     budget: { money: { amount: "1.00", currency: EUR } }
 `
+const POLITE_READY = `id: polite
+title: The letter is polite
+ready: tone
+version: 1
+`
 const POLITE_POINTS = POLITE.replace('scale: yes_no', 'scale: { points: [It greets, It thanks, It explains, It offers help, It says goodbye] }').replace('for: every_test\n', '')
 const ONLY_READS = [swap(CLERK, 'mode: act\ntools: [read:get-invoice, action:unmark-invoice]', 'mode: read\ntools: [read:get-invoice]'), swap(CLERK, '  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.\n', '')] as const
 const BEST_IN_QUESTION = swap(COMPLAINT, '      ${steps.write.output.answer}\n', '      ${steps.write.output.best.answer}\n')
@@ -523,6 +528,11 @@ deadline`)),
     code: 'JUDGE_SEVERITY', name: 'a-result-that-is-good-is-critical', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'severity.critical' },
     changes: [write('judges/polite.yaml', `${POLITE}severity: { critical: 1 }\n`)],
     repair: [write('judges/polite.yaml', `${POLITE}severity: { critical: 0 }\n`)],
+  },
+  {
+    code: 'JUDGE_REAL_WORK', name: 'the-tone-of-a-call', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'real_work[1]' },
+    changes: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, call]\n`)],
+    repair: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, talk]\n`)],
   },
   // --- tests that compare groups of people ---
   {

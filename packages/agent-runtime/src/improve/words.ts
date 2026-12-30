@@ -65,7 +65,7 @@ async function linesOf(options: Omit<CaseWordsOptions, 'content'>, areaId: strin
 
 async function lowScores(options: Omit<CaseWordsOptions, 'content'>, areaId: string, { runId, agent }: OfRun): Promise<string[]> {
   const rows = await options.store.inArea(areaId, (tx) => listJudgedRuns(tx, { runId }), 'improve.scores')
-  const said = await Promise.all(rows.filter((row) => row.isLow && (agent === null || row.agent === agent)).map((row) => reasonsOf(options, areaId, row)))
+  const said = await reasonsOf(options, areaId, rows.filter((row) => row.isLow && (agent === null || row.agent === agent)))
   return said.flat().flatMap(({ title, result, goodFrom, reason }) => (result !== null && result < goodFrom && reason ? [`A judge found it not good, in “${title}”: ${reason}`] : []))
 }
 

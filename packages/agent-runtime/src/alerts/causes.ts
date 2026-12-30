@@ -8,9 +8,9 @@ import type { BudgetToSee } from '../budgets/index.ts'
 import type { ConnectionTest, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
-import { finishedDays, isUnder } from '../quality/numbers.ts'
+import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listWaitingApprovals, sumCostSince,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
 
@@ -121,19 +121,22 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     case 'score': {
       const yesterday = dayAfter(dayOf(now, timeZone), -1)
       const of = when.package !== undefined && when.agent !== undefined ? { package: when.package, agent: when.agent } : undefined
-      const rows = await listQualityDays(tx, { from: dayAfter(yesterday, -SCORE_DAYS), to: yesterday, ...(of && { of }) })
-      const agents = Map.groupBy(rows.filter((row) => when.package === undefined || row.package === when.package), (row) => JSON.stringify([row.package, row.agent]))
+      const span = { from: dayAfter(yesterday, -SCORE_DAYS), to: yesterday, ...(of && { of }) }
+      const { work } = when
+      const rows: Array<DayOfAgent & Pick<KindDayRow, 'package' | 'agent'> & { tool?: string }> = work === undefined ? await listQualityDays(tx, span) : await listKindDays(tx, { ...span, kind: work })
+      // a tool that is used rarely would be lost among the calls of the others
+      const agents = Map.groupBy(rows.filter((row) => when.package === undefined || row.package === when.package), (row) => JSON.stringify([row.package, row.agent, work === 'call' ? row.tool : '']))
       return known([...agents].flatMap(([key, days]) => {
         const low = isUnder(finishedDays(days), when.under)
-        const [name, agent] = JSON.parse(key) as [string, string]
-        return low === null ? [] : [{ about: { package: name, agent }, found: { score: round1(low.average), judged: low.judged }, since: null }]
+        const [name, agent, tool] = JSON.parse(key) as [string, string, string]
+        return low === null ? [] : [{ about: { package: name, agent, ...(work !== undefined && { work }), ...(tool !== '' && { tool }) }, found: { score: round1(low.average), judged: low.judged }, since: null }]
       }))
     }
     case 'finding': {
-      const critical = Map.groupBy((await listFoundByJudges(tx, { ...when, from: ago(FOUND_WITHIN_MS), to: now })).filter(({ severity }) => severity === 'critical'), (one) => JSON.stringify([one.package, one.agent, one.judge]))
+      const critical = Map.groupBy((await listFoundByJudges(tx, { package: when.package, agent: when.agent, kind: when.work, from: ago(FOUND_WITHIN_MS), to: now })).filter(({ severity }) => severity === 'critical'), (one) => JSON.stringify([one.package, one.agent, one.judge]))
       const each = [...critical.values()].map(([one]): Cause => {
         const { package: name, agent, judge, title, findings, first, last } = one!
-        return { about: { package: name, agent, judge }, found: { title, findings, last: last.toISOString() }, since: first }
+        return { about: { package: name, agent, judge, ...(when.work !== undefined && { work: when.work }) }, found: { title, findings, last: last.toISOString() }, since: first }
       })
       const day = when.from === 'critical' ? null : await ofTheDay(tx, when, now, { alert, timeZone })
       return known([...each, ...(day ? [day] : [])])
@@ -180,7 +183,7 @@ async function ofTheDay(tx: AreaTx, when: Extract<AlertWhen, { kind: 'finding' }
   const told = await lastDayTold(tx, alert, today)
   const earliest = dayAfter(today, -MOST_DAYS_TOLD)
   const from = hourOfDay(told === null ? dayAfter(today, -1) : told < earliest ? earliest : told, TOLD_AT_HOUR, timeZone)
-  const found = (await listFoundByJudges(tx, { ...when, from, to: until })).filter(({ severity }) => severity !== 'critical' && rankOf(severity) <= rankOf(when.from))
+  const found = (await listFoundByJudges(tx, { package: when.package, agent: when.agent, kind: when.work, from, to: until })).filter(({ severity }) => severity !== 'critical' && rankOf(severity) <= rankOf(when.from))
   if (found.length === 0) return null
   const count = (rows: readonly FoundByJudge[]): number => rows.reduce((sum, { findings }) => sum + findings, 0)
   const counts = Object.fromEntries(SEVERITIES.flatMap((word) => {
@@ -188,7 +191,7 @@ async function ofTheDay(tx: AreaTx, when: Extract<AlertWhen, { kind: 'finding' }
     return its.length === 0 ? [] : [[word, count(its)]]
   }))
   const worst = found.slice(0, MOST_NAMED).map(({ package: name, agent, judge, title, severity, findings }) => ({ package: name, agent, judge, title, severity, findings }))
-  return { about: { ...named(when), day: today }, found: { findings: count(found), ...counts, from: from.toISOString(), until: until.toISOString(), worst, more: found.length - worst.length }, since: until, isApart: true }
+  return { about: { ...named(when), ...(when.work !== undefined && { work: when.work }), day: today }, found: { findings: count(found), ...counts, from: from.toISOString(), until: until.toISOString(), worst, more: found.length - worst.length }, since: until, isApart: true }
 }
 
 /** One message of a day about what judges found: nobody hears of it again, and nobody hears that it is over. */

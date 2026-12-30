@@ -46,6 +46,7 @@ internal static class Api
         quality.runs GET /api/v1/areas/{area}/quality/runs
         quality.choices GET /api/v1/areas/{area}/quality/choices
         quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+        quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
         releases.list GET /api/v1/areas/{area}/releases

@@ -4,6 +4,7 @@
  * (`packages/agent-runtime/src/evals/judging-cost.ts`).
  */
 import { type AgentPackage, type PackageTest, saidInTest } from '../schema/index.ts'
+import type { WorkKind } from '../work-kinds/index.ts'
 import { JUDGE_ROLE, judgementsOf, judgeOf, type ModelJudge } from './resolve.ts'
 import { OF_WORK_SEEN, type SeenOfWork } from './seen.ts'
 
@@ -65,6 +66,8 @@ export function costOfEach(results: ReadonlyArray<{ judge: string | null; asked:
 
 /** What the record of a usual run says for a judge that looks at the work, in characters: a few calls with their results, and a short conversation (EVA-1). */
 export const USUAL_LENGTHS: Readonly<Record<SeenOfWork, number>> = { calls: 5_000, searches: 4_000, talk: 1_200, facts: 3_000 }
+/** Of real work a judge can also look at a whole conversation, or at one call (EVA-3). What is not here is as for a run. */
+export const LENGTHS_OF_WORK: Readonly<Record<WorkKind, Partial<Record<SeenOfWork, number>>>> = { run: {}, answer: {}, talk: { talk: 6_000, calls: 8_000, searches: 6_000 }, call: { calls: 2_000 } }
 /** The rest of what a judge reads: how it has to answer, what the agent got, and what it wrote. */
 const AROUND = 2_500
 /** The instructions of an agent, and what it had read. */

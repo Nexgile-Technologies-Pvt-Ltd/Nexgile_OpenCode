@@ -58,6 +58,7 @@ Personal: TypeAlias = Literal[
     "number_plate", "bank_code", "ip_address", "mac_address", "location",
 ]  # fmt: skip
 Sees: TypeAlias = Literal["input", "instructions", "sources", "calls", "searches", "talk", "facts"]
+Work: TypeAlias = Literal["run", "answer", "talk", "call"]
 
 # --- What a program looks at --------------------------------------------------------------------------------------------------------------
 
@@ -211,6 +212,7 @@ def judge(
     question: str | None = None,
     check: Check | None = None,
     sees: Sequence[Sees] | None = None,
+    real_work: Sequence[Work] | None = None,
     scale: Literal["yes_no", "percent"] | Scale | None = None,
     good_from: int | None = None,
     severity: Severity | None = None,
@@ -228,13 +230,17 @@ def judge(
     ``severity=judging.severity(critical=2)`` how bad a result is that is not. With two ``judges``, a third one
     is asked when they differ. The model that wrote the answer never judges it, unless ``own_model="allowed"``.
 
+    ``real_work`` says which real work of an agent it judges: a run of a workflow (``"run"``), one answer in a conversation
+    (``"answer"``), a whole conversation that is over (``"talk"``), or one call of a tool (``"call"``). The settings of an area say how many
+    of each are judged. Without it: runs and answers, conversations when it sees ``"talk"``, and calls when it sees ``"calls"``.
+
     ``of`` is what is judged: ``lambda c: c.output.letter``, or ``"${steps.write.output.letter}"`` for what an agent wrote in the middle of a
     workflow. A test names the judge, or with ``for_="every_test"`` it judges every test in which an agent works.
     """
     used = Used()
     value = written(
         id=checked_id(id, "a judge"), title=title_from(id, title), description=description, version=version, ready=ready, question=question,
-        check=None if check is None else check.value, sees=sees, scale=scale.value if isinstance(scale, Scale) else scale, good_from=good_from,
+        check=None if check is None else check.value, sees=sees, real_work=real_work, scale=scale.value if isinstance(scale, Scale) else scale, good_from=good_from,
         severity=None if severity is None else severity.value, model=used.id(model), judges=judges, own_model=own_model,
         examples=None if examples is None else [one.value for one in examples],
         of=maybe_expression(of, Found()), for_=for_,

@@ -1026,6 +1026,7 @@ const JUDGE: Shape = {
     question: { as: 'text', risk: unclear, optional: true },
     check: value(unclear, { ...optional, covers: CHECK_FIELDS.map((field) => field.slice('check.'.length)) }),
     sees: { as: 'set', one: unclear, ...absent(['input']) },
+    real_work: { as: 'set', one: unclear, optional: true },
     scale: value(unclear, { ...optional, covers: ['points', 'levels'] }),
     good_from: value(less(level((from) => (from === undefined ? Infinity : (from as number)))), optional),
     severity: value(less(strictness), { ...optional, covers: ['critical', 'high', 'medium', 'low'] }),

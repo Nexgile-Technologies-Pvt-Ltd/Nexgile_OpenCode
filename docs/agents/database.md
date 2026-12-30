@@ -384,6 +384,8 @@ Two transactions that hold a row each, and then want the row of the other one, w
 
 Who puts what went wrong into groups holds the groups first, by their names in small letters, and then the cases by their ids (`putInGroups`). Such a transaction takes none of the rows above either.
 
+Who has work [judged](quality.md) holds the work first (`quality_runs`, `quality_pieces`), then the money of the day (`quality_costs`, and after it `quality_kind_costs`), then the numbers of the day (`quality_days`, `quality_day_scores`, and after them `quality_kind_days`, `quality_kind_day_scores`). PostgreSQL does the parts of one statement that change something in whatever order, so a part of `with` that comes later reads what the one before it gives back.
+
 Who changes more than one approved page holds all pages of the area first, by their titles (`listApprovedPages` with `holds`). Such a transaction takes none of the rows above.
 
 Who changes a knowledge base holds the base first, then the website that it reads (`getSource` with `holds`), then the open reading of it, and then the pages and their files. Whoever saves a page has only the reading, so the website is held with `for no key update`: PostgreSQL asks for its key with each new page. Whoever writes to the source itself while it is read, as the last part of a list of files does (`saveListed`), holds the source before the reading.

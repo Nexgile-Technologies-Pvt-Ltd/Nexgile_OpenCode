@@ -1,22 +1,25 @@
 /**
  * The scores of real work (QUA-2, #2042): once a day a lot takes a sample of the runs that ended the day before, judges look at each of them, and
- * somebody is warned when the work got worse. All of it is after the runs, with money of its own, so no case waits for it or pays for it.
+ * somebody is warned when the work got worse. Answers, whole conversations and single calls of tools have a lot of their own where the settings say so (EVA-3). All of it is after the runs, with money of its own, so no case waits for it or pays for it.
  * docs/agents/quality.md is the page.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { type Clock, type ContentChecks, type ModelClient, NotNow, type Stops } from '../contracts/index.ts'
 import { dayAfter, dayOf, endOfDay } from '../ledger/window.ts'
 import { addAreaEvent, readCaseKey } from '../record/index.ts'
 import {
-  type AgentOfPackage, endJudging, getArea, hasTrouble, holdJudgingMoney, type JudgeScore, judgingMoneySpent, letJudgingWait, listQualityDays, noteWarned, payForJudging, putScore, type RunToJudgeRow, settleTroubles, takeRunToJudge, takeSample, takeWrongRuns,
+  type AgentOfPackage, type AreaTx, endJudging, getArea, hasTrouble, holdJudgingMoney, type JudgeScore, judgingMoneySpent, letJudgingWait, listKindDays, listQualityDays, noteWarned, payForJudging, putScore, settleTroubles, takeCalls, type TakenSample, takeSample, takeTalks, takeWorkToJudge,
+  takeWrongRuns, type WorkToJudge,
 } from '../store/index.ts'
 import { howOfJudge, judgeWork, PASSES } from './judge-work.ts'
-import { DAYS_LOOKED_AT, meanOf, type QualityWarning, round1, scoreOn, warningsOf } from './numbers.ts'
+import { DAYS_LOOKED_AT, isTogether, meanOf, type QualityWarning, round1, scoreOn, warningsOfLot } from './numbers.ts'
 import { NoMoneyLeft, PriceUnknown, Purse } from './purse.ts'
-import { closeWords } from './reasons.ts'
-import { keyOfJudge, type Quality, type QualityOfArea, twiceIn } from './setting.ts'
+import { closeWords, writerOf } from './reasons.ts'
+import { keyOfJudge, type LotOfSetting, lotsOf, type Quality, type QualityOfArea, twiceIn } from './setting.ts'
 import type { WordsOptions } from './words.ts'
 import { workOfAgent, type WorkOptions } from './work-of-run.ts'
+import { workOfTalk } from './work-of-talk.ts'
 
 /** The runs of a day are chosen a little after its end, when the last one has written down that it is over. */
 const AFTER_MIDNIGHT_MS = 10 * 60_000
@@ -49,20 +52,28 @@ export interface QualityDeskOptions extends WorkOptions {
 
 export interface Sampled extends AgentOfPackage {
   day: string
+  kind: WorkKind
+  /** So many there were, of this kind. */
   runs: number
   chosen: number
 }
 export interface Warned extends AgentOfPackage {
+  kind: WorkKind
+  /** Of a call, the tool that is meant. */
+  tool?: string
   warning: QualityWarning
 }
 
 const nameOf = ({ package: name, agent }: AgentOfPackage): string => `${name}/${agent}`
+const restOf = (areaId: string, of: AgentOfPackage): string => `${areaId} ${nameOf(of)}`
 
 export class QualityDesk {
-  /** Agents for which no judge can work now: since when, why, and with which setting. Only a hint: each program finds it out by itself. */
+  /** Agents, or one kind of their work, for which no judge can work now: since when, why, and with which setting. Only a hint: each program finds it out by itself. */
   private readonly rests = new Map<string, { until: number; setting: string; tries: number }>()
-  /** How many runs one after the other were too dear for what is left of the money of the day. */
+  /** How many pieces of a kind one after the other were too dear for what is left of the money of the day. */
   private readonly tooDear = new Map<string, number>()
+  /** The kind of work that was judged last, for each agent. The others come before it, so that a day with little money sees something of each. */
+  private readonly lastKind = new Map<string, WorkKind>()
 
   /** What people think of a run, and what is written about one: `markRun`, `marksWithWords` and `reasonsOf` take it. It is there also where nothing is judged. */
   readonly words: WordsOptions & Pick<QualityDeskOptions, 'releases'>
@@ -84,7 +95,7 @@ export class QualityDesk {
     return this.options.qualityOf(areaId) !== null
   }
 
-  // --- Which runs are judged ----------------------------------------------------------------------------------------------------------------
+  // --- Which work is judged ----------------------------------------------------------------------------------------------------------------
 
   /** Takes the sample of yesterday where it is not taken yet, and looks whether somebody has to be warned. It asks no model. */
   async round(areaId: string): Promise<{ sampled: Sampled[]; warned: Warned[] }> {
@@ -98,18 +109,30 @@ export class QualityDesk {
     for (const setting of settings) {
       const { package: name, agent } = setting
       const of = { package: name, agent }
-      await store.inArea(areaId, async (tx) => {
-        const taken = await takeSample(tx, of, yesterday, setting, now)
-        if (taken) {
-          sampled.push({ ...of, day: yesterday, ...taken })
-          if (taken.chosen > 0) await addAreaEvent(tx, clock, { type: 'quality.sampled', v: 1, actor: { kind: 'system' }, details: { package: name, agent, day: yesterday, runs: taken.runs, chosen: taken.chosen } })
+      const its = await store.inArea(areaId, async (tx) => {
+        const its: Sampled[] = []
+        for (const lot of lotsOf(setting)) {
+          const { kind } = lot
+          const taken = await this.take(tx, of, yesterday, lot, now)
+          if (taken) {
+            its.push({ ...of, day: yesterday, kind, runs: taken.runs, chosen: taken.chosen })
+            if (taken.chosen > 0) await addAreaEvent(tx, clock, { type: 'quality.sampled', v: 1, actor: { kind: 'system' }, details: { package: name, agent, day: yesterday, runs: taken.runs, chosen: taken.chosen, ...(kind !== 'run' && { kind }) } })
+          }
+          if (lot.covers.some((one) => one === 'run' || one === 'answer')) await takeWrongRuns(tx, of, { from: dayAfter(yesterday, -1), to: yesterday, most: MOST_WRONG, at: now, lot })
         }
-        await takeWrongRuns(tx, of, { from: dayAfter(yesterday, -1), to: yesterday, most: MOST_WRONG, at: now })
+        return its
       }, 'quality.sample')
+      sampled.push(...its)
       // the new day has new money
-      if (sampled.some((one) => nameOf(one) === nameOf(of))) this.rests.delete(`${areaId} ${nameOf(of)}`)
+      if (its.length > 0) for (const key of [...this.rests.keys()]) if (key === restOf(areaId, of) || key.startsWith(`${restOf(areaId, of)} `)) this.rests.delete(key)
     }
     return { sampled, warned: await this.warn(areaId, settings, yesterday, now) }
+  }
+
+  private take(tx: AreaTx, of: AgentOfPackage, day: string, lot: LotOfSetting, now: Date): Promise<TakenSample | null> {
+    if (lot.kind === 'talk') return takeTalks(tx, of, day, lot, now)
+    if (lot.kind === 'call') return takeCalls(tx, of, day, lot, now)
+    return takeSample(tx, of, day, lot, now, lot)
   }
 
   private readonly timeZones = new Map<string, string>()
@@ -126,105 +149,138 @@ export class QualityDesk {
   private async warn(areaId: string, settings: readonly Quality[], yesterday: string, now: Date): Promise<Warned[]> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
-      const rows = settings.length === 0 ? [] : await listQualityDays(tx, { from: dayAfter(yesterday, -DAYS_LOOKED_AT), to: yesterday })
-      const found = settings.flatMap(({ package: name, agent, warnUnder }) => {
-        const of = { package: name, agent }
-        return warningsOf(rows.filter((row) => nameOf(row) === nameOf(of)), { warnUnder }).map((warning) => ({ ...of, warning }))
-      })
+      const span = { from: dayAfter(yesterday, -DAYS_LOOKED_AT), to: yesterday }
+      const lots = settings.flatMap((setting) => lotsOf(setting).map((lot) => ({ of: { package: setting.package, agent: setting.agent }, lot })))
+      const together = lots.some(({ lot }) => isTogether(lot)) ? await listQualityDays(tx, span) : []
+      const apart = lots.some(({ lot }) => !isTogether(lot)) ? await listKindDays(tx, span) : []
+      const found = lots.flatMap(({ of, lot }) =>
+        warningsOfLot(lot, { together: together.filter((row) => nameOf(row) === nameOf(of)), apart: apart.filter((row) => nameOf(row) === nameOf(of)) })
+          .map(({ about, warning }) => ({ ...of, about, kind: lot.kind, ...(about.tool !== undefined && { tool: about.tool }), warning })))
       const warned: Warned[] = []
       // a day keeps one warning, and the release that made the work worse says more than the low score that followed
       for (const why of ['fell', 'under'] as const) {
         const its = found.filter(({ warning }) => warning.why === why).map((one) => {
-          const { package: name, agent, warning } = one
-          return { ...one, trouble: { code: CODES[why], about: { package: name, agent, ...(why === 'fell' && { version: warning.version }) }, message: sentenceOf(one, warning) } }
+          const { package: name, agent, about, warning } = one
+          return { ...one, trouble: { code: CODES[why], about: { package: name, agent, ...about, ...(why === 'fell' && { version: warning.version }) }, message: sentenceOf(one, warning) } }
         })
         // it is told once as long as it lasts
         const isNew = new Set<object>()
         for (const one of its) if (!(await hasTrouble(tx, one.trouble))) isNew.add(one)
         await settleTroubles(tx, CODES[why], its.map(({ trouble }) => trouble), now, { firstWordsStay: true })
         for (const one of its.filter((its) => isNew.has(its))) {
-          const { package: name, agent, warning } = one
+          const { package: name, agent, about, kind, tool, warning } = one
           const of = { package: name, agent }
-          await noteWarned(tx, { ...of, day: warning.day, version: warning.version }, why)
-          await addAreaEvent(tx, clock, { type: 'quality.warned', v: 1, actor: { kind: 'system' }, details: { ...of, why, day: warning.day, version: warning.version, average: round1(warning.average), judged: warning.judged, ...(warning.why === 'under' ? { limit: warning.limit } : { before: round1(warning.before) }) } })
-          warned.push({ ...of, warning })
+          await noteWarned(tx, { ...of, ...about, day: warning.day, version: warning.version }, why)
+          await addAreaEvent(tx, clock, { type: 'quality.warned', v: 1, actor: { kind: 'system' }, details: { ...of, ...about, why, day: warning.day, version: warning.version, average: round1(warning.average), judged: warning.judged, ...(warning.why === 'under' ? { limit: warning.limit } : { before: round1(warning.before) }) } })
+          warned.push({ ...of, kind, ...(tool !== undefined && { tool }), warning })
         }
       }
       return warned
     }, 'quality.warn')
   }
 
-  // --- How a run is judged ------------------------------------------------------------------------------------------------------------------
+  // --- How it is judged -------------------------------------------------------------------------------------------------------------------------
 
-  /** Judges one run that waits. `nothing`: none does that could be judged now. Rejects with the reason of `signal`, and then the run waits on. */
+  /** Judges one piece of work that waits. `nothing`: none does that could be judged now. Rejects with the reason of `signal`, and then it waits on. */
   async judgeNext(areaId: string, signal: AbortSignal): Promise<'judged' | 'waits' | 'nothing'> {
-    const { store, clock, stops, program, leaseMs = LEASE_MS } = this.options
     for (const setting of this.settingsOf(areaId)) {
-      signal.throwIfAborted()
-      const { package: name, agent, money } = setting
-      const of = { package: name, agent }
-      const key = `${areaId} ${nameOf(of)}`
-      const written = JSON.stringify(setting)
-      const now = clock.now()
-      const rest = this.rests.get(key)
-      if (rest && rest.until > now.getTime() && rest.setting === written) continue
-      // whoever stops an area or an agent wants to see nothing at work there
-      if (await stops.covering({ areaId, agentId: agent })) continue
-      const today = dayOf(now, await this.timeZoneOf(areaId))
-      const run = await store.inArea(areaId, async (tx) => (Number(await judgingMoneySpent(tx, of, today)) >= Number(money) ? 'no_money' : await takeRunToJudge(tx, of, { program, today, at: now, until: new Date(now.getTime() + leaseMs) })), 'quality.take')
-      if (run === 'no_money') {
-        this.rest(key, written, await this.nextDay(areaId, now))
-        continue
-      }
-      if (!run) continue
-      const problem = await this.judge(areaId, run, setting, today, signal).catch(async (error: unknown) => {
-        if (signal.aborted) {
-          await this.wait(areaId, run, null, clock.now()).catch(() => {})
-          throw error
-        }
-        this.options.onError?.(error, { areaId, runId: run.runId, agent })
-        return NotNow.is(error) ? 'not_now' : 'broken'
-      })
-      if (problem === null) {
-        this.rests.delete(key)
-        this.tooDear.delete(key)
-        return 'judged'
-      }
-      const at = clock.now()
-      if (problem === 'not_now') {
-        // something that comes back is away, such as the service for old files. That is no attempt
-        await this.wait(areaId, run, 'broken', new Date(at.getTime() + PAUSES_MS[1]), false)
-        return 'waits'
-      }
-      if (problem === 'broken') {
-        if (run.tries + 1 >= MOST_TRIES) await this.end(areaId, run, null, [], 'broken')
-        else await this.wait(areaId, run, 'broken', new Date(at.getTime() + PAUSES_MS[Math.min(run.tries, PAUSES_MS.length - 1)]!))
-        return 'waits'
-      }
-      // it is no matter of this run, so the run itself waits for nothing: whoever comes next, or a new setting, takes it at once
-      await this.wait(areaId, run, problem, at)
-      if (problem === 'no_money') {
-        const dear = (this.tooDear.get(key) ?? 0) + 1
-        this.tooDear.set(key, dear % MOST_TOO_DEAR)
-        if (dear >= MOST_TOO_DEAR) this.rest(key, written, await this.nextDay(areaId, at))
-        return 'waits'
-      }
-      const tries = rest?.setting === written ? rest.tries + 1 : 0
-      this.rest(key, written, new Date(at.getTime() + PAUSES_MS[Math.min(tries, PAUSES_MS.length - 1)]!), tries)
-      return 'waits'
+      const found = await this.judgeNextOf(areaId, setting, signal)
+      if (found !== 'nothing') return found
     }
     return 'nothing'
   }
 
-  private async wait(areaId: string, run: RunToJudgeRow, problem: string | null, nextAt: Date, isAttempt = problem === 'broken'): Promise<void> {
-    await this.options.store.inArea(areaId, (tx) => letJudgingWait(tx, run, { program: this.options.program, problem, nextAt, isBroken: isAttempt }), 'quality.wait')
+  private async judgeNextOf(areaId: string, setting: Quality, signal: AbortSignal): Promise<'judged' | 'waits' | 'nothing'> {
+    const { store, clock, stops, program, leaseMs = LEASE_MS } = this.options
+    signal.throwIfAborted()
+    const { package: name, agent, money } = setting
+    const of = { package: name, agent }
+    const all = restOf(areaId, of)
+    const written = JSON.stringify(setting)
+    if (this.isResting(all, written, clock.now())) return 'nothing'
+    // whoever stops an area or an agent wants to see nothing at work there
+    if (await stops.covering({ areaId, agentId: agent })) return 'nothing'
+    const lots = lotsOf(setting)
+    const last = lots.findIndex(({ kind }) => kind === this.lastKind.get(all))
+    for (const lot of [...lots.slice(last + 1), ...lots.slice(0, last + 1)]) {
+      signal.throwIfAborted()
+      const now = clock.now()
+      const key = `${all} ${lot.kind}`
+      if (this.isResting(key, written, now)) continue
+      const today = dayOf(now, await this.timeZoneOf(areaId))
+      const work = await store.inArea(areaId, async (tx) => {
+        if (Number(await judgingMoneySpent(tx, of, today)) >= Number(money)) return 'no_money'
+        if (lot.money !== null && Number(await judgingMoneySpent(tx, of, today, lot.kind)) >= Number(lot.money)) return 'no_money_of_kind'
+        return takeWorkToJudge(tx, of, { program, today, at: now, until: new Date(now.getTime() + leaseMs), lot })
+      }, 'quality.take')
+      if (work === 'no_money') {
+        this.rest(all, written, await this.nextDay(areaId, now))
+        return 'nothing'
+      }
+      if (work === 'no_money_of_kind') {
+        this.rest(key, written, await this.nextDay(areaId, now))
+        continue
+      }
+      if (!work) continue
+      this.lastKind.set(all, lot.kind)
+      return this.judgeOne(areaId, work, { setting, lot, key, written, today }, signal)
+    }
+    return 'nothing'
   }
-  private async end(areaId: string, run: RunToJudgeRow, score: number | null, scores: JudgeScore[], problem: string | null): Promise<void> {
+
+  private async judgeOne(areaId: string, work: WorkToJudge, { setting, lot, key, written, today }: { setting: Quality; lot: LotOfSetting; key: string; written: string; today: string }, signal: AbortSignal): Promise<'judged' | 'waits'> {
+    const { clock } = this.options
+    const rest = this.rests.get(key)
+    const problem = await this.judge(areaId, work, { setting, lot, today }, signal).catch(async (error: unknown) => {
+      if (signal.aborted) {
+        await this.wait(areaId, work, null, clock.now()).catch(() => {})
+        throw error
+      }
+      this.options.onError?.(error, { areaId, runId: work.runId, agent: work.agent })
+      return NotNow.is(error) ? 'not_now' : 'broken'
+    })
+    if (problem === null) {
+      this.rests.delete(key)
+      this.tooDear.delete(key)
+      return 'judged'
+    }
+    const at = clock.now()
+    if (problem === 'not_now') {
+      // something that comes back is away, such as the service for old files. That is no attempt
+      await this.wait(areaId, work, 'broken', new Date(at.getTime() + PAUSES_MS[1]), false)
+      return 'waits'
+    }
+    if (problem === 'broken') {
+      if (work.tries + 1 >= MOST_TRIES) await this.end(areaId, work, null, [], 'broken')
+      else await this.wait(areaId, work, 'broken', new Date(at.getTime() + PAUSES_MS[Math.min(work.tries, PAUSES_MS.length - 1)]!))
+      return 'waits'
+    }
+    // it is no matter of this piece of work, so it waits for nothing itself: whoever comes next, or a new setting, takes it at once
+    await this.wait(areaId, work, problem, at)
+    if (problem === 'no_money') {
+      const dear = (this.tooDear.get(key) ?? 0) + 1
+      this.tooDear.set(key, dear % MOST_TOO_DEAR)
+      if (dear >= MOST_TOO_DEAR) this.rest(key, written, await this.nextDay(areaId, at))
+      return 'waits'
+    }
+    const tries = rest?.setting === written ? rest.tries + 1 : 0
+    this.rest(key, written, new Date(at.getTime() + PAUSES_MS[Math.min(tries, PAUSES_MS.length - 1)]!), tries)
+    return 'waits'
+  }
+
+  private async wait(areaId: string, work: WorkToJudge, problem: string | null, nextAt: Date, isAttempt = problem === 'broken'): Promise<void> {
+    await this.options.store.inArea(areaId, (tx) => letJudgingWait(tx, work, { program: this.options.program, problem, nextAt, isBroken: isAttempt }), 'quality.wait')
+  }
+  private async end(areaId: string, work: WorkToJudge, score: number | null, scores: JudgeScore[], problem: string | null): Promise<void> {
     const { store, clock, program } = this.options
-    await store.inArea(areaId, (tx) => endJudging(tx, run, { program, score: score === null ? null : String(score), scores, problem, at: clock.now() }), 'quality.end')
+    await store.inArea(areaId, (tx) => endJudging(tx, work, { program, score: score === null ? null : String(score), scores, problem, at: clock.now() }), 'quality.end')
   }
   private rest(key: string, setting: string, until: Date, tries = 0): void {
     this.rests.set(key, { until: until.getTime(), setting, tries })
+  }
+  private isResting(key: string, setting: string, now: Date): boolean {
+    const rest = this.rests.get(key)
+    return rest !== undefined && rest.until > now.getTime() && rest.setting === setting
   }
   private async nextDay(areaId: string, at: Date): Promise<Date> {
     const timeZone = await this.timeZoneOf(areaId)
@@ -232,54 +288,54 @@ export class QualityDesk {
   }
 
   /** Null: it is judged, or nobody can ever judge it. Else why it has to wait. */
-  private async judge(areaId: string, run: RunToJudgeRow, setting: Quality, today: string, signal: AbortSignal): Promise<string | null> {
+  private async judge(areaId: string, work: WorkToJudge, { setting, lot, today }: { setting: Quality; lot: LotOfSetting; today: string }, signal: AbortSignal): Promise<string | null> {
     const { store, clock, keys, content, releases, models, modelOf, program, leaseMs = LEASE_MS } = this.options
-    const { runId, caseId, agent, workflow } = run
-    const pkg = await releases.load(areaId, run.releaseDigest)
-    const work = pkg && (await workOfAgent(pkg, run, areaId, this.options, signal))
-    if (!work) {
-      await this.end(areaId, run, null, [], 'gone')
+    const { runId, caseId, agent, workflow, kind, piece } = work
+    const pkg = await releases.load(areaId, work.releaseDigest)
+    const seen = pkg && (await (kind === 'talk' ? workOfTalk(pkg, work, areaId, this.options, signal) : workOfAgent(pkg, work, areaId, this.options, signal)))
+    if (!seen) {
+      await this.end(areaId, work, null, [], 'gone')
       return null
     }
-    const said = new Map(run.said.map((one) => [one.judge, one]))
-    for (const judge of setting.judges) {
+    const said = new Map(work.said.map((one) => [one.judge, one]))
+    for (const judge of lot.judges) {
       const id = keyOfJudge(judge)
       if (said.has(id)) continue
       signal.throwIfAborted()
       const how = howOfJudge(pkg, judge)
       const purse = new Purse({
         models, atOnce: how?.kind === 'model' ? how.judges : 1,
-        hold: (most) => store.inArea(areaId, (tx) => holdJudgingMoney(tx, run, { program, today, most, limit: setting.money, at: clock.now() }), 'quality.hold'),
+        hold: (most) => store.inArea(areaId, (tx) => holdJudgingMoney(tx, work, { program, today, most, limit: setting.money, limitOfKind: lot.money }), 'quality.hold'),
       })
       const role = how?.kind === 'model' ? how.role : null
-      const found = await judgeWork(pkg, judge, work, { areaId, caseId, runId, agent, workflow, models: purse, modelOf: (asked) => modelOf(areaId, asked), content }, signal).catch((error: unknown) => {
+      const found = await judgeWork(pkg, judge, seen, { areaId, caseId, runId, agent, workflow, kind, models: purse, modelOf: (asked) => modelOf(areaId, asked), content }, signal).catch((error: unknown) => {
         if (error instanceof NoMoneyLeft) return 'no_money' as const
         if (error instanceof PriceUnknown) return 'no_price' as const
         return { error }
       })
       const { held, spent } = await purse.count()
-      if (Number(held) > 0 || Number(spent) > 0) await store.inArea(areaId, (tx) => payForJudging(tx, run, { program, today, held, spent }), 'quality.pay')
+      if (Number(held) > 0 || Number(spent) > 0) await store.inArea(areaId, (tx) => payForJudging(tx, work, { program, today, held, spent }), 'quality.pay')
       if (typeof found === 'string') return found
       if ('error' in found) throw found.error
       if (found.problem !== null && PASSES.has(found.problem)) return found.problem
       const { reason, ...score } = found
       const isMine = await store.inArea(areaId, async (tx) => {
         const at = clock.now()
-        const closed = reason === null ? null : await closeWords(store.objects, { areaId, runId }, { agent, judge: id }, await readCaseKey(keys, tx, { areaId, caseId }), reason)
-        return putScore(tx, run, { ...score, judge: id, model: role === null || score.result === null ? null : modelOf(areaId, role), reason: closed }, { program, at, until: new Date(at.getTime() + leaseMs) })
+        const closed = reason === null ? null : await closeWords(store.objects, { areaId, runId }, writerOf(piece, agent, id), await readCaseKey(keys, tx, { areaId, caseId }), reason)
+        return putScore(tx, work, { ...score, judge: id, model: role === null || score.result === null ? null : modelOf(areaId, role), reason: closed }, { program, at, until: new Date(at.getTime() + leaseMs) })
       }, 'quality.score')
       // it took so long that another program has it
       if (!isMine) return null
       said.set(id, { judge: id, ...score })
     }
-    const scores = setting.judges.flatMap((judge): Array<JudgeScore & { value: number }> => {
+    const scores = lot.judges.flatMap((judge): Array<JudgeScore & { value: number }> => {
       const one = said.get(keyOfJudge(judge))
       if (!one || one.result === null) return []
       const value = scoreOn(one.result, one)
       return [{ judge: one.judge, title: one.title, score: String(value), isLow: one.result < one.goodFrom, severity: one.severity, value }]
     })
-    if (scores.length === 0) await this.end(areaId, run, null, [], [...said.values()].find(({ problem }) => problem !== null)?.problem ?? 'nothing_there')
-    else await this.end(areaId, run, meanOf(scores.map(({ value }) => value)), scores.map(({ value: _, ...one }) => one), null)
+    if (scores.length === 0) await this.end(areaId, work, null, [], [...said.values()].find(({ problem }) => problem !== null)?.problem ?? 'nothing_there')
+    else await this.end(areaId, work, meanOf(scores.map(({ value }) => value)), scores.map(({ value: _, ...one }) => one), null)
     return null
   }
 }
@@ -287,9 +343,14 @@ export class QualityDesk {
 /** The names of the two problems in the list of an area. */
 export const CODES = { under: 'quality.low', fell: 'quality.fell' } as const
 
-function sentenceOf({ package: name, agent }: AgentOfPackage, warning: QualityWarning): string {
-  const who = `The work of the agent "${agent}" (${name})`
+const WHAT: Readonly<Record<WorkKind, string>> = { run: 'runs', answer: 'answers', talk: 'conversations', call: 'calls' }
+function sentenceOf({ package: name, agent, about }: AgentOfPackage & { about: { kind?: WorkKind; tool?: string } }, warning: QualityWarning): string {
+  const { kind, tool } = about
+  const whose = `the agent "${agent}" (${name})`
+  const who = kind === undefined || kind === 'run' ? `The work of ${whose}` : kind === 'call' ? `What ${whose} does with the tool "${tool!.slice(tool!.indexOf(':') + 1)}"` : `${kind === 'answer' ? 'The answers' : 'The conversations'} of ${whose}`
+  const isMany = kind === 'answer' || kind === 'talk'
   const { average, judged } = warning
-  if (warning.why === 'under') return `${who} has ${average.toFixed(1)} of 5 on average in the last ${warning.days} days, and ${warning.limit.toFixed(1)} is the limit. ${judged} runs were judged.`
-  return `${who} got worse with release ${warning.version}: ${average.toFixed(1)} of 5 on average, and ${warning.before.toFixed(1)} before it. ${judged} runs were judged since then.`
+  const what = WHAT[kind ?? 'run']
+  if (warning.why === 'under') return `${who} ${isMany ? 'have' : 'has'} ${average.toFixed(1)} of 5 on average in the last ${warning.days} days, and ${warning.limit.toFixed(1)} is the limit. ${judged} ${what} were judged.`
+  return `${who} got worse with release ${warning.version}: ${average.toFixed(1)} of 5 on average, and ${warning.before.toFixed(1)} before it. ${judged} ${what} were judged since then.`
 }

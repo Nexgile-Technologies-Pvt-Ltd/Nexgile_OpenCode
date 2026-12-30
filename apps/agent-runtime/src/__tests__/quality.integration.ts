@@ -331,19 +331,19 @@ describe('when something is away', () => {
 
   test('nobody asks a model while an administrator has stopped the area, and what is asked at this moment ends', async () => {
     await begin()
-    await answered(program, people.olga, letters(6))
+    await answered(program, people.olga, letters(8))
     const { promise, resolve } = Promise.withResolvers<void>()
     world.before = () => promise
-    await nextMorning(async () => world.asked.length === 2)
+    await nextMorning(async () => world.asked.length === 4)
     const stop = await call(program, people.olga, 'POST', '/api/v1/areas/finance/stops', { covers: 'area', form: 'pause', reason: 'We look at something' })
     expect(stop.status).toBe(201)
     resolve()
-    await until('the two are written down', async () => (await waiting()) === 4)
+    await until('the four are written down', async () => (await waiting()) === 4)
     await Bun.sleep(200)
-    expect([world.asked.length, await waiting()]).toEqual([2, 4])
+    expect([world.asked.length, await waiting()]).toEqual([4, 4])
     expect((await call(program, people.olga, 'DELETE', `/api/v1/areas/finance/stops/${stop.body.stop.stopId}`, { reason: 'It is fine' })).status).toBeLessThan(300)
     await until('the others are judged', async () => (await waiting()) === 0)
-    expect(world.asked).toHaveLength(6)
+    expect(world.asked).toHaveLength(8)
   })
 
   test('a judge that says nothing of use has no result, and that is no bad score', async () => {

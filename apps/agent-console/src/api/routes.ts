@@ -3493,21 +3493,25 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. */
+  /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that has something. */
   'quality.list': {
     params: {
       area: string
     }
-    query: undefined
+    query: {
+      kind?: "run" | "answer" | "talk" | "call" | "first"
+    }
     body: undefined
     answer: {
       timeZone: string
       today: string
+      kind: "run" | "answer" | "talk" | "call" | null
       locked: boolean
       twoPeople: boolean
       caseTests: "on" | "off" | "no_studio"
       agents: Array<{
         id: string | null
+        does: Array<"run" | "answer" | "talk" | "call">
         package: string
         packageTitle: string | null
         agent: string
@@ -3540,6 +3544,18 @@ export interface ApiRoutes {
           money: string
           warnUnder: number | null
         } | null
+        samples: Array<{
+          kind: "run" | "answer" | "talk" | "call"
+          covers: Array<"run" | "answer" | "talk" | "call">
+          percent: number
+          atLeast: number
+          atMost: number
+          money: string | null
+          spentToday: string
+          quietMinutes: number | null
+          only: "all" | "changes" | "failed" | null
+        }>
+        money: string | null
         locked: boolean
         twoPeople: boolean
         runs: number
@@ -3552,6 +3568,8 @@ export interface ApiRoutes {
         } | null
         warnings: Array<{
           why: "under"
+          tool: string | null
+          toolTitle: string | null
           day: string
           days: number
           average: number
@@ -3559,6 +3577,8 @@ export interface ApiRoutes {
           limit: number
         } | {
           why: "fell"
+          tool: string | null
+          toolTitle: string | null
           day: string
           version: string
           since: string
@@ -3584,7 +3604,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** The scores of one agent day by day, with the releases that came in between, what each judge said, and how often people and judges say the same. */
+  /** The scores of one agent day by day, with the releases that came in between, what each judge said, why something was not good, and how often people and judges say the same. `kind`: as in the list. Of calls each tool stands for itself in `tools`, and `tool` gives the days of one of them. */
   'quality.days': {
     params: {
       area: string
@@ -3593,6 +3613,8 @@ export interface ApiRoutes {
       package: string
       agent: string
       days?: number
+      kind?: "run" | "answer" | "talk" | "call"
+      tool?: string
     }
     body: undefined
     answer: {
@@ -3649,6 +3671,32 @@ export interface ApiRoutes {
         noResult: number
         problem: string | null
       }>
+      reasons: Array<{
+        id: string
+        title: string
+        result: number | null
+        least: number
+        most: number
+        goodFrom: number
+        means: string | null
+        severity: "critical" | "high" | "medium" | "low" | null
+        times: number
+      }>
+      tools: Array<{
+        tool: string
+        title: string
+        changes: boolean
+        isRare: boolean
+        calls: number
+        judged: number
+        average: number | null
+        right: number | null
+        wrongValues: number | null
+        failed: number
+        refused: number
+        middleMs: number | null
+        slowMs: number | null
+      }>
       people: {
         good: number
         bad: number
@@ -3657,7 +3705,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. */
+  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this. */
   'quality.runs': {
     params: {
       area: string
@@ -3665,6 +3713,11 @@ export interface ApiRoutes {
     query: {
       package?: string
       agent?: string
+      kind?: "run" | "answer" | "talk" | "call"
+      tool?: string
+      only?: "changes" | "failed"
+      judge?: string
+      result?: number
       low?: "true" | "false"
       order?: "newest" | "worst"
       before?: string
@@ -3673,6 +3726,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       runs: Array<{
+        kind: "run" | "answer" | "talk" | "call"
         run: string
         caseKey: string
         subject: string | null
@@ -3681,7 +3735,17 @@ export interface ApiRoutes {
         agentTitle: string | null
         day: string
         version: string
-        why: "sample" | "mark" | "repair"
+        conversation: string | null
+        message: number | null
+        goneOn: boolean
+        call: {
+          tool: string
+          title: string
+          changes: boolean
+          came: "done" | "failed" | "refused"
+          event: number
+        } | null
+        why: "sample" | "mark" | "repair" | "again"
         state: "waits" | "judged" | "none" | "left"
         problem: string | null
         score: number | null
@@ -3731,18 +3795,30 @@ export interface ApiRoutes {
         agent: string
         agentTitle: string
         runsADay: number
+        aDay: {
+          run: number
+          answer: number
+          talk: number
+          call: number
+        }
+        does: Array<"run" | "answer" | "talk" | "call">
         judges: Array<{
           judge: {
             judge?: string
             ready?: string
             version?: number
           }
+          kinds: Array<"run" | "answer" | "talk" | "call">
           id: string
           title: string
           about: string | null
           role: string | null
           isMissing: boolean
           costUsd: number | null
+          costOf: {
+            talk: number | null
+            call: number | null
+          }
           scale: {
             least: number
             most: number
@@ -3787,6 +3863,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       judged: Array<{
+        kind: "run" | "answer" | "talk" | "call"
         run: string
         caseKey: string
         subject: string | null
@@ -3795,7 +3872,123 @@ export interface ApiRoutes {
         agentTitle: string | null
         day: string
         version: string
-        why: "sample" | "mark" | "repair"
+        conversation: string | null
+        message: number | null
+        goneOn: boolean
+        call: {
+          tool: string
+          title: string
+          changes: boolean
+          came: "done" | "failed" | "refused"
+          event: number
+        } | null
+        why: "sample" | "mark" | "repair" | "again"
+        state: "waits" | "judged" | "none" | "left"
+        problem: string | null
+        score: number | null
+        isLow: boolean
+        severity: "critical" | "high" | "medium" | "low" | null
+        judges: Array<{
+          id: string
+          title: string
+          result: number | null
+          least: number
+          most: number
+          goodFrom: number
+          problem: string | null
+          severity: "critical" | "high" | "medium" | "low" | null
+          model: string | null
+          reason: string | null
+          pointsAt: {
+            call?: number
+            message?: number
+            sentence?: number
+            event?: number
+            run?: string
+          } | null
+          at: string
+        }>
+        words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
+      }>
+      calls: Array<{
+        kind: "run" | "answer" | "talk" | "call"
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        agent: string
+        agentTitle: string | null
+        day: string
+        version: string
+        conversation: string | null
+        message: number | null
+        goneOn: boolean
+        call: {
+          tool: string
+          title: string
+          changes: boolean
+          came: "done" | "failed" | "refused"
+          event: number
+        } | null
+        why: "sample" | "mark" | "repair" | "again"
+        state: "waits" | "judged" | "none" | "left"
+        problem: string | null
+        score: number | null
+        isLow: boolean
+        severity: "critical" | "high" | "medium" | "low" | null
+        judges: Array<{
+          id: string
+          title: string
+          result: number | null
+          least: number
+          most: number
+          goodFrom: number
+          problem: string | null
+          severity: "critical" | "high" | "medium" | "low" | null
+          model: string | null
+          reason: string | null
+          pointsAt: {
+            call?: number
+            message?: number
+            sentence?: number
+            event?: number
+            run?: string
+          } | null
+          at: string
+        }>
+        words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
+      }>
+      talk: Array<{
+        kind: "run" | "answer" | "talk" | "call"
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        agent: string
+        agentTitle: string | null
+        day: string
+        version: string
+        conversation: string | null
+        message: number | null
+        goneOn: boolean
+        call: {
+          tool: string
+          title: string
+          changes: boolean
+          came: "done" | "failed" | "refused"
+          event: number
+        } | null
+        why: "sample" | "mark" | "repair" | "again"
         state: "waits" | "judged" | "none" | "left"
         problem: string | null
         score: number | null
@@ -3846,6 +4039,123 @@ export interface ApiRoutes {
         state: "draft" | "asked" | "agreed" | "sent"
       } | null
       mayMakeTest: boolean
+    }
+  }
+  /** What judges say about one conversation: as a whole, the newest score first, and about its answers. The scores are for whoever sees all runs of the area, and the words of the judges for the person whose conversation it is. */
+  'quality.talk': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      talk: Array<{
+        kind: "run" | "answer" | "talk" | "call"
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        agent: string
+        agentTitle: string | null
+        day: string
+        version: string
+        conversation: string | null
+        message: number | null
+        goneOn: boolean
+        call: {
+          tool: string
+          title: string
+          changes: boolean
+          came: "done" | "failed" | "refused"
+          event: number
+        } | null
+        why: "sample" | "mark" | "repair" | "again"
+        state: "waits" | "judged" | "none" | "left"
+        problem: string | null
+        score: number | null
+        isLow: boolean
+        severity: "critical" | "high" | "medium" | "low" | null
+        judges: Array<{
+          id: string
+          title: string
+          result: number | null
+          least: number
+          most: number
+          goodFrom: number
+          problem: string | null
+          severity: "critical" | "high" | "medium" | "low" | null
+          model: string | null
+          reason: string | null
+          pointsAt: {
+            call?: number
+            message?: number
+            sentence?: number
+            event?: number
+            run?: string
+          } | null
+          at: string
+        }>
+        words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
+      }>
+      answers: Array<{
+        kind: "run" | "answer" | "talk" | "call"
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        agent: string
+        agentTitle: string | null
+        day: string
+        version: string
+        conversation: string | null
+        message: number | null
+        goneOn: boolean
+        call: {
+          tool: string
+          title: string
+          changes: boolean
+          came: "done" | "failed" | "refused"
+          event: number
+        } | null
+        why: "sample" | "mark" | "repair" | "again"
+        state: "waits" | "judged" | "none" | "left"
+        problem: string | null
+        score: number | null
+        isLow: boolean
+        severity: "critical" | "high" | "medium" | "low" | null
+        judges: Array<{
+          id: string
+          title: string
+          result: number | null
+          least: number
+          most: number
+          goodFrom: number
+          problem: string | null
+          severity: "critical" | "high" | "medium" | "low" | null
+          model: string | null
+          reason: string | null
+          pointsAt: {
+            call?: number
+            message?: number
+            sentence?: number
+            event?: number
+            run?: string
+          } | null
+          at: string
+        }>
+        words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
+      }>
     }
   }
   /** Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it. With `wrong`, whoever answers for the numbers and tables of the answer hears of it. */
@@ -22865,6 +23175,7 @@ quality.days GET ~/quality/days builder,operator,auditor,administrator
 quality.runs GET ~/quality/runs builder,operator,auditor,administrator
 quality.choices GET ~/quality/choices builder,operator,auditor,administrator
 quality.run GET ~/runs/{run}/quality *
+quality.talk GET ~/conversations/{conversation}/quality *
 quality.mark PUT ~/runs/{run}/mark *
 quality.unmark DELETE ~/runs/{run}/mark *
 case_tests.make POST ~/runs/{run}/case-test operator

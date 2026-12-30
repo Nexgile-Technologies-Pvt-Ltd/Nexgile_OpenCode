@@ -3,7 +3,7 @@
  * and then the test could not run: nobody takes that for a bad answer, or for a good one.
  */
 import {
-  type AnyJudge, type Checked, hasFor, type Judgement, judgementsOf, judgeOf, type JudgePoint, type JudgeResult, type JudgedPlace, needsAnswer, placeOf, runCheck, sayPlace, searchesIn, severityOf, type SeenMessage, type SeenWork, textsOfWork,
+  type AnyJudge, type Checked, hasFor, type Judgement, judgementsOf, judgeOf, type JudgePoint, type JudgeResult, type JudgedPlace, needsAnswer, placeOf, runCheck, sayCall, sayPlace, searchesIn, severityOf, type SeenCall, type SeenMessage, type SeenWork, textsOfWork,
   titleOfCall, titleOfCheck,
 } from '@nexgile/agent-spec/judges'
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
@@ -74,6 +74,13 @@ class RunToJudge {
     this.work = { tools: toolsOf(pkg, evidence.agents.map(({ agent }) => agent)), calls, talk: talk ?? this.oneAnswer(), ...(answerTo > 0 && { answerTo }) }
   }
 
+  /** The one call that is judged, when it is one of real work. */
+  private get call(): { number: number; call: SeenCall } | null {
+    const { call: number } = this.facts.shown
+    const call = number === undefined ? undefined : this.work.calls?.[number - 1]
+    return call ? { number: number!, call } : null
+  }
+
   /** What the judges see beside the answer. */
   private readonly work: Omit<SeenWork, 'facts'>
 
@@ -126,17 +133,18 @@ class RunToJudge {
       const message = `there is nothing to judge, because ${nothing}.`
       return isNamed ? noResult(head, how, 'nothing_to_judge', `T${message.slice(1)}`) : note(`${how.title}: nothing was judged, because ${nothing}.`)
     }
-    const look = looksAtAnswer ? await this.look(judgement.of) : null
+    const look = looksAtAnswer ? await this.look(judgement.of, how.kind) : null
+    const only = this.call
     if (look && look.value === undefined && !isNamed) return note(`${how.title}: nothing was judged, because ${look.missing}.`)
 
     if (how.kind === 'program') {
-      const { calls = [] } = this.work
+      const calls = only ? [only.call] : (this.work.calls ?? [])
       const { tookMs, costUsd } = this.evidence
       const { good, reason, at }: Checked = look && look.value === undefined
         ? { good: false, reason: `There is nothing to look at: ${look.missing}.` }
         : runCheck(how.check, look?.value ?? null, this.evidence.tools.map(({ tool }) => tool), look?.shown ?? null, { calls, personalIn, ...(tookMs !== undefined && { tookMs }), ...(costUsd !== undefined && { costUsd }) })
       if (good === null) return isNamed ? noResult(head, how, 'nobody_knows', reason) : note(`${how.title}: nothing was judged. ${reason}`)
-      const place = this.place(at, judgement.of)
+      const place = this.place(only ? { call: only.number } : at, judgement.of)
       return { result: { ...head, result: good ? 1 : 0, least: 0, most: 1, goodFrom: 1, good, ...howBad(how, good ? 1 : 0, 1), reason, asked: 0, costUsd: '0', ...(place && { at: place }) }, problem: null, note: null }
     }
 
@@ -155,20 +163,23 @@ class RunToJudge {
         judge: { ...how, goodFrom }, known, writers: this.evidence.models, labels: modelLabelsOf(Object.values(this.pkg.agents)), ...(seen.length > 0 && { seen }),
         ...(how.bySentences
           ? { answer: this.withTexts(judgement.of === null && shown !== null ? (this.facts.shown.said ?? shown) : shown, 'alone'), input: this.withTexts(this.facts.shown.given ?? this.facts.shown.input), told: toldTo(this.pkg, agents), read: this.sources() }
-          : { answer: this.withTexts(shown), ...(judgement.of === null && this.facts.shown.said !== undefined && { talk: true as const }), input: this.withTexts(this.facts.shown.input), told: how.sees.includes('instructions') ? toldTo(this.pkg, agents) : null, read: how.sees.includes('sources') ? this.read() : null }),
+          : { answer: only ? sayCall(only.call, only.number) : this.withTexts(shown), ...(only && { call: true as const }), ...(judgement.of === null && this.facts.shown.said !== undefined && { talk: true as const }), input: this.withTexts(this.facts.shown.input), told: how.sees.includes('instructions') ? toldTo(this.pkg, agents) : null, read: how.sees.includes('sources') ? this.read() : null }),
       },
       signal,
     )
     if (rated.kind === 'none') return none(rated.code, rated.message, rated.asked, rated.costUsd)
     const { result, asked, costUsd } = rated
-    const at = this.place(rated.at, judgement.of)
+    const at = this.place(only ? { call: only.number } : rated.at, judgement.of)
     const reason = look!.value === undefined && asked === 0 ? `There is nothing to judge: ${look!.missing}.` : `${sayPlace(at, this.work)}${rated.reason}`
     return { result: { ...head, result, least, most, goodFrom, good: result >= goodFrom, ...howBad(how, result, goodFrom), reason, asked, costUsd, ...(at && { at }) }, problem: null, note: null }
   }
 
   /** What `of` means in this run. Without it, the whole output, or what the agents have written when the workflow has none. */
-  private async look(of: string | null): Promise<Look> {
+  private async look(of: string | null, by: AnyJudge['kind']): Promise<Look> {
     const { facts, test, evidence } = this
+    const { checked, call } = facts.shown
+    if (of === null && by === 'program' && checked !== undefined) return { value: facts.output, shown: checked, missing: '' }
+    if (of === null && call !== undefined) return { value: facts.output, shown: checked ?? null, missing: '' }
     if (of === null) {
       const hasOutput = test.workflow === undefined || this.pkg.workflows[test.workflow]?.output !== undefined
       const written = Object.fromEntries(evidence.agents.map(({ step, output }) => [step, output]))
@@ -177,10 +188,10 @@ class RunToJudge {
       return { value: hasOutput ? facts.output : await this.room.reveal(this.runId, shown), shown, missing: '' }
     }
     const place = judgedPlace(of, test, this.pkg)
-    const { checked, errors } = place ? checkPlace(place) : { checked: null, errors: [] }
-    if (checked?.form !== 'expression') throw new CannotTest('bad_test', `Nobody can look at ${of} in the test "${test.id}". ${errors[0]?.message ?? ''}`.trim())
+    const { checked: read, errors } = place ? checkPlace(place) : { checked: null, errors: [] }
+    if (read?.form !== 'expression') throw new CannotTest('bad_test', `Nobody can look at ${of} in the test "${test.id}". ${errors[0]?.message ?? ''}`.trim())
     const at = (values: ExprValues): Json | undefined => {
-      const result = evaluate(checked.checked, values)
+      const result = evaluate(read.checked, values)
       if (result.ok) return result.value
       if (result.problem.code === 'missing') return undefined
       throw new CannotTest('bad_test', `${of} cannot be read: ${result.problem.message}`)

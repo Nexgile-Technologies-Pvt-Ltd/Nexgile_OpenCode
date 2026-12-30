@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { IdSchema, SEVERITIES } from '@nexgile/agent-spec/schema'
+import { WORK_KINDS } from '@nexgile/agent-spec/work-kinds'
 import { z } from 'zod'
 import { isAmount } from '../ledger/amount.ts'
 import type { AlertBy } from '../store/index.ts'
@@ -49,10 +50,10 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('cost'), ...whose, usd: z.string().refine((text) => isAmount(text) && Number(text) > 0, 'write an amount above zero as text, such as "50.00"'), per: z.enum(['day', 'month']) }),
   /** So much of a budget is used. */
   z.strictObject({ kind: z.literal('budget'), budget: z.string().min(1).max(80).optional(), percent: z.number().min(1).max(100) }),
-  /** The average score of an agent, from 1 to 5. */
-  z.strictObject({ kind: z.literal('score'), ...whose, under: z.number().min(1).max(5) }),
-  /** Judges found something that is not good in the work of an agent (EVA-2). What is critical is told at once, and everything else that is at least as bad as `from` once a day in one message. */
-  z.strictObject({ kind: z.literal('finding'), ...whose, from: z.enum(SEVERITIES).default('low') }),
+  /** The average score of an agent, from 1 to 5. `work`: of this kind of its work alone, and of calls for each tool (EVA-3). Left out: of its runs and its answers together. */
+  z.strictObject({ kind: z.literal('score'), ...whose, work: z.enum(WORK_KINDS).optional(), under: z.number().min(1).max(5) }),
+  /** Judges found something that is not good in the work of an agent (EVA-2). What is critical is told at once, and everything else that is at least as bad as `from` once a day in one message. `work`: only in this kind of work. */
+  z.strictObject({ kind: z.literal('finding'), ...whose, work: z.enum(WORK_KINDS).optional(), from: z.enum(SEVERITIES).default('low') }),
   /** A connection does not answer, or refuses our sign-in. */
   z.strictObject({ kind: z.literal('connection_away'), connection: z.string().min(1).max(200).optional() }),
   /** A model gives no answer, or refuses us. */
