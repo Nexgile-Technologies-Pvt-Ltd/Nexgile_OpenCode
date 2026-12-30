@@ -100,7 +100,8 @@ describe('What is written over there', () => {
     expect([...made.indexes.keys()][0]).toMatch(new RegExp(`^nexgile-finance-${base}-[a-z0-9]{10}$`))
     expect(over().length).toBeGreaterThan(5)
     const there = JSON.stringify(over().map(({ vector: _, ...one }) => one))
-    for (const word of ['refund', 'euros', 'clerk', 'finance-head', 'pump', 'DE']) expect([word, there.includes(word)]).toEqual([word, false])
+    // the short one as a value only: the readers are letters by chance
+    for (const word of ['refund', 'euros', 'clerk', 'finance-head', 'pump', '"DE"']) expect([word, there.includes(word)]).toEqual([word, false])
     expect(new Set(over().map(({ readers }) => readers.join())).size).toBe(3)
     nothingWrong()
   })
@@ -306,6 +307,47 @@ describe('Whatever somebody does to the store', () => {
     expect([await troubles(), (await rows())[0]!.problem]).toEqual([[], null])
     w.later(31_000)
     await same({ edition: 2 })
+  })
+
+  test('a store that works again: it is said while most of the documents are still to be written, and not only when all of them are there', async () => {
+    await bring(many(3, 1_200))
+    made.fault = () => new IndexAway('no_answer', 'The made-up store does not answer.', true)
+    for (const wait of [0, 6_000, 12_000]) {
+      w.later(wait)
+      await writer.round(AREA, signal)
+    }
+    expect([(await rows())[0], await troubles()]).toMatchObject([{ failures: 3, problem: 'The made-up store does not answer.' }, [{ code: 'index.own_away' }]])
+    made.fault = null
+    w.later(24_000)
+    const seen: unknown[] = []
+    // each request takes half a minute there
+    made.before = async (what) => {
+      if (what !== 'put') return
+      seen.push((await rows())[0]!.problem)
+      w.later(40_000)
+    }
+    await writer.round(AREA, signal)
+    expect(seen.length).toBeGreaterThan(3)
+    expect([seen[0], seen.at(-1)]).toEqual(['The made-up store does not answer.', null])
+    made.before = null
+    expect([await rows(), await troubles()]).toMatchObject([[{ state: 'ready', failures: 0, problem: null }], []])
+  })
+
+  test('somebody puts it right: what then does not work is tried again soon, as if it had never failed', async () => {
+    await bring([{ key: 'new', text: '# New\n\nThe refund of a day is 10 euros.' }])
+    made.fault = () => new IndexAway('no_settings', 'The connection has no secret yet.', false)
+    for (const wait of [0, 6_000, 12_000, 24_000]) {
+      w.later(wait)
+      await writer.round(AREA, signal)
+    }
+    expect((await rows())[0]!.failures).toBe(4)
+    await writer.hurry(AREA, base)
+    await writer.round(AREA, signal)
+    expect((await rows())[0]!.failures).toBe(1)
+    made.fault = null
+    w.later(6_000)
+    await writer.round(AREA, signal)
+    expect(await rows()).toMatchObject([{ state: 'ready', failures: 0, problem: null }])
   })
 
   test('a store that is slow: the question waits a moment, and is answered here', async () => {

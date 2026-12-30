@@ -110,9 +110,9 @@ export async function sayHowOwnIndexIs(tx: AreaTx, id: string, now: { problem: s
     update outside_indexes set failures = case when ${now === null}::boolean then 0 when ${now?.isUsual === true}::boolean then failures else failures + 1 end, problem = ${now?.problem ?? null}, next_at = ${now?.nextAt ?? null}
     where area_id = ${tx.area} and id = ${id}::uuid and (${now !== null}::boolean or failures > 0 or problem is not null)`
 }
-/** Somebody has put something right: nobody waits any longer. */
+/** Somebody has put something right: nobody waits any longer, and the next failure is a first one again. */
 export async function hurryOwnIndexes(tx: AreaTx, base: string): Promise<void> {
-  await sqlOf(tx)`update outside_indexes set next_at = null where area_id = ${tx.area} and base_id = ${base} and next_at is not null`
+  await sqlOf(tx)`update outside_indexes set next_at = null, failures = 0 where area_id = ${tx.area} and base_id = ${base} and next_at is not null`
 }
 
 /** Nothing of it is over there any more, and its setting still is here. */

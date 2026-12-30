@@ -37,6 +37,8 @@ const FOUND_WITHIN_MS = 60_000
 const LOOK_AGAIN_MS = 60_000
 const USUAL_WITHIN_MS = 24 * 3_600_000
 const PAUSE_MS = { first: 5_000, most: 600_000 }
+/** What takes so long without a failure works again, also when hours of it are left: nobody reads any more that it does not. */
+const WORKS_AGAIN_MS = 60_000
 /** One that did not work once is no news yet. */
 const TOLD_AFTER = 2
 /** Whoever takes an index away waits so long for the program that writes into it. It looks between two requests. */
@@ -103,6 +105,8 @@ export class OwnIndexWriter {
   /** When all documents of an index were compared with what is over there. */
   private readonly comparedAt = new Map<string, number>()
   private tookMs = 0
+  /** Since when this program is at an index. */
+  private readonly atItSince = new Map<string, number>()
   /** When the last request that changes something went to a place, where only so many are allowed in a minute. */
   private readonly sentAt = new Map<string, number>()
   private readonly byParts: OwnWay
@@ -241,6 +245,7 @@ export class OwnIndexWriter {
     const over = new AbortController()
     const signal = AbortSignal.any([outer, over.signal])
     let isOurs = true
+    this.atItSince.set(id, clock.now().getTime())
     const holding = (async () => {
       for (;;) {
         await pause(clock, this.heldMs / 4, signal)
@@ -264,6 +269,7 @@ export class OwnIndexWriter {
       }, 'own_index.waits')
     } finally {
       over.abort()
+      this.atItSince.delete(id)
       await holding
       await store.inArea(areaId, (tx) => letGoOwnIndexes(tx, this.holder, id), 'own_index.let_go').catch(() => {})
     }
@@ -331,9 +337,13 @@ export class OwnIndexWriter {
   }
 
   private async areWritten({ areaId, row }: OwnAt, documents: readonly Written[]): Promise<void> {
+    const now = this.parts.clock.now().getTime()
+    const worksAgain = row.problem !== null && now - (this.atItSince.get(row.id) ?? now) > WORKS_AGAIN_MS
     await this.parts.store.inArea(areaId, async (tx) => {
       // another program can have it by now, and then it writes these once more
-      if (await holdOwnIndex(tx, row.id, this.holder, new Date(this.parts.clock.now().getTime() + this.heldMs))) await documentsAreWritten(tx, row.id, documents)
+      if (!(await holdOwnIndex(tx, row.id, this.holder, new Date(now + this.heldMs)))) return
+      await documentsAreWritten(tx, row.id, documents)
+      if (worksAgain) await sayHowOwnIndexIs(tx, row.id, null)
     }, 'own_index.written')
   }
 
