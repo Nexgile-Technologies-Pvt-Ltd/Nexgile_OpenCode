@@ -228,6 +228,25 @@ describe('before an answer', () => {
     expect([await opens(P.editor, ids.pay!), await opens(P.editor, ids.plan!), asked()]).toEqual([200, 200, []])
   })
 
+  test('the same document in two sources: each copy has the readers of its own place', async () => {
+    m.put(doc('pay'))
+    says({ pay: only(them('editor')) })
+    const closed = await copied()
+    const open = new MemoryConnector('memory')
+    open.put(doc('pay'))
+    const other = await connected({ readersRule: 'everyone', connectionId: await connection() })
+    await sync(other, { deps: depsWith([open]) })
+    await convert()
+    const [copy] = await files(other)
+    expect([await opens(P.editor, closed.ids.pay!), await opens(P.editor, copy!.id)]).toEqual([200, 200])
+    expect([await opens(P.viewer, closed.ids.pay!), await opens(P.viewer, copy!.id)]).toEqual([404, 200])
+    expect([(await finds(P.editor)).names.length, (await finds(P.viewer)).names]).toEqual([2, [copy!.name]])
+    // the one goes there, the other stays
+    m.remove('pay')
+    await sync(closed.sourceId, { deps: depsWith([m]) })
+    expect(await opens(P.viewer, copy!.id)).toBe(200)
+  })
+
   test('a file by itself whose source is away or slow opens as of the last hour, and nothing is made older by it', async () => {
     m.put(doc('pay'))
     says({ pay: only(them('viewer')) })
