@@ -137,9 +137,19 @@ export interface AloneResult<T> {
  * Runs `measure` while no other worker's test runs, and while none starts. Call it inside a test, around the timed
  * part only (not the setup), so the other worker waits as little as possible.
  */
-export async function alone<T>(measure: () => Promise<T>, opts: { waitMs?: number; quietMs?: number; quietBusy?: number } = {}): Promise<AloneResult<T>> {
+export async function alone<T>(
+  measure: () => Promise<T>,
+  opts: { waitMs?: number; quietMs?: number; quietBusy?: number; extend?: (ms: number) => void } = {},
+): Promise<AloneResult<T>> {
   mkdirSync(dir(), { recursive: true })
   const t0 = Date.now()
+  let given = t0
+  /** The wait is added to the test's timeout as it goes: added at its end, a wait longer than the timeout would end the test first. */
+  const giveBack = () => {
+    const now = Date.now()
+    if (now > given) (opts.extend ?? extendTimeout)(now - given)
+    given = now
+  }
   // this test's own file goes while it waits, or two timings would each wait for the other
   rmSync(myFile(), { force: true })
   try {
@@ -152,20 +162,25 @@ export async function alone<T>(measure: () => Promise<T>, opts: { waitMs?: numbe
       } catch {
         aloneHolder()
         await sleep(POLL_MS)
+        giveBack()
       }
     }
     try {
       const until = Date.now() + (opts.waitMs ?? ALONE_WAIT_MS)
-      while (otherTests().length > 0 && Date.now() < until) await sleep(POLL_MS)
+      while (otherTests().length > 0 && Date.now() < until) {
+        await sleep(POLL_MS)
+        giveBack()
+      }
       const othersRunning = otherTests().length
       const quietUntil = Date.now() + (opts.quietMs ?? QUIET_WAIT_MS)
       let busy: number | null = null
       while (Date.now() < quietUntil) {
         busy = await busyShare(1_000)
+        giveBack()
         if (busy <= (opts.quietBusy ?? QUIET_BUSY)) break
       }
-      const waitedMs = Date.now() - t0
-      if (waitedMs > 0) extendTimeout(waitedMs)
+      giveBack()
+      const waitedMs = given - t0
       const value = await measure()
       return { value, waitedMs, othersRunning, busy }
     } finally {

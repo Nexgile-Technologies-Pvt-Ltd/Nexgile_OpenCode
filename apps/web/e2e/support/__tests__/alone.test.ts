@@ -56,12 +56,16 @@ describe('alone', () => {
     expect(await until(() => otherTests().length === 1)).toBe(true)
     await enterTest()
     let measuredWhile = -1
+    const given: number[] = []
     const result = await alone(async () => {
       measuredWhile = otherTests().length
       return 'measured'
-    }, { quietMs: 0 })
+    }, { quietMs: 0, extend: (ms) => given.push(ms) })
     leaveTest()
     expect(result.value).toBe('measured')
+    // the test's time grows while it waits, a quarter of a second at a time, and by no more than the wait
+    expect(given.length).toBeGreaterThan(2)
+    expect(given.reduce((sum, ms) => sum + ms, 0)).toBe(result.waitedMs)
     expect(measuredWhile).toBe(0)
     expect(result.othersRunning).toBe(0)
     expect(result.waitedMs).toBeGreaterThan(700)
