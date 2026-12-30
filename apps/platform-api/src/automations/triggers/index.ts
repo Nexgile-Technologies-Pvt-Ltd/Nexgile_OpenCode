@@ -5,7 +5,7 @@
  *   specs activity, so the change's transaction enqueues its job) and, in the worker, the code-push subscriber of the
  *   Git event bus;
  * - `registerAutomationJobs` registers the worker's jobs `automations.schedule`, `.event`, `.push` and `.debounce`
- *   (queue.ts), and CWK-6's `.line` (label-starts/queue.ts). Their handlers take PLT-02's clock (`ctx.now()`), so tests run them at chosen times.
+ *   (queue.ts), CWK-6's `.line` (label-starts/queue.ts) and SWI-1's `.chance` (offers/chances.ts). Their handlers take PLT-02's clock (`ctx.now()`), so tests run them at chosen times.
  */
 import type { Db } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -14,6 +14,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { onSpecsActivity } from '../../specs/activity.ts'
 import type { ReleaseBranchSwitches } from '../../specs/release-fixes/watched.ts'
 import { LINE_JOB } from '../label-starts/queue.ts'
+import { registerChanceJob, registerChances } from '../offers/chances.ts'
 import { runLineJob } from '../label-starts/service.ts'
 import type { AutomationsEnv } from '../service.ts'
 import { AUTOMATION_ACTIVITY_VERBS, AUTOMATIONS_ACTIVITY_SUBSCRIBER, onAutomationActivity, runDebounceJob, runEventJob } from './activity.ts'
@@ -75,6 +76,7 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
       },
     })
   }
+  registerChanceJob(registry, envOf)
   if (!registry.has(PUSH_JOB)) {
     registry.register(PUSH_JOB, {
       samplePayload: {
@@ -130,13 +132,15 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
  * The activity subscriber (every role that records specs activity) and, with a bus (the worker), the code-push
  * subscriber. Returns the function that removes both.
  */
-export function startAutomationTriggers(o: { db: Db; logger: Logger; bus: GitEventBus | null; releaseBranches?: ReleaseBranchSwitches }): () => void {
+export function startAutomationTriggers(o: { db: Db; logger: Logger; bus: GitEventBus | null; releaseBranches?: ReleaseBranchSwitches; /** SWI-1: where automations are offered at their moment. */ offers?: { on: (orgId: string) => boolean; now: () => number } }): () => void {
   const offActivity = onSpecsActivity(AUTOMATIONS_ACTIVITY_SUBSCRIBER, AUTOMATION_ACTIVITY_VERBS, async (entry) => {
     await onAutomationActivity(o.db, entry)
   })
   const offPush = o.bus ? registerAutomationPushes({ bus: o.bus, db: o.db, logger: o.logger, ...(o.releaseBranches ? { releaseBranches: o.releaseBranches } : {}) }) : () => undefined
+  const offChances = o.bus && o.offers ? registerChances({ bus: o.bus, db: o.db, logger: o.logger, ...o.offers }) : () => undefined
   return () => {
     offActivity()
     offPush()
+    offChances()
   }
 }

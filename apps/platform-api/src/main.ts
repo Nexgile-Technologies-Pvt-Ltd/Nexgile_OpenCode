@@ -821,7 +821,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.expert_interviews', async () => stopExpertInterviews())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
-    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null, releaseBranches: releaseBranchSwitches(deps) })
+    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null, releaseBranches: releaseBranchSwitches(deps), offers: { on: (orgId) => deps.flags.isEnabled('specs.full_depth', { orgId }), now: deps.now } })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
     // TST-5: a work item done, canceled or deleted resolves the bugs planned in it (both roles enqueue the job)
     const stopTestBugs = startTestBugs(testBugsEnvOf(deps))

@@ -1256,6 +1256,15 @@
   "spec_publications": {
     "optional": true
   },
+  "automation_chances": {
+    "optional": true
+  },
+  "automation_offer_views": {
+    "optional": true
+  },
+  "automation_offers": {
+    "optional": true
+  },
   "spec_put_offs": {
     "optional": true
   },

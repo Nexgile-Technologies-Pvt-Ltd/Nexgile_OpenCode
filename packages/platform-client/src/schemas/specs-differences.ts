@@ -585,9 +585,10 @@ export const DifferenceChecks = z.strictObject({
   /**
    * The offer to switch on what is off, by the names of the repositories; null when all is on or nothing can be. `isNew`: a repository was
    * connected that nobody was asked about yet, and nobody said **Not now** for the project: the card shows by itself. Without it the offer
-   * stands only where somebody looks for it.
+   * stands only where somebody looks for it. `number` (SWI-1, while `specs.full_depth` is on): which offer of `compare` it is, for
+   * `specs.automations.answerOffer`; `isNew` follows that offer then: after two weeks of **Not now** it is true once more.
    */
-  offer: z.strictObject({ repositories: z.array(z.string().max(512)).min(1).max(L.checkedRepositories), isNew: z.boolean() }).nullable(),
+  offer: z.strictObject({ repositories: z.array(z.string().max(512)).min(1).max(L.checkedRepositories), isNew: z.boolean(), number: Count.optional() }).nullable(),
   mayAnswer: z.boolean(),
   /** For a reader who may not: some of the people who may. */
   people: z.array(z.string().max(200)).max(3),

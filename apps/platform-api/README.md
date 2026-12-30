@@ -7005,6 +7005,10 @@ approvals and releases (migration `0418_automation_approval_triggers.sql`) read 
 | `POST /spec-projects/:projectId/automation-lines/:lineId` `{ on, maxCostUsdPerMonth? }` | `specs.automations.switchLine` (LRN-1, `Idempotency-Key`; what it changed) | `automations.manage`; `build` on: project Admin or Owner |
 | `GET /spec-projects/:projectId/code-drift-offer` | `specs.automations.codeDriftOffer` (RPO-13: the offer with its costs, or whom to ask, or neither) | `automations.read` |
 | `POST /spec-projects/:projectId/code-drift-offer/turn-on` | `specs.automations.turnOnCodeDrift` (`Idempotency-Key`; what is on now, with each first check; an empty list when nothing was left to turn on) | `automations.manage` |
+| `GET /spec-projects/:projectId/automation-offers` | `specs.automations.offers` (SWI-1: what the caller is offered now, with its cause and cost, and what came of their last presses; nothing for who may not switch automations) | `automations.read` |
+| `POST /spec-projects/:projectId/automation-offers/:offer` | `specs.automations.answerOffer` (`yes`, `not_now` or `never`, for the whole project; 409 `offer_answered` when somebody was first) | `automations.manage` |
+| `POST /spec-projects/:projectId/automation-offers/:offer/try` | `specs.automations.tryOffer` (its first work as Tests; switches nothing on) | `automations.manage` |
+| `POST /spec-projects/:projectId/automation-offers/:offer/close` | `specs.automations.closeOffer` (the caller has read what came of it) | `automations.manage` |
 | `POST /spec-projects/:projectId/code-drift-offer/not-now` | `specs.automations.hideCodeDriftOffer` (answers the offer as it is then) | `automations.manage` |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
@@ -7063,6 +7067,13 @@ entry's built-in skill when it has no live skill of that name (`addSkillCopy`, a
 made before the skill shipped); refused for room or a name, the automation is added all the same. With the entry's
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
+
+**Offered at the right moment** (SWI-1, `offers/`, switch `specs.full_depth`; the rules in words:
+[automations.md](../../docs/specs/automations.md#offered-at-the-right-moment)): `moments.ts` decides what is due and what a person sees of it
+(pure), from what `facts.ts` reads (texts' times, messages, and the chances that `chances.ts` writes for a push while nothing compares it:
+subscriber `automations.chances`, job `automations.chance`). `service.ts` answers and presses, `price.ts` says what a month costs, `months.ts`
+puts it beside the lines of the overview. To offer another line: its id in `AUTOMATION_OFFERS`, its cause in `causeOf`, its first work in
+`firstWorkOf`, its tokens in `RUN_TOKENS`, and its texts in the web app.
 
 **The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub or
 GitLab (RPO-2.2; not while `specs.gitlab_pushes` is off) and connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not

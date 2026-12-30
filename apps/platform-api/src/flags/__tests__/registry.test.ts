@@ -757,6 +757,10 @@ describe('the registry', () => {
       'specs.knowledge.pages.correct': 'specs.knowledge_scans',
       // DPH-3: changing the list of cases and what was said about one (reading them is not behind it)
       ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
+      // SWI-1: answering an offer (nothing is offered while it is off, and reading says so)
+      'specs.automations.answerOffer': 'specs.full_depth',
+      'specs.automations.tryOffer': 'specs.full_depth',
+      'specs.automations.closeOffer': 'specs.full_depth',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']

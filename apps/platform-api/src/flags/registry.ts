@@ -2712,16 +2712,16 @@ export const FLAGS = [
   {
     key: 'specs.full_depth',
     description:
-      'Specs in full depth (#2219): stories and numbered criteria on feature pages, the list of cases, one run over the whole product from one approval, sources and flags at each sentence. Off: pages, runs and the agent work as before; what was written with it stays readable.',
+      'Specs in full depth (#2219): stories and numbered criteria on feature pages, the list of cases, one run over the whole product from one approval, sources and flags at each sentence, and each automation offered at the moment when it would have helped. Off: pages, runs, offers and the agent work as before; what was written with it stays readable.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     needsAi: true,
     created: '2026-12-30',
     expires: '2027-06-25',
-    gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve'] },
+    gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve', 'specs.automations.answerOffer', 'specs.automations.tryOffer', 'specs.automations.closeOffer'] },
     enforcedIn:
-      'the route gates above (DPH-3: the list of cases; WHL-2: the tree of a run), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), knowledge/private/service.ts (a page that becomes a feature), specs/recovery/routes.ts and tree-ask.ts (WHL-2: the tree of a run says that nothing may be changed, and an answer of the agent changes nothing any more), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), and modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace)',
+      'the route gates above (DPH-3: the list of cases; WHL-2: the tree of a run), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), knowledge/private/service.ts (a page that becomes a feature), specs/recovery/routes.ts and tree-ask.ts (WHL-2: the tree of a run says that nothing may be changed, and an answer of the agent changes nothing any more), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace), and SWI-1: automations/offers/service.ts (`offersOn`: nothing is offered) and automations/triggers/index.ts (no moment of a push is noted)',
   },
   {
     key: 'specs.submodules',

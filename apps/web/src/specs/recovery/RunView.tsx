@@ -20,6 +20,7 @@ import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
 import { USES_LINK } from '../code-uses/UsesResult'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
+import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -266,6 +267,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const readAgain = useCallback(() => void read(), [read])
   const { busy, problem: refused, send } = useSend(readAgain)
   const [open, setOpen] = useState<Open | null>(null)
+  /** SWI-1: what came of the automations that were ticked when the run was approved. */
+  const [firstWeek, setFirstWeek] = useState<{ of: string; answers: readonly FirstWeekAnswer[] } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const stateText = useStateText(userId)
@@ -340,6 +343,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const asked = open?.dialog === 'area' ? (areas?.find((a) => a.id === open.area.id) ?? open.area) : null
   return (
     <>
+      {firstWeek?.of === runId && <FirstWeekSaid answers={firstWeek.answers} orgSlug={org.slug} projectKey={project.key} />}
       <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -393,7 +397,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         </div>
       )}
       {open?.dialog === 'budget' && <BudgetDialog {...common} />}
-      {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} />}
+      {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} onFirstWeek={(answers) => setFirstWeek({ of: runId, answers })} />}
       {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} onClose={() => setOpen(null)} onChanged={readAgain} />}
       {open?.dialog === 'area' && asked && open.what !== 'create' && (
         <AreaDialog

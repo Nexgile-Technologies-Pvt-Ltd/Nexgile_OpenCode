@@ -7319,6 +7319,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.automations.codeDriftOffer': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
   'specs.automations.turnOnCodeDrift': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
   'specs.automations.hideCodeDriftOffer': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
+  // SWI-1: what a project is offered, and its answers
+  'specs.automations.offers': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
+  'specs.automations.answerOffer': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, offer: 'sort' }, body: { number: 1, answer: 'never' } })),
+  'specs.automations.tryOffer': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, offer: 'sort' }, body: { number: 1 } })),
+  'specs.automations.closeOffer': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, offer: 'sort' } })),
   'specs.automations.approveCall': pendingCallFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId, callId: a.callId } })),
   'specs.automations.rejectCall': pendingCallFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId, callId: a.callId }, body: { note: 'B says no' } })),
   'specs.automations.pauseState': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },

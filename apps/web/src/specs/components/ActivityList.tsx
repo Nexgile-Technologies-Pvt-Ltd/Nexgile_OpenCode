@@ -47,6 +47,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.area_step.restored': 'specs.project.activity.areaStepRestored',
   // RPO-13: Not now on the offer to turn Detect code drift on
   'specs.code_drift_offer.hidden': 'specs.project.activity.codeDriftOfferHidden',
+  'specs.automation.offer_answered': 'specs.project.activity.automationOfferAnswered',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',

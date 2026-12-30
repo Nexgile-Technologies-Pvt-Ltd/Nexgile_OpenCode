@@ -904,6 +904,11 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **Requirements in full depth** on the page of a feature: agents may propose a feature whose requirements have a story and numbered criteria
   ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)). Off, such a proposal is refused as before. A page that has
   the form is read as one with and without the switch, and keeps its numbers and what hangs on them.
+- **Each automation is offered** on the project's home at the moment when it would have helped
+  ([../specs/automations.md](../specs/automations.md#offered-at-the-right-moment)); the question about the comparison of code and documents then
+  comes there with the others, at most one new offer a day for each person. Off, the offers from before the plan stand at their places again. An
+  automation that was switched on from an offer stays on: it is an ordinary one, and **Pause all automations** stops it. The answers of a project
+  (**Never here**, **Not now**) are kept.
 
 - **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
 - **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.

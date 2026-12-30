@@ -2165,6 +2165,11 @@ The base tables:
   criteria then say what holds. `spec_documents.rules_form_revision` is the revision at which the requirements in full depth of a page were read last. Every row of before
   is a `rule` and keeps its id, its number and its words, so its evidence, checks and tests stay on it. `kind` has no default: a row without one was written by the
   release before, and its page is read again when it has the form. Expand only. `0582_requirement_form_index.sql` builds the index on `requirement_id` while people work.
+- `0583_automation_offers.sql` (SWI-1, [../specs/automations.md](../specs/automations.md#offered-at-the-right-moment)) adds three tables on the
+  tenant convention, with `area_limit`: `automation_offers`, what a project answered when an automation was offered at its moment, one answer
+  for everybody; `automation_offer_views` (`own_only`), which offers a person was shown and since when they know the project; and
+  `automation_chances`, the pushes that changed files which pages name while nothing compared the two (ids and a count, no path; 90 days).
+  Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

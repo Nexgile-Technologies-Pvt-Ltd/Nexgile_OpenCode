@@ -518,6 +518,10 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_doc_clients.user_id',
     'spec_document_files.requested_by',
     'spec_put_offs.user_id',
+    // SWI-1: who answered and tried an offer of an automation, and which offers a person has seen
+    'automation_offers.answered_by',
+    'automation_offers.tried_by',
+    'automation_offer_views.user_id',
     'spec_alert_answers.user_id',
     'spec_review_passes.user_id',
     'spec_skill_uses.user_id',

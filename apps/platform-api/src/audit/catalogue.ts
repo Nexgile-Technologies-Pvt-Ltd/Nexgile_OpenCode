@@ -2978,6 +2978,13 @@ export const AUDIT_ACTIONS = {
     description: 'A person pressed Not now on the offer to check pushes against the project\'s documents (Detect code drift): it stays away for so many days, for everybody in the project.',
     sample: { days: 60 },
   },
+  // SWI-1: an automation was offered at the moment when it would have helped, and somebody answered for the project.
+  'specs.automation.offer_answered': {
+    targetType: 'spec_project',
+    details: z.strictObject({ offer: z.enum(['compare', 'design', 'sort']), answer: z.enum(['yes', 'not_now', 'never']) }),
+    description: 'A person answered the offer to switch an automation on, for everybody in the project: Switch it on, Not now (two weeks) or Never here.',
+    sample: { offer: 'sort', answer: 'not_now' },
+  },
   // DOC-2.1: a feature's place in the feature tree (its level, whether it is at the top, whether the siblings' keys were spread again).
   'specs.project_document.moved': {
     targetType: 'spec_document',
