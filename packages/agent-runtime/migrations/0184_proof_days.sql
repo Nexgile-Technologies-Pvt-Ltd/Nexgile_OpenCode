@@ -1,4 +1,4 @@
--- 0183_proof_days: what the record of an area held on each day that proves the rules of the ready sets for standards, and how the settings, the people
+-- 0184_proof_days: what the record of an area held on each day that proves the rules of the ready sets for standards, and how the settings, the people
 -- and the keys stood on it (GRD-1, #2179). docs/agents/rules-for-laws.md. Numbers and days only. The program counts today and yesterday again until a day is
 -- over, and writes the same numbers when it does it twice, so a program that is killed loses and doubles nothing.
 
