@@ -190,6 +190,8 @@ export const STORIES: Record<string, Story> = {
         await expect(install.getByRole('alert').filter({ hasText: 'This file is no signed release.' })).toBeVisible()
         // whoever presses the next button in the same moment does not hear the alert to its end
         await listened()
+        // `listen` writes an alert down 30 milliseconds after it came, and by then the dialog can have made a box of it that is no alert any more
+        await page.evaluate(() => new Promise((done) => setTimeout(done, 50)))
         // what still waits to be said comes with the next sentence
         await button(page, 'Stop').press('Enter')
         await expect(page.getByRole('dialog')).toBeVisible()

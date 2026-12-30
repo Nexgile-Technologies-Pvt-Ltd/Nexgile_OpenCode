@@ -123,3 +123,16 @@ test('a list that changes by itself says what is new, and not again what a searc
   await expect(page.getByRole('main').getByRole('listitem').getByRole('link')).toHaveCount(2)
   expect((await said()).filter((text) => text.startsWith('The list'))).toHaveLength(1)
 })
+
+test('the last file that nobody could read goes from its list, and the person hears it also when the base says first that none is left', async ({ bench, context }) => {
+  await listen(context)
+  const { page, button, shows } = await BUTTONS['the last file that nobody could read, taken off the list']!.open(bench, context)
+  await page.route(/\/unreadable(\?|$)/, async (route) => {
+    if (route.request().method() === 'GET') await new Promise((done) => setTimeout(done, 1500))
+    await route.continue()
+  })
+  await button().press('Enter')
+  await shows()
+  await expect.poll(async () => (await heardOn(page)).filter(({ by, text }) => by === 'voice' && text.startsWith('Taken off the list.'))).toHaveLength(1)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})

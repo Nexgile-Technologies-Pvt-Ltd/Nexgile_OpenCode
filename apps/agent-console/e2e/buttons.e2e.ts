@@ -11,6 +11,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { heardOn, listen, type Heard } from './support/heard.ts'
 import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
 import { settled } from './support/settled.ts'
+import { cutStreams, withStreamsToCut } from './support/streams.ts'
 
 const SOURCES = resolve(import.meta.dirname, '../src')
 const TEXTS = JSON.parse(readFileSync(join(SOURCES, 'i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -36,6 +37,7 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession' | 'hears'> {
 /** Opens the page and presses the button once, for which everything goes wrong. */
 async function pressed(button: PressedButton, fault: Fault, bench: Bench, context: BrowserContext, screen?: ViewportSize): Promise<Wrong & { before: number }> {
   await listen(context)
+  await withStreamsToCut(context)
   const opened = await button.open(bench, context)
   const { page, made, carries } = opened
   if (screen) await page.setViewportSize(screen)
@@ -48,6 +50,7 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
     const isFirst = isIt && sent === 1
     if (isFirst) isWrong = fault !== 'slow'
     if (isFirst && fault === 'slow') await new Promise((done) => setTimeout(done, 1500))
+    if (isFirst && (fault === 'lost' || fault === 'gone')) await cutStreams(page)
     if (isFirst && fault === 'lost') await (made ? made() : route.fetch(carries && { postData: carries }))
     // nothing else comes through either, so the page cannot know more than a person whose network is gone
     if (isWrong) return fault === 'signed out' ? route.fulfill(SIGNED_OUT) : route.abort()
@@ -79,17 +82,19 @@ async function expectHeard(page: Page, hears: RegExp): Promise<void> {
 
 /** What went wrong is read out at once, and a focus that goes somewhere else after it would cut it off. */
 async function expectWrongHeard(page: Page, says: readonly string[]): Promise<void> {
+  const last = (heard: Heard[]): number => heard.findLastIndex(({ by, text }) => by === 'alert' && says.some((key) => text.includes(TEXTS[key]!)))
+  // it is written down a moment after it stands there (`listen`)
+  await expect.poll(async () => last(await heardOn(page)), { message: says.join(', ') }).toBeGreaterThan(-1)
   const heard = await heardOn(page)
-  const at = heard.findLastIndex(({ by, text }) => by === 'alert' && says.some((key) => text.includes(TEXTS[key]!)))
-  expect(at, JSON.stringify(heard)).toBeGreaterThan(-1)
-  expect(heard.slice(at + 1).filter(({ by }) => by === 'focus')).toEqual([])
+  expect(heard.slice(last(heard) + 1).filter(({ by }) => by === 'focus')).toEqual([])
 }
 
 /** It was done, once, and the page shows it and nothing that says otherwise. */
 async function expectDone({ page, shows, count, before, endsSession, hears }: Wrong & { before: number }): Promise<void> {
   await shows()
   expect(await count()).toBe(before + 1)
-  await expect.poll(() => saysOneOf(page, [...NOT_KNOWN, ...NOT_DONE, 'shell.error.wasSignedOut'])).toEqual([])
+  // the voice keeps what it has said for ten seconds (`GONE_MS`), such as that the session was over
+  await expect.poll(() => saysOneOf(page, [...NOT_KNOWN, ...NOT_DONE, 'shell.error.wasSignedOut']), { timeout: 15_000 }).toEqual([])
   // whoever has signed out is on another page, which begins from its top
   if (!endsSession) await expect.poll(() => hasKeyboard(page)).toBe(true)
   if (hears) await expectHeard(page, hears)

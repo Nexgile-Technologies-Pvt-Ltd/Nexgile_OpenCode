@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { cutStreams, withStreamsToCut } from './support/streams.ts'
 import { answerOf, invoice, read, talking, type TalkPage } from './support/talk.ts'
 
 /** What an answer in one place takes at most until the other place says it. */
@@ -222,6 +223,29 @@ test('an answer that is written stops at once, what came until then stays, and t
   expect((await answerOf(talk, 1)).parts[0].text).not.toContain('on its way')
   await write('When do you close?')
   await expect(main(page).getByText('We are open until six.')).toBeVisible()
+})
+
+test('an answer that failed and is tried again while this window has no network is read out when the network is back, once', async ({ bench, context }) => {
+  await listen(context)
+  await withStreamsToCut(context)
+  const talk = await talking(bench, context, `Break once: ${crypto.randomUUID()}`)
+  const again = (page: Page): Locator => main(page).getByRole('button', { name: 'Try again' })
+  const answers = async (): Promise<string[]> => (await heardOn(talk.page)).filter(({ by, text }) => by === 'voice' && text.startsWith('Refunds:')).map(({ text }) => text)
+  await expect(again(talk.page)).toBeVisible()
+  const heard = await answers()
+  await talk.page.route('**/api/**', (route) => route.abort())
+  await cutStreams(talk.page)
+  const other = await context.newPage()
+  await other.goto(talk.page.url())
+  await again(other).click()
+  await expect(main(other).getByText('We are open until six.')).toBeVisible()
+  await expect(again(talk.page)).toBeVisible()
+  await talk.page.unroute('**/api/**')
+  await expect(main(talk.page).getByText('We are open until six.')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(answers).toEqual([...heard, 'Refunds: We are open until six.'])
+  // nothing of it a second time when the page looks again
+  await talk.write('When do you close?')
+  await expect.poll(answers).toHaveLength(heard.length + 2)
 })
 
 test('"Stop" ends what is written and leaves alone what waits for somebody. That one has a button of its own, and then nobody is asked any more', async ({ bench, context, browser }) => {

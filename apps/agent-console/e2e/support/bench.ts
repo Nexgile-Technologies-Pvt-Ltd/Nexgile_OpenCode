@@ -65,6 +65,8 @@ export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { ben
         if (message.type() === 'error') note(message.text())
       })
       await use()
+      // a page can ask for something in the last moment of its test, and what the test has put in between must not fail because the page is gone
+      for (const one of [context, ...context.pages()]) await one.unrouteAll({ behavior: 'ignoreErrors' })
       base.expect(mistakes).toEqual([])
     },
     { auto: true },
