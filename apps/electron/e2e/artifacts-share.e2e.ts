@@ -22,6 +22,7 @@ import { createProfile, launchApp } from './support/app'
 import { enterWithoutConnection } from './support/setup'
 import { currentWorkspace, navigateTo, openArtifactPage, seedArtifact, setAppTheme, type WorkspaceRef } from './support/artifacts'
 import { formatViolations, scanAccessibility } from './support/axe'
+import { isWritten } from './support/files'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
@@ -154,7 +155,7 @@ test('ART-41: a copy sent from one profile opens in another under Shared with yo
   await setAppTheme(a.app, a.window, 'light')
   await dialog.getByTestId('artifact-send-copy-save').click()
   await expect(a.window.getByText('Saved a copy of Launch plan')).toBeVisible()
-  await expect.poll(() => existsSync(v1File)).toBe(true)
+  await expect.poll(() => isWritten(v1File)).toBe(true)
 
   // The file: the doc and its comment, the sender's name, and nothing about chats, owner or grants
   const files = unzipSync(new Uint8Array(readFileSync(v1File)))

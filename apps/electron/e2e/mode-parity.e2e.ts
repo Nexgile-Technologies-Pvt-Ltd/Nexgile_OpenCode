@@ -35,6 +35,7 @@ import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import type { AppProfile } from './support/app'
 import { composerForm, pickMode } from './support/modes'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer | undefined
 
@@ -1482,7 +1483,7 @@ test('DeepSeek: a background sub-task does the work while it waits with attempt_
   await setPermission(window, 'Bypass permissions')
   await sendPrompt(window, `Start one sub-task with the new_task tool in code mode with background set to true, with exactly this message: "Create the file ${join(project, 'bg.txt')} containing the text BG-OK, then report." Do not create the file yourself. Then call attempt_completion to wait for it, and finish by saying what it did.`)
 
-  await expect.poll(() => existsSync(join(project, 'bg.txt')), { timeout: 240_000 }).toBe(true)
+  await expect.poll(() => isWritten(join(project, 'bg.txt')), { timeout: 240_000 }).toBe(true)
   expect(readFileSync(join(project, 'bg.txt'), 'utf-8')).toContain('BG-OK')
   expect(proxy.toolCalls().some(c => c.name === 'mcp__session__new_task' && c.arguments?.background === true)).toBe(true)
   // Its result reached the chat that started it

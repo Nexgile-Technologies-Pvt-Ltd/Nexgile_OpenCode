@@ -12,7 +12,7 @@
  * The app runs the Pi backend against the fake model; assertions about what the
  * agent sees read the requests the fake model recorded.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -26,6 +26,7 @@ import {
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, sendPrompt } from './support/setup'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
+import { isWritten } from './support/files'
 
 const NODE = process.execPath.includes('bun') ? 'node' : process.execPath
 const REVIEWER_RULES = 'REVIEWER-INSTRUCTIONS-41a: point out bugs first.'
@@ -234,7 +235,7 @@ test('custom agents: Settings → Agents, instructions, tools, hooks, /agent-nam
   await dialog.getByRole('textbox', { name: 'Instructions' }).fill('DOCS-HELPER-INSTRUCTIONS-3c3')
   await dialog.getByRole('button', { name: 'Create' }).click()
   const created = join(project, '.nexgile', 'agents', 'docs-helper.md')
-  await expect.poll(() => existsSync(created)).toBe(true)
+  await expect.poll(() => isWritten(created)).toBe(true)
   const createdText = readFileSync(created, 'utf-8')
   expect(createdText).toContain('name: "Docs helper"')
   expect(createdText).toContain('DOCS-HELPER-INSTRUCTIONS-3c3')

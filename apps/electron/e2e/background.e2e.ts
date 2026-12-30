@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
+import { isWritten } from './support/files'
 
 // Scheduled script automations run with this runtime (the test runner's own
 // JavaScript runtime), so the test needs no Bun/Node on the PATH of the app.
@@ -169,7 +170,7 @@ test.describe('background running (CW-67)', () => {
     await expect(launchAtLogin).toHaveAttribute('aria-checked', 'true')
     if (process.platform === 'linux') {
       const entry = join(profile.home, '.config', 'autostart', 'nexgile-code.desktop')
-      await expect.poll(() => existsSync(entry)).toBe(true)
+      await expect.poll(() => isWritten(entry)).toBe(true)
       expect(readFileSync(entry, 'utf-8')).toMatch(/^Exec=.*--launched-at-login$/m)
       await launchAtLogin.click()
       await expect(launchAtLogin).toHaveAttribute('aria-checked', 'false')

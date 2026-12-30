@@ -20,6 +20,7 @@ import { trustFolder } from './support/trust'
 import { lastMessageRole, lastUserText, startFakeLlmServer, systemPromptText, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
+import { isWritten } from './support/files'
 
 const NODE = process.execPath.includes('bun') ? 'node' : process.execPath
 
@@ -127,7 +128,7 @@ test('Enable hooks stops every hook, and Create project hooks, Review and Revoke
   const projectHooks = dialog.getByRole('region', { name: 'Folder Hooks' })
   await projectHooks.getByRole('button', { name: 'Create folder hooks' }).click()
   const projectFile = join(project, '.nexgile', 'hooks.json')
-  await expect.poll(() => existsSync(projectFile)).toBe(true)
+  await expect.poll(() => isWritten(projectFile)).toBe(true)
   expect(readFileSync(projectFile, 'utf-8')).toContain('"event": "TaskStart"')
   // the settings make room for the file, which opens in the editor
   await expect(window.getByRole('tab', { name: 'hooks.json' })).toBeVisible()

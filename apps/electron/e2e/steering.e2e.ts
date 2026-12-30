@@ -20,6 +20,7 @@ import {
   type RecordedRequest,
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, openCustomizeEntry, sendPrompt } from './support/setup'
+import { isWritten } from './support/files'
 
 const REPLY = 'Noted.'
 const FOLDER_TOOL_PROMPT = 'Remember that this folder builds with make all'
@@ -199,7 +200,7 @@ test('steering files reach the agent by inclusion mode and are managed in the St
   await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
   await promptAndWait(window, FOLDER_TOOL_PROMPT, FOLDER_TOOL_REPLY)
   const folderInstructions = join(steeringDir, 'folder-instructions.md')
-  await expect.poll(() => existsSync(folderInstructions)).toBe(true)
+  await expect.poll(() => isWritten(folderInstructions)).toBe(true)
   const folderText = readFileSync(folderInstructions, 'utf-8')
   expect(folderText).toContain('inclusion: always')
   expect(folderText).toContain('## Build')
@@ -233,7 +234,7 @@ test('steering files reach the agent by inclusion mode and are managed in the St
   await dialog.getByRole('button', { name: 'Create' }).click()
   await expect(dialog).toBeHidden()
   const created = join(steeringDir, 'ui-copy.md')
-  await expect.poll(() => existsSync(created)).toBe(true)
+  await expect.poll(() => isWritten(created)).toBe(true)
   expect(readFileSync(created, 'utf-8')).toContain('inclusion: manual')
   await expect(window.getByRole('button', { name: 'ui-copy (Workspace, Manual)' })).toBeVisible()
 

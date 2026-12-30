@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { setUpFakeModel } from './support/chat'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer
 
@@ -201,7 +202,7 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     expect(readFileSync(userMcp, 'utf-8')).not.toContain('WEATHER_API_KEY')
     // The server became a source, with no secret in its config either.
     const source = join(root, 'sources', 'weather-tools', 'config.json')
-    await expect.poll(() => existsSync(source), { timeout: 15_000 }).toBe(true)
+    await expect.poll(() => isWritten(source), { timeout: 15_000 }).toBe(true)
     expect(readFileSync(source, 'utf-8')).not.toContain(SECRET)
 
     // A remote server installed to This folder (no credentials to ask for).

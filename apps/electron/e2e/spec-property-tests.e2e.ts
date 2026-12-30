@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, transcriptMessage } from './support/setup'
+import { isWritten } from './support/files'
 
 const REPLY = 'Done with this step.'
 const SUMMARY = 'Property tests written: 2 pass, 1 fails, 1 is not testable.'
@@ -120,7 +121,7 @@ test('generates property-based tests from a spec\'s requirements and shows their
   await panel.getByRole('button', { name: 'Generate property tests' }).click()
 
   // properties.md: one correctness property per acceptance criterion
-  await expect.poll(() => existsSync(propertiesPath)).toBe(true)
+  await expect.poll(() => isWritten(propertiesPath)).toBe(true)
   const written = readFileSync(propertiesPath, 'utf-8')
   expect(written).toContain('# Correctness properties: cart')
   for (const id of ['P1.1', 'P1.2', 'P2.1', 'P2.2']) expect(written).toContain(`### ${id}`)
