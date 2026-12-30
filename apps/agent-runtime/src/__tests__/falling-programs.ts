@@ -56,7 +56,13 @@ export async function untilSame(what: string, read: () => Promise<unknown>, want
   for (const last = Date.now() + withinMs; !Bun.deepEquals((is = await read()), wanted); await Bun.sleep(200)) if (Date.now() > last) return expect({ what, is }).toEqual({ what, is: wanted } as never)
 }
 export const names = (prefix: string, count: number): string[] => Array.from({ length: count }, (_, n) => `${prefix}${String(n).padStart(3, '0')}`)
-/** The runs of a workflow whose cases begin with these signs, by the name of the case. */
+/** The runs of a workflow whose cases begin with these signs, by the name of the case. One that is not done says beside its state what it stands at, so that a test which waits in vain shows it. */
 export const runsOf = async (t: TestInstallation, workflowId: string, prefix: string): Promise<Array<[key: string, state: string]>> =>
-  ((await t.owner`select c.key, r.state from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.workflow = ${workflowId} and c.key like ${`${prefix}%`} order by c.key`) as Array<{ key: string; state: string }>).map(({ key, state }) => [key, state])
+  ((await t.owner`
+    select c.key, case when r.state = 'done' then 'done' else concat_ws('; ', r.state,
+      (select string_agg(concat(a.action, ' is ', a.state, ' after ', a.sends, ' calls and ', a.looks, ' looks', ': ' || (a.error::jsonb ->> 'message')), ', ' order by a.claimed_at)
+        from action_attempts a where a.area_id = r.area_id and a.run_id = r.id),
+      (select string_agg(concat('step ', s.step_key, ', try ', s.attempt, ' with ', s.failures, ' failures and ', s.away, ' pauses, since ', s.started_at, ' at ', s.worker_id, ': ' || s.error), ', ' order by s.started_at)
+        from agent_engine.steps s where s.run_id = r.id::text and not s.done)) end as state
+    from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.workflow = ${workflowId} and c.key like ${`${prefix}%`} order by c.key`) as Array<{ key: string; state: string }>).map(({ key, state }) => [key, state])
 export const allDone = (titles: readonly string[]): Array<[string, string]> => titles.map((title) => [title, 'done'])
