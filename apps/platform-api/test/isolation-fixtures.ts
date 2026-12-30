@@ -2075,7 +2075,7 @@ function pastWorkFixture(make: (p: { projectId: string; itemId: string; ruleId: 
           // PAS-2: a feature whose second criterion has no code behind it
           const place = { org_id: ctx.orgA.id, project_id: p.projectId, document_id: featureId }
           const rule = { ...place, text_key: 'a'.repeat(64), section: 'requirements' }
-          await tx.named('test.past_feature')`insert into spec_documents (id, org_id, project_id, kind, name, title, created_by) values (${featureId}, ${place.org_id}, ${place.project_id}, 'feature', 'secret-baskets', 'Secret baskets', ${owner})`
+          await tx.named('test.past_feature')`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${featureId}, ${place.org_id}, ${place.project_id}, 'feature', 'secret-baskets', 'Secret baskets', '', ${'0'.repeat(64)}, 0)`
           for (const [n, id] of [ruleId, coveredId].entries())
             await tx.named('test.past_rule')`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position, kind) values (${id}, ${place.org_id}, ${place.project_id}, ${featureId}, ${`REQ-SEC-00${n + 1}`}, ${`A secret rule ${n + 1}`}, ${rule.text_key}, ${rule.section}, ${n}, 'requirement')`
           await tx.named('test.past_rule_code')`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (${Bun.randomUUIDv7()}, ${place.org_id}, ${place.project_id}, ${featureId}, 'REQ-SEC-002', 'A secret rule 2', 'code', ${rule.text_key}, 'agent', ${at}, ${at})`
