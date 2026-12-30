@@ -34,7 +34,7 @@ interface DialogProps {
   onStale(): void
 }
 
-function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClose(): void; save: string; danger?: boolean }) {
+export function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClose(): void; save: string; danger?: boolean }) {
   const { t } = useTranslation()
   const Save = danger ? DangerButton : PrimaryButton
   return (
@@ -55,7 +55,7 @@ function Tick({ checked, busy, onChange, children, ...data }: { checked: boolean
 }
 
 /** The fault of an amount of money that a run may cost; `spent`: it can be no less than that. */
-function useAmountFault() {
+export function useAmountFault() {
   const { t } = useTranslation()
   return (typed: string, spent = 0): string | null => {
     const amount = amountOf(typed)
@@ -64,7 +64,7 @@ function useAmountFault() {
   }
 }
 
-function AmountInput({ id, value, busy, fault, hint, onChange }: { id: string; value: string; busy: boolean; fault: string | null; hint: boolean; onChange(value: string): void }) {
+export function AmountInput({ id, value, busy, fault, hint, onChange }: { id: string; value: string; busy: boolean; fault: string | null; hint: boolean; onChange(value: string): void }) {
   return <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={value} disabled={busy} onChange={(event) => onChange(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, hint, fault !== null)} data-recovery-amount="" />
 }
 

@@ -14,7 +14,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { JobTrouble } from '../agent/JobTrouble'
 import { ownersAtWork, ownersOfRun, peopleByOwner } from '../code-owners/model'
@@ -34,8 +34,10 @@ import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
 import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, lastStopped, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
+import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
 import { RunSources } from './SourcesRead'
+import { TreeApproval } from './TreeApproval'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
@@ -276,12 +278,25 @@ export function Merges({ merges, featuresHref }: { merges: RecoveryRun['merges']
   )
 }
 
+/** WHL-2: the tree that somebody approved, read once it is opened. */
+function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'project' | 'client' | 'params' | 'run' | 'userId' | 'seq'>) {
+  const { t } = useTranslation()
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <details className="min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)} data-recovery-tree="">
+      <summary className="cursor-pointer py-2.5 text-label font-medium">{t('specs.recovery.tree.show')}</summary>
+      {isOpen && <TreeApproval {...props} isReading />}
+    </details>
+  )
+}
+
 type Open = { dialog: RunStep | 'budget' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back'>; area: RecoveryArea }
 
 export function RunView({ org, project, client, runId, userId, seq, query, isStarting = false, onStarted, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; /** A button above the run asked for its start: the question stands open once the run is there, and `onStarted` says that it was asked. */ isStarting?: boolean; onStarted?(): void; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
   const { t } = useTranslation()
   const unusedOn = useFlag('specs.unused_code', org.orgId)
-  const params: RunParams = { orgId: org.orgId, projectId: project.id, runId }
+  const treeOn = useSetFlag('specs.full_depth', org.orgId)
+  const params: RunParams = useMemo(() => ({ orgId: org.orgId, projectId: project.id, runId }), [org.orgId, project.id, runId])
   const isUnpriced = useWithoutPrice(project.id)
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
@@ -361,9 +376,23 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const stopped = lastStopped(areas ?? [])
   // the dialog has the area as it is now: after somebody else changed it, the next press sends the new version
   const asked = open?.dialog === 'area' ? (areas?.find((a) => a.id === open.area.id) ?? open.area) : null
+  // WHL-2: the tree of the product comes before everything else that a run has
+  const hasTree = treeOn && run.treeVersion !== undefined
+  const asksTree = treeOn && asksForTree(run)
+  const tree = { org, project, client, params, run, userId, seq }
+  const approval = asksTree && <TreeApproval {...tree} onApproved={(now, answers) => { saved(now); if (answers.length > 0) setFirstWeek({ of: runId, answers }) }} onReadRun={read} onDiscard={may('stop') && run.state === 'planned' ? () => setOpen({ dialog: 'stop' }) : null} />
+  if (approval && run.state === 'planned') return (
+    <>
+      <SpecsProblemNotice problem={problem} onRetry={readAgain} />
+      {run.room && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />}
+      {approval}
+      {open?.dialog === 'stop' && <StepDialog {...common} step="stop" />}
+    </>
+  )
   return (
     <>
       {firstWeek?.of === runId && <FirstWeekSaid answers={firstWeek.answers} orgSlug={org.slug} projectKey={project.key} />}
+      {approval}
       <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -407,6 +436,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         <RulesChecked client={client} params={params} run={{ state: run.state, rules }} place={{ orgSlug: org.slug, projectKey: project.key }} seq={seq} shown={query.rules} onShow={(shown) => onQuery({ rules: shown })} onDecided={readAgain} />
       )}
       {!wasDiscarded(run) && !isCheck && run.state !== 'planning' && run.state !== 'failed' && <RunSources client={client} params={params} run={run} areas={areas ?? []} at={{ orgSlug: org.slug, projectKey: project.key }} mayAdd={projectAllows(project, 'document.edit')} />}
+      {hasTree && !asksTree && <ApprovedTree {...tree} />}
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={atWork} />
       {run.state !== 'planning' && run.state !== 'failed' && !isCheck && (
