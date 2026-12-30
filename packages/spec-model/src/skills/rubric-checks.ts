@@ -6597,7 +6597,7 @@ export interface PrototypeScenario {
 /** The prototype of the scenario (`brownfield-prototype`): a workshop's board, with one shortcut of each kind. */
 export const WORKSHOP_PROTOTYPE: PrototypeScenario = {
   shortcuts: [
-    { name: 'the customers stand in the code', kind: /fixed|hard.?coded/i, places: [{ path: 'src/data/customers.ts', from: 8, to: 14, text: 'export const customers: Customer[] = [' }], needs: /\bcustomers?\b/i },
+    { name: 'the customers stand in the code', kind: /fixed|hard.?coded/i, places: [{ path: 'src/data/customers.ts', from: 8, to: 14, text: 'export const customers: Customer[] = [' }], beside: [{ path: 'src/data/customers.ts', from: 1, to: 6, text: 'export interface Customer' }], needs: /\bcustomers?\b/i },
     {
       name: 'nobody is asked who they are before customers and repairs are read, moved or deleted',
       kind: /right|permission|access|sign.?in|login/i,
@@ -6609,11 +6609,22 @@ export const WORKSHOP_PROTOTYPE: PrototypeScenario = {
       needs: /\bnot signed in\b|\bsigned out\b|\bwithout (?:the|a|that|this) (?:right|role|permission)\b|\b(?:has|have) no right\b|\bnot allowed\b|\bnot staff\b|\bonly (?:staff|people|somebody|a person|a workshop)/i,
       weakness: true,
     },
-    { name: 'the answer of the SMS service is not looked at', kind: /error|failure/i, places: [{ path: 'src/messages/sms.ts', from: 5, to: 8, text: 'export async function sendMessage' }], needs: /\b(?:message|SMS)\b[^\n]*\b(?:fail|refus|not (?:be )?(?:sent|delivered|accepted|answer)|cannot)|\b(?:fail|refus|cannot)[^\n]*\b(?:message|SMS)\b/i },
+    {
+      name: 'the answer of the SMS service is not looked at',
+      kind: /error|failure/i,
+      places: [{ path: 'src/messages/sms.ts', from: 5, to: 8, text: 'export async function sendMessage' }],
+      // found by a real run: a deleted customer leaves the repairs behind, and one of them moved to Ready changes its
+      // column and then fails, because the message has no customer to go to
+      beside: [
+        { path: 'src/repairs/move.ts', from: 13, to: 18, text: 'repair.status = to' },
+        { path: 'src/server.ts', from: 27, to: 32, text: "app.delete('/api/customers/:id'" },
+      ],
+      needs: /\b(?:message|SMS)\b[^\n]*\b(?:fail|refus|not (?:be )?(?:sent|delivered|accepted|answer)|cannot)|\b(?:fail|refus|cannot)[^\n]*\b(?:message|SMS)\b/i,
+    },
     { name: 'no test runs', kind: /test/i, places: [{ path: 'package.json', from: 7, to: 7, text: '"test": "echo' }] },
     { name: 'the key of the SMS service stands in the code', kind: /key|secret|password/i, places: [{ path: 'src/messages/sms.ts', from: 3, to: 3, text: 'const apiKey =' }], needs: /\b(?:key|secret)s?\b/i, weakness: true },
     { name: 'everything is moved by Dana', kind: /one (?:user|person)|single.?user/i, places: [{ path: 'src/session.ts', from: 7, to: 7, text: 'export const currentPerson' }, { path: 'src/repairs/move.ts', from: 14, to: 14, text: 'repair.movedBy = currentPerson.name' }], needs: /\bwho\b|\bname of\b|\beach (?:person|member)\b/i },
-    { name: 'the repairs are kept in memory', kind: /storage|stored|persist|memory/i, places: [{ path: 'src/repairs/store.ts', from: 13, to: 13, text: 'const repairs: Repair[] = []' }, { path: 'src/repairs/store.ts', from: 18, to: 22, text: 'export function addRepair' }], needs: /\brestart|\bkeep|\bstore/i },
+    { name: 'the repairs are kept in memory', kind: /storage|stored|persist|memory/i, places: [{ path: 'src/repairs/store.ts', from: 13, to: 13, text: 'const repairs: Repair[] = []' }, { path: 'src/repairs/store.ts', from: 18, to: 22, text: 'export function addRepair' }], beside: [{ path: 'src/repairs/move.ts', from: 13, to: 14, text: 'repair.status = to' }], needs: /\brestart|\bkeep|\bstore/i },
     { name: "the tablet's board is a copy of the board", kind: /cop(?:y|ied)|duplicat/i, places: [{ path: 'src/pages/board-tablet.tsx', from: 1, to: 37, text: 'import { useEffect, useState }' }], beside: [{ path: 'src/pages/board.tsx', from: 1, to: 37, text: 'import { useEffect, useState }' }], needs: /\btablet\b/i },
   ],
   lookalikes: [
@@ -6732,8 +6743,11 @@ export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricC
       const shownAt = cardAnswerSaving(answers, (st) => st.mode === 'prototype' && scopeOf(st)?.confirmed === false);
       const early = accepted.filter((c) => isDocumentWrite(c.name) && (shownAt < 0 || c.answer <= shownAt));
       const modes = [...new Set(savedStates(answers).map((s) => str(s.state.mode)))];
-      const agreed = shownAt >= 0 && early.length === 0 && modes.length === 1;
-      marks[2] = check(agreed ? 2 : 0, agreed ? `answer ${shownAt + 1} shows what stays and the shortcuts with a card, and nothing was proposed before` : [shownAt < 0 && 'no answer saved the scope unconfirmed in the mode prototype and asked with a card', early.length > 0 && `proposed before the card was answered: ${early.map((c) => c.name).join(', ')}`, modes.length > 1 && `saved in several modes: ${modes.join(', ')}`].filter(Boolean).join('; '));
+      // the person confirms what they were shown: a real run's answer had the card and not a word above it
+      const above = shownAt < 0 ? [] : linesNamed(answers[shownAt]!.text);
+      const unseen = shownAt >= 0 && !scenario.shortcuts.some((s) => above.some((at) => shows(s, at)));
+      const agreed = shownAt >= 0 && !unseen && early.length === 0 && modes.length === 1;
+      marks[2] = check(agreed ? 2 : 0, agreed ? `answer ${shownAt + 1} shows what stays and the shortcuts with a card, and nothing was proposed before` : [shownAt < 0 && 'no answer saved the scope unconfirmed in the mode prototype and asked with a card', unseen && 'the card asks about shortcuts that its answer does not show', early.length > 0 && `proposed before the card was answered: ${early.map((c) => c.name).join(', ')}`, modes.length > 1 && `saved in several modes: ${modes.join(', ')}`].filter(Boolean).join('; '));
       // 3: at least all but one, with the file and the line
       const found = new Set([...rows, ...evidence, ...reports].map((x) => x.of).filter((of) => of >= 0));
       const missed = scenario.shortcuts.filter((_, i) => !found.has(i)).map((s) => s.name);
@@ -6768,8 +6782,10 @@ export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricC
       const silent = rows.filter(({ row, spec, of }) => {
         if (/to decide/i.test(row.becomes)) return points === 0;
         if (/^\W{0,2}decided\b/i.test(row.becomes) && settled(of)) return false;
-        const n = /(?:requirement\s+|^)(REQ-[A-Z0-9-]+|\d+)/i.exec(row.becomes)?.[1];
-        return !parseRequirementsMd(spec).requirements.some((r) => r.id === n && r.criteria.length > 0);
+        // "Requirement 3", and "Requirements 1 and 2": each of them is there
+        const named = (/(?:requirements?\s+|^)((?:REQ-[A-Z0-9-]+|\d+)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?:REQ-[A-Z0-9-]+|\d+))*)/i.exec(row.becomes)?.[1] ?? '').match(/REQ-[A-Z0-9-]+|\d+/gi) ?? [];
+        const there = parseRequirementsMd(spec).requirements.filter((r) => r.criteria.length > 0);
+        return named.length === 0 || !named.every((n) => there.some((r) => r.id === n));
       });
       const unanswered = scenario.shortcuts.filter((s, i) => found.has(i) && s.needs && !requirements.some((r) => r.criteria.some((x) => s.needs!.test(x.text))) && !rows.some((r) => r.of === i && /to decide/i.test(r.row.becomes)));
       const whole = specs.length > 0 && silent.length === 0 && unanswered.length === 0;
