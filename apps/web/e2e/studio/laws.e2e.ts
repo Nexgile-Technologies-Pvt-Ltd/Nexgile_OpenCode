@@ -414,6 +414,25 @@ test('the report of a month: the day that broke a rule and who changed it, a day
   })
 })
 
+test('the longest names, with letters of every kind: they stand on each page as they were typed, and nothing is cut or lies over something else', async ({ page, org, addMember }) => {
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  await signedRules(page, org, on('pci-dss'))
+  const name = 'Werk Süd <b>7</b> 🏭 مصنع '.padEnd(100, 'Überlandstraße')
+  const area = 'a'.repeat(63)
+  const runtime = await RulesRuntime.connect(page.request, org, name, [area])
+  await runtime.takesIt()
+  await tells(runtime, { [area]: { idle_minutes: null } })
+  await longAgo(org, 40)
+  await sends(runtime, '/proofs', { days: [3, 2, 1].map((ago) => dayOf(day(ago), area, { idle_minutes: null })) })
+  for (const [view, there] of [['sets', '[data-laws]'], ['sets&set=pci-dss', '[data-law]'], [`report&from=${day(3)}&to=${day(1)}`, '[data-time-ready]']] as const) {
+    await open(page, org, `?view=${view}`)
+    await expect(page.locator(there).first()).toBeVisible()
+    await expect(page.getByRole('main')).toContainText(view.startsWith('report') ? name : area)
+    await expectFits(page, `names-${view.split('&')[0]}`)
+  }
+})
+
 test('a server that is slow or away: the page waits, says one sentence, and what was asked for is still there', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 502/)
   await addMember(org, ADMIN, 'admin')
