@@ -42,6 +42,7 @@ import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
+import { pressUntilFocused } from '../support/keys.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../support/load.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
@@ -1499,7 +1500,7 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   await page.locator('[data-page-bar-menu]').focus()
   await page.keyboard.press('Enter')
   await expect(csv).toBeVisible()
-  for (let n = 0; n < 9 && !(await csv.evaluate((el) => el === document.activeElement)); n++) await page.keyboard.press('ArrowDown')
+  await pressUntilFocused(csv, 'ArrowDown', 9)
   await expect(csv).toBeFocused()
   await expect(csv).toBeInViewport()
 })

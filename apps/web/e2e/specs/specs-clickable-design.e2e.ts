@@ -775,6 +775,16 @@ test('KNW-5: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and 
       await expectNoSeriousViolations(page)
     }
   }
+  // where there is just room for the criteria beside the phone: the buttons stand in one line, and the phone is seen whole below them
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, shop, id)
+  const room = await page.locator('.drawing-page').evaluate((el) => el.clientWidth)
+  await page.setViewportSize({ width: 1440 + 641 - room, height: 900 })
+  await expect.poll(() => page.locator('.drawing-page').evaluate((el) => el.clientWidth)).toBe(641)
+  const [tag, comment, phoneAt] = await Promise.all(['[data-drawing-tag]', '.drawing-comment', '.drawing-sheet'].map(async (one) => (await page.locator(one).boundingBox())!))
+  expect(comment!.y, 'the button stands beside the words').toBeLessThan(tag!.y + tag!.height)
+  expect(comment!.x, 'and not on them').toBeGreaterThanOrEqual(tag!.x + tag!.width)
+  expect(phoneAt!.y + phoneAt!.height, 'the lower edge of the phone').toBeLessThanOrEqual(900)
   // right to left, and a page that is drawn dark
   await page.setViewportSize({ width: 1280, height: 800 })
   await open(page, shop, id)
