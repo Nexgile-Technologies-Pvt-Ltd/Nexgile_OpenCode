@@ -129,3 +129,21 @@ test(`a file is whole, with no line lost and none twice, when the program that m
   expect(row).toEqual({ parts: 100, said: 100, written: ROWS })
   await killProcess(program, 'SIGTERM')
 }, 600_000)
+
+test('of two programs at the same time only one makes a file, whichever of them was asked, and both give it', async () => {
+  const [first, second] = [await startProcess(t, settings), await startProcess(t, settings)]
+  const asked = await Promise.all([ask(first, 'POST', '', { columns: ['name', 'cost'], sort: 'cost' }), ask(second, 'POST', '', { columns: ['name', 'state'] })])
+  for (const { id } of asked) {
+    let file = await ask(first, 'GET', `/${id}`)
+    for (; file.state !== 'done'; file = await ask(first, 'GET', `/${id}`)) {
+      expect(file.state).not.toBe('failed')
+      await Bun.sleep(100)
+    }
+    expect([file.rows, file.written]).toEqual([ROWS, ROWS])
+    // nobody took from the other one what it was at
+    expect(await t.owner`select takes, (select count(*) from run_file_parts where file_id = id)::int as parts from run_files where id = ${id}::text::uuid`).toEqual([{ takes: 1, parts: 100 }] as never)
+  }
+  expect((await linesOf(second, asked[0].id)).map((line) => line.split(',')[0]!)).toEqual(meant('dearest'))
+  expect((await linesOf(first, asked[1].id)).map((line) => line.split(',')[0]!)).toEqual(meant('newest'))
+  await Promise.all([killProcess(first, 'SIGTERM'), killProcess(second, 'SIGTERM')])
+}, 300_000)
