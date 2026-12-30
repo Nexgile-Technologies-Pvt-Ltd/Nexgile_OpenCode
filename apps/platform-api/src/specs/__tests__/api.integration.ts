@@ -375,6 +375,7 @@ const AN_EXPORT = { fileName: 'export.txt', contentType: 'text/plain', sizeBytes
 
 /** SAG-02: an upload request for one small Markdown file with a new name. */
 const knowledgeUpload = () => ({ files: [{ name: `matrix-${nextKey()}.md`, contentType: 'text/markdown', sizeBytes: 64, sha256: 'b'.repeat(64) }] })
+const KNOWLEDGE_CHECK = { files: [{ name: 'matrix.md', contentType: 'text/markdown', sizeBytes: 64, sha256: 'b'.repeat(64) }] }
 
 /** SPC-17: the owner's upload through the routes and the in-memory store, then the inspection the class queued. */
 async function readyAttachment(projectId: string, targetType: 'document' | 'work_item', targetId: string, contentType: string, body: Uint8Array): Promise<string> {
@@ -1389,6 +1390,8 @@ const MATRIX: Record<string, RouteCase> = {
   // workItem.write row); the organisation's own files are read by every member and changed by its Owners and Admins.
   'specs.knowledge.org.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/knowledge`) },
   'specs.knowledge.org.upload': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/knowledge`, knowledgeUpload()) },
+  'specs.knowledge.org.added': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/knowledge-added?since=2026-01-01T00:00:00.000Z`) },
+  'specs.knowledge.org.checkFiles': { action: 'org.manage', ok: 200, call: (_s, who) => api(who, 'POST', `${org()}/knowledge/check`, KNOWLEDGE_CHECK) },
   'specs.knowledge.org.createNote': {
     action: 'org.manage',
     ok: 201,
@@ -1396,6 +1399,8 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.knowledge.project.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge`) },
   'specs.knowledge.project.upload': { action: 'workItem.write', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge`, knowledgeUpload()) },
+  'specs.knowledge.project.added': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge-added?since=2026-01-01T00:00:00.000Z`) },
+  'specs.knowledge.project.checkFiles': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge/check`, KNOWLEDGE_CHECK) },
   'specs.knowledge.project.createNote': {
     action: 'workItem.write',
     ok: 201,

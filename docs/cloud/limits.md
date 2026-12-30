@@ -179,8 +179,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `oauth.serverMetadata` (GET /.well-known/oauth-authorization-server) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.token` (POST /api/v1/oauth/token) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `objects.complete` (POST /api/v1/orgs/:orgId/objects/:objectId/complete) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `objects.completeMany` (POST /api/v1/orgs/:orgId/objects/complete) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `objects.downloadUrl` (GET /api/v1/orgs/:orgId/objects/:objectId/download-url) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `objects.get` (GET /api/v1/orgs/:orgId/objects/:objectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `objects.part` (PUT /api/v1/orgs/:orgId/objects/:objectId/parts/:part) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `objects.parts` (GET /api/v1/orgs/:orgId/objects/:objectId/parts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `openapi.get` (GET /api/v1/openapi.json) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `ops.launchStatus` (GET /internal/v1/ops/launch-status) | all callers together | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-10 |
 | `orgs.agentHelpers.get` (GET /api/v1/orgs/:orgId/settings/agent-helpers) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
@@ -849,6 +852,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.links.workItem.create` (POST /api/v1/orgs/:orgId/work-items/:key/knowledge-links) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.links.workItem.list` (GET /api/v1/orgs/:orgId/work-items/:key/knowledge-links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.note` (GET /api/v1/orgs/:orgId/documents/:documentId/knowledge-note) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.org.added` (GET /api/v1/orgs/:orgId/knowledge-added) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.org.checkFiles` (POST /api/v1/orgs/:orgId/knowledge/check) | person | 60 | 10 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.copies.list` (GET /api/v1/orgs/:orgId/knowledge-copies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.createNote` (POST /api/v1/orgs/:orgId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.folders.create` (POST /api/v1/orgs/:orgId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -858,7 +863,6 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.org.sources.list` (GET /api/v1/orgs/:orgId/knowledge-sources) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
-| `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.owner.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/owner) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
 | `specs.knowledge.pages.correct` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
 | `specs.knowledge.pages.get` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
@@ -877,6 +881,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.private.keep` (POST /api/v1/orgs/:orgId/knowledge/:fileId/keep-private) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
 | `specs.knowledge.private.open` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/private-area) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
 | `specs.knowledge.private.publish` (POST /api/v1/orgs/:orgId/knowledge/:fileId/publish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
+| `specs.knowledge.project.added` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-added) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.project.checkFiles` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/check) | person | 60 | 10 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.copies.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.createNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.folders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -886,11 +892,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.project.sources.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
-| `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.quotes` (GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.knowledge.recording.delete` (DELETE /api/v1/orgs/:orgId/knowledge/:fileId/recording) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.recording.download` (GET /api/v1/orgs/:orgId/knowledge/:fileId/recording) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
-| `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.sources.delete` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.sources.deleteFile` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
@@ -2317,6 +2322,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
+| A request body of `objects.part` | request | 8 MiB | — | 413 `payload_too_large` | PLT-17 |
 | A request body of `relay.answer` | request | 16 MiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `relay.end` | request | 4 KiB | — | 413 `payload_too_large` | RPO-9 |
 | A request body of `relay.event` | request | 256 KiB | — | 413 `payload_too_large` | RPO-9 |

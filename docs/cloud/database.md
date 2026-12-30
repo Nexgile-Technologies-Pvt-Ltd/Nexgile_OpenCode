@@ -2255,6 +2255,12 @@ The base tables:
   sign-ins that nobody came back from yet; and `git_person_apps`, the OAuth application with which people sign in at a server of the organisation.
   A person reads their own rows of the first also outside of an organisation's transaction, for the export of their data. Expand only: columns that are
   empty or have a constant default, and new tables.
+- `0613_a_hundred_files.sql` (EAS-4, [many files at once](../specs/knowledge.md#adding-files)) adds `knowledge_files.added_as`: the name that a file of a chosen folder had there, when another
+  folder's file has it here already and this one is kept as `<name> (2)`, so that the same folder chosen again finds its file. And `jobs.turn`: how many jobs of the same person waited when this one was
+  queued; one waits up to a minute for each turn while others are due, so that one file is read between the hundred of somebody else. `knowledge_versions.extent` says how much was read of a version: pages, slides, sheets, minutes or words. Expand only: columns that may be empty and one with a default.
+  `0614_a_hundred_files_indexes.sql` builds the index over the files that are being read while people write.
+- `0615_large_files_in_parts.sql` (EAS-4, [large files in parts](object-storage.md#large-files-in-parts)) adds `objects.upload_id` and `objects.parts`: with which upload in parts the
+  bytes of a `pending` object come, and which of its parts have arrived, so that a large file goes on where it stopped. Expand only: two columns that may be empty.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

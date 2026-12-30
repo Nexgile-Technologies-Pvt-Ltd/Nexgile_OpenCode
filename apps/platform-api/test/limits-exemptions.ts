@@ -303,6 +303,15 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'so what a person can store stays bounded by those. 600 a minute per person.',
   },
   {
+    route: 'objects.part',
+    bound: 'state_changing',
+    reason:
+      'One part of 8 MB of a large file that a person adds (EAS-4): 500 MB are 63 parts, and 120 a minute would hold back a hundred ' +
+      'files at once. A part counts only for an upload of the caller that the route of its feature started, which has its own limit, its ' +
+      'largest size and its place in the storage quota; it has to be of exactly the size that was announced, and one that is sent again ' +
+      'replaces itself. 600 a minute per person.',
+  },
+  {
     route: 'workspaces.rpc',
     bound: 'start_or_wake',
     reason:

@@ -97,7 +97,8 @@ import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { AiSettingsService } from '../src/modules/ai-settings/service.ts'
 import { createNoteDocument } from '../src/knowledge/documents.ts'
-import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowledge/files.ts'
+import { updateFile as updateKnowledgeFile } from '../src/knowledge/files.ts'
+import { createUploads } from '../src/knowledge/uploads.ts'
 import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
 import { deleteTogether } from '../src/knowledge/tree/deleting.ts'
@@ -3630,7 +3631,7 @@ async function aNotification(ctx: TwoOrgContext): Promise<string> {
 }
 
 /** A fixture of a route that names A's object in its path. */
-function objectFixture(make: (objectId: string, orgId: string) => { params: Record<string, string> }): IsolationFixture {
+function objectFixture(make: (objectId: string, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const id = await aObject(ctx)
@@ -6360,6 +6361,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
 
   // PLT-17. A's object by B's members: 404 (also under B's organisation with A's object id).
   'objects.complete': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
+  'objects.completeMany': objectFixture((objectId, orgId) => ({ params: { orgId }, body: { objectIds: [objectId] } })),
+  'objects.parts': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
+  'objects.part': objectFixture((objectId, orgId) => ({ params: { orgId, objectId, part: '1' }, query: { sha256: '0'.repeat(64) } })),
   'objects.get': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'objects.downloadUrl': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'storage.usage': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
@@ -7144,9 +7148,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SAG-02: knowledge files of A's organisation and project; B's owner gets 404, never a file, and adds nothing
   'specs.knowledge.org.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeFile(ctx)).ids }) },
   'specs.knowledge.org.upload': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: KNOWLEDGE_UPLOAD_BODY }, ids: [] }) },
+  'specs.knowledge.org.added': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { since: '2026-01-01T00:00:00.000Z' } }, ids: (await aKnowledgeFile(ctx)).ids }) },
+  'specs.knowledge.org.checkFiles': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: KNOWLEDGE_UPLOAD_BODY }, ids: [] }) },
   'specs.knowledge.org.createNote': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'note-by-b.md', markdown: '# Added by B' } }, ids: [] }) },
   'specs.knowledge.project.list': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
   'specs.knowledge.project.upload': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: KNOWLEDGE_UPLOAD_BODY })),
+  'specs.knowledge.project.added': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { since: '2026-01-01T00:00:00.000Z' } })),
+  'specs.knowledge.project.checkFiles': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: KNOWLEDGE_UPLOAD_BODY })),
   'specs.knowledge.project.createNote': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'note-by-b.md', markdown: '# Added by B' } })),
   'specs.search.query': {
     // SPC-14: A's spec, indexed, found by A for "secret"; B gets 404 for A's organisation, and for A's project under B

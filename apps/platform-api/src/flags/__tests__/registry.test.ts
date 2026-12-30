@@ -80,6 +80,8 @@ describe('the registry', () => {
       // SAG-02: uploads, notes and retries of knowledge files (list, search, download and delete are not)
       'specs.knowledge.org.upload': 'specs.knowledge',
       'specs.knowledge.project.upload': 'specs.knowledge',
+      'specs.knowledge.org.checkFiles': 'specs.knowledge',
+      'specs.knowledge.project.checkFiles': 'specs.knowledge',
       'specs.knowledge.org.createNote': 'specs.knowledge',
       'specs.knowledge.project.createNote': 'specs.knowledge',
       'specs.knowledge.retry': 'specs.knowledge',

@@ -45,7 +45,7 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
   },
   knowledge_files: {
     columns: [
-      'id', 'org_id', 'project_id', 'folder_id', 'position', 'kind', 'name', 'description', 'language', 'status', 'refused_reason', 'failed_reason',
+      'id', 'org_id', 'project_id', 'folder_id', 'position', 'kind', 'name', 'added_as', 'description', 'language', 'status', 'refused_reason', 'failed_reason',
       'current_version', 'document_id', 'attached_to', 'source_id', 'external_id', 'source_url', 'source_state', 'created_by', 'created_at',
       'updated_at', 'document_state', 'state_set', 'state_set_version', 'state_set_by', 'state_set_at', 'superseded_by', 'superseded_at',
       'withdrawn_at', 'withdrawn_reason', 'withdrawn_by', 'withdrawn_note', 'valid_from', 'valid_to', 'valid_set_by', 'valid_set_at', 'owner_user_id',
@@ -53,7 +53,7 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
       'label_id', 'label_set_by', 'label_set_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_knowledge_files')<Row>`
-        select t.id, t.org_id, t.project_id, t.folder_id, t.position, t.kind, t.name, t.description, t.language, t.status, t.refused_reason,
+        select t.id, t.org_id, t.project_id, t.folder_id, t.position, t.kind, t.name, t.added_as, t.description, t.language, t.status, t.refused_reason,
           t.failed_reason, t.current_version, t.document_id, t.attached_to, t.source_id, t.external_id, t.source_url, t.source_state, t.created_by,
           t.created_at, t.updated_at, t.document_state, t.state_set, t.state_set_version, t.state_set_by, t.state_set_at, t.superseded_by,
           t.superseded_at, t.withdrawn_at, t.withdrawn_reason, t.withdrawn_by, t.withdrawn_note, t.valid_from::text as valid_from,

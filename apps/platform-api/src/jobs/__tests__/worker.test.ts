@@ -84,6 +84,23 @@ describe('worker', () => {
     expect(took).toBeLessThan(1_900)
   })
 
+  test('a kind with places of its own that is first gets them while the others are full, unless its places are all there are', async () => {
+    const asked = async (most: number): Promise<string[]> => {
+      const registry = new JobRegistry()
+      registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+      registry.register('late.job', { handler: async () => {}, samplePayload: {}, places: { most: () => 1 } })
+      registry.register('first.job', { handler: async () => {}, samplePayload: {}, places: { most: () => most, isFirst: true } })
+      const claims: string[] = []
+      const queue: JobQueue = { ...memoryQueue(0, 1).queue, claim: async (_worker, kinds, limit) => (claims.push(`${kinds.join()} ${limit}`), []) }
+      const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5_000, concurrency: 4, lockSeconds: 5 }, registry })
+      for (let i = 0; i < 200 && claims.length < 3; i++) await Bun.sleep(5)
+      await w.stop()
+      return claims
+    }
+    expect(await asked(2)).toEqual(['first.job 2', 'quick.job 2', 'late.job 1'])
+    expect(await asked(4)).toEqual(['quick.job 2', 'late.job 1', 'first.job 2'])
+  })
+
   test('a job that found no room on the disk waits for it, and its attempt does not count', async () => {
     const at = new Date(Date.now() + 5_000)
     for (const [error, wanted] of [

@@ -957,6 +957,30 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.object).toEqual({ id, state: 'verifying' })
     return out
   },
+  'objects.parts': async () => {
+    const o = await shared()
+    const out = await o.c.call('objects.parts', { params: { orgId: o.orgId, objectId: await objectRow(o, { state: 'pending' }) } })
+    expect(out).toEqual({ partBytes: 8 * 1024 * 1024, parts: 1, here: [] })
+    return out
+  },
+  'objects.part': async () => {
+    const o = await shared()
+    const bytes = new TextEncoder().encode('hello')
+    const out = await o.c.call(
+      'objects.part',
+      { params: { orgId: o.orgId, objectId: await objectRow(o, { state: 'pending' }), part: 1 }, query: { sha256: new Bun.CryptoHasher('sha256').update(bytes).digest('hex') } },
+      { rawBody: { contentType: 'application/octet-stream', bytes } },
+    )
+    expect(out).toEqual({ part: 1, sizeBytes: 5 })
+    return out
+  },
+  'objects.completeMany': async () => {
+    const o = await shared()
+    const [id, unknown] = [await objectRow(o, { state: 'pending' }), Bun.randomUUIDv7()]
+    const out = await o.c.call('objects.completeMany', { params: { orgId: o.orgId }, body: { objectIds: [unknown, id] } })
+    expect(out.objects).toEqual([{ id, state: 'verifying' }])
+    return out
+  },
   'objects.get': async () => {
     const o = await shared()
     const id = await objectRow(o, { state: 'ready' })

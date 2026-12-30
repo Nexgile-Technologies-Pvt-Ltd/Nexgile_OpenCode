@@ -106,6 +106,24 @@ describe('claiming', () => {
     await t.admin.unsafe(`alter database "${name}" reset enable_nestloop`)
   })
 
+  test('a job of a later turn waits for those of an earlier one, and at most its turns in minutes', async () => {
+    const queue = createJobQueue(await anotherDb())
+    const kinds = ['test.places']
+    await t.admin`delete from jobs`
+    const many: string[] = []
+    for (let turn = 0; turn < 6; turn++) many.push(await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id, turn }))
+    // two of somebody else come after all of them
+    const other = [await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id }), await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id, turn: 1 })]
+    const order: string[] = []
+    for (let i = 0; i < 4; i++) order.push(...(await queue.claim('w', kinds, 1, 60)).map((job) => job.id))
+    expect(order).toEqual([many[0]!, other[0]!, many[1]!, other[1]!])
+    // the last one has waited for five minutes: whoever comes now does not go before it any more
+    await t.admin`update jobs set run_at = run_at - interval '5 minutes 1 second' where id = ${many[5]!}`
+    const late = await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id })
+    expect((await queue.claim('w', kinds, 2, 60)).map((job) => job.id)).toEqual([many[5]!, late])
+    await t.admin`delete from jobs where kind = 'test.places'`
+  })
+
   test('organisations take turns: the jobs that one queued by the thousand hold up nobody else', async () => {
     const queue = createJobQueue(await anotherDb())
     const kinds = ['test.turn', 'test.mail']

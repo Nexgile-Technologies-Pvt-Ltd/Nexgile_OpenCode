@@ -16,6 +16,9 @@ export const MAX_ERROR_LENGTH = 2000
 export const DEFAULT_MAX_ATTEMPTS = 8
 export const JOB_KIND = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/
 
+/** EAS-4: how much later a job counts as come for each job of the same person that waited before it. */
+export const TURN_SECONDS = 60
+
 /** How many more due jobs a claim looks at than it takes: other workers may be taking the first of them at this moment. */
 const SEEN_BY_OTHERS = 50
 
@@ -29,6 +32,11 @@ export interface EnqueueInput {
   /** A second enqueue with the same key returns the existing job and adds nothing. */
   dedupeKey?: string
   maxAttempts?: number
+  /**
+   * EAS-4: how many jobs of the same person wait already. Each one makes this job wait like one that came `TURN_SECONDS` later, so
+   * that whoever adds one file is served between the hundred of somebody else, and nobody waits for ever.
+   */
+  turn?: number
 }
 
 export interface ClaimedJob {
@@ -86,8 +94,8 @@ async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Pro
   const id = Bun.randomUUIDv7()
   const runAt = input.runAt ?? new Date()
   const rows = await tx.named('jobs.enqueue')`
-    insert into jobs (id, org_id, kind, payload, run_at, max_attempts, dedupe_key)
-    values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, ${runAt}, ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null})
+    insert into jobs (id, org_id, kind, payload, run_at, max_attempts, dedupe_key, turn)
+    values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, ${runAt}, ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null}, ${input.turn ?? 0})
     on conflict (dedupe_key) do nothing`
   // No RETURNING: a platform row (null org_id) is not visible to nexgile_app, and RETURNING would need it to be.
   if (rows.count === 1) return id
@@ -172,13 +180,13 @@ export function createJobQueue(db: Db): JobQueue {
             held_by_org as (select org, sum(jobs) as jobs from held group by org),
             -- no lock yet: a sort of what is due that keeps only the first few is cheap, however many jobs wait
             due as (
-              select j.id, j.run_at, coalesce(o.jobs, 0) as of_org, coalesce(k.jobs, 0) as of_kind
-              from (select id, run_at, kind, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid) as org from jobs
+              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as run_at, coalesce(o.jobs, 0) as of_org, coalesce(k.jobs, 0) as of_kind
+              from (select id, run_at, turn, kind, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid) as org from jobs
                     where kind in ${tx.sql([...kinds])}
                       and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))) j
               left join held_by_org o on o.org = j.org
               left join held k on k.org = j.org and k.kind = j.kind
-              order by of_org, of_kind, j.run_at, j.id
+              order by of_org, of_kind, run_at, j.id
               limit ${limit + SEEN_BY_OTHERS}),
             picked as (
               select j.id from jobs j join due on due.id = j.id

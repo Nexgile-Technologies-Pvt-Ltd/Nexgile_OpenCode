@@ -117,8 +117,11 @@ interface Rests<A> {
 type Entry<A> = About<A> | Shows<A> | Quiet<A> | Taken<A> | Rests<A> | { none: string }
 
 const upload = (name: string) => ({ files: [{ name, contentType: 'text/markdown', sizeBytes: 5, sha256: sha(new TextEncoder().encode('other')) }] })
+/** The same content, which is what the answer names a file for. */
+const asked = (name: string, bytes: Uint8Array) => ({ files: [{ name, contentType: 'text/markdown', sizeBytes: bytes.length, sha256: sha(bytes) }] })
 const BEFORE_FILES = 'a source has no file before it was started: its numbers are of the documents at the source, for who manages connections'
 const COUNTED = 'the numbers of the documents at the source, by type and by reason, for who manages connections'
+const MINE = 'the files that the caller added by hand, and none that came from a source'
 const NO_FILE = 'a connection has no files: its sources do'
 
 const ofTree = (path = '') => `${org()}/knowledge-places/${project}/tree${path}`
@@ -128,6 +131,10 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.project.list': { shows: () => ['GET', inProject('/knowledge')] },
   'specs.knowledge.org.upload': { taken: () => ['POST', `${org()}/knowledge`, upload('Falkensee policy.md')], refused: 'name_taken' },
   'specs.knowledge.project.upload': { taken: () => ['POST', inProject('/knowledge'), upload('Falkensee notes.md')], refused: 'name_taken' },
+  'specs.knowledge.org.added': { none: MINE },
+  'specs.knowledge.project.added': { none: MINE },
+  'specs.knowledge.org.checkFiles': { none: 'asked by Owners and Admins of the organisation alone, whom the list below has no reader of; it is the function of specs.knowledge.project.checkFiles' },
+  'specs.knowledge.project.checkFiles': { shows: () => ['POST', inProject('/knowledge/check'), asked('Falkensee notes.md', markdown('Falkensee notes', SAID))] },
   'specs.knowledge.org.createNote': { taken: () => ['POST', `${org()}/knowledge/notes`, { name: 'Falkensee policy.md', markdown: 'Mine' }], refused: 'name_taken' },
   'specs.knowledge.project.createNote': { taken: () => ['POST', inProject('/knowledge/notes'), { name: 'Falkensee notes.md', markdown: 'Mine' }], refused: 'name_taken' },
   'specs.knowledge.search': { shows: () => ['GET', inProject('/knowledge/search?q=depot&limit=20')] },

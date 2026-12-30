@@ -680,6 +680,8 @@ export const FLAGS = [
       routes: [
         'specs.knowledge.org.upload',
         'specs.knowledge.project.upload',
+        'specs.knowledge.org.checkFiles',
+        'specs.knowledge.project.checkFiles',
         'specs.knowledge.org.createNote',
         'specs.knowledge.project.createNote',
         'specs.knowledge.retry',
