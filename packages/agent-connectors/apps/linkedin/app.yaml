@@ -318,7 +318,7 @@ actions:
       de: "Kommentare zu Beiträgen von Seiten, um die sich das Konto kümmert. Wer schrieb, sagt LinkedIn nur als Nummer, ohne Namen. Nach 48 Stunden verlassen sie das Protokoll."
     words: &comments_words
       en: [what do people say, answers to a post, feedback on a post, questions under a post]
-      de: [was sagen die Leute, Antworten auf einen Beitrag, Rückmeldungen zu einem Beitrag, Fragen unter einem Beitrag]
+      de: [was sagen die Leute unter dem Beitrag, Antworten auf einen Beitrag, Rückmeldungen zu einem Beitrag, Fragen unter einem Beitrag]
     docs: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11#get-comments-on-shares
     changes: false
     right: r_organization_social_feed

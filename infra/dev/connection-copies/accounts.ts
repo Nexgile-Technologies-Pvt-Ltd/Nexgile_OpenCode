@@ -3,8 +3,8 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import type { PersonDoes } from '@nexgile/agent-connectors/proof'
 import type { JsonObject } from '../../../packages/agent-runtime/src/contracts/index.ts'
 import {
-  apolloKey, asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO,
-  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken,
+  apolloKey, asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X,
+  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken, xToken,
 } from '../fake-apps.ts'
 import { idOf } from '../fake-apps/core.ts'
 import { DEV_SAP } from '../fake-apps/sap.ts'
@@ -125,6 +125,7 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   'google-maps': { service: 'google_maps', secret: googleMapsKey(), fields: { project: DEV_GOOGLE_MAPS.project }, given: { start: 'Hafenstraße 4, Köln', end: 'Industriestraße 12, Siegburg' } },
   apollo: { secret: apolloKey('fabrikam'), before: (apps) => apps.do('apollo', 'phones_after', { seconds: 30 }), given: { domain: 'northwind.test', phone: 'yes', sequence: 'After the fair in Bonn', mailbox: personOf('mia').email } },
   linkedin: { secret: linkedInToken('mia'), sign_in: { area: { client_id: DEV_LINKEDIN.clientId } }, given: { page: linkedInPage('fabrikam') }, person: (apps, does) => apps.do('linkedin', 'say', { post: /urn:li:\w+:\d+/.exec(does.link!)![0], text: markOf(does), as: 'kim' }) },
+  x: { secret: xToken('mia'), sign_in: { area: { client_id: DEV_X.clientId } }, given: { other: '@kim_kunde', list: 'Press' }, person: (apps, does) => apps.do('x', 'post', { text: `@fabrikam ${markOf(does)}`, as: 'una' }) },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {
     system: 'google-workspace', service: 'google', secret: '', sign_in: { service_account: { acts_for: ['member@acme.test'] } }, given: { colleague: 'editor@acme.test', mailbox: 'member@acme.test' },

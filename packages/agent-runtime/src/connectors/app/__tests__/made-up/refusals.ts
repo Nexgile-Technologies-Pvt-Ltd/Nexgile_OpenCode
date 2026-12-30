@@ -263,6 +263,25 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.CONFLICT', status: 409, body: { status: 409, code: 'CONFLICT', message: 'A write conflict occurred. Retry the request.' }, means: 'too_many_calls' },
     { entry: 'throttle limit for calls', status: 429, body: { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Resource level throttle limit for calls to this resource is reached.' }, means: 'day_used_up' },
   ],
+  // https://docs.x.com/fundamentals/response-codes-and-errors, the kinds of problems at the end of https://docs.x.com/x-api/posts/create-post, and https://docs.x.com/x-api/fundamentals/rate-limits
+  x: [
+    ...([
+      ['resource-not-found', 404, 'not_found', 'Could not find post with id: [12].'], ['dm-conversation-not-found', 404, 'not_found', 'The conversation was not found.'], ['dm-recipient-not-found', 404, 'not_found', 'The recipient of the message was not found.'],
+      ['not-authorized-for-resource', 403, 'not_allowed', 'Sorry, you are not authorized to see the post with id: [12].'], ['not-authorized-for-field', 403, 'not_allowed', 'Field Authorization Error: [non_public_metrics]'], ['field-unauthorized', 403, 'not_allowed', 'Field Authorization Error: [non_public_metrics]'],
+      ['disallowed-resource', 403, 'not_allowed', 'You may not see this.'], ['missing-scopes', 403, 'not_allowed', 'This request requires the OAuth 2.0 scope tweet.write.'], ['client-forbidden', 403, 'server_refused', 'You must use keys and tokens from a developer App that is attached to a Project.'],
+      ['credits-depleted', 402, 'server_refused', 'Your enrolled account does not have any credits to fulfill this request.'], ['spend-cap-reached', 403, 'server_refused', 'Your enrolled account has reached its billing cycle spend cap.'], ['usage-capped', 429, 'server_refused', 'Usage cap exceeded: Monthly product cap'],
+      ['user-suspended', 403, 'server_refused', 'The authenticated user is suspended and cannot perform this action.'], ['user-deactivated', 403, 'server_refused', 'The authenticated user is deactivated.'], ['dm-safety-rejected', 403, 'server_refused', 'The message was rejected.'],
+      ['dm-safety-limited', 403, 'server_refused', 'The account may not send messages for now.'], ['dm-bad-url', 400, 'server_refused', 'The message has an address that is not allowed.'], ['dm-recipient-not-accepting', 403, 'server_refused', 'The recipient does not accept Direct Messages from this account.'],
+      ['dm-recipient-blocks-sender', 403, 'server_refused', 'The recipient has blocked the sender.'], ['dm-recipient-cannot-receive', 403, 'server_refused', 'The recipient cannot get messages.'], ['dm-sender-not-permitted', 403, 'server_refused', 'The sender may not send messages.'],
+      ['dm-rate-limited', 429, 'too_many_calls', 'Too many messages.'], ['too-many-requests', 429, 'too_many_calls', 'Too Many Requests'], ['dm-request-in-progress', 409, 'still_running', 'The same message is on its way.'],
+      ['idempotency-conflict', 409, 'still_running', 'A request with this Idempotency-Key is on its way.'], ['idempotency-response-unavailable', 409, 'still_running', 'The first request with this Idempotency-Key was done, and its response is not there any more.'],
+    ] as const).map(([code, status, means, detail]) => ({ entry: `codes.${code}`, status, body: { title: 'Refused', type: `https://api.x.com/2/problems/${code}`, detail, status }, means })),
+    ...([
+      ['per 24 hours', 429, 'day_used_up', 'Rate limit exceeded: the per-user limit of 100 requests per 24 hours for this endpoint has been reached (0 requests remaining).'], ['duplicate content', 403, 'server_refused', 'You are not allowed to create a Tweet with duplicate content.'],
+      ['Reply to this conversation', 403, 'server_refused', 'Reply to this conversation is not allowed because you have not been mentioned or otherwise engaged by the author of the post you are replying to.'],
+      ['reply to a Tweet that is deleted', 403, 'server_refused', 'You attempted to reply to a Tweet that is deleted or not visible to you.'], ['cashtag', 403, 'server_refused', 'Posts created with this App can have one cashtag at most.'],
+    ] as const).map(([entry, status, means, detail]) => ({ entry, status, body: { title: 'Forbidden', type: 'about:blank', detail, status }, means })),
+  ],
   // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet
   apollo: [
     { entry: 'codes.AUTHENTICATION', status: 401, body: { error_details: { code: 'AUTH.AUTHENTICATION.API_KEY_INVALID', message: 'This API key is not valid.', suggestions: [], context: {} } }, means: 'sign_in_needed' },

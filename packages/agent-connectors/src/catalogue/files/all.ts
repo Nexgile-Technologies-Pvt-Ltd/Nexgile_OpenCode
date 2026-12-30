@@ -33,6 +33,7 @@ import app29 from './telegram.ts'
 import app30 from './todoist.ts'
 import app31 from './trello.ts'
 import app32 from './workday.ts'
-import app33 from './zendesk.ts'
+import app33 from './x.ts'
+import app34 from './zendesk.ts'
 
-export default { "apollo": app0, "asana": app1, "box": app2, "calendly": app3, "clickup": app4, "confluence": app5, "confluence-data-center": app6, "discord": app7, "docusign": app8, "dropbox": app9, "dynamics": app10, "freshdesk": app11, "github": app12, "google-maps": app13, "google-workspace": app14, "hubspot": app15, "intercom": app16, "jira": app17, "jira-data-center": app18, "linear": app19, "linkedin": app20, "microsoft-365": app21, "notion": app22, "salesforce": app23, "sap-s4hana": app24, "shopify": app25, "slack": app26, "stripe": app27, "successfactors": app28, "telegram": app29, "todoist": app30, "trello": app31, "workday": app32, "zendesk": app33 } as Readonly<Record<string, AppDescription>>
+export default { "apollo": app0, "asana": app1, "box": app2, "calendly": app3, "clickup": app4, "confluence": app5, "confluence-data-center": app6, "discord": app7, "docusign": app8, "dropbox": app9, "dynamics": app10, "freshdesk": app11, "github": app12, "google-maps": app13, "google-workspace": app14, "hubspot": app15, "intercom": app16, "jira": app17, "jira-data-center": app18, "linear": app19, "linkedin": app20, "microsoft-365": app21, "notion": app22, "salesforce": app23, "sap-s4hana": app24, "shopify": app25, "slack": app26, "stripe": app27, "successfactors": app28, "telegram": app29, "todoist": app30, "trello": app31, "workday": app32, "x": app33, "zendesk": app34 } as Readonly<Record<string, AppDescription>>

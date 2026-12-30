@@ -36,6 +36,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "todoist": () => import('./todoist.ts'),
   "trello": () => import('./trello.ts'),
   "workday": () => import('./workday.ts'),
+  "x": () => import('./x.ts'),
   "zendesk": () => import('./zendesk.ts'),
 }
 
@@ -73,5 +74,6 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "todoist": () => import('./todoist.examples.ts'),
   "trello": () => import('./trello.examples.ts'),
   "workday": () => import('./workday.examples.ts'),
+  "x": () => import('./x.examples.ts'),
   "zendesk": () => import('./zendesk.examples.ts'),
 }

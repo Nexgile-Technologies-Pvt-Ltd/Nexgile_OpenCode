@@ -42,8 +42,10 @@ import * as telegram from './telegram.ts'
 import * as trello from './trello.ts'
 import * as workday from './workday.ts'
 import * as zendesk from './zendesk.ts'
+import * as x from './x.ts'
 
 export { fieldNameOf } from '../names.ts'
+export { signsOf } from './x.ts'
 export * from './fields.ts'
 
 export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotReady, NotYet } from '../calls/fill.ts'
@@ -211,10 +213,10 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { apollo: apollo.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
+export const FUNCTIONS: AppFunctions = { apollo: apollo.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
-export const SHOWS: AppShows = { apollo: apollo.SHOW, github: github.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW }
+export const SHOWS: AppShows = { apollo: apollo.SHOW, github: github.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW, x: x.SHOW }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 

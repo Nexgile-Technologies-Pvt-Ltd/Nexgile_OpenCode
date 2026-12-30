@@ -11,6 +11,8 @@ import { copyWorld } from './copies-world.ts'
 const STAYS: Readonly<Record<string, readonly string[]>> = {
   // Apollo lets no program delete what is saved, and a credit that was used does not come back
   apollo: ['enrich-company', 'enrich-many', 'enrich-person', 'enrich-person', 'find-companies', 'make-account', 'make-contact', 'make-deal', 'make-task', 'write-down-call'],
+  // a message is there for whoever got it
+  x: ['write-message'],
   // only an administrator of Microsoft 365 deletes a chat or a team
   'microsoft-365': ['make-chat', 'make-team'],
   // a person has made them at the word of the check

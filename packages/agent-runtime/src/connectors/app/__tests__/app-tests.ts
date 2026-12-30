@@ -194,7 +194,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? []), ...account].find((one) => isAsked(seen, one)))
   /** The files that the input of an example names: their names are their numbers. */
   const filesOf = (files: ActionExample['files'] = {}): ReadonlyMap<string, SentFile> => new Map(Object.entries(files).map(([name, { type, text }]) => {
-    const bytes = Buffer.from(text, 'utf8')
+    const bytes = text.startsWith(BYTES) ? Buffer.from(text.slice(BYTES.length), 'base64') : Buffer.from(text, 'utf8')
     return [name, { id: name, name, mediaType: type, size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), read: () => piecesOf(bytes) }]
   }))
   /** The call of an example, with what its function has written down before. */

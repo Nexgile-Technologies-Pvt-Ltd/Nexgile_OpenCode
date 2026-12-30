@@ -36,7 +36,7 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
   let count = 0
   let connector: AppConnector
   const kept = new Map<string, JsonObject>()
-  const connect = (sign_in: JsonObject | 'key', secret: string, who = person): void => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }) }, secret }) }))
+  const connect = (sign_in: JsonObject | 'key', secret: string, who = person): void => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }) }, secret }) }))
   const as = (who: string) => connect(signIn ?? 'key', secretOf(who), who)
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())

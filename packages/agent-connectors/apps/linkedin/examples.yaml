@@ -118,7 +118,7 @@ actions:
           headers: { x-restli-id: urn:li:share:7576610211364866304 }
     - title: With a document
       input: { page: "5515715", text: How to repair a lamp, document: Lamp.pdf, documentTitle: How to repair a lamp }
-      files: { Lamp.pdf: { type: application/pdf, text: base64:JVBERi0xLjcgYSBsYW1w } }
+      files: { Lamp.pdf: { type: application/pdf, text: "%PDF-1.7 a lamp" } }
       agreed: { as: { name: Fabrikam, handle: linkedin.com/company/fabrikam }, parts: [ { text: How to repair a lamp, files: [ Lamp.pdf ], title: How to repair a lamp, raw: { author: urn:li:organization:5515715, commentary: How to repair a lamp, visibility: PUBLIC, distribution: { feedDistribution: MAIN_FEED, targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: PUBLISHED, isReshareDisabledByAuthor: false } } ], facts: [ { kind: seen_by, value: Everybody } ] }
       written: { document: urn:li:document:D5510tJg-DrofNYHllx }
       request: { method: POST, path: /documents, query: { action: initializeUpload }, body: { initializeUploadRequest: { owner: urn:li:organization:5515715 } } }
@@ -127,7 +127,7 @@ actions:
       answer: { value: { uploadUrlExpiresAt: 1806491101000, uploadUrl: https://www.linkedin.com/dms-uploads/D5510tJg-DrofNYHllx/ads-uploadedDocument/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=08zHQjMjAOLqc1, document: urn:li:document:D5510tJg-DrofNYHllx } }
       output: { post: urn:li:ugcPost:7576610463023106496, link: https://www.linkedin.com/feed/update/urn:li:ugcPost:7576610463023106496/ }
       then:
-        - request: { method: PUT, path: /D5510tJg-DrofNYHllx/ads-uploadedDocument/0, query: { ca: vector_ads, cn: uploads, sync: "0", v: beta, ut: 08zHQjMjAOLqc1 }, body: base64:JVBERi0xLjcgYSBsYW1w }
+        - request: { method: PUT, path: /D5510tJg-DrofNYHllx/ads-uploadedDocument/0, query: { ca: vector_ads, cn: uploads, sync: "0", v: beta, ut: 08zHQjMjAOLqc1 }, body: "%PDF-1.7 a lamp" }
           status: 201
           prepares: true
           repeats: true

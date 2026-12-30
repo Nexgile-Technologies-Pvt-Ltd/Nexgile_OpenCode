@@ -1772,6 +1772,42 @@ It follows these documents, read on 2026-12-30: [docs.apollo.io/reference/authen
 | `POST /_dev/apollo/deal_moved` | `{ "deal": "66e0…", "stage": "Closed Won" }` somebody has moved it in Apollo |
 | `POST /_dev/apollo/contact_made` | `{ "name": "Ada Sample", "email"? }` somebody has saved a person in Apollo |
 
+### X: posts, mentions, messages, accounts and lists
+
+`x`, at `/api.x.com`, `/x.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A post that is gone, or one of an account that shows its posts only to some | 200 with `errors` and no `data`: resource-not-found, not-authorized-for-resource | [docs.x.com](https://docs.x.com/fundamentals/response-codes-and-errors) |
+| A right that the sign-in does not have | 403 missing-scopes | [docs.x.com](https://docs.x.com/fundamentals/response-codes-and-errors) |
+| More than 280 signs, as X counts them, from an account that does not pay | 400 invalid-request | [docs.x.com](https://docs.x.com/fundamentals/counting-characters) |
+| An answer to somebody who has not named or quoted the account | 403 | [docs.x.com](https://docs.x.com/x-api/posts/manage-tweets/introduction#reply-to-a-post) |
+| The same text again within a day | 403 "You are not allowed to create a Tweet with duplicate content." | [docs.x.com](https://docs.x.com/fundamentals/response-codes-and-errors) |
+| A key against repeats with another post | 422 idempotency-key-mismatch | [docs.x.com](https://docs.x.com/x-api/posts/create-post) |
+| A video that X still works on, or a file of somebody else | 400 "Your media IDs are invalid." | [docs.x.com](https://docs.x.com/x-api/media/get-media-upload-status) |
+| A message to somebody who takes none | 403 dm-recipient-not-accepting | [docs.x.com](https://docs.x.com/x-api/direct-messages/create-dm-message-by-participant-id) |
+| A program whose company has no credits left | 402 credits-depleted | [docs.x.com](https://docs.x.com/x-api/getting-started/pricing) |
+| A program that may write and not read | 403 client-forbidden | [docs.x.com](https://docs.x.com/fundamentals/response-codes-and-errors) |
+| A search of more than seven days, or one that ends less than ten seconds ago | 400 invalid-request | [docs.x.com](https://docs.x.com/x-api/posts/search-recent-posts) |
+| More than 100 posts or 300 searches in a quarter of an hour | 429 with Retry-After and x-rate-limit-reset | [docs.x.com](https://docs.x.com/x-api/fundamentals/rate-limits) |
+
+It does not play: likes, reposts and following by a program, communities, spaces, notes, polls and advertisements; encrypted talks, and talks of more than two; searching the whole archive, and streams; changing a post, which only accounts that pay can do; the prices: a call takes credits only after `credits`; which posts X finds most relevant: here those that were seen most.
+
+It follows these documents, read on 2026-12-30: [docs.x.com/x-api/posts/create-post](https://docs.x.com/x-api/posts/create-post), [docs.x.com/x-api/posts/search-recent-posts](https://docs.x.com/x-api/posts/search-recent-posts), [docs.x.com/x-api/users/get-posts](https://docs.x.com/x-api/users/get-posts), [docs.x.com/x-api/users/get-mentions](https://docs.x.com/x-api/users/get-mentions), [docs.x.com/x-api/media/upload-media](https://docs.x.com/x-api/media/upload-media), [docs.x.com/x-api/media/initialize-media-upload](https://docs.x.com/x-api/media/initialize-media-upload), [docs.x.com/x-api/direct-messages/get-dm-events](https://docs.x.com/x-api/direct-messages/get-dm-events), [docs.x.com/x-api/direct-messages/create-dm-message-by-participant-id](https://docs.x.com/x-api/direct-messages/create-dm-message-by-participant-id), [docs.x.com/x-api/lists/add-list-member](https://docs.x.com/x-api/lists/add-list-member), [docs.x.com/fundamentals/response-codes-and-errors](https://docs.x.com/fundamentals/response-codes-and-errors), [docs.x.com/fundamentals/counting-characters](https://docs.x.com/fundamentals/counting-characters), [docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/x/post` | `{ text, as?, answers?, times? }` somebody writes: { "text": "@fabrikam How much is it?", "as": "kim" }. answers: the number of a post. times: so many of them |
+| `POST /_dev/x/message` | `{ text, as?, to? }` somebody writes a message: { "text": "Hello", "as": "kim", "to": "mia" } |
+| `POST /_dev/x/credits` | `{ "left": 10 }` so much money is left: a post that is read takes 1, one that is written 3, with a link 40. Without it, there is no end |
+| `POST /_dev/x/only_writes` | `{ "on": true }` the program may write and delete, and read nothing but its own account |
+| `POST /_dev/x/forgets_keys` | `{ "on": true }` X takes keys against repeats and does not look at them ("best effort") |
+| `POST /_dev/x/lists_are_behind` | `{ "seconds": 20 }` so long a new post is not in any list |
+| `POST /_dev/x/works_on_videos_for` | `{ "seconds": 30 }` so long X works on a video before a post can have it |
+| `POST /_dev/x/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/x/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/x/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove
