@@ -108,6 +108,9 @@ describe('what is not there', () => {
     expect(card('waited', {}, {})).toEqual({ value: '…', more: '', change: '', tone: 'neither', says: 'Waited for a person: coming' })
     expect(card('time', { half: 900 }, { timed: 0, half: null })).toMatchObject({ change: 'too few before' })
   })
+  test('one very long run is told in days', () => {
+    expect(card('time', { half: 40 * 86_400_000 }, { half: 1_000 }).value).toBe('40 d')
+  })
   test('small amounts keep their digits, and a loss of the cache its sign', () => {
     expect(card('cost', { costUsd: '0.00071' }, { costUsd: '0.0005' })).toMatchObject({ value: 'USD 0.0007', change: '+ USD 0.0002 (42%) · more' })
     expect(card('cost', { costUsd: '0.0000071' }, { costUsd: '0' })).toMatchObject({ value: 'USD 0.000007', change: '+ USD 0.000007 · more' })

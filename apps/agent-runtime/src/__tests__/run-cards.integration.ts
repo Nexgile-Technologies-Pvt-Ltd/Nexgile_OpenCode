@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { sameClockBefore } from '@nexgile/agent-runtime/ledger'
 import { randomFrom } from '@nexgile/agent-runtime/testing'
 import { addStart, putTrigger, roughMs } from '@nexgile/agent-runtime/store'
+import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { recordedRun } from './recorded-run.ts'
@@ -113,6 +114,8 @@ describe('the numbers and those of the time before', () => {
         const [from, to] = [new Date(body.from), new Date(body.to)]
         const within = seen.filter(({ at }) => at >= from && at < to)
         expect({ query, against, ...body }).toMatchObject({ query, against, ...byHand(within, sees) })
+        // `toMatchObject` says nothing of what is there and should not be
+        expect([body, ...body.bars].map(({ more }) => 'scores' in more)).toEqual([body, ...body.bars].map(() => sees))
         for (const bar of body.bars) expect({ bar: bar.from, ...bar }).toMatchObject({ bar: bar.from, ...byHand(within.filter(({ at }) => at >= new Date(bar.from) && at < new Date(bar.to)), sees) })
         // whoever asks for that time by hand gets the same numbers, and the list has as many runs
         const rest = new URLSearchParams(query)
@@ -185,4 +188,38 @@ test('another area has none of it', async () => {
   expect((await get(`/runs/numbers?last=30d&with=${WITH}`, abroad)).status).toBe(404)
   const { status, body } = await get(`/runs/numbers?last=30d&with=${WITH}&against=before`, abroad, 'sales')
   expect([status, body.of, body.runs, body.more.tokens, body.more.talks]).toEqual([200, 0, 0, { runs: 0, input: 0, output: 0 }, { runs: 0, talks: 0 }])
+})
+
+test('one run, then a new version of the package in the middle, one that was broken off, and one of 40 days', async () => {
+  const all = '/runs/numbers?last=7d&with=tokens,firstWord,waited'
+  const inSales = async (query: string) => (await get(query, abroad, 'sales')).body
+  const add = async (id: string, minutes: number, version: string, state: string, workedMs: number) => {
+    await recordedRun(program, { area: 'sales', id, at: new Date(now.getTime() - minutes * 60_000), release: { id: await versionOf(version), package: 'refunds' } })
+    await t.owner`update run_facts set state = ${state}, worked_ms = ${workedMs}, cost_usd = 0.01 where area_id = 'sales' and run_id = ${id}`
+  }
+  const made = new Map<string, Promise<string>>()
+  const versionOf = (version: string) => made.get(version) ?? made.set(version, addTestRelease(program.runtime.store, 'sales', version)).get(version)!
+  await add('first', 60, '2.0.0', 'done', 1_000)
+  expect(await inSales(all)).toMatchObject({ runs: 1, errors: 0, costUsd: '0.01', timed: 1, half: 1_000, p95: 1_000 })
+  expect(await inSales(`${all}&against=before`)).toMatchObject({ runs: 0, errors: 0, costUsd: '0', timed: 0, half: null })
+  await add('second', 50, '2.0.0', 'failed', 1_000)
+  await add('stopped', 40, '2.1.0', 'canceled', 1_000)
+  await add('slow', 30, '2.1.0', 'done', 40 * DAY_MS)
+  // the runs of both versions; one that somebody broke off has not failed
+  const both = await inSales(all)
+  expect(both).toMatchObject({ runs: 4, errors: 1, costUsd: '0.04', timed: 4, half: 1_000 })
+  expect(both.p95).toBeGreaterThanOrEqual(40 * DAY_MS)
+  expect(both.p95).toBeLessThan(41 * DAY_MS)
+})
+
+test('an area without the part `runs` has neither these numbers nor a choice', async () => {
+  const without = await createInstallation()
+  try {
+    const plain = await without.start({ parts: () => [] })
+    const person = await addPerson(plain, 'auditor', { finance: ['auditor'] })
+    const asked = async (method: string, path: string, body?: object): Promise<number> => (await call(plain, person, method, `/api/v1/areas/finance${path}`, body)).status
+    expect([await asked('GET', `/runs/numbers?last=7d&with=${WITH}&against=before`), await asked('GET', '/run-look'), await asked('PUT', '/run-look', { cards: ['runs'] })]).toEqual([404, 404, 404])
+  } finally {
+    await without.drop()
+  }
 })
