@@ -107,5 +107,7 @@ export function sentenceFor(code: ModelFailure, place: { connection: string; mod
       return `${where[0]!.toUpperCase()}${where.slice(1)} is not for this agent.${said === '' ? '' : ` ${said}`}`
     case 'bad_request':
       return `The vendor did not take the request to ${where}.${more}`
+    case 'canceled':
+      return `The call of ${where} was broken off, because nobody waits for its answer any more.`
   }
 }

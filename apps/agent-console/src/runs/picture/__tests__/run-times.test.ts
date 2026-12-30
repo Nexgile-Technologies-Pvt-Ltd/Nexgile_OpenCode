@@ -78,6 +78,12 @@ describe('what is known of a step', () => {
     expect([triesWith('assessor'), triesWith(null)]).toEqual([[1], [2]])
   })
 
+  test('a call that was broken off with its run is no reason why the step failed, and what it cost counts', () => {
+    const called = (failure: string): RunEvent => ({ type: 'model.called', v: 1, step: 'assess', role: 'main', model: { connection: 'own', model: 'small', version: null }, usage: null, costUsd: '0.25', failure }) as RunEvent
+    const failuresOf = (failure: string) => runSoFar(views([START, began('assess', 'agent'), called(failure), ended('assess'), END]), NAMES).times.map(({ failures, calls, costUsd }) => [failures.length, calls, costUsd])
+    expect([failuresOf('canceled'), failuresOf('server_error')]).toEqual([[[0, 1, '0.25']], [[1, 1, '0.25']]])
+  })
+
   test('an agent has done what its helpers did, and the helper is no step of the workflow', () => {
     const { times } = runSoFar(views([START, began('assess', 'agent'), ...[began('assess/credit/1', 'agent'), { type: 'model.called', v: 1, step: 'assess/credit/1', role: 'main', model: { connection: 'own', model: 'small', version: null }, usage: null, costUsd: '0.25', failure: null } as RunEvent, ended('assess/credit/1')], ended('assess'), END]), NAMES)
     expect(times.map(({ key, calls, costUsd, models }) => [key, calls, costUsd, models])).toEqual([['assess', 1, '0.25', ['small']]])

@@ -89,7 +89,7 @@ In an area with the [part](runtime.md#new-parts-of-an-area) `models`, **Agents a
 
 - When two things happened at once, such as two items of a list, the moment counts once: for the model before a tool, for a tool before a person, then for the queue, a wait, and a rule.
 - **Not told by the vendor** stands where a vendor does not say a number. It is never 0. **Not measured** stands in runs from before this part was there, and with calls that were made while the area had it off. Their time counts for the program itself, and the page says so.
-- **A run that a stop with "end" cancels** keeps nothing of the call of a model that was at work at that moment: no line, no tokens and no cost. Its time counts for the program itself (#2217). When a person stops the answer in their own conversation, the call stays, with what had come of it.
+- **A call that was broken off**, because its run was canceled or the time of its step was over, has a line too: "it was broken off". Its time, its first word, its tokens and its cost are those until then ([the stop switches](stops.md#a-call-of-a-model)). It counts for the run, but not for how long the model takes.
 - When a model gave no answer and the step asks once more after a pause, the pause counts for the model. The table has each of these calls, with why it failed.
 - Of a very long run the picture has the 200 longest lines and the table the first 1,000 calls, and the page says how many more there are. The numbers at the top count all of it.
 - While the run goes on, all of it is asked for again every three seconds.

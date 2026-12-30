@@ -39,7 +39,7 @@ import { MemoryBases } from '../../testing/memory-bases.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
 import { StoredWrittenFiles } from '../../written-files/index.ts'
-import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
+import { StoredCallsAtWork, StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
 
@@ -155,7 +155,8 @@ export class RunsWorld {
   ) {
     this.observations = new StoredObservations({ store: t.store, keys: KEYS })
     this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: KEYS, tell: tellsOfHarm(this.harm) })
-    this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
+    const onCallsTold = (areaId: string, runId: string, keys: readonly string[]) => void Promise.all(keys.map((callKey) => this.desk.endCall({ areaId, runId, callKey }))).catch((error: unknown) => void this.warnings.push(`calls ${String(error)}`))
+    this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock, onCallsTold })
     this.stops = new StoredStops({ store: t.store, record: this.record, clock: this.clock })
     this.switches = new StopSwitches({ store: t.store, clock: this.clock })
   }
@@ -215,7 +216,7 @@ export class RunsWorld {
     this.services = {
       code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },

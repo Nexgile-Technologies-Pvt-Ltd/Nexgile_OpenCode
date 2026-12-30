@@ -15,7 +15,7 @@ export interface Used {
 const NEVER = new AbortController().signal
 const NOTHING: Used = { calls: 0, tokens: 0, costUsd: '0' }
 
-const refused = (code: 'price_unknown' | 'not_allowed', message: string): ModelAnswer => ({ kind: 'failed', code, message, retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] })
+const refused = (code: 'price_unknown' | 'not_allowed' | 'canceled', message: string): ModelAnswer => ({ kind: 'failed', code, message, retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] })
 
 export class RoundMoney {
   /** Somebody asked for more than was left. From then on nobody gets anything. */
@@ -57,7 +57,11 @@ export class RoundMoney {
       call: async (request, signal = NEVER, watch) => {
         const most = await client.highestCost(request)
         if (most.kind === 'price_unknown') return refused('price_unknown', `Nobody has set a price for the model "${most.model.model}", so a round with a limit of money cannot use it.`)
-        const hold = await this.hold(most.usdOfTwo ?? most.usd, most.usd, signal)
+        const hold = await this.hold(most.usdOfTwo ?? most.usd, most.usd, signal).catch((error: unknown) => {
+          if (request.tellsWhenCut && signal.aborted) return 'cut' as const
+          throw error
+        })
+        if (hold === 'cut') return refused('canceled', 'The call was broken off while it waited for money of the round.')
         if (!hold) return refused('not_allowed', `The money of this round is used up: ${this.spent} of ${this.limitUsd} USD.`)
         // when it rejects, somebody has stopped it, and nobody knows what the vendor counts for that
         let cost: Decimal = hold.usd

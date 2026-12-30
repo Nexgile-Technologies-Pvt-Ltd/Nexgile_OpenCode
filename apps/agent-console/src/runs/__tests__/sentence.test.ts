@@ -257,6 +257,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   sentenced({ claims: 0, held: 0, percent: 100, became: 'enough' }), sentenced({ without: 'unavailable' }),
   compared('decided'), compared('decided', 'person-3'), compared('conflict'), compared('not_known'), compared('not_compared'),
   called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
+  // broken off with its run: no mistake of the model, whichever was asked before it
+  called({ v: 5, measured, failure: 'canceled' }), called({ v: 3, level: 'easy', normalUsd: null, failure: 'canceled' }), passedOver([{ connection: 'models', model: 'model-b', reason: 'away', since: null }], { failure: 'canceled' }),
   ...(['easy', 'hard', 'decides'] as const).flatMap((one) => [called({ v: 3, level: one, normalUsd: '0.04' }), called({ v: 3, level: one, normalUsd: null, failure: 'server_error', costUsd: null })]),
   ...LEVEL_WHYS.flatMap((why) => [level({ why }), level({ why, level: 'easy' }), level({ why, level: 'hard' }), level({ why, by: 'moved', sure: null }), level({ why, by: 'rule', sure: null })]), level({ level: 'easy', by: 'again', why: 'shape', sure: null }), level({ why: 'a-newer-reason' }),
   called({ v: 4, measured }), called({ v: 4, measured, failure: 'rate_limited', costUsd: null }), called({ v: 4, measured, level: 'hard', normalUsd: null }),

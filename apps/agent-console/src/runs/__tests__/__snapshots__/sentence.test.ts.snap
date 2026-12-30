@@ -1853,6 +1853,18 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)"
 ,
   
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
+,
+  
 "model.called: The model model-a, which is there for easy requests, answered.
     (plain)"
 ,
@@ -4934,6 +4946,18 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "model.called: Das Modell für „reasoning“ hat nicht geantwortet (no_model).
     (bad)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
 ,
   
 "model.called: Das Modell model-a für einfache Anfragen hat geantwortet.

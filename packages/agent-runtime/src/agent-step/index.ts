@@ -13,6 +13,7 @@ export type { RulesInUse, RuleStanding, RunTime, StepRule } from './own-tools.ts
 export type { StepSkill } from './skills.ts'
 export { type KnowledgeEntry, type SourceText, type WithheldEntry, type WrittenName } from './prompt.ts'
 export { TO_REPAIR, type ToRepair } from './model-step.ts'
+export type { CallAtWork, CallsAtWork, NamedEvent } from './calls-at-work.ts'
 export { type CallRoom, type CallToAsk, type MayCall, tellOfRoom } from './room.ts'
 export { whyInputHeld } from './content-step.ts'
 export { SHOW_SHEET } from './sheet-step.ts'

@@ -382,6 +382,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
+      if (event.failure === 'canceled') return say('plain', sentence('runs.story.modelCut', { model }))
       const { passedOver = [] } = 'passedOver' in event ? event : {}
       if (passedOver.length > 0) {
         const { asked: other, reasons } = insteadOf(event, passedOver, words)

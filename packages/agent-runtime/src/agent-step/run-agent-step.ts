@@ -322,7 +322,7 @@ class AgentStep {
     const { calledBy, budgets = [], key, scope, chat } = request
     const { team, limits } = agent
     this.actor = { kind: 'agent', id: agent.id, ...(calledBy !== undefined && { calledBy }) }
-    this.written = new CallRecord({ ctx: services.ctx, record: services.record, scope, step: key, actor: this.actor, thoughts: { content: services.content, about: this.about, ...this.forModels } })
+    this.written = new CallRecord({ ctx: services.ctx, record: services.record, scope, step: key, actor: this.actor, thoughts: { content: services.content, about: this.about, ...this.forModels }, ...(services.callsAtWork && { atWork: services.callsAtWork }) })
     this.seen = new Set(request.observationIds)
     this.allowed = [...(request.allowed ?? [])]
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
@@ -907,6 +907,7 @@ class AgentStep {
       ...(ends && { watch: async () => ({ ...(await quietWatch(() => ends.look(), ends.signal)), during: (call) => ends.during(call) }) }),
       use: this.use,
       counted,
+      atWork: this.written,
       report: (callKey, answer, note, more) => {
         if (answer?.kind === 'answer') for (const name of [answer.model.model, answer.model.version]) if (name !== null) this.models.add(name)
         return this.written.call(callKey, request, answer, note, more)
@@ -1228,14 +1229,14 @@ class AgentStep {
   }
 
   private pictureTool(name: string, model: PictureModel, asks: AsksForPictures): Omit<Offered, 'check'> {
-    const { ctx, pictureModels, writtenFiles, content, record, stops, budgets, room } = this.services
+    const { ctx, pictureModels, writtenFiles, content, record, stops, budgets, room, callsAtWork } = this.services
     const { key: step, scope, workflowId, agent, calledBy, until = null, chat } = this.request
     return {
       ref: null, name, ...pictureTool(model), inOrder: true,
       call: (key, input) => this.told(key, { kind: 'write', id: 'make-picture' }, MAKES_PICTURE, async () => {
         if (this.noPictures) return notDrawn(NO_OTHER_WORDS).outcome
         const { outcome, files, isRefused } = await makePicture({
-          ctx, pictures: pictureModels!, writtenFiles, content, record, stops, limits: agent.limits, budgets, shared: this.budgets, ...(room && { room }), scope, actor: this.actor, workflowId, agentId: agent.id,
+          ctx, pictures: pictureModels!, writtenFiles, content, record, stops, limits: agent.limits, budgets, shared: this.budgets, ...(room && { room }), ...(callsAtWork && { callsAtWork }), scope, actor: this.actor, workflowId, agentId: agent.id,
           ...(calledBy !== undefined && { calledBy }), step, key, model, input, asks, allowed: this.allowed, forChecks: { about: this.about, ...this.forModels }, until, isWatched: chat !== undefined, use: this.use,
         })
         this.noPictures ||= isRefused

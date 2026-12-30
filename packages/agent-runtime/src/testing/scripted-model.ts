@@ -64,29 +64,43 @@ export class ScriptedModel implements ModelClient {
   async highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
     if (!this.prices) return { kind: 'price_unknown', model: NAME }
     // Every sign of the request is one token at most
-    return { kind: 'cost', usd: this.costOf(JSON.stringify([request.instructions, request.messages, request.tools]).length, request.maxOutputTokens)! }
+    return { kind: 'cost', usd: this.costOf(JSON.stringify([request.instructions, request.messages, request.tools]).length, request.maxOutputTokens)!, model: NAME }
   }
 
   async call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer> {
+    if (!request.tellsWhenCut) return this.answer(request, { text: '' }, signal, watch)
+    if (signal?.aborted) return { ...this.failed('canceled'), tries: [] }
+    const said = { text: '' }
+    try {
+      return await this.answer(request, said, signal, watch)
+    } catch (error) {
+      if (!signal?.aborted) throw error
+      const usage = usageUntil(request, said.text)
+      return { ...this.failed('canceled'), usage, costUsd: this.costOf(usage.input, usage.output) }
+    }
+  }
+
+  /** `said`: what it has written until now, for whoever ends it. */
+  private async answer(request: ModelRequest, said: { text: string }, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer> {
     signal?.throwIfAborted()
     this.requests.push(structuredClone(request))
     mustBeTaken(request)
     const place = request.messages.filter(({ role }) => role === 'assistant').length
     const next = typeof this.script === 'function' ? this.script : this.script[place]
     if (next === undefined) throw new Error(`The script of the made-up model has no answer ${place + 1}`)
-    const said = typeof next === 'function' ? await this.think(() => next(structuredClone(request), place, signal), signal, watch) : next
-    if (typeof said === 'object' && 'fails' in said) {
-      const { fails: code, message = `Made up: ${code}.`, retryAfterMs = null } = said
+    const line = typeof next === 'function' ? await this.think(() => next(structuredClone(request), place, signal), signal, watch) : next
+    if (typeof line === 'object' && 'fails' in line) {
+      const { fails: code, message = `Made up: ${code}.`, retryAfterMs = null } = line
       return this.failed(code, message, retryAfterMs)
     }
 
-    const { calls = [], cut = false } = typeof said === 'string' ? {} : said
-    const { text, isEnough } = await this.write(typeof said === 'string' ? [said] : 'pieces' in said ? said.pieces : [said.text ?? ''], typeof said === 'object' && 'everyMs' in said ? said.everyMs : undefined, signal, watch)
+    const { calls = [], cut = false } = typeof line === 'string' ? {} : line
+    const { text, isEnough } = await this.write(typeof line === 'string' ? [line] : 'pieces' in line ? line.pieces : [line.text ?? ''], typeof line === 'object' && 'everyMs' in line ? line.everyMs : undefined, said, signal, watch)
     if (isEnough) {
-      const usage: ModelUsage = { input: Math.ceil(JSON.stringify(request.messages).length / 4), output: Math.ceil(text.length / 4), cacheRead: 0, cacheWrite: 0, estimated: true }
+      const usage = usageUntil(request, text)
       return { kind: 'answer', message: { role: 'assistant', text, toolCalls: [], vendor: null }, ended: 'enough', model: NAME, usage, costUsd: this.costOf(usage.input, usage.output), tries: [{ connection: NAME.connection, model: NAME.model, failure: null }] }
     }
-    if (typeof said === 'object' && 'breaks' in said && said.breaks) return this.failed(said.breaks)
+    if (typeof line === 'object' && 'breaks' in line && line.breaks) return this.failed(line.breaks)
     const parts = [
       ...(text === '' ? [] : [fauxText(text)]),
       ...calls.map(({ name, input, callId, inputProblem }, at) => ({ ...fauxToolCall(name, input, { id: callId ?? `call-${place + 1}-${at + 1}` }), ...(inputProblem === undefined ? {} : { argumentsError: inputProblem }) })),
@@ -108,7 +122,7 @@ export class ScriptedModel implements ModelClient {
       usage,
       costUsd: this.costOf(usage.input, usage.output),
       tries: [{ connection: NAME.connection, model: NAME.model, failure: null }],
-      ...(typeof said === 'object' && 'chances' in said && said.chances && request.chances && { chances: said.chances }),
+      ...(typeof line === 'object' && 'chances' in line && line.chances && request.chances && { chances: line.chances }),
     }
   }
 
@@ -128,7 +142,7 @@ export class ScriptedModel implements ModelClient {
   }
 
   /** `isEnough`: whoever reads it wanted no more. */
-  private async write(pieces: ReadonlyArray<string | ((signal?: AbortSignal) => unknown)>, everyMs: number | undefined, signal?: AbortSignal, watch?: ModelWatch): Promise<{ text: string; isEnough: boolean }> {
+  private async write(pieces: ReadonlyArray<string | ((signal?: AbortSignal) => unknown)>, everyMs: number | undefined, said: { text: string }, signal?: AbortSignal, watch?: ModelWatch): Promise<{ text: string; isEnough: boolean }> {
     const ends = endOf(signal, watch)
     let text = ''
     try {
@@ -137,6 +151,7 @@ export class ScriptedModel implements ModelClient {
         if (typeof piece === 'function') await untilAborted(Promise.resolve(piece(signal)), ends)
         else {
           text += piece
+          said.text = text
           watch?.text(piece)
           if (everyMs !== undefined) await untilAborted(Bun.sleep(everyMs), ends)
         }
@@ -153,6 +168,8 @@ export class ScriptedModel implements ModelClient {
     return this.prices && sum([perMillion(this.prices.input, input), perMillion(this.prices.output, output)])
   }
 }
+
+const usageUntil = (request: ModelRequest, text: string): ModelUsage => ({ input: Math.ceil(JSON.stringify(request.messages).length / 4), output: Math.ceil(text.length / 4), cacheRead: 0, cacheWrite: 0, estimated: true })
 
 const endOf = (signal?: AbortSignal, watch?: ModelWatch): AbortSignal => AbortSignal.any([signal, watch?.enough].filter((one) => one !== undefined))
 

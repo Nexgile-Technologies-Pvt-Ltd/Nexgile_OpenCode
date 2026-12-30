@@ -55,6 +55,7 @@ import type { StepWrites, WroteFile } from './write-step.ts'
 import type { LookedAt, StepSources } from './sentences-step.ts'
 import type { ReadThing } from './read-here.ts'
 import type { CallRoom } from './room.ts'
+import type { CallsAtWork } from './calls-at-work.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
@@ -356,6 +357,8 @@ export interface AgentStepServices {
   budgets: Budgets
   /** The budgets of the area that are asked before each call of a model. Left out: none is. */
   room?: CallRoom
+  /** Keeps each call of a model while it is on its way, so that a run that is canceled in its middle does not lose it. Left out: nobody does. */
+  callsAtWork?: CallsAtWork
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
@@ -382,7 +385,7 @@ export interface AgentStepServices {
 
 export type AgentStepFailure =
   | LimitCode
-  | Exclude<ModelFailure, 'too_long' | 'stopped'>
+  | Exclude<ModelFailure, 'too_long' | 'stopped' | 'canceled'>
   /** The provider could not answer, also not after several tries over some minutes. Only of a step that does not wait for it (`waitsForModel`). */
   | 'model_unavailable'
   /** The messages are longer than the model can read. */
