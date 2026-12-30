@@ -9,6 +9,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 import { read } from './support/talk.ts'
 
 /** Of a mirror that nobody has. */
@@ -171,6 +172,86 @@ test('a person takes the workbench over, runs a command, stops one that goes on,
   await letGo()
   await expect.poll(stateOf, { timeout: 60_000 }).toBe('done')
   expect((await events('workbench.did')).filter(({ actor }) => actor.kind === 'person').map(({ end }) => end)).toEqual(['done', 'stopped'])
+})
+
+test('with the keyboard alone, in two tabs, with slow answers, a fault and a sign-in that ends: a command is done once, and what was typed is still there', async ({ bench, context }) => {
+  test.slow()
+  const { address, letGo, stateOf, events } = await deliver(bench, context, { area: 'deliveries-two', waitsFrom: 2 })
+  const page = await context.newPage()
+  await openWorkbench(page, address)
+  await expect(limits(page)).toContainText('2 of 200 commands')
+  const byKeys = async (name: string): Promise<void> => {
+    const button = main(page).getByRole('button', { name, exact: true })
+    for (let nth = 0; nth < 60 && !(await button.evaluate((one) => one === document.activeElement)); nth++) await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    // somebody sees where they are
+    expect(await button.evaluate((one) => { const { outlineStyle, boxShadow } = getComputedStyle(one); return outlineStyle !== 'none' || boxShadow !== 'none' })).toBe(true)
+  }
+  await byKeys('Take over')
+  await page.keyboard.press('Enter')
+  await expect(pill(page)).toHaveText('Olga Operator works on it')
+  const command = main(page).getByRole('textbox', { name: 'Your command' })
+  for (let nth = 0; nth < 60 && !(await command.evaluate((one) => one === document.activeElement)); nth++) await page.keyboard.press('Tab')
+  const done = async () => (await events('workbench.did')).filter(({ actor }) => actor.kind === 'person').map(({ on }) => on)
+  await page.keyboard.type('echo "Zoë 😀 <b>שלום</b>" >> note.txt; cat note.txt')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(shell(page)).toContainText('Zoë 😀 <b>שלום</b>')
+  await expect(command).toHaveValue('')
+  await expect.poll(done).toHaveLength(1)
+  // the same page in another tab shows the same, also after the first one was left and opened again
+  const second = await context.newPage()
+  await openWorkbench(second, address)
+  await expect(shell(second)).toContainText('Zoë 😀 <b>שלום</b>')
+  await expect(pill(second)).toHaveText('Olga Operator works on it')
+  await second.close()
+  await page.goBack()
+  await page.goForward()
+  await page.reload()
+  await expect(pill(page)).toHaveText('Olga Operator works on it')
+
+  const HAND = /\/workbenches\/hand$/
+  const runIt = main(page).getByRole('button', { name: 'Run it' })
+  await command.fill('echo fault')
+  await page.route(HAND, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-1' } } }))
+  await runIt.click()
+  await expect(bench_(page).getByRole('alert')).toContainText('Something went wrong in the Runtime.')
+  await expect(command).toHaveValue('echo fault')
+  await page.unroute(HAND)
+
+  // the line is gone after the command had arrived: the second press is the same request
+  await command.fill('echo once >> once.txt; wc -l once.txt')
+  await page.route(HAND, async (route) => { await route.fetch(); await route.abort() }, { times: 1 })
+  await runIt.click()
+  await expect(bench_(page).getByRole('alert')).toBeVisible()
+  await expect(command).toHaveValue('echo once >> once.txt; wc -l once.txt')
+  await runIt.click()
+  await expect(command).toHaveValue('')
+  await expect(shell(page)).toContainText('1 once.txt')
+  expect((await done()).filter((on) => on.includes('once.txt'))).toHaveLength(1)
+
+  await command.fill('echo slow')
+  await page.route(HAND, async (route) => { await new Promise((then) => setTimeout(then, 5_000)); await route.fallback() })
+  await runIt.click()
+  await expect(runIt).toHaveAttribute('aria-disabled', 'true')
+  await expect(command).toHaveValue('', { timeout: 20_000 })
+  await page.unroute(HAND)
+
+  await command.fill('echo after the sign-in')
+  const signIn = await signInEnds(page)
+  await runIt.click()
+  await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
+  await signIn()
+  await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden({ timeout: 20_000 })
+  await expect(command).toHaveValue('echo after the sign-in')
+  await runIt.click()
+  await expect(command).toHaveValue('')
+  await byKeys('Give it back to the agent')
+  await page.keyboard.press('Enter')
+  await expect(pill(page)).toHaveText('Works now')
+  await letGo()
+  await expect.poll(stateOf, { timeout: 60_000 }).toBe('done')
+  expect(await done()).toEqual(['echo "Zoë 😀 <b>שלום</b>" >> note.txt; cat note.txt', 'echo once >> once.txt; wc -l once.txt', 'echo slow', 'echo after the sign-in'])
 })
 
 test('a package that nobody has named: the question says which one and why, and a yes lets the agent go on', async ({ bench, context }) => {
