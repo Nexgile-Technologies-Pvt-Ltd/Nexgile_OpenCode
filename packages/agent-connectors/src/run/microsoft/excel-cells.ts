@@ -13,7 +13,7 @@ import { isText, versionOf } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import {
   addressOf, type Area, areaIn, areaOfSheet, type Book, bookIn, cellsAt, cellsIn, type CellKind, cellsOf, change, contentOf, countOf, fieldsOf, formatFor, type Grid, heightOf, type Held, heldFrom, inSession, inUse, isHeld, isWhole, MOST_BYTES, MOST_CELLS, MOST_CHANGED, MOST_KEPT, nameOfCell, placeAt, sameName, type Seen, seenAll,
-  seenAt, seenIn, shared, sheetFor, typed, type Value, widthOf,
+  seenAt, seenIn, shared, onlySheet, typed, type Value, widthOf,
 } from './workbook.ts'
 import { below } from './files.ts'
 
@@ -198,7 +198,7 @@ const changeCells: AppFunction = async (parts) => {
   const { sheet: own, cells } = cellsOfInput(input)
   const wanted = cells.map(({ given, row, column }) => ({ given, row, column, held: heldFrom(given, nameOfCell(row, column), zone, input.formulas === true) }))
   return inSession(parts, async (book) => {
-    const sheet = own ?? (await sheetFor(book, undefined))
+    const sheet = own ?? (await onlySheet(book))
     return { sheet, cells: await writtenOver(parts, book, sheet, wanted) }
   })
 }
@@ -235,7 +235,7 @@ const putCellsBack: AppFunction = async (parts) => {
   const all = cells.map(({ given, row, column }) => ({ row, column, held: { kind: kindIn(given.beforeKind), text: String(given.before ?? '') } as Held, format: isText(given.format) ? given.format : null, now: { kind: kindIn(given.nowKind), text: String(given.now ?? '') } as Held }))
   const wanted = all.filter(({ held, now, format }) => format !== null || !isHeld(held, now))
   return inSession(parts, async (book) => {
-    const sheet = own ?? (await sheetFor(book, undefined))
+    const sheet = own ?? (await onlySheet(book))
     if (wanted.length === 0) return { sheet, cells: [] }
     const blocks = blocksOf(wanted) as Array<Block & { cells: typeof wanted }>
     const seen = new Map<string, Seen>()

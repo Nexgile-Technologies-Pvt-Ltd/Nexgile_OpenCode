@@ -11,6 +11,7 @@ const looks = async () => {
 
 w.everywhere([
   ['change-row', { file, column: 'Item', value: 'Power', cells: [{ column: 'Item', text: 'Heat' }, { column: 'Real', number: '300' }] }, COSTS],
+  ['change-row', { file, row: 3, cells: [{ column: 'Item', text: 'Heat' }, { column: 'Real', number: '300' }] }, COSTS],
   ['delete-row', { file, column: 'Item', value: 'Power' }, COSTS],
   ['delete-row', { file, row: 4 }, COSTS],
   ['delete-row', { file, row: 2 }, { Costs: { rows: [['Item'], ['only']], tables: { Costs: 'A1:A2' } } }],

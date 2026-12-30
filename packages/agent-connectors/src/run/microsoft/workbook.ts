@@ -212,11 +212,9 @@ export function sheetNamed(all: readonly Sheet[], name: Json | undefined): Sheet
   if (!found) throw new BadInput(`This workbook has no sheet "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
   return found
 }
-/** The sheet of the input. Without one there, the only one that can be seen: with several, nobody guesses where to write. */
-export async function sheetFor(book: Book, name: Json | undefined, all?: readonly Sheet[]): Promise<string> {
-  const sheets = all ?? (await sheetsOf(book))
-  if (isText(name)) return sheetNamed(sheets, name).name
-  const shown = sheets.filter(isShown)
+/** The sheet when nobody names one: the only one that can be seen. With several, nobody guesses where to write. */
+export async function onlySheet(book: Book, all?: readonly Sheet[]): Promise<string> {
+  const shown = (all ?? (await sheetsOf(book))).filter(isShown)
   if (shown.length !== 1) throw new BadInput(`This workbook has several sheets, so say which one is meant: ${named(shown.map((one) => one.name))}.`)
   return shown[0]!.name
 }
@@ -289,7 +287,7 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
   if (sheet !== undefined) return areaOfSheet(book, sheet.name)
   const cells = cellsAt(wanted)
   if (cells !== null || wanted === '') {
-    const of = isWritten ? await sheetFor(book, undefined, sheets) : (sheets.find(isShown) ?? sheets[0])?.name
+    const of = isWritten ? await onlySheet(book, sheets) : (sheets.find(isShown) ?? sheets[0])?.name
     if (of === undefined) throw new BadInput('This workbook has no sheet.')
     return cells === null ? areaOfSheet(book, of) : whole ? { sheet: of, ...cells } : inUse(book, { sheet: of, ...cells })
   }
