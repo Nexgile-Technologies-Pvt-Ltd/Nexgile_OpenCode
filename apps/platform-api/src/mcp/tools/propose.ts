@@ -1081,10 +1081,11 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
         } else {
           const phase = phaseByRef(phases, c.phase)
           if (!phase) {
-            const names = phases.map((p) => p.name)
+            const names = phases.filter((p) => !p.fromPast).map((p) => p.name)
             const listed = names.length === 0 ? 'it has no phases yet: a person adds them with Phases… on the roadmap' : `its phases are ${names.slice(0, 50).join(', ')}${names.length > 50 ? ', …' : ''}`
             throw new McpToolFailure('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${listed}).`)
           }
+          if (phase.fromPast) throw new McpToolFailure('invalid_input', `changes[${n}].phase: ${phase.name} holds work from before this project was planned here: nothing new goes in it.`)
           if (item.phaseId === phase.id) throw new McpToolFailure('invalid_input', `changes[${n}]: ${item.key} is in ${phase.name} already; leave it out.`)
           change.phase = { id: phase.id, name: phase.name }
         }

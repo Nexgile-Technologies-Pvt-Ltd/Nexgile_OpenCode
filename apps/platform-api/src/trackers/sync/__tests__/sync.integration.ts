@@ -84,6 +84,28 @@ describe('pairs', () => {
     expect((await read(b)).title).toBe('Ticket 1')
   })
 
+  test('PAS-2: work that was done before the project was planned here names its ticket and is kept in step with none, until somebody works on it again', async () => {
+    const { id, keys, p } = await shop()
+    const past = await item({ title: 'Done long ago', status: 'done' }, at(keys[0]!))
+    await w.t.admin`update work_items set from_past = true where id = ${(await read(past)).id}`
+    await on(id, { on: true })
+    p.addTicket({ title: 'New there' })
+    await untilRead(id)
+    expect(await read(past)).toMatchObject({ title: 'Done long ago', status: 'done', fromPast: true })
+    expect((await read(past)).ticket).toBeUndefined()
+    expect((await settings(id)).pairs).toEqual({ all: 0, gone: 0, problems: 0 })
+    // the ticket is free for an item of today
+    const today = await item({ title: 'Today' }, at(keys[0]!))
+    await settleAll()
+    expect((await read(today)).ticket?.key).toBe(keys[0]!)
+    // opened again it is work of today, and is kept in step as any other
+    const again = await item({ title: 'Once more', status: 'done' }, at(keys[1]!))
+    await w.t.admin`update work_items set from_past = true where id = ${(await read(again)).id}`
+    expect((await patch(again, { status: 'in_progress' })).status).toBe(200)
+    await untilRead(id)
+    expect(await read(again)).toMatchObject({ title: 'Ticket 2', ticket: { key: keys[1] } })
+  })
+
   test('from one Jira to another: once the ticket of the old one is unlinked, the item follows the new one, also when the old one is off or disconnected', async () => {
     const { id, keys } = await shop(2)
     const p = own.project('NEW', 'New shop')

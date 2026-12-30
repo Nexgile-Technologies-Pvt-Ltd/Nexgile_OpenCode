@@ -47,6 +47,8 @@ export interface McpItemRow {
   /** #1118: the roadmap's dates of the item, as `YYYY-MM-DD` (null: not set). */
   startDate: string | null
   dueDate: string | null
+  /** PAS-2: finished before the project was planned here, and read from the history of the code. */
+  fromPast: boolean
 }
 
 export interface McpItemFilter {
@@ -77,7 +79,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
            w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
            w.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
            (extract(epoch from w.updated_at) * 1000000)::bigint::text as us,
-           ph.id as "phaseId", ph.name as "phaseName", w.start_date::text as "startDate", w.due_date::text as "dueDate",
+           ph.id as "phaseId", ph.name as "phaseName", w.start_date::text as "startDate", w.due_date::text as "dueDate", w.from_past as "fromPast",
            ${before('waits')} as "waitsFor", ${before('finished')} as "doneBefore"
     from work_items w
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
@@ -249,6 +251,7 @@ export interface McpDoneItemFilter {
  * change. An item reopened since is not Done, so it is not listed; an item of a deleted spec is not either, as
  * `list_work_items` has it. Every change of an item moves `updated_at`, which is never before the moment: the filter
  * on it keeps the history's look-ups to the items changed since `from`.
+ * PAS-2: work from before the project was planned here is left out: the day it was taken over is not the day it was done.
  */
 export async function doneItemsOf(tx: OrgTx, f: McpDoneItemFilter): Promise<McpDoneItemRow[]> {
   const after = decodeCursor(f.cursor)
@@ -266,7 +269,7 @@ export async function doneItemsOf(tx: OrgTx, f: McpDoneItemFilter): Promise<McpD
       left join users ua on ua.id = w.assignee_user_id
       left join specs s on s.id = w.spec_id and s.org_id = w.org_id
       left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and w.updated_at >= ${f.from}
+      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and not w.from_past and w.updated_at >= ${f.from}
         and s.deleted_at is null
         and (${f.spec ?? null}::text is null or s.slug = ${f.spec ?? null} or s.id::text = ${f.spec ?? null})
     ) d

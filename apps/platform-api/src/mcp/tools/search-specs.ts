@@ -15,6 +15,8 @@
  *
  * QAL-2: and a hit whose words are a rule that the code does not follow today says what is known of the code (`codeToday`).
  *
+ * PAS-2: and a hit in a work item that was finished before the project was planned here says when, and in which pull requests (`doneBefore`).
+ *
  * RPL-7: with `place` (a country, customer or site of the project) each hit in a feature document says the feature's state there.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -30,6 +32,7 @@ import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { placeNamed } from '../../specs/places/agent.ts'
 import { namesShown } from '../../specs/places/service.ts'
 import { readPlaces } from '../../specs/places/store.ts'
+import { doneBefore, doneBeforeText, type DoneBefore } from '../../specs/past-work/agent.ts'
 import { retirementMark, retirementNotes } from '../../specs/retirement/agent.ts'
 import { hiddenSearchTypes, searchSpecs, SpecsSearchNotFound } from '../../specs/search/query.ts'
 import { countSearch, isSearchTimeout, SEARCHES_PER_TOKEN } from '../../specs/search/routes.ts'
@@ -82,7 +85,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   // the page's route answers paths of the web app; a coding agent stands outside it and needs the whole address, as every other tool gives it
   const publicUrl = issuerOf(deps.app.config.publicUrl)
   let noWords = false
-  const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState; retirement?: SpecsMcpRetirementNote }> = []
+  const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState; retirement?: SpecsMcpRetirementNote; doneBefore?: DoneBefore }> = []
   // what holds all of the words, in any of the organisations, goes before what holds only some of them
   const tries = [false, true].flatMap((partly) => orgs.map((org) => ({ org, partly })))
   let partlyFound = false
@@ -90,7 +93,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
     if (results.length >= limit || (partly && !partlyFound && results.length > 0)) break
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
-      const { items, open, retirements, skipped } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
+      const { items, open, retirements, earlier, skipped } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
         const placeId = input.place === undefined || projectId === undefined ? undefined : await placeOf(tx, projectId, input.place, ctx.principal.userId)
         const answer = await searchSpecs(
           tx,
@@ -112,13 +115,15 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         const ofFeatures = answer.items.flatMap((r) => (r.documentKind === 'feature' && r.documentId ? [r.documentId] : []))
         if (answer.partly) partlyFound = true
         await sayTodayOfHits(tx, ctx.principal.userId, answer.items)
-        return { items: answer.items, skipped: answer.skipped, retirements: await retirementNotes(tx, ofFeatures), open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
+        const earlier = await doneBefore(tx, answer.items.flatMap((r) => (r.objectType === 'work_item' ? [r.objectId] : [])))
+        return { items: answer.items, skipped: answer.skipped, earlier, retirements: await retirementNotes(tx, ofFeatures), open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
       })
       if (skipped === 'no_words') noWords = true
       for (const r of items) {
         const state = r.objectType !== 'work_item' && r.specSlug ? open.get(`${r.projectId}/${r.specSlug}`) : undefined
         const retirement = r.documentId ? retirements.get(r.documentId) : undefined
-        results.push({ ...r, url: `${publicUrl}${r.url}`, organisation: org.slug, ...(state ? { specState: state } : {}), ...(retirement ? { retirement } : {}) })
+        const before = r.objectType === 'work_item' ? earlier.get(r.objectId) : undefined
+        results.push({ ...r, url: `${publicUrl}${r.url}`, organisation: org.slug, ...(state ? { specState: state } : {}), ...(retirement ? { retirement } : {}), ...(before ? { doneBefore: before } : {}) })
       }
     } catch (err) {
       if (err instanceof SpecsSearchNotFound) throw new McpToolFailure('not_found', 'The project was not found, or you cannot open it.')
@@ -134,7 +139,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   if (results.length === 0) deps.app.metrics.specsSearchResultsEmpty.inc({ route: 'mcp' })
   const where = (r: (typeof results)[number]) =>
     r.objectType === 'work_item'
-      ? `work item ${r.anchor.key}`
+      ? `work item ${r.anchor.key}${r.doneBefore ? `, ${doneBeforeText(r.doneBefore)}` : ''}`
       : r.objectType === 'test_case'
         ? `test case ${r.anchor.key} in ${r.projectKey}`
         : r.objectType === 'open_point'

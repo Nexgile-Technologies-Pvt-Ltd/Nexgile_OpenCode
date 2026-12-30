@@ -446,11 +446,11 @@ refused), and only the people on the finding's list see the item's link "Made fr
 
 A project whose code is older than its specs has a past: what was merged long before anybody wrote a work item. Nexgile
 can read it from the history of the connected repositories (PAS-1) and proposes **phases** and **finished items**: what was done, for which
-feature, from when to when, and in which pull requests, commits and tickets it can be seen. It is a proposal beside the work items. It makes none, changes
-none and sends nothing to a tracker. The feature comes with **Specs in full depth** (`specs.full_depth`); until its page is there it is used
-through the API (`specs.pastWork.*`).
+feature, from when to when, and in which pull requests, commits and tickets it can be seen. It is a proposal beside the work items until somebody
+[takes it over](#correct-it-and-take-it-over). The feature comes with **Specs in full depth** (`specs.full_depth`). The API has it as `specs.pastWork.*`.
 
-- **Who.** Everyone who reads the project's documents reads the proposal. Who edits them starts it, stops it and deletes it.
+- **Who.** Everyone who reads the project's documents reads the proposal. Who edits them starts it, stops it and deletes it. Who may change work items
+  corrects it, takes it over and takes that back.
 - **What is read.** The default branch of each connected repository, in the project's agent workspace: every merge, squashed pull request
   and commit right on the branch, with the first lines of what a merge brought and the names of the files that changed, but no line of code. The Git host is asked
   for the titles of the merged pull requests. Finished tickets of the connected tracker come from the copy that Nexgile has. A first day can be given;
@@ -467,11 +467,37 @@ through the API (`specs.pastWork.*`).
   thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
   somebody allows more. The answer gives an estimate for what is left.
-- **Again.** The second time only what is new is read. Phases and items that are there stay as they are. Fewer than five new items go on with the last
+- **Again.** The second time only what is new is read. Phases and items that are there stay as they are, also those that somebody corrected or took out. Fewer than five new items go on with the last
   phase; more of them can begin another one.
 - **People.** Nobody who wrote, checked or merged something is named, in the proposal or in what the agent gets. The names in the commits are kept only
   while a repository is read, to take them out of the texts.
 - **Repositories that you may not open.** Items in which such a repository has a part are not in your answer, and it says how many repositories are hidden.
+  You neither correct them nor take them over.
+
+### Correct it and take it over
+
+**Correct it** before or after it is taken over, up to 200 items at once: another title, two items that are one, one that is two, another phase or
+feature, items that should be nowhere (they can be put back), phases with another name, two phases that are one, and new phases. When somebody else changed one of
+them meanwhile, you are told who it was about, and nothing is overwritten. What is a work item already is changed there.
+
+**Take it over** makes phases and work items of all of it with one press, in one step: it happens whole or not at all, and a second press makes nothing twice.
+
+- The items are Done, with the days of their first and last commit as start and due date, links to their pull requests, commits and tickets, and their feature
+  in the [Context](#context). Where the code of a [requirement](features.md) is named, the item has the requirement whose files it changed.
+- They and their phases have the mark **From the past** everywhere: in lists, on the item, in the CSV export (its last column) and in the API (`fromPast`).
+  Lists take the filter `fromPast`: `without` them, `only` them, or `with` them, which is what a list without this filter gives. Their phases stand before the planned ones and are never the phase of now. When a planned phase has the same name, the one
+  from the past gets its year: "Foundation (2023)".
+- **Nobody hears of it.** There is one entry in the activity for all of them, no notification, no automation, no message to a tracker and no comment in a pull request.
+  A tracker pairs none of them with a ticket.
+- **Work on it again** and it is work of today: an item that is opened again loses the mark.
+- **Agents know them.** Asked whether something was tried before, an agent finds the item with its day and its pull request; the brief of new work on the
+  same feature names what was done there before, what comes nearest first.
+
+**Take it back** deletes these phases and items again, and the proposal stays with its corrections. What somebody changed since, wrote on or linked something to stays, and the
+answer says how many; an admin can take those away too. What somebody works on again always stays. Deleting the proposal needs taking it back first.
+
+**What is left to build.** The criteria of the project's features without code behind them are listed by requirement, and one press makes a work item of each
+requirement, in Backlog and without the mark. One that has such an item already gets no second one.
 
 ## Run in cloud
 

@@ -443,6 +443,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   whatChanged: 'specs',
   // RUL-9: all old specs of a folder or a source, compared with today's documents.
   oldSpecs: 'specs',
+  pastWork: 'specs',
   // OLD-1: an old system in seven steps, from its code to rules that experts trust.
   oldSystem: 'specs',
   // OLD-2: what each piece of code is about, business or technical.

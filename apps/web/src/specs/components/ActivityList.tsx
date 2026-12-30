@@ -11,6 +11,7 @@ import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEn
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { apart, shortName } from '../../shell/display'
@@ -746,6 +747,13 @@ const TAKEN_KEYS: Partial<Record<string, string>> = {
   'specs.spec.created': 'specs.project.activity.specTaken',
 }
 
+/** PAS-2: what a person did with the work that is already done. */
+const PAST_WORK_KEYS: Readonly<Record<string, string>> = {
+  corrected: 'specs.project.activity.pastWorkCorrected',
+  taken_over: 'specs.project.activity.pastWorkTakenOver',
+  taken_back: 'specs.project.activity.pastWorkTakenBack',
+}
+
 /** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cutName` gives them). */
 export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cutName: (name: string) => string = shortName): ActivityWords {
   const cut = (name: string) => apart(cutName(name))
@@ -825,6 +833,11 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   // BIG-2: a page that arrived with the agent's text
   const taken = entry.data.by_agent === true ? TAKEN_KEYS[entry.verb] : undefined
   if (taken) return { key: taken, values }
+  // PAS-2: what a person did with the work that is already done, and how much of it
+  if (entry.verb === 'specs.past_work.changed') {
+    const said = typeof entry.data.change === 'string' && Object.hasOwn(PAST_WORK_KEYS, entry.data.change) ? PAST_WORK_KEYS[entry.data.change] : undefined
+    return said ? { key: said, values: { ...values, items: formatNumber(Number(entry.data.items) || 0) } } : { key, values }
+  }
   if (entry.verb === 'specs.systems.changed' && entry.data.on === true) return { key: 'specs.project.activity.systemOn', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }

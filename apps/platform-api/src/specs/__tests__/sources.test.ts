@@ -901,6 +901,12 @@ describe('the specs module sources', () => {
         'specs.pastWork.leftOut specs.document.read spec_project',
         'specs.pastWork.start specs.document.edit spec_project',
         'specs.pastWork.stop specs.document.edit spec_project',
+        // PAS-2 (#2269): items are written, so whoever may write work items corrects them and takes them over
+        'specs.pastWork.correct specs.workItem.write spec_project',
+        'specs.pastWork.takeOver specs.workItem.write spec_project',
+        'specs.pastWork.takeBack specs.workItem.write spec_project',
+        'specs.pastWork.leftToBuild specs.document.read spec_project',
+        'specs.pastWork.makeItems specs.workItem.write spec_project',
         'specs.pastWork.delete specs.document.edit spec_project',
         // OLD-2 (#1947): the code of a project sorted into business and technical
         'specs.codeSorts.list specs.document.read spec_project',

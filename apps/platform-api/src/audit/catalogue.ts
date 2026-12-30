@@ -2018,7 +2018,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'past_work',
     details: z.strictObject({ project_id: Uuid, change: z.enum(PAST_WORK_CHANGES), repositories: Count.optional(), phases: Count.optional(), items: Count.optional(), reason: z.enum(PAST_WORK_PAUSES).optional() }),
     description:
-      'The history of the code of a project is read into phases and finished items, a proposal (PAS-1): somebody started the reading, stopped it, went on with it or deleted what it found, by the person of the entry; or it paused, went on or was done, by the service. `repositories`: those whose history is read; `phases`: how many there are when it is done; `reason`: why it paused. The entry holds no title and nothing of the history.',
+      'The history of the code of a project is read into phases and finished items, a proposal (PAS-1): somebody started the reading, stopped it, went on with it or deleted what it found, by the person of the entry; or it paused, went on or was done, by the service. PAS-2: somebody corrected it (`corrected`), made phases and work items of it that are done already (`taken_over`) or took those away again (`taken_back`); the items have no entry of their own. `repositories`: those whose history is read; `phases`, `items`: how many there are when it is done, or were changed, made or taken away; `reason`: why it paused. The entry holds no title and nothing of the history.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'started', repositories: 3 },
   },
   'specs.old_system.changed': {

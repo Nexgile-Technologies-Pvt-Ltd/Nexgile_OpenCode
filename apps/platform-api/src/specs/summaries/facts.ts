@@ -162,7 +162,7 @@ export async function summaryFacts(tx: OrgTx, reader: SourcesReader, about: OneP
     language: existing ? (summaryLanguage(readSummary(existing.markdown).parts.map((p) => p.heading)) ?? standard.language) : standard.language,
     pages,
     morePages: order.length - wanted.length,
-    phases: (await projectPhases(tx, projectId)).map((p) => ({ ref: `phase:${p.id}`, name: p.name, start: p.startDate, target: p.targetDate })),
+    phases: (await projectPhases(tx, projectId)).filter((p) => !p.fromPast).map((p) => ({ ref: `phase:${p.id}`, name: p.name, start: p.startDate, target: p.targetDate })),
     releases: releases.map(({ id, ...r }) => ({ ref: `release:${id}`, ...r })),
     decisions: points.map(({ number, ...p }) => ({ ref: openPointKey(number), ...p })),
     themes: await loudestThemes(tx, reader, now),

@@ -1275,7 +1275,7 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 - **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
   `packages/spec-model/src/__tests__/{old-specs,old-spec-kinds,old-spec-rules}.test.ts`.
 
-**The work that is already done (PAS-1, `src/specs/past-work/`, migration `0585_past_work.sql`).**
+**The work that is already done (PAS-1 and PAS-2, `src/specs/past-work/`, migrations `0585_past_work.sql`, `0598_past_work_taken_over.sql`, `0599_past_work_taken_over_indexes.sql`).**
 What people read about it: [docs/specs/work-items.md](../../docs/specs/work-items.md#the-work-that-is-already-done). All paths are under
 `/spec-projects/:projectId/past-work`.
 
@@ -1285,6 +1285,10 @@ What people read about it: [docs/specs/work-items.md](../../docs/specs/work-item
 | `GET …/items`, `…/items/:itemId`, `…/left-out` | `specs.pastWork.items`, `.item`, `.leftOut` | `specs.document.read` |
 | `POST …/start`, `/stop` | `specs.pastWork.start`, `.stop` | `specs.document.edit` |
 | `DELETE …` | `specs.pastWork.delete` | `specs.document.edit` |
+| `POST …/corrections` | `specs.pastWork.correct` | `specs.workItem.write` |
+| `POST …/take-over`, `/take-back` | `specs.pastWork.takeOver`, `.takeBack` | `specs.workItem.write`; `changedToo` also `specs.workItem.delete` |
+| `GET …/left-to-build` | `specs.pastWork.leftToBuild` | `specs.document.read` |
+| `POST …/left-to-build` | `specs.pastWork.makeItems` | `specs.workItem.write` |
 
 - **The repositories** (`collect.ts`, job `specs.past_work.collect`, one repository): `codeHistory:merged` of the project's agent machine, part
   by part ([docs/cloud/code-history.md](../../docs/cloud/code-history.md#what-was-merged)), then the host's list of merged pull requests (`requests.ts`). Every part is
@@ -1295,6 +1299,14 @@ What people read about it: [docs/specs/work-items.md](../../docs/specs/work-item
   up to 120 pieces were, `gather` puts a long list together, `phases` names the times. It looks when a repository was read, when a job ended
   (`past_work.job_finished`), and every 15 minutes while it waits for the day's limit. What no agent says anything about in three tries keeps its own title.
 - **Who sees what** (`reads.ts`): an item with a source in a repository that the person may not open is in no answer and in no number.
+- **Corrections** (`correct.ts`): one transaction each, with the `version` of every item and phase that the person saw (409 `changed` with the names). A later reading
+  changes nothing that a person corrected, took out or took over (`store.ts`: `dropEmptyItems`, `renameFeatures`, `itemsOfTickets`).
+- **Taken over and back** (`taking-over.ts`): one transaction with a few statements for each thousand items, under the project's lock. It writes one entry about all of them and none of
+  single items, which notifications, automations, webhooks and trackers follow; the search index follows the one entry (`search/index.ts`). `CHANGED` says what counts as
+  touched by somebody. Whoever adds something that hangs on a work item adds it there.
+- **What is left to build** (`left-to-build.ts`, `requirements.ts`): criteria without code, from the evidence of the rules.
+- **For agents** (`agent.ts`): the section "Earlier work on this feature" of a brief, and `doneBefore` in `search_specs`.
+- **To try it out**: `scripts/seed-past-work.ts` writes the past of a made-up shop into a project of a database on this machine.
 - **Events** `specs.past_work.changed`: counts and codes. Switch `specs.full_depth`. Tests: `past-work/__tests__/`, `packages/spec-model/src/__tests__/past-work.test.ts`.
 
 **The code of an old system, sorted into business and technical (OLD-2, `src/specs/code-sorts/`, migration `0432_code_sorts.sql`).**

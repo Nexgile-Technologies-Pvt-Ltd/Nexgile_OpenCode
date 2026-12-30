@@ -26,6 +26,9 @@ export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
   // work items
   not_canceled: 'specs.refusals.notCanceled',
   phase_gone: 'specs.refusals.phaseGone',
+  // the work that is already done
+  one_left: 'specs.pastWork.refused.oneLeft',
+  reading_state: 'specs.pastWork.refused.readingState',
   // where the code and the documents differ, open points
   at_work: 'specs.refusals.agentAtWork',
   nothing_rests: 'specs.refusals.nothingRests',
@@ -75,6 +78,7 @@ export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   members_per_project: 'specs.refusals.limits.members',
   needs_per_requirement: 'specs.refusals.limits.needsOfRequirement',
   own_cases_per_list: 'specs.refusals.limits.ownCases',
+  past_work_phases: 'specs.refusals.limits.pastPhases',
   phases_per_project: 'specs.refusals.limits.phases',
   project_documents_per_project: 'specs.refusals.limits.projectDocuments',
   projects_per_org: 'specs.refusals.limits.projects',

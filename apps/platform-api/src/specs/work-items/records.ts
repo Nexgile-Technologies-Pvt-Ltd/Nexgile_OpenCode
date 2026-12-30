@@ -146,6 +146,8 @@ export interface WorkItemRow {
   model?: 'strong' | 'quick' | null
   /** The criteria with other words than when the work on it began. */
   reworded?: string[] | null
+  /** PAS-2: taken over from the history of the code. */
+  fromPast?: boolean
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -173,7 +175,7 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.order_key as "orderKey", w.detached_at as "detachedAt", w.pending_link as "pendingLink",
   (select json_build_object('trackerId', tl.tracker_id, 'kind', tp.kind, 'key', tl.key, 'address', tp.address, 'state', tl.state, 'owners', ts.owners, 'sending', ts.sending = 'on', 'problems', tl.problems, 'sendProblems', tl.send_problems)
    from ${pairsNow(tx)} where tl.org_id = w.org_id and tl.item_id = w.id) as ticket,
-  w.model_word as model, case when w.status <> 'canceled' then array(${rewordedIds(tx)}) end as reworded, w.created_by as "createdBy",
+  w.model_word as model, case when w.status <> 'canceled' then array(${rewordedIds(tx)}) end as reworded, w.from_past as "fromPast", w.created_by as "createdBy",
   w.created_at as "createdAt", w.updated_at as "updatedAt", w.version`
 
 const ITEM_FROM = (tx: OrgTx) => tx.fragment`
@@ -267,6 +269,7 @@ export function itemJson(r: WorkItemRow): WorkItem {
     ...(ticket ? { ticket } : {}),
     ...(r.model ? { model: r.model } : {}),
     ...(r.reworded?.length ? { rewordedCriteria: r.reworded } : {}),
+    ...(r.fromPast ? { fromPast: true as const } : {}),
     createdBy: r.createdBy,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),

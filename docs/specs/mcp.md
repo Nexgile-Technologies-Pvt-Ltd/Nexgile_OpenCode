@@ -174,7 +174,8 @@ still waits for) and `doneBefore` (those it waited for that are finished) when i
 many open items these are and whose, and says the dates too ("starts 2027-01-20, due 2027-02-10"), as the brief of `get_work_item` does ("Start: … · Due: …"), so that an
 agent that reads only the text does not say that an item has no due date. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
 `name`, `startDate`, `targetDate` and `current` (today's date in UTC is inside its dates), in the roadmap's order, for
-the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
+the planning skills ([skills.md](skills.md#phase-planning)). An item or a phase with `fromPast` holds
+[work from before the project was planned here](work-items.md#the-work-that-is-already-done): it is never `current`, and nothing new is planned in it. Errors: `not_found` and `ambiguous_item` for the project,
 `invalid_input`.
 
 With `release`, the name of a frozen [release or baseline](releases.md), `items` is empty and `release` holds what the
@@ -191,7 +192,7 @@ Read (KB-4, `specs:read`). The work items of one `project` that moved to Done be
 each with when it was done and its linked pull requests: what the built-in skill **Release notes** writes from. `from`
 and `to` are a day such as `2026-12-01` (UTC) or a time with its offset such as `2026-12-01T09:30:00Z`; a `to` that is
 a day takes the whole day, and no `to` is now. An item counts when it last moved to Done inside the range and is
-still Done; one reopened since, or done again later, is not in it. `spec` (slug or id) keeps one spec's items;
+still Done; one reopened since, or done again later, is not in it, and neither is work [from before the project was planned here](work-items.md#the-work-that-is-already-done). `spec` (slug or id) keeps one spec's items;
 `limit` (1 to 100, default 50) and `cursor` page. The answer has the `project`, the range (`from`, `to`) and `items`,
 each with `key`, `title`, `type`, `statusName`, `doneAt`, `assignee`, `spec`, `url` and `pullRequests` (`repository`,
 `number`, `url`, `title`, `state` and `mergedAt` as SPC-12 last read them; unlinked ones are left out), and
@@ -377,7 +378,9 @@ address in the web app). The text lists each result on a line with the id of its
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
 sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
 has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. One that is out of a rule the code does not follow today has `codeToday`:
-the `place`, and what is `known` of it ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)). With `project` and `place` (one of its
+the `place`, and what is `known` of it ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)). A work item from
+[before the project was planned here](work-items.md#the-work-that-is-already-done) has `doneBefore`: the day it was finished (`on`) and up to three `pullRequests`, so that "was this tried
+before?" is answered from the result. With `project` and `place` (one of its
 [places](places.md), RPL-7) a result in a feature document has `place`: the feature's `state` there and `since`. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
@@ -2975,6 +2978,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
+  which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
+  it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
   `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.

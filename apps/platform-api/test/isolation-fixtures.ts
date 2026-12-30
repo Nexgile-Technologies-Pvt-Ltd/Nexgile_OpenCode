@@ -2029,14 +2029,14 @@ function codeSortFixture(make: (p: { projectId: string; sortId: string; pieceId:
 }
 
 /** PAS-1: the past of A's project, read: a phase with one finished item, and one piece of work that is not told. */
-function pastWorkFixture(make: (p: { projectId: string; itemId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'paused' | 'collecting' = 'paused'): IsolationFixture {
+function pastWorkFixture(make: (p: { projectId: string; itemId: string; ruleId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'paused' | 'collecting' = 'paused'): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aSpecProject(ctx, { repository: true })
       const owner = ctx.members.A.owner.userId
       const at = new Date(ctx.world.clock.now)
       const past = { id: Bun.randomUUIDv7(), projectId: p.projectId }
-      const [itemId, phaseId, sourceId, secondId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [itemId, phaseId, sourceId, secondId, featureId, ruleId, coveredId] = Array.from({ length: 7 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string, string, string]
       await ctx.world.t.db.withOrg(
         ctx.orgA.id,
         async (tx) => {
@@ -2052,12 +2052,19 @@ function pastWorkFixture(make: (p: { projectId: string; itemId: string }, ctx: T
           await writePastWorkJoined(tx, [{ id: sourceId, title: 'A secret basket', note: '', tickets: [], requestNumber: null, bundle: sourceId, leftOut: null, itemId }])
           await insertPastWorkPhases(tx, past, [{ id: phaseId, name: 'A secret foundation', from: at, to: at }], at)
           await putPastWorkIntoPhases(tx, [{ itemId, phaseId }])
+          // PAS-2: a feature whose second criterion has no code behind it
+          const place = { org_id: ctx.orgA.id, project_id: p.projectId, document_id: featureId }
+          const rule = { ...place, text_key: 'a'.repeat(64), section: 'requirements' }
+          await tx.named('test.past_feature')`insert into spec_documents (id, org_id, project_id, kind, name, title, created_by) values (${featureId}, ${place.org_id}, ${place.project_id}, 'feature', 'secret-baskets', 'Secret baskets', ${owner})`
+          for (const [n, id] of [ruleId, coveredId].entries())
+            await tx.named('test.past_rule')`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position, kind) values (${id}, ${place.org_id}, ${place.project_id}, ${featureId}, ${`REQ-SEC-00${n + 1}`}, ${`A secret rule ${n + 1}`}, ${rule.text_key}, ${rule.section}, ${n}, 'requirement')`
+          await tx.named('test.past_rule_code')`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (${Bun.randomUUIDv7()}, ${place.org_id}, ${place.project_id}, ${featureId}, 'REQ-SEC-002', 'A secret rule 2', 'code', ${rule.text_key}, 'agent', ${at}, ${at})`
           if (state === 'paused') await writePastWork(tx, { ...(await readPastWork(tx, past.id))!, state, pause: 'budget' }, at)
         },
         { userId: owner },
       )
-      const input = make({ projectId: p.projectId, itemId }, ctx)
-      return { input, ids: [...p.ids, past.id, itemId, phaseId, 'Keep a secret basket', 'Secret baskets', 'A secret foundation', 'A secret typo', 'a5ec2e7'], mixed: underB(ctx, input) }
+      const input = make({ projectId: p.projectId, itemId, ruleId }, ctx)
+      return { input, ids: [...p.ids, past.id, itemId, phaseId, featureId, ruleId, 'Keep a secret basket', 'Secret baskets', 'A secret foundation', 'A secret typo', 'A secret rule', 'a5ec2e7'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -6021,6 +6028,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.pastWork.leftOut': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.pastWork.start': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { budgetUsd: 9 } })),
   'specs.pastWork.stop': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), 'collecting'),
+  'specs.pastWork.correct': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { change: 'rename', item: { id: p.itemId, version: 1 }, title: 'Renamed' } })),
+  'specs.pastWork.takeOver': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
+  'specs.pastWork.takeBack': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
+  'specs.pastWork.leftToBuild': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.pastWork.makeItems': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { requirements: [p.ruleId] } })),
   'specs.pastWork.delete': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.forks.get': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.forks.set': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { baseId: p.baseId, forks: [{ repositoryId: p.forkId, name: 'Renamed' }] } })),

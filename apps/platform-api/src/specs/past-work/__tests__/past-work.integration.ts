@@ -473,7 +473,7 @@ describe('three kinds of history', () => {
     const search = await feature(s, 'Search')
     says = (x) => `${x.key} | ${x.title.startsWith('Search') ? /^(F\d+) \|/m.exec(between(requests.at(-1)!.prompt, 'features').join('\n'))![1] : x.title.includes('empty') ? '?' : partOf(x)} | Offer ${x.title}`
     const now = await whole(s)
-    expect((await items(s, `feature=${search}`)).map((i) => [i.title, i.feature])).toEqual([['Offer Search by colour', { id: search, name: 'Search' }]])
+    expect((await items(s, `feature=${search}`)).map((i) => [i.title, i.feature])).toEqual([['Offer Search by colour', { id: search, name: 'Search', slug: 'search' }]])
     expect((await items(s, 'feature=none')).map((i) => i.feature)).toEqual([null])
     expect(now.items.withoutFeature).toBe(1)
     expect((await items(s, 'certainty=pull_request')).length).toBe(1)
@@ -484,7 +484,7 @@ describe('three kinds of history', () => {
     for (const cursor of ['x', Buffer.from('[1,2]').toString('base64url'), Buffer.from('["2026-13-45T00:00:00Z","a"]').toString('base64url')]) expect(answered(await app.call(P.viewer, 'GET', `${s.url}/items?cursor=${cursor}`)).slice(0, 2)).toEqual([400, 'validation_failed'])
     // a feature that somebody deletes stays as a name only
     await w.t.admin`update spec_documents set deleted_at = now() where id = ${search}`
-    expect(titled(await items(s), 'Search').feature).toEqual({ id: null, name: 'Search' })
+    expect(titled(await items(s), 'Search').feature).toEqual({ id: null, name: 'Search', slug: null })
   })
 
   test('the real client of GitHub: what its page merged is found with title and address', async () => {
@@ -786,6 +786,43 @@ describe('again', () => {
     expect(await changes(s)).toEqual(['started', 'done', 'started', 'done', 'started', 'done'])
   })
 
+  test('what people corrected, took out and took over stays as they want it, and what is new comes beside it', async () => {
+    const repo = built(SHOP, (r) => {
+      r.commit('Basket (SHP-9)', { 'basket/a.ts': '1' })
+      r.commit('Orders by phone (SHP-10)', { 'orders/a.ts': '1' })
+      r.commit('Prices with tax (SHP-11)', { 'price/a.ts': '1' })
+      r.commit('Search by colour (SHP-12)', { 'search/a.ts': '1' })
+    })
+    const s = await scene(SHOP)
+    await whole(s)
+    const post = async (path: string, body: object = {}) => {
+      const res = await app.call(P.editor, 'POST', `${s.url}${path}`, body)
+      expect([res.status, res.status === 200 ? null : res.body]).toEqual([200, null])
+      return res.body
+    }
+    const seen = ({ id, version }: PastWorkItem) => ({ id, version })
+    let all = await items(s)
+    await post('/corrections', { change: 'rename', item: seen(titled(all, 'Basket')), title: 'A basket for a month' })
+    await post('/corrections', { change: 'feature', items: [seen(titled(all, 'Orders'))], feature: { name: 'Telephone' } })
+    await post('/corrections', { change: 'take_out', items: [seen(titled(all, 'Prices'))] })
+    expect(await post('/take-over')).toMatchObject({ items: 3 })
+    const before = await items(s)
+    repo.commit('Basket on the phone (SHP-9)', { 'basket/b.ts': '1' })
+    repo.commit('Orders by mail (SHP-10)', { 'orders/b.ts': '1' })
+    repo.commit('Prices with rebate (SHP-11)', { 'price/b.ts': '1' })
+    const now = await whole(s)
+    all = await items(s)
+    // the three of before are as they were, and each new piece of work is an item of its own, though it names the same ticket
+    expect(all.filter((i) => i.workItem !== null)).toEqual(before)
+    expect(all.filter((i) => i.workItem === null).map((i) => [i.title, i.sourcesTotal]).sort()).toEqual([['Offer Basket on the phone (SHP-9)', 1], ['Offer Orders by mail (SHP-10)', 1], ['Offer Prices with rebate (SHP-11)', 1]])
+    expect(now.items).toMatchObject({ all: 6, takenOver: 3, takenOut: 1 })
+    expect(now.works).toMatchObject({ all: 7, told: 6, takenOut: 1, waiting: 0, leftOut: 0 })
+    expect(await post('/take-over')).toMatchObject({ items: 3 })
+    expect((await items(s)).filter((i) => before.some((b) => b.id === i.id))).toEqual(before)
+    const kept = ((await w.t.admin`select count(*)::int as n from work_items where project_id = ${s.projectId} and from_past`) as [{ n: number }])[0].n
+    expect(kept).toBe(6)
+  })
+
   test('new work for a ticket of an item belongs to that item', async () => {
     const repo = built(SHOP, (r) => r.commit('SHP-3 Basket on the server', { 'basket/a.ts': '1' }))
     const s = await scene(SHOP)
@@ -918,7 +955,7 @@ describe('more than code', () => {
     }
     const now = await whole(s)
     await wholeAccount(s, now)
-    expect(new Set((await items(s)).map((i) => JSON.stringify(i.feature)))).toEqual(new Set([JSON.stringify({ id: basket, name: 'Basket' })]))
+    expect(new Set((await items(s)).map((i) => JSON.stringify(i.feature)))).toEqual(new Set([JSON.stringify({ id: basket, name: 'Basket', slug: 'basket' })]))
   })
 })
 
@@ -943,7 +980,7 @@ describe('money, limits and faults of the agents', () => {
     expect(paused.reading!.spentUsd).toBeLessThanOrEqual(0.7)
     expect(paused.works.waiting).toBeGreaterThan(0)
     expect(paused.reading!.estimate!.highUsd).toBeGreaterThan(paused.reading!.estimate!.lowUsd)
-    expect(paused.allowed).toEqual(['start', 'stop', 'delete'])
+    expect(paused.allowed).toEqual(['start', 'stop', 'delete', 'correct', 'takeOver'])
     expect(answered(await start(s, { budgetUsd: 0.5 }))).toEqual([400, 'validation_failed', null])
     const now = await whole(s, { budgetUsd: 5 })
     await wholeAccount(s, now)
@@ -1024,7 +1061,7 @@ describe('money, limits and faults of the agents', () => {
     const stopped = await get(s, P.editor)
     expect(stopped.reading!.state).toBe('stopped')
     expect(stopped.works.told).toBe(calls * 120)
-    expect(stopped.allowed).toEqual(['start', 'delete'])
+    expect(stopped.allowed).toEqual(['start', 'delete', 'correct', 'takeOver'])
     expect(answered(await app.call(P.editor, 'POST', `${s.url}/stop`))).toEqual([409, 'conflict', 'reading_state'])
     await wholeAccount(s, await whole(s))
   })

@@ -513,7 +513,7 @@ async function copyPhases(c: Copying): Promise<void> {
     const at = new Date(c.env.specs.now())
     const phases = await tx.named('specs.project_copy.phases')<{ name: string; position: number; startDate: string | null; targetDate: string | null }>`
       select name, position, start_date::text as "startDate", target_date::text as "targetDate"
-      from spec_project_phases where org_id = ${tx.orgId} and project_id = ${c.sourceId} order by position, created_at, id`
+      from spec_project_phases where org_id = ${tx.orgId} and project_id = ${c.sourceId} and not from_past order by position, created_at, id`
     for (const phase of shiftedPhaseDates(phases, dateOf(at.getTime()))) {
       await tx.named('specs.project_copy.phase_insert')`
         insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date, created_by, created_at, updated_at)

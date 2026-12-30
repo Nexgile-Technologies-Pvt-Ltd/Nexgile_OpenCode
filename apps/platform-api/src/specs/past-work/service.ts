@@ -6,16 +6,18 @@
  *   nothing that was read is read twice, and what people do with the items stays. A repository that was connected since, or could not
  *   be read, is tried again each time.
  * - What it may cost is said once, for all that agents do; going on needs more than what was spent.
- * - Whoever changes a reading holds its row. The reading is a proposal: it makes no work item.
+ * - Whoever changes a reading holds its row. The reading is a proposal: it makes no work item. People correct it (correct.ts) and take it over
+ *   (taking-over.ts); while something of it is a work item it is not deleted, because it is the way back.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PAST_WORK_LIMITS, type PastWork, type PastWorkRefusal, type StartPastWorkBody } from '@nexgile/platform-client'
+import { PAST_WORK_LIMITS, type PastWork, type StartPastWorkBody } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { tokenPrice } from '../agent-jobs/token-price.ts'
 import type { PersonScope } from '../agent-jobs/person-scope.ts'
 import { peopleOf } from '../parity/reads.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { isEarlier, queueCollect } from './collect.ts'
+import { isWorking, refused } from './correct.ts'
 import { CAREFUL_JOBS, estimateOf } from './estimate.ts'
 import { said } from './events.ts'
 import { isCollected } from './joining.ts'
@@ -38,20 +40,25 @@ import {
   type RepositoryRow,
   type Visible,
 } from './store.ts'
+import { changedSince } from './taking-over.ts'
 import { queueWork, stateNow } from './work.ts'
 
 const L = PAST_WORK_LIMITS
-const refused = (reason: PastWorkRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
 export interface PastWorkViewer {
   enabled: boolean
   mayRun: boolean
+  /** They may make work items: correct the proposal, take it over, and take that back. */
+  mayTakeOver: boolean
+  /** They may delete work items, also ones that somebody changed. */
+  mayDelete: boolean
+  /** Names of people who may take it over, for one who may not. */
+  approvers: string[]
   /** BRN-4: null when they may read every repository. */
   scope: PersonScope | null
 }
 
-const isWorking = (p: Pick<PastWorkRow, 'state'>) => p.state === 'collecting' || p.state === 'reading' || p.state === 'phases'
 /** Up to the next cent. */
 const cents = (usd: number) => Math.ceil(usd * 100 - 1e-6) / 100
 
@@ -116,6 +123,9 @@ export async function stopReading(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
 export async function deleteReading(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string): Promise<void> {
   const past = await readingOf(tx, projectId)
   if (isWorking(past) || (await runningJobs(tx, past.id)).length > 0) throw refused('reading_state', 'Stop the reading first, and let the agents at work end.', { state: past.state })
+  const [taken] = await tx.named('specs.past_work.any_taken')<{ any: boolean }>`
+    select exists (select 1 from past_work_items i where i.org_id = ${tx.orgId} and i.past_work_id = ${past.id} and i.work_item_id is not null) as any`
+  if (taken!.any) throw refused('taken_over', 'Take the work items back first.')
   await deletePastWork(tx, past.id)
   await said(tx, ctx, actor, past, 'deleted')
 }
@@ -135,19 +145,20 @@ export async function readingFor(tx: OrgTx, projectId: string, scope: PersonScop
   return { past, repositories, visible: visibleOf(repositories, scope) }
 }
 
-const NOTHING: Pick<PastWork, 'repositories' | 'hiddenRepositories' | 'works' | 'leftOut' | 'items' | 'phases'> = {
+const NOTHING: Pick<PastWork, 'repositories' | 'hiddenRepositories' | 'works' | 'leftOut' | 'items' | 'phases' | 'changedSince'> = {
   repositories: [],
   hiddenRepositories: 0,
-  works: { all: 0, told: 0, leftOut: 0, waiting: 0 },
+  works: { all: 0, told: 0, leftOut: 0, waiting: 0, takenOut: 0 },
   leftOut: [],
-  items: { all: 0, pull_request: 0, commits: 0, ticket: 0, withoutFeature: 0 },
+  items: { all: 0, pull_request: 0, commits: 0, ticket: 0, withoutFeature: 0, withoutPhase: 0, takenOver: 0, takenOut: 0 },
   phases: [],
+  changedSince: 0,
 }
 
 export async function pastWorkJson(tx: OrgTx, projectId: string, viewer: PastWorkViewer): Promise<PastWork> {
   const found = await readingFor(tx, projectId, viewer.scope)
-  const { enabled, mayRun } = viewer
-  if (!found) return { reading: null, ...NOTHING, enabled, allowed: enabled && mayRun ? ['start'] : [] }
+  const { enabled, mayRun, mayTakeOver, approvers } = viewer
+  if (!found) return { reading: null, ...NOTHING, approvers, enabled, allowed: enabled && mayRun ? ['start'] : [] }
   const { past, repositories, visible } = found
   const numbers = await numbersOf(tx, past.id, visible)
   const person = (await peopleOf(tx, [past.startedBy]))(past.startedBy)
@@ -178,14 +189,18 @@ export async function pastWorkJson(tx: OrgTx, projectId: string, viewer: PastWor
     leftOut: numbers.leftOut,
     items: numbers.items,
     phases: numbers.phases,
+    changedSince: numbers.items.takenOver === 0 ? 0 : await changedSince(tx, past.id, visible),
+    approvers,
     enabled,
-    allowed: !mayRun
-      ? []
-      : [
-          ...(enabled && !isWorking(past) ? (['start'] as const) : []),
-          // what is on its way can be ended while the switch is off
-          ...(isWorking(past) || past.state === 'paused' ? (['stop'] as const) : []),
-          ...(isRunning ? [] : (['delete'] as const)),
-        ],
+    allowed: [
+      ...(mayRun && enabled && !isWorking(past) ? (['start'] as const) : []),
+      // what is on its way can be ended while the switch is off, and what was taken over can go back
+      ...(mayRun && (isWorking(past) || past.state === 'paused') ? (['stop'] as const) : []),
+      ...(mayRun && !isRunning && numbers.items.takenOver === 0 ? (['delete'] as const) : []),
+      ...(mayTakeOver && enabled && !isWorking(past) && numbers.items.all + numbers.items.takenOut > 0 ? (['correct'] as const) : []),
+      ...(mayTakeOver && enabled && !isWorking(past) && numbers.items.all > numbers.items.takenOver ? (['takeOver'] as const) : []),
+      ...(mayTakeOver && numbers.items.takenOver > 0 ? (['takeBack'] as const) : []),
+      ...(mayTakeOver && viewer.mayDelete && numbers.items.takenOver > 0 ? (['takeBackChanged'] as const) : []),
+    ],
   }
 }
