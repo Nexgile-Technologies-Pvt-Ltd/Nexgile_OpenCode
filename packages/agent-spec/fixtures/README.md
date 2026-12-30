@@ -33,6 +33,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/knowledge` | Knowledge bases of the area: a search that decides by their approved rules, and one that explains with the rights of a person |
 | `v1/closed-tickets` | [A step that puts a document into a knowledge base](../../../docs/agents/knowledge-bases.md#a-step-that-keeps-a-document): the solution of a closed ticket is found by the next one, without the address of the customer, and old ones are taken out. No agent and no model |
 | `v1/waiting-orders` | Questions over the facts of a knowledge base: which orders wait because of a part, over two documents |
+| `v1/turnover` | An agent that puts [charts, tables and texts beside the chat](../../../docs/agents/sheets.md), and changes them when somebody asks for it |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
 
 `test-reports` holds reports about a release (EVL-3), for pages and tests that need one. `*.json` is the file `.release/test-report.json` of a

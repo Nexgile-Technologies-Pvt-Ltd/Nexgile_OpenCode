@@ -147,7 +147,7 @@ const dayOf = (cell: string): Date => utc(Number(cell.slice(0, 4)), Number(cell.
  * A spreadsheet would run it: also with the full-width signs, and after spaces. A number such as -12.5 is none. The same as `spreadsheetText` of
  * `@nexgile/shared/audit/csv`, which the Console may not have; a test holds the two against each other.
  */
-const isFormula = (text: string): boolean => /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(text) && !/^[+-]?(?:\d[\d.,]*|\.\d+)(?:e[+-]?\d+)?\s*%?$/i.test(text)
+export const isFormula = (text: string): boolean => /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(text) && !/^[+-]?(?:\d[\d.,]*|\.\d+)(?:e[+-]?\d+)?\s*%?$/i.test(text)
 
 /**
  * What stands between two cells of a file, and in its numbers: a comma and a point, a semicolon and a comma, or a semicolon and a point (Switzerland).

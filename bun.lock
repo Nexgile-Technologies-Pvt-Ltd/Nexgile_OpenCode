@@ -445,6 +445,10 @@
         "@nexgile/agent-spec": "workspace:*",
         "lucide-react": "^0.561.0",
         "react": "^18.3.1",
+        "react-dom": "^18.3.1",
+      },
+      "devDependencies": {
+        "@nexgile/ui": "workspace:*",
       },
     },
     "packages/agent-resources": {
@@ -467,11 +471,13 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/diagram-source": "workspace:*",
         "@nexgile/document-systems": "workspace:*",
         "@nexgile/file-readers": "workspace:*",
         "@nexgile/redaction": "workspace:*",
         "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
+        "beautiful-mermaid": "^1.1.3",
         "fflate": "0.8.2",
         "htmlparser2": "12.0.0",
         "jose": "^6.3.1",
@@ -624,6 +630,10 @@
         "@nexgile/redaction": "workspace:*",
         "postgres": "4.4.0",
       },
+    },
+    "packages/diagram-source": {
+      "name": "@nexgile/diagram-source",
+      "version": "0.0.0",
     },
     "packages/document-systems": {
       "name": "@nexgile/document-systems",
@@ -788,6 +798,7 @@
         "@isaacs/ttlcache": "^2.1.4",
         "@leeoniya/ufuzzy": "^1.0.19",
         "@nexgile/core": "workspace:*",
+        "@nexgile/diagram-source": "workspace:*",
         "@nexgile/protocol": "workspace:*",
         "@nexgile/redaction": "workspace:*",
         "@nexgile/session-tools-core": "workspace:*",
@@ -1556,6 +1567,8 @@
     "@nexgile/core": ["@nexgile/core@workspace:packages/core"],
 
     "@nexgile/db": ["@nexgile/db@workspace:packages/db"],
+
+    "@nexgile/diagram-source": ["@nexgile/diagram-source@workspace:packages/diagram-source"],
 
     "@nexgile/document-systems": ["@nexgile/document-systems@workspace:packages/document-systems"],
 

@@ -18,6 +18,8 @@ export const CONSOLE_POLICY = [
   "img-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self'",
+  // a page that an agent has made beside a conversation: that answer has a policy of its own, with `sandbox` and without any address (docs/agents/sheets.md#pages)
+  "frame-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",

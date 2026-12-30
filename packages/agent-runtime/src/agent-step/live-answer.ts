@@ -11,8 +11,8 @@ import { type AnswerSource, signOf, type Sources } from './sources.ts'
 /** What the agent does beside writing, for the person who waits. `key`: of the call. The same thing again is told once. */
 export type LiveEvent =
   | { type: 'tool.began'; key: string; tool: UsedTool; title: string }
-  /** `id`: the number of the observation or of the attempt, with which the conversation lists it. Null: there is none. `ms`: without the time for which it waited for a person. `ofTables`: it has answered a question about tables. */
-  | { type: 'tool.ended'; key: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms: number; ofTables?: true }
+  /** `id`: the number of the observation or of the attempt, with which the conversation lists it. Null: there is none. `ms`: without the time for which it waited for a person. `ofTables`: it has answered a question about tables. `sheet`: what it has put beside the chat. */
+  | { type: 'tool.ended'; key: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms: number; ofTables?: true; sheet?: { sheet: number; version: number } }
   /** The call waits until a person has approved it, or no longer. */
   | { type: 'approval'; key: string; id: string; tool: UsedTool; title: string; state: 'open' | 'over' }
   /** The answer waits until a person has answered a question, or no longer. */

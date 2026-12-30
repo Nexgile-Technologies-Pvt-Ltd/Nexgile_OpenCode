@@ -138,6 +138,38 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
   }
 }
 
+/** A route whose answer is a file that the Runtime makes, and that can also say why it makes none. */
+type FileId = 'conversations.sheet_file'
+export type FetchFile = <Id extends FileId>(id: Id, input: CallInput<Id>) => Promise<Blob>
+
+/** The same rules once more. A page that only links to a file needs none of this: here the page says what is wrong. */
+export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000, ...options }: ClientOptions): FetchFile {
+  const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  return async (id, input) => {
+    const { params, query } = input as { params?: Record<string, unknown>; query?: Record<string, unknown> }
+    const lost = () => {
+      onAnswer({ reached: false, signedOut: false, build: null })
+      return new Unreachable(false)
+    }
+    const response = await send(new URL(addressOf(id, params, query), base).href, { method: 'GET', headers: forPerson(options.person?.()), credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }).catch(() => {
+      throw lost()
+    })
+    const build = response.headers.get('x-runtime-build')
+    // what something in between has sent is no file of the Runtime
+    if (response.ok && response.headers.get('content-disposition')?.startsWith('attachment')) {
+      const file = await response.blob().catch(() => {
+        throw lost()
+      })
+      onAnswer({ reached: true, signedOut: false, build })
+      return file
+    }
+    const error = errorIn(response.status, await response.json().catch(() => null))
+    if (response.ok || error === null || error.code === 'unavailable') throw lost()
+    onAnswer({ reached: true, signedOut: response.status === 401, build })
+    throw error
+  }
+}
+
 /**
  * Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7), or a document
  * system that it reads (KBS-8). Or its disk is full (`DISK_FULL`): then everything can be read, and each change is refused until somebody makes room.

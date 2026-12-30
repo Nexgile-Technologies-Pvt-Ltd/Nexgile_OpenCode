@@ -1,7 +1,7 @@
 /** Sequence and state diagrams as Mermaid allows them, read by `beautiful-mermaid`: nothing of them may be missing without a word. */
 import { describe, expect, test } from 'bun:test'
 import { renderMermaidSVG } from 'beautiful-mermaid'
-import { normalizeMermaidSource, unreadMermaidStatement } from '../mermaid-source'
+import { normalizeMermaidSource, unreadMermaidStatement } from '../index.ts'
 
 const wordsOf = (code: string) =>
   renderMermaidSVG(normalizeMermaidSource(code)).replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '\n').split('\n').map(text => text.replaceAll('&#39;', "'").trim()).filter(Boolean)

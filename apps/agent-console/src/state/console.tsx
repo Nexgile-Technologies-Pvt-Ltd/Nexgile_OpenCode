@@ -1,6 +1,6 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { createClient, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type OpenStream } from '../api/client.ts'
+import { createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream } from '../api/client.ts'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
 import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } from '../i18n/index.ts'
 import { Address, type AddressOptions, type Place } from './address.ts'
@@ -13,6 +13,8 @@ export interface Console {
   client: Client
   /** For what is shown while it happens, such as an answer that is being written. */
   openStream: OpenStream
+  /** For a file that the Runtime makes when somebody asks for it. */
+  fetchFile: FetchFile
   connection: Connection
   answers: Answers
   address: Address
@@ -48,7 +50,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
   const voice = new Voice()
   const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
-  return { client, openStream: createOpenStream(asks), connection, answers, address, memory, voice }
+  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, answers, address, memory, voice }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */

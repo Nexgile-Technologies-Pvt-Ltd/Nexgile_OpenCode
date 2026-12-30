@@ -142,6 +142,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.read':
     case 'file.rows':
     case 'file.shown':
+    // only that something stands beside the chat, and which kind
+    case 'sheet.made':
     case 'step.started':
     case 'step.retried':
     case 'steps.taken':

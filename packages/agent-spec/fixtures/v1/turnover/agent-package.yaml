@@ -1,0 +1,7 @@
+# An agent that draws a chart beside the chat, and changes it when somebody asks for it.
+format: nexgile.agents/v1
+name: turnover
+version: "1.0.0"
+title: Turnover beside the chat
+description: Shows the turnover of a shop as a chart, a table or a report beside the chat. The numbers come out of the finance system, and no model writes one down.
+owner: role:finance-head

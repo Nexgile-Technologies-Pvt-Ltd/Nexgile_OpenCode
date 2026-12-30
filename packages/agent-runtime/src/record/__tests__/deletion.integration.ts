@@ -26,6 +26,7 @@ import {
   addQuestionFile,
   addRun,
   addEventArrival, addEventMessage, addStart, addStepInBase,
+  addSheetVersion,
   addSummary,
   addTurn,
   answerTurn,
@@ -157,6 +158,8 @@ async function talk(scope: RunScope, number: number, said: string, answered: str
     if (number === 1) await addConversation(tx, { id: conversationId, personId: 'sam', package: 'refunds', agent: 'reader', caseId, firstRunId: runId, releaseId, title: await texts.closeTitle(scope, key, said), beginKey: conversationId, keepMs: 1000 * DAY_MS, at })
     await addTurn(tx, { conversationId, number, runId, key: `digest ${number}`, body: 'digest', said: await texts.closeSaid(scope, key, { text: said }), at, isNewer: false })
     await answerTurn(tx, { runId, answered: await texts.closeAnswer(scope, key, { text: answered, sources: [{ number: 1, title: `Letter of ${ADA}`, tool: 'read:get-letter', receipt: 'seen-1' }] }), tokens: 7, at })
+    const sheet = await texts.closeSheet(scope, key, { title: null }, { kind: 'document', text: `Beside the chat: ${said}` })
+    await addSheetVersion(tx, { conversationId, number: number === 1 ? null : 1, kind: 'document', by: 'agent', basedOn: number === 1 ? null : number - 1, isForAll: true, runId, turn: number, requestKey: `${runId}/show`, ...sheet, digest: 'e'.repeat(64), size: 20, rests: ['seen-1'], at, mostSheets: 50, mostVersions: 200 })
     await addSummary(tx, {
       conversationId, isForAll: false, basedOn: number === 1 ? null : number - 1, upTo: number, waiting: [], messages: number, by: 'agent', isCorrected: false, runId, rests: ['seen-1'], at, oldestAt: at,
       body: await texts.closeSummary(scope, key, { points: [{ text: `In short: ${said}`, turns: [number], at: at.toISOString() }], kept: [{ turn: number, by: 'person', words: `${said} INV-1`, values: ['INV-1'], at: at.toISOString() }], acts: [] }),
@@ -326,6 +329,7 @@ const TABLES: Record<string, string> = {
   conversations: 'x.case_id = $case',
   conversation_turns: 'x.run_id = $run',
   conversation_summaries: 'x.run_id = $run',
+  conversation_sheets: 'x.run_id = $run',
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   files: 'x.run_id = $run',
@@ -542,7 +546,7 @@ describe('the personal data of a case', () => {
     expect([rows.quality_runs, rows.quality_scores, rows.run_marks]).toEqual([[], [], []])
     // that a test was given out, by whom and when, is still there, and not what was in it
     expect(rows.case_tests!.map((row) => JSON.parse(row))).toEqual([expect.objectContaining({ state: 'sent', body: null, asked_by: 'sam', agreed_by: 'mia' })])
-    expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries]).toEqual([[], [], []])
+    expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries, rows.conversation_sheets]).toEqual([[], [], [], []])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
     expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
@@ -580,7 +584,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -632,7 +636,7 @@ describe('the personal data of a case', () => {
     await look('Bo Lamont')
     await look('Cy Lamont')
     const row = { in: 'row', runId: run.runId } as const
-    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'title', name: `talk-${run.caseId}` }, { ...row, what: 'message', name: '1' }, { ...row, what: 'summary', name: '1' }]], [run.caseId, [{ ...row, what: 'reply', name: '1' }]]])
+    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'title', name: `talk-${run.caseId}` }, { ...row, what: 'message', name: '1' }, { ...row, what: 'summary', name: '1' }, { ...row, what: 'sheet', name: '1, version 1' }]], [run.caseId, [{ ...row, what: 'reply', name: '1' }]]])
 
     const lines: string[] = []
     await exportCase(options, run, (line) => void lines.push(line))
@@ -642,6 +646,10 @@ describe('the personal data of a case', () => {
     expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'summary')).toEqual([
       expect.objectContaining({ conversation: `talk-${run.caseId}`, person: 'sam', number: 1, upTo: 1, by: 'agent', holds: { points: [expect.objectContaining({ text: 'In short: My neighbour Bo Lamont asks' })], kept: [expect.objectContaining({ values: ['INV-1'] })], acts: [] } }),
     ])
+
+    expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'sheet')).toEqual([
+      { kind: 'sheet', areaId: 'finance', runId: run.runId, conversation: `talk-${run.caseId}`, person: 'sam', sheet: 1, version: 1, by: 'agent', at: w.clock.now().toISOString(), title: null, holds: { kind: 'document', text: 'Beside the chat: My neighbour Bo Lamont asks' } },
+    ] as never)
 
     // and what a judge or a person has written about the run
     await judged(run, 'It does not answer Di Lamont', 'Ed Lamont called again')
@@ -723,7 +731,7 @@ describe('the personal data of a case', () => {
     // a memory and a value that a workflow keeps have an end of their own
     const holds = ['hidden_values', 'conversations', 'conversation_summaries', 'agent_memory_entries', 'kept_changes']
     for (const table of Object.keys(TABLES).filter((name) => !holds.includes(name))) expect([table, rows[table]!.filter((row) => row.includes('Ada'))]).toEqual([table, []])
-    expect([rows.conversation_turns, rows.run_tags, rows.read_pages, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], [], 'gone', false])
+    expect([rows.conversation_turns, rows.conversation_sheets, rows.run_tags, rows.read_pages, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], [], [], 'gone', false])
     // the row of the case and the summaries of the conversation belong to both, and they have an end of their own
     const alone = Object.keys(TABLES).filter((table) => !['cases', 'case_signs', 'hidden_values', 'conversations'].includes(table))
     const after = await rowsOf(second)

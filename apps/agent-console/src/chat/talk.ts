@@ -59,7 +59,7 @@ export function withPiece(answer: AnswerMessage, event: Piece): AnswerMessage {
     return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date().toISOString(), ms: null, ofTables: false }] }
   }
   const state = event.state !== 'done' ? event.state : tool.kind === 'action' ? 'done' : 'read'
-  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false }
+  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false, ...(event.sheet && { sheet: event.sheet }) }
   return { ...answer, parts: before ? answer.parts.map((part) => (part === before ? after : part)) : [...answer.parts, after] }
 }
 

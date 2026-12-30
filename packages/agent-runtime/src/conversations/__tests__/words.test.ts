@@ -61,7 +61,7 @@ describe('the file', () => {
   const conversation = { id: 'c', agentTitle: 'IT Help', title: 'VPN', release: { version: '1.2.0', digest: 'd', since: at }, createdAt: at } as ConversationView
   const said = (text: string): MessageView => ({ role: 'person', number: 1, turn: 1, at, isReadable: true, parts: [{ kind: 'text', text }] })
   const answered = (parts: MessagePart[], more: object = {}): MessageView => ({ role: 'agent', number: 2, turn: 1, at, isReadable: true, parts, state: 'answered', problem: null, canTryAgain: false, release: { version: '1.2.0', digest: 'd' }, isNewer: false, tokens: 0, costUsd: '0', runId: 'r', waitsFor: null, later: [], ...more }) as MessageView
-  const file = (messages: MessageView[], language: 'en' | 'de' = 'en', about = conversation) => conversationAsMarkdown({ conversation: about, deleted: 0, messages, summary: null, heard: [] }, { language, timeZone: 'Europe/Berlin' })
+  const file = (messages: MessageView[], language: 'en' | 'de' = 'en', about = conversation) => conversationAsMarkdown({ conversation: about, deleted: 0, messages, summary: null, heard: [], sheets: [] }, { language, timeZone: 'Europe/Berlin' })
   const asks = { id: 'a', call: 'answer/tool-1', from: 0, role: 'finance-head', to: [], standIn: null, at, until: at, endedAt: null, you: null }
   const approval = (state: 'open' | 'used' | 'refused', by: string[] = []): MessagePart => ({
     kind: 'approval', ...asks, action: 'book', title: 'Book a refund', effect: 'final', amount: null, state, peopleNeeded: 1, decisions: by.map((person) => ({ person, isMine: false, answer: 'yes', at })),

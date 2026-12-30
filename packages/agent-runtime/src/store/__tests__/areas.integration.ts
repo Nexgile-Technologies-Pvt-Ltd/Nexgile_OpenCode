@@ -297,6 +297,7 @@ const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, 
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
 const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent: 'refund-agent', title: null, beginKey: 'begun', keepMs: 1000, at }
 const TURN = { conversationId: 'talk-of-sales', body: 'digest', said: new Uint8Array([1]), at, isNewer: false }
+const SHEET: Omit<store.NewSheetVersion, 'runId'> = { conversationId: TALK.id, number: null, kind: 'chart', by: 'agent', basedOn: null, isForAll: false, turn: 1, requestKey: 'show', head: new Uint8Array([5]), body: new Uint8Array([6]), digest: 'd', size: 1, rests: ['seen'], at, mostSheets: 50, mostVersions: 200 }
 const SUMMARY: Omit<store.NewSummary, 'runId'> = { conversationId: TALK.id, isForAll: false, basedOn: null, upTo: 1, waiting: [], messages: 1, by: 'agent', isCorrected: false, body: new Uint8Array([3]), rests: [], at, oldestAt: at }
 const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, last: 1, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
 /** new-parts.ts: whatever a part has */
@@ -402,6 +403,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   isNothingLeft: { call: (tx) => store.isNothingLeft(tx, TALK.id), answer: true },
   listCaseWithBefore: { call: (tx, ids) => store.listCaseWithBefore(tx, ids.caseId), answer: [] },
   listCaseKeys: { call: (tx, ids) => store.listCaseKeys(tx, [ids.caseId]).then((keys) => keys.size), answer: 0 },
+  // conversation-sheets.ts
+  addSheetVersion: { call: (tx, ids) => store.addSheetVersion(tx, { ...SHEET, runId: ids.runId }), answer: { kind: 'gone' } },
+  getSheet: { call: (tx) => store.getSheet(tx, TALK.id, 1), answer: null },
+  listSheets: { call: (tx) => store.listSheets(tx, TALK.id), answer: [] },
+  listSheetsOfRun: { call: (tx, ids) => store.listSheetsOfRun(tx, ids.runId), answer: [] },
   // conversation-summaries.ts
   addSummary: { call: (tx, ids) => store.addSummary(tx, { ...SUMMARY, runId: ids.runId }), answer: null },
   newestSummary: { call: (tx) => store.newestSummary(tx, TALK.id, false), answer: null },
@@ -2296,6 +2302,7 @@ beforeAll(async () => {
     await store.addConversation(tx, { ...TALK, caseId: theirCase, firstRunId: runId, releaseId })
     await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first', channel: 'slack' })
     await store.addSummary(tx, { ...SUMMARY, runId })
+    await store.addSheetVersion(tx, { ...SHEET, runId })
     // the second message waits for the answer to the first one
     await store.addStart(tx, { runId: waits, triggerId: null, forPerson: null, accessKey: null, content: null, at, waits: true })
     await store.addTurn(tx, { ...TURN, number: 2, runId: waits, key: 'later' })
@@ -2693,7 +2700,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.talkersOfRuns(tx, [ids.runId])).toEqual(new Map([[ids.runId, PERSON]]))
       expect([await store.findConversationOfRun(tx, ids.runId), await store.findBegun(tx, PERSON, ['begun']), await store.findBegun(tx, 'p', ['begun'])]).toEqual([{ id: TALK.id, personId: PERSON, state: 'open', channel: 'slack' }, TALK.id, null])
       expect([(await store.listTurns(tx, TALK.id, {})).map(({ number }) => number), (await store.getTurn(tx, TALK.id, { number: 1 }))?.runId, await store.listOpenRunsOfCase(tx, ids.caseId)]).toEqual([[1, 2], ids.runId, [{ runId: ids.runId, parentRunId: null }]])
-      expect([(await store.listSummaries(tx, TALK.id)).length, (await store.listSummariesOfRun(tx, ids.runId)).length, (await store.newestSummary(tx, TALK.id, false))?.number, await store.countTurns(tx, TALK.id), await store.isNothingLeft(tx, TALK.id), await store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), await store.listKeptObservations(tx, ['seen'])]).toEqual([1, 1, 1, { count: 2, first: 1 }, false, [TALK.id], ['seen']])
+      expect([(await store.listSummaries(tx, TALK.id)).length, (await store.listSummariesOfRun(tx, ids.runId)).length, (await store.listSheets(tx, TALK.id)).length, (await store.getSheet(tx, TALK.id, 1))?.version, (await store.listSheetsOfRun(tx, ids.runId)).length, (await store.newestSummary(tx, TALK.id, false))?.number, await store.countTurns(tx, TALK.id), await store.isNothingLeft(tx, TALK.id), await store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), await store.listKeptObservations(tx, ['seen'])]).toEqual([1, 1, 1, 1, 1, 1, { count: 2, first: 1 }, false, [TALK.id], ['seen']])
       expect([await store.getCaseTest(tx, CASE_TEST), (await store.listCaseTests(tx, {})).length, await store.countCaseTests(tx)]).toMatchObject([{ madeBy: PERSON }, 3, { draft: 1, asked: 1, agreed: 1, sent: 0 }])
       expect([(await store.listWrongGroups(tx, WRONG, 10)).map(({ id, cases }) => [id, cases]), (await store.listWrongWaiting(tx, WRONG, { but: [], limit: 10 })).map(({ id }) => id), (await store.countWrong(tx, WRONG)).waiting, (await store.listGroupNames(tx, 'refunds', 10)).length]).toEqual([[[WRONG_GROUP, 1]], [WRONG_WAITS], 1, 2])
       const ofRun = [store.listApprovalsOfRun(tx, ids.runId), store.listDecisionsOfRun(tx, ids.runId), store.listQuestionsOfRun(tx, ids.runId), store.listKeptChangesOfRun(tx, ids.runId)]

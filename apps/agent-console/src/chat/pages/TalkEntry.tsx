@@ -13,19 +13,23 @@ import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { Entry } from '../entries.ts'
+import { sheetsOf } from '../sheets.ts'
 import { tablesOf } from '../tables.ts'
 import { heldInWords, heldOf } from '../held.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, type Talk, textOf } from '../talk.ts'
-import { drawsPicture, problemWords } from '../words.ts'
+import { drawsPicture, problemWords, showsSheet } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AnswerButtons } from './AnswerButtons.tsx'
 import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { NotTaken } from './NotTaken.tsx'
+import type { SheetCardsProps } from './SheetCards.tsx'
 import { TABLE, ToolLines } from './ToolLines.tsx'
 
 /** Loaded with the first file that an agent has made. */
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'inbox.problem', 'made')).MadeFile }
+/** Loaded with the first chart, table or document that stands beside a conversation. */
+const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateTexts(import('./SheetCards.tsx'), 'figures', 'sheet')).SheetCards }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing. */
 const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.data', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'runs.content')).AskedCard }
 
@@ -39,6 +43,8 @@ export interface TalkEntryProps {
   talk: Talk
   times: Times
   onSource: AnswerTextProps['onSource']
+  /** What stands beside the conversation, and how to open it. */
+  sheets: Pick<SheetCardsProps, 'about' | 'open' | 'onOpen'>
 }
 
 /** Words come in many times a second, and only the last one of perhaps a thousand messages changes with them. */
@@ -113,7 +119,7 @@ function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
   )
 }
 
-function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
+function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource, sheets }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
   const texts = useTexts()
   const { t } = texts
   if (!isFirst && !isLast && blocks.length === 0) return null
@@ -141,6 +147,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         )}
         {isLast && held && <p className="text-label text-secondary">{heldInWords(texts, held)}</p>}
         {isLast && message.isReadable && tablesOf(message).map(({ id }) => <OpenPage key={id} page={TABLE} area={place.area.id} conversation={conversation} id={id} />)}
+        {isLast && message.isReadable && sheetsOf(message).length > 0 && <OpenPage page={SHEETS} shown={sheetsOf(message)} {...sheets} />}
         {isLast && partsOf(message, 'file').map((file) => <OpenPage key={file.id} page={MADE} area={place.area.id} file={file} />)}
         {isLast && <HowItStands place={place} answer={message} conversation={conversation} talk={talk} times={times} />}
         {isLast && isOver(message) && message.isReadable && <AnswerButtons place={place} answer={message} talk={talk} />}
@@ -166,7 +173,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Quiet>
           <span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />
-          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool?.tool.kind === 'write' ? t(drawsPicture(tool) ? 'chat.state.draws' : 'chat.state.writes') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
+          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool?.tool.kind === 'write' ? t(drawsPicture(tool) ? 'chat.state.draws' : 'chat.state.writes') : tool && showsSheet(tool) ? t('chat.state.shows') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
         </Quiet>
       )
     }

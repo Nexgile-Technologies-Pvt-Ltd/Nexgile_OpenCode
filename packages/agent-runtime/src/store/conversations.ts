@@ -248,6 +248,7 @@ export async function emptyConversation(tx: AreaTx, id: string): Promise<void> {
   await sql`update conversation_turns set said = '', answered = case when answered is null then null else ''::bytea end, shown = null, body = '' where area_id = ${tx.area} and conversation_id = ${id}`
   await sql`delete from conversation_events where area_id = ${tx.area} and conversation_id = ${id}`
   await sql`delete from conversation_summaries where area_id = ${tx.area} and conversation_id = ${id}`
+  await sql`delete from conversation_sheets where area_id = ${tx.area} and conversation_id = ${id}`
   // the windows that show it close, and an answer that is being written ends
   await tellOfConversation(tx, id, all(await sql<{ runId: string }>`select run_id as "runId" from conversation_turns where area_id = ${tx.area} and conversation_id = ${id} and writer is not null`).map(({ runId }) => runId))
 }
@@ -267,6 +268,7 @@ export async function forgetTurns(tx: AreaTx, runIds: readonly string[]): Promis
   await sql`
     select id from conversations where area_id = ${tx.area} and id in (select conversation_id from conversation_turns where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))) order by id for update`
   await sql`delete from conversation_turns where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
+  await sql`delete from conversation_sheets where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
   await sql`update conversations set title = null where area_id = ${tx.area} and title_by = 'program' and first_run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
   await sql`
     delete from conversations c using cases k where c.area_id = ${tx.area} and k.area_id = c.area_id and k.id = c.case_id and k.data_key_destroyed_at is not null

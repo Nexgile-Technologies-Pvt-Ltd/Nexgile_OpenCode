@@ -79,7 +79,7 @@ test('a whole conversation has one heading for each message, whatever stands in 
     role: 'agent', number: 2 * index + 2, turn: index + 1, at, isReadable: true, state: 'answered', problem: null, canTryAgain: false, release: { version: '1.2.0', digest: 'd' }, isNewer: false, tokens: 0, costUsd: '0', runId: 'r', waitsFor: null, later: [],
     parts: [{ kind: 'text', text }, ...[2, 5].map((number): MessagePart => ({ kind: 'source', number, title: `Rules <${number}>`, tool: 'read:find', receipt: 'o' }))],
   }))] as MessageView[]
-  const page = html(conversationAsMarkdown({ conversation, deleted: 0, messages, summary: null, heard: [] }, { language: 'en', timeZone: 'UTC' }))
+  const page = html(conversationAsMarkdown({ conversation, deleted: 0, messages, summary: null, heard: [], sheets: [] }, { language: 'en', timeZone: 'UTC' }))
   expect(page).toStartWith('<h1>VPN &lt;new&gt;</h1>')
   expect(page.replaceAll(/<blockquote>[^]*?\n<\/blockquote>\n(?=<)/g, '').match(/<h2>/g)).toHaveLength(messages.length)
   expect(page.match(/<li>\[2\] Rules &lt;2&gt;<\/li>\n<li>\[5\] Rules &lt;5&gt;<\/li>/g)).toHaveLength(ANSWERS.length)

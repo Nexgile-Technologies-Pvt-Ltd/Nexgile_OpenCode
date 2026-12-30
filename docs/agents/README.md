@@ -64,6 +64,7 @@ The journeys in [The acceptance](acceptance.md) play all of this from the first 
 | Approval | The yes of a person, for exactly the values that stand on the page |
 | Sealed box | A closed place in which a program runs alone, without the network, without rights and without secrets, and which is gone afterwards ([sealed-box.md](sealed-box.md)) |
 | Conversation | What a person and an agent write to each other, message after message. Only that person sees it ([conversations.md](conversations.md)) |
+| Sheet | What an agent puts beside a conversation: a chart, a table, a document, a page. Each change is a version of its own ([sheets.md](sheets.md)) |
 | Page for employees | The pages at `/work` for whoever looks after no agent: Chat, Forms and My cases ([work.md](work.md)) |
 | Person outside | Somebody without an account, such as a customer, who answers one question over a link and a code ([outside-answers.md](outside-answers.md)) |
 | Channel | A chat program in which people talk with the agents of an area, through a bot ([channels.md](channels.md)) |

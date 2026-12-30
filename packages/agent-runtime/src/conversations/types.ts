@@ -1,5 +1,7 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { CellChange, SheetContent, SheetKind, WhyNoCell } from '@nexgile/agent-spec/sheets'
+import type { OpenSheet, SheetHead } from '../sheets/types.ts'
 import type { AnswerSource, KeptAct } from '../agent-step/index.ts'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk } from '../content-checks/index.ts'
@@ -50,6 +52,14 @@ export type TalkRefusal =
   | 'no_such_summary'
   /** A newer summary has come in between: that one is to be corrected. */
   | 'summary_changed'
+  /** Nothing with this number stands beside the conversation, or this version of it is deleted. */
+  | 'no_such_sheet'
+  /** A newer version has come in between. `newest` says which one. */
+  | 'sheet_changed'
+  /** What the person has written cannot stand in the sheet. `cell` says where. */
+  | 'sheet_wrong'
+  /** It has as many versions as it may have. */
+  | 'sheet_full'
   /** Nobody knows yet what became of an action, so the answer cannot go on. */
   | 'result_unknown'
   /** The releases change all the time, or two do the same at this moment. */
@@ -70,6 +80,10 @@ export interface TalkRefused {
   fields?: Array<{ field: string; code: string; message: string }>
   /** Of `budget_over`. */
   stop?: BudgetStopTold
+  /** Of `sheet_changed`. */
+  newest?: number
+  /** Of `sheet_wrong`: the cell, by its places in the table, and why it cannot be so. */
+  cell?: { line: number; column: number; why: WhyNoCell }
 }
 
 /** A person, with the roles that they have in the area at this moment. */
@@ -110,6 +124,8 @@ export interface BeginRequest extends TalkRequest {
 }
 export interface SendRequest extends TalkRequest {
   conversation: string
+  /** What the person has open beside the chat while they write, and how they have filtered it: the agent hears of it. One that is not there counts for nothing. */
+  sheet?: Pick<OpenSheet, 'sheet' | 'version' | 'view'>
 }
 
 export interface MessageTaken {
@@ -309,6 +325,51 @@ export interface WholeSummaryView extends SummaryView {
   earlier: SummaryView[]
 }
 
+/** One version of something beside the chat, without what stands in it. */
+export interface SheetVersionView extends SheetHead {
+  version: number
+  kind: SheetKind
+  by: 'agent' | 'person'
+  /** The version that it was made from. Null: it is the first. */
+  basedOn: number | null
+  at: Date
+  /** For the answer to this message, or by hand after it. */
+  turn: number
+  /** Bytes of what stands in it. */
+  size: number
+}
+export interface SheetInTalk extends SheetVersionView {
+  sheet: number
+  /** So many versions of it are there. This one is the newest. */
+  versions: number
+}
+export interface WholeSheetView extends SheetVersionView {
+  sheet: number
+  /** Null: nobody can read it any more, because its key or its bytes are lost. */
+  content: SheetContent | null
+  /** All that are there, the oldest first. */
+  versions: SheetVersionView[]
+}
+export interface SheetSaved {
+  sheet: number
+  version: number
+  /** False: nothing was changed, or the same came before. */
+  isNew: boolean
+}
+/** What a person changes by hand. */
+export interface SheetChange {
+  /** The version from which they went out, and the newest one that they have seen. */
+  from: number
+  newest: number
+  title?: string
+  /** Of a page, a document, a diagram or code: the whole text. */
+  text?: string
+  /** Of a table or a chart: the cells that they have changed. */
+  cells?: readonly CellChange[]
+  /** The same name again is the same change, however often it comes. */
+  key?: string
+}
+
 export interface MessagesView {
   messages: MessageView[]
   /** Null: the agent hears every message word for word. */
@@ -336,6 +397,8 @@ export interface UsedInTalk {
 /** What a person takes along. */
 export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted' | 'heard'> {
   conversation: ConversationView
+  /** Every version of everything that stands beside it. */
+  sheets: Array<Omit<WholeSheetView, 'versions'>>
   summary: WholeSummaryView | null
 }
 

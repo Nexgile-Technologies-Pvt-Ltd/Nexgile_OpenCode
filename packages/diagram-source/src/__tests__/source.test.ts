@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { renderMermaidSVG } from 'beautiful-mermaid'
-import { normalizeMermaidSource } from '../mermaid-source'
+import { normalizeMermaidSource } from '../index.ts'
 
 describe('normalizeMermaidSource: semicolons of a flowchart (#1123)', () => {
   test('one statement a line', () => {

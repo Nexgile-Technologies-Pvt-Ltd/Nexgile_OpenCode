@@ -31,7 +31,7 @@ recorded in `policy.json`'s `approvedBy`:
 | Package | Licence | Where | Decision |
 |---|---|---|---|
 | `bun` 1.3.10 | MIT AND LGPL-2.0-or-later | Desktop app | Approved. Bun's notice and the link to its published WebKit source ship in the list. |
-| `elkjs` 0.11.0 | EPL-2.0 | Desktop app, `cloud-runner` image | Approved: file-level copyleft, shipped unmodified with its licence. |
+| `elkjs` 0.11.0 | EPL-2.0 | Desktop app, `cloud-runner` image, Runtime image | Approved: file-level copyleft, shipped unmodified with its licence. |
 | `filter-iterator` 0.0.1 | MIT, stated in its Readme | Desktop app, both images (`bash-parser`) | Approved as MIT; the list ships the Readme's licence section as its licence. |
 | `deep-freeze` 0.0.1, `identity-function` 1.0.0 | public domain | Desktop app, both images (`bash-parser`) | Approved. |
 | `libheif-js` 1.23.5 | LGPL-3.0 | Desktop app, `cloud-runner` image | Approved only as its own file. The desktop app ships it unmodified as `dist/resources/libheif/libheif-bundle.js` with its licence, and the main process loads it from there; it is never bundled into `main.cjs`, so a person can replace it (`scripts/build/libheif.ts`; a build that bundles it fails). |

@@ -15438,7 +15438,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
             id: string
           }
           title: string
@@ -15446,6 +15446,10 @@ export interface ApiRoutes {
           at: string
           ms: number | null
           ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
         } | {
           kind: "approval"
           id: string
@@ -15575,7 +15579,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
             id: string
           }
           title: string
@@ -15583,6 +15587,10 @@ export interface ApiRoutes {
           at: string
           ms: number | null
           ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
         } | {
           kind: "approval"
           id: string
@@ -15705,6 +15713,24 @@ export interface ApiRoutes {
     body: {
       text?: string
       files?: Array<string>
+      sheet?: {
+        sheet: number
+        version: number
+        view?: {
+          search?: string
+          where?: Array<{
+            column: string
+            has?: string
+            from?: string
+            to?: string
+            is?: Array<string>
+          }>
+          sort?: {
+            column: string
+            down?: boolean
+          }
+        }
+      }
     }
     answer: {
       conversation: string
@@ -15820,7 +15846,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
           id: string
         }
         title: string
@@ -15830,7 +15856,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
           id: string
         }
         title: string
@@ -15838,13 +15864,17 @@ export interface ApiRoutes {
         id: string | null
         ms?: number
         ofTables?: true
+        sheet?: {
+          sheet: number
+          version: number
+        }
       } | {
         type: "approval"
         number: number
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
           id: string
         }
         title: string
@@ -16034,7 +16064,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
             id: string
           }
           title: string
@@ -16042,6 +16072,10 @@ export interface ApiRoutes {
           at: string
           ms: number | null
           ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
         } | {
           kind: "approval"
           id: string
@@ -16171,7 +16205,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
             id: string
           }
           title: string
@@ -16179,6 +16213,10 @@ export interface ApiRoutes {
           at: string
           ms: number | null
           ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
         } | {
           kind: "approval"
           id: string
@@ -16271,6 +16309,111 @@ export interface ApiRoutes {
           from: number
           after: number
         }>
+      }>
+      sheets?: Array<{
+        version: number
+        title: string | null
+        kind: "page" | "chart" | "table" | "document" | "diagram" | "picture" | "code"
+        by: "agent" | "person"
+        basedOn: number | null
+        at: string
+        turn: number
+        size: number
+        columns?: Array<{
+          title: string
+          unit?: string
+        }>
+        lines?: number
+        byHand?: number
+        form?: string
+        sheet: number
+        content: {
+          kind: "page"
+          html: string
+          refused: Array<{
+            what: "script" | "address" | "form" | "frame" | "link" | "style" | "other"
+            text: string
+            times: number
+          }>
+        } | {
+          kind: "chart"
+          data: {
+            columns: Array<{
+              title: string
+              kind: "text" | "number" | "flag" | "day" | "week" | "month" | "quarter" | "year" | "time"
+              unit?: string
+              how?: "sum" | "average" | "count" | "least" | "most"
+            }>
+            rows: Array<Array<string | null>>
+            sources: Array<{
+              title: string
+              place: string | null
+              at: string
+              receipt: string | null
+              number: number | null
+            }>
+            byHand?: Array<{
+              row: string
+              column: string
+              was: string | null
+              is: string | null
+            }>
+            leftOut?: number
+            isTyped?: boolean
+          }
+          chart: {
+            form: "columns" | "bars" | "line" | "area" | "pie" | "points"
+            along?: string
+            show?: Array<string>
+            isStacked?: boolean
+            colours?: Record<string, "green" | "orange" | "blue" | "yellow" | "pink" | "purple" | "red" | "grey">
+            withNumbers?: boolean
+          }
+        } | {
+          kind: "table"
+          data: {
+            columns: Array<{
+              title: string
+              kind: "text" | "number" | "flag" | "day" | "week" | "month" | "quarter" | "year" | "time"
+              unit?: string
+              how?: "sum" | "average" | "count" | "least" | "most"
+            }>
+            rows: Array<Array<string | null>>
+            sources: Array<{
+              title: string
+              place: string | null
+              at: string
+              receipt: string | null
+              number: number | null
+            }>
+            byHand?: Array<{
+              row: string
+              column: string
+              was: string | null
+              is: string | null
+            }>
+            leftOut?: number
+            isTyped?: boolean
+          }
+        } | {
+          kind: "document"
+          text: string
+        } | {
+          kind: "diagram"
+          text: string
+          drawn: string | null
+          problem: string | null
+        } | {
+          kind: "picture"
+          file: string
+          name: string
+          media: string
+          shows: string
+        } | {
+          kind: "code"
+          text: string
+          language: string | null
+        } | null
       }>
       heard?: Array<{
         by: string
@@ -16434,7 +16577,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
             id: string
           }
           title: string
@@ -16442,6 +16585,10 @@ export interface ApiRoutes {
           at: string
           ms: number | null
           ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
         } | {
           kind: "approval"
           id: string
@@ -16571,7 +16718,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
             id: string
           }
           title: string
@@ -16579,6 +16726,10 @@ export interface ApiRoutes {
           at: string
           ms: number | null
           ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
         } | {
           kind: "approval"
           id: string
@@ -16732,6 +16883,418 @@ export interface ApiRoutes {
         at: string
       }>
     }
+  }
+  /** What stands beside the conversation of the caller: the newest version of each chart, table, document or page that the agent has made, in the order in which they came, without what stands in it. */
+  'conversations.sheets': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      sheets: Array<{
+        version: number
+        title: string | null
+        kind: "page" | "chart" | "table" | "document" | "diagram" | "picture" | "code"
+        by: "agent" | "person"
+        basedOn: number | null
+        at: string
+        turn: number
+        size: number
+        columns?: Array<{
+          title: string
+          unit?: string
+        }>
+        lines?: number
+        byHand?: number
+        form?: string
+        sheet: number
+        versions: number
+      }>
+    }
+  }
+  /** One of them with all that stands in it, in its newest version or in the one that is asked for, and the list of its versions, from the conversation of the caller. */
+  'conversations.sheet': {
+    params: {
+      area: string
+      conversation: string
+      sheet: number
+    }
+    query: {
+      version?: number
+    }
+    body: undefined
+    answer: {
+      version: number
+      title: string | null
+      kind: "page" | "chart" | "table" | "document" | "diagram" | "picture" | "code"
+      by: "agent" | "person"
+      basedOn: number | null
+      at: string
+      turn: number
+      size: number
+      columns?: Array<{
+        title: string
+        unit?: string
+      }>
+      lines?: number
+      byHand?: number
+      form?: string
+      sheet: number
+      content: {
+        kind: "page"
+        html: string
+        refused: Array<{
+          what: "script" | "address" | "form" | "frame" | "link" | "style" | "other"
+          text: string
+          times: number
+        }>
+      } | {
+        kind: "chart"
+        data: {
+          columns: Array<{
+            title: string
+            kind: "text" | "number" | "flag" | "day" | "week" | "month" | "quarter" | "year" | "time"
+            unit?: string
+            how?: "sum" | "average" | "count" | "least" | "most"
+          }>
+          rows: Array<Array<string | null>>
+          sources: Array<{
+            title: string
+            place: string | null
+            at: string
+            receipt: string | null
+            number: number | null
+          }>
+          byHand?: Array<{
+            row: string
+            column: string
+            was: string | null
+            is: string | null
+          }>
+          leftOut?: number
+          isTyped?: boolean
+        }
+        chart: {
+          form: "columns" | "bars" | "line" | "area" | "pie" | "points"
+          along?: string
+          show?: Array<string>
+          isStacked?: boolean
+          colours?: Record<string, "green" | "orange" | "blue" | "yellow" | "pink" | "purple" | "red" | "grey">
+          withNumbers?: boolean
+        }
+      } | {
+        kind: "table"
+        data: {
+          columns: Array<{
+            title: string
+            kind: "text" | "number" | "flag" | "day" | "week" | "month" | "quarter" | "year" | "time"
+            unit?: string
+            how?: "sum" | "average" | "count" | "least" | "most"
+          }>
+          rows: Array<Array<string | null>>
+          sources: Array<{
+            title: string
+            place: string | null
+            at: string
+            receipt: string | null
+            number: number | null
+          }>
+          byHand?: Array<{
+            row: string
+            column: string
+            was: string | null
+            is: string | null
+          }>
+          leftOut?: number
+          isTyped?: boolean
+        }
+      } | {
+        kind: "document"
+        text: string
+      } | {
+        kind: "diagram"
+        text: string
+        drawn: string | null
+        problem: string | null
+      } | {
+        kind: "picture"
+        file: string
+        name: string
+        media: string
+        shows: string
+      } | {
+        kind: "code"
+        text: string
+        language: string | null
+      } | null
+      versions: Array<{
+        version: number
+        title: string | null
+        kind: "page" | "chart" | "table" | "document" | "diagram" | "picture" | "code"
+        by: "agent" | "person"
+        basedOn: number | null
+        at: string
+        turn: number
+        size: number
+        columns?: Array<{
+          title: string
+          unit?: string
+        }>
+        lines?: number
+        byHand?: number
+        form?: string
+      }>
+    }
+  }
+  /** A page or a picture as a browser shows it, from the conversation of the caller. A page is closed: it has no program, no origin of its own and no network, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves a file. */
+  'conversations.sheet_shown': {
+    params: {
+      area: string
+      conversation: string
+      sheet: number
+      version: number
+    }
+    query: {
+      side?: number
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** A document as Word or PDF, or the numbers of a table or a chart as Excel, from the conversation of the caller. A page saves the other forms by itself. */
+  'conversations.sheet_file': {
+    params: {
+      area: string
+      conversation: string
+      sheet: number
+      version: number
+    }
+    query: {
+      as: "docx" | "pdf" | "xlsx"
+      language?: "en" | "de"
+      view?: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** The person changes a sheet by hand, which makes its next version. The one before stays, and the agent hears of the change with the next message. "from": the version that was changed. "newest": the newest one that the person has seen: when another one has come in between, nothing is written, and the answer is 409 with "sheet_changed". Without a change, the version "from" becomes the newest one again. */
+  'conversations.change_sheet': {
+    params: {
+      area: string
+      conversation: string
+      sheet: number
+    }
+    query: undefined
+    body: {
+      from: number
+      newest: number
+      title?: string
+      text?: string
+      cells?: Array<{
+        line: number
+        column: number
+        is: string
+      }>
+    }
+    answer: {
+      sheet: number
+      version: number
+    }
+  }
+  /** What stands beside the conversation of somebody else: the newest version of each chart, table, document or page that the agent has made, in the order in which they came, without what stands in it. By the same rules as their messages ("conversations.textsFor"): each look stands in the record of the area, and what the area hides stays hidden. */
+  'conversations.read_sheets': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      sheets: Array<{
+        version: number
+        title: string | null
+        kind: "page" | "chart" | "table" | "document" | "diagram" | "picture" | "code"
+        by: "agent" | "person"
+        basedOn: number | null
+        at: string
+        turn: number
+        size: number
+        columns?: Array<{
+          title: string
+          unit?: string
+        }>
+        lines?: number
+        byHand?: number
+        form?: string
+        sheet: number
+        versions: number
+      }>
+    }
+  }
+  /** One of them with all that stands in it, in its newest version or in the one that is asked for, and the list of its versions, from the conversation of somebody else. By the same rules as their messages ("conversations.textsFor"): each look stands in the record of the area, and what the area hides stays hidden. */
+  'conversations.read_sheet': {
+    params: {
+      area: string
+      conversation: string
+      sheet: number
+    }
+    query: {
+      version?: number
+    }
+    body: undefined
+    answer: {
+      version: number
+      title: string | null
+      kind: "page" | "chart" | "table" | "document" | "diagram" | "picture" | "code"
+      by: "agent" | "person"
+      basedOn: number | null
+      at: string
+      turn: number
+      size: number
+      columns?: Array<{
+        title: string
+        unit?: string
+      }>
+      lines?: number
+      byHand?: number
+      form?: string
+      sheet: number
+      content: {
+        kind: "page"
+        html: string
+        refused: Array<{
+          what: "script" | "address" | "form" | "frame" | "link" | "style" | "other"
+          text: string
+          times: number
+        }>
+      } | {
+        kind: "chart"
+        data: {
+          columns: Array<{
+            title: string
+            kind: "text" | "number" | "flag" | "day" | "week" | "month" | "quarter" | "year" | "time"
+            unit?: string
+            how?: "sum" | "average" | "count" | "least" | "most"
+          }>
+          rows: Array<Array<string | null>>
+          sources: Array<{
+            title: string
+            place: string | null
+            at: string
+            receipt: string | null
+            number: number | null
+          }>
+          byHand?: Array<{
+            row: string
+            column: string
+            was: string | null
+            is: string | null
+          }>
+          leftOut?: number
+          isTyped?: boolean
+        }
+        chart: {
+          form: "columns" | "bars" | "line" | "area" | "pie" | "points"
+          along?: string
+          show?: Array<string>
+          isStacked?: boolean
+          colours?: Record<string, "green" | "orange" | "blue" | "yellow" | "pink" | "purple" | "red" | "grey">
+          withNumbers?: boolean
+        }
+      } | {
+        kind: "table"
+        data: {
+          columns: Array<{
+            title: string
+            kind: "text" | "number" | "flag" | "day" | "week" | "month" | "quarter" | "year" | "time"
+            unit?: string
+            how?: "sum" | "average" | "count" | "least" | "most"
+          }>
+          rows: Array<Array<string | null>>
+          sources: Array<{
+            title: string
+            place: string | null
+            at: string
+            receipt: string | null
+            number: number | null
+          }>
+          byHand?: Array<{
+            row: string
+            column: string
+            was: string | null
+            is: string | null
+          }>
+          leftOut?: number
+          isTyped?: boolean
+        }
+      } | {
+        kind: "document"
+        text: string
+      } | {
+        kind: "diagram"
+        text: string
+        drawn: string | null
+        problem: string | null
+      } | {
+        kind: "picture"
+        file: string
+        name: string
+        media: string
+        shows: string
+      } | {
+        kind: "code"
+        text: string
+        language: string | null
+      } | null
+      versions: Array<{
+        version: number
+        title: string | null
+        kind: "page" | "chart" | "table" | "document" | "diagram" | "picture" | "code"
+        by: "agent" | "person"
+        basedOn: number | null
+        at: string
+        turn: number
+        size: number
+        columns?: Array<{
+          title: string
+          unit?: string
+        }>
+        lines?: number
+        byHand?: number
+        form?: string
+      }>
+    }
+  }
+  /** A page or a picture as a browser shows it, from the conversation of somebody else. A page is closed: it has no program, no origin of its own and no network, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves a file. By the same rules as their messages ("conversations.textsFor"): each look stands in the record of the area, and what the area hides stays hidden. */
+  'conversations.read_sheet_shown': {
+    params: {
+      area: string
+      conversation: string
+      sheet: number
+      version: number
+    }
+    query: {
+      side?: number
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** A document as Word or PDF, or the numbers of a table or a chart as Excel, from the conversation of somebody else. A page saves the other forms by itself. By the same rules as their messages ("conversations.textsFor"): each look stands in the record of the area, and what the area hides stays hidden. */
+  'conversations.read_sheet_file': {
+    params: {
+      area: string
+      conversation: string
+      sheet: number
+      version: number
+    }
+    query: {
+      as: "docx" | "pdf" | "xlsx"
+      language?: "en" | "de"
+      view?: string
+    }
+    body: undefined
+    answer: unknown
   }
   /** How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, who may read conversations, and where these stand too. */
   'work.get': {
@@ -21621,6 +22184,15 @@ conversations.export GET ~/conversations/{conversation}/export -
 conversations.all GET ~/all-conversations operator,auditor
 conversations.read GET ~/all-conversations/{conversation}/messages *
 conversations.read_summary GET ~/all-conversations/{conversation}/summary *
+conversations.sheets GET ~/conversations/{conversation}/sheets -
+conversations.sheet GET ~/conversations/{conversation}/sheets/{sheet} -
+conversations.sheet_shown GET ~/conversations/{conversation}/sheets/{sheet}/versions/{version}/shown -
+conversations.sheet_file GET ~/conversations/{conversation}/sheets/{sheet}/versions/{version}/file -
+conversations.change_sheet POST ~/conversations/{conversation}/sheets/{sheet}/versions -
+conversations.read_sheets GET ~/all-conversations/{conversation}/sheets *
+conversations.read_sheet GET ~/all-conversations/{conversation}/sheets/{sheet} *
+conversations.read_sheet_shown GET ~/all-conversations/{conversation}/sheets/{sheet}/versions/{version}/shown *
+conversations.read_sheet_file GET ~/all-conversations/{conversation}/sheets/{sheet}/versions/{version}/file *
 work.get GET ~/work *
 my_tours.list GET ~/my-tours *
 my_tours.keep PUT ~/my-tours/{tour} *

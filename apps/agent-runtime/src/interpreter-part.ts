@@ -8,7 +8,7 @@ import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests, type CallRoom } from '@nexgile/agent-runtime/agent-step'
 import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
-import type { ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
+import type { ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, ModelClient, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import type { OpensOldFiles, Printer } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -60,6 +60,8 @@ export interface InterpreterBase {
   code: CodeDesk
   /** The folders of agents that calculate with code, and what is kept of their programs. */
   calculations: Calculations
+  /** What was read before, for the numbers of a chart beside a chat. */
+  observations: Pick<Observations, 'answers'>
   /** The computers on which agents work with a browser. */
   computers: StoredComputers
   hashKeys: HashKeys
@@ -115,7 +117,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten }),
     kept: base.around?.kept?.(kept) ?? kept,
     bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,
-    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
+    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel, observations: base.observations }),
     plans: new StoredPlanTalk({ store, record, keys: base.settings.encryptionKeys, clock }),
     people: peopleOfRuns(base.facts),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,

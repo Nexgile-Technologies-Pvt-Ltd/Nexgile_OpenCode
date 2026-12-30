@@ -40,6 +40,7 @@ on:
       - "packages/core/**"
       - "packages/curry/**"
       - "packages/db/**"
+      - "packages/diagram-source/**"
       - "packages/document-systems/**"
       - "packages/feedback-button/**"
       - "packages/file-readers/**"

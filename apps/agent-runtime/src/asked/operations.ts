@@ -188,6 +188,7 @@ const TALK_CODES: Record<TalkRefusal, AskedCode> = {
   no_such_agent: 'NOT_ALLOWED', no_such_conversation: 'UNSUPPORTED_OPERATION', release_revoked: 'AWAY', release_unusable: 'AWAY', ended: 'UNSUPPORTED_OPERATION', too_many_messages: 'UNSUPPORTED_OPERATION', empty: 'INVALID_PARAMS', too_long: 'INVALID_PARAMS',
   content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', files_wrong: 'INVALID_PARAMS', files_wait: 'AWAY', other_message: 'INVALID_PARAMS', not_failed: 'UNSUPPORTED_OPERATION', no_such_summary: 'UNSUPPORTED_OPERATION',
   summary_changed: 'UNSUPPORTED_OPERATION', result_unknown: 'UNSUPPORTED_OPERATION', busy: 'AWAY', budget_over: 'TOO_MANY', held: 'UNSUPPORTED_OPERATION',
+  no_such_sheet: 'UNSUPPORTED_OPERATION', sheet_changed: 'UNSUPPORTED_OPERATION', sheet_wrong: 'INVALID_PARAMS', sheet_full: 'UNSUPPORTED_OPERATION',
 }
 function refusedTalk({ reason, message, fields, stop }: TalkRefused, files: readonly SentFile[]): AskedError {
   if (reason === 'other_message') return invalid([{ field: 'message.messageId', description: 'came before with another content. Give each message a number of its own' }])

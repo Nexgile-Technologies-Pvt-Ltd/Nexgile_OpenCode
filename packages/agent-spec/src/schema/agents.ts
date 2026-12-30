@@ -5,6 +5,7 @@ import { AnswerSourcesSchema } from './answer-sources.ts'
 import { type ObjectData, ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
+import { SHEET_KINDS } from './sheet-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 import { KINDS_OF_AGENT, kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
@@ -228,6 +229,13 @@ export const ChatSchema = z.strictObject({
     .max(PACKAGE_LIMITS.chatExamples)
     .superRefine(noneTwice)
     .describe('Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent.')
+    .optional(),
+  sheets: z
+    .array(z.enum(SHEET_KINDS))
+    .min(1)
+    .max(SHEET_KINDS.length)
+    .superRefine(noneTwice)
+    .describe('What the agent may put beside the chat, with versions: [chart, table, document]. "page" is a page without scripts, "diagram" one drawn from a text, "code" a text of code. A program takes the numbers of a chart and of a table from what the agent has read. Without it, the agent answers in words.')
     .optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>

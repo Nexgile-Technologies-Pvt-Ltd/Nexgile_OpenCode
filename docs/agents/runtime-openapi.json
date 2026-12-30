@@ -122990,7 +122990,8 @@
                                                 "memory",
                                                 "code",
                                                 "file",
-                                                "write"
+                                                "write",
+                                                "sheet"
                                               ]
                                             },
                                             "id": {
@@ -123039,6 +123040,26 @@
                                         },
                                         "ofTables": {
                                           "type": "boolean"
+                                        },
+                                        "sheet": {
+                                          "type": "object",
+                                          "properties": {
+                                            "sheet": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "version": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "sheet",
+                                            "version"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -123909,7 +123930,8 @@
                                                 "memory",
                                                 "code",
                                                 "file",
-                                                "write"
+                                                "write",
+                                                "sheet"
                                               ]
                                             },
                                             "id": {
@@ -123958,6 +123980,26 @@
                                         },
                                         "ofTables": {
                                           "type": "boolean"
+                                        },
+                                        "sheet": {
+                                          "type": "object",
+                                          "properties": {
+                                            "sheet": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "version": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "sheet",
+                                            "version"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -124911,6 +124953,90 @@
                       "maxLength": 200,
                       "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     }
+                  },
+                  "sheet": {
+                    "type": "object",
+                    "properties": {
+                      "sheet": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      "view": {
+                        "type": "object",
+                        "properties": {
+                          "search": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "where": {
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "column": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "has": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "is": {
+                                  "minItems": 1,
+                                  "maxItems": 200,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  }
+                                }
+                              },
+                              "required": [
+                                "column"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "sort": {
+                            "type": "object",
+                            "properties": {
+                              "column": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "down": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "column"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "sheet",
+                      "version"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -125918,7 +126044,8 @@
                                       "memory",
                                       "code",
                                       "file",
-                                      "write"
+                                      "write",
+                                      "sheet"
                                     ]
                                   },
                                   "id": {
@@ -125979,7 +126106,8 @@
                                       "memory",
                                       "code",
                                       "file",
-                                      "write"
+                                      "write",
+                                      "sheet"
                                     ]
                                   },
                                   "id": {
@@ -126017,6 +126145,26 @@
                               "ofTables": {
                                 "type": "boolean",
                                 "const": true
+                              },
+                              "sheet": {
+                                "type": "object",
+                                "properties": {
+                                  "sheet": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "version": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "sheet",
+                                  "version"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -126065,7 +126213,8 @@
                                       "memory",
                                       "code",
                                       "file",
-                                      "write"
+                                      "write",
+                                      "sheet"
                                     ]
                                   },
                                   "id": {
@@ -127426,7 +127575,8 @@
                                                 "memory",
                                                 "code",
                                                 "file",
-                                                "write"
+                                                "write",
+                                                "sheet"
                                               ]
                                             },
                                             "id": {
@@ -127475,6 +127625,26 @@
                                         },
                                         "ofTables": {
                                           "type": "boolean"
+                                        },
+                                        "sheet": {
+                                          "type": "object",
+                                          "properties": {
+                                            "sheet": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "version": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "sheet",
+                                            "version"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -128345,7 +128515,8 @@
                                                 "memory",
                                                 "code",
                                                 "file",
-                                                "write"
+                                                "write",
+                                                "sheet"
                                               ]
                                             },
                                             "id": {
@@ -128394,6 +128565,26 @@
                                         },
                                         "ofTables": {
                                           "type": "boolean"
+                                        },
+                                        "sheet": {
+                                          "type": "object",
+                                          "properties": {
+                                            "sheet": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "version": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "sheet",
+                                            "version"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -129055,6 +129246,731 @@
                             "additionalProperties": false
                           }
                         ]
+                      }
+                    },
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "page",
+                              "chart",
+                              "table",
+                              "document",
+                              "diagram",
+                              "picture",
+                              "code"
+                            ]
+                          },
+                          "by": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "person"
+                            ]
+                          },
+                          "basedOn": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "turn": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "columns": {
+                            "readOnly": true,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "lines": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "byHand": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "form": {
+                            "type": "string"
+                          },
+                          "sheet": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "content": {
+                            "anyOf": [
+                              {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "page"
+                                      },
+                                      "html": {
+                                        "type": "string"
+                                      },
+                                      "refused": {
+                                        "maxItems": 60,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "what": {
+                                              "type": "string",
+                                              "enum": [
+                                                "script",
+                                                "address",
+                                                "form",
+                                                "frame",
+                                                "link",
+                                                "style",
+                                                "other"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "maxLength": 200
+                                            },
+                                            "times": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "what",
+                                            "text",
+                                            "times"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "html",
+                                      "refused"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "chart"
+                                      },
+                                      "data": {
+                                        "type": "object",
+                                        "properties": {
+                                          "columns": {
+                                            "minItems": 1,
+                                            "maxItems": 40,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "title": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "text",
+                                                    "number",
+                                                    "flag",
+                                                    "day",
+                                                    "week",
+                                                    "month",
+                                                    "quarter",
+                                                    "year",
+                                                    "time"
+                                                  ]
+                                                },
+                                                "unit": {
+                                                  "type": "string",
+                                                  "maxLength": 40
+                                                },
+                                                "how": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "sum",
+                                                    "average",
+                                                    "count",
+                                                    "least",
+                                                    "most"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "title",
+                                                "kind"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "rows": {
+                                            "maxItems": 10000,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "array",
+                                              "items": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "maxLength": 2000
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          },
+                                          "sources": {
+                                            "maxItems": 20,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "title": {
+                                                  "type": "string"
+                                                },
+                                                "place": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "at": {
+                                                  "type": "string"
+                                                },
+                                                "receipt": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "number": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "title",
+                                                "place",
+                                                "at",
+                                                "receipt",
+                                                "number"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "byHand": {
+                                            "maxItems": 1000,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "row": {
+                                                  "type": "string"
+                                                },
+                                                "column": {
+                                                  "type": "string"
+                                                },
+                                                "was": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "maxLength": 2000
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "is": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "maxLength": 2000
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "row",
+                                                "column",
+                                                "was",
+                                                "is"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "leftOut": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "isTyped": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "columns",
+                                          "rows",
+                                          "sources"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "chart": {
+                                        "type": "object",
+                                        "properties": {
+                                          "form": {
+                                            "type": "string",
+                                            "enum": [
+                                              "columns",
+                                              "bars",
+                                              "line",
+                                              "area",
+                                              "pie",
+                                              "points"
+                                            ]
+                                          },
+                                          "along": {
+                                            "type": "string"
+                                          },
+                                          "show": {
+                                            "minItems": 1,
+                                            "maxItems": 12,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "isStacked": {
+                                            "type": "boolean"
+                                          },
+                                          "colours": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                              "type": "string"
+                                            },
+                                            "additionalProperties": {
+                                              "type": "string",
+                                              "enum": [
+                                                "green",
+                                                "orange",
+                                                "blue",
+                                                "yellow",
+                                                "pink",
+                                                "purple",
+                                                "red",
+                                                "grey"
+                                              ]
+                                            }
+                                          },
+                                          "withNumbers": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "form"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "data",
+                                      "chart"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "table"
+                                      },
+                                      "data": {
+                                        "type": "object",
+                                        "properties": {
+                                          "columns": {
+                                            "minItems": 1,
+                                            "maxItems": 40,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "title": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "text",
+                                                    "number",
+                                                    "flag",
+                                                    "day",
+                                                    "week",
+                                                    "month",
+                                                    "quarter",
+                                                    "year",
+                                                    "time"
+                                                  ]
+                                                },
+                                                "unit": {
+                                                  "type": "string",
+                                                  "maxLength": 40
+                                                },
+                                                "how": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "sum",
+                                                    "average",
+                                                    "count",
+                                                    "least",
+                                                    "most"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "title",
+                                                "kind"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "rows": {
+                                            "maxItems": 10000,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "array",
+                                              "items": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "maxLength": 2000
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          },
+                                          "sources": {
+                                            "maxItems": 20,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "title": {
+                                                  "type": "string"
+                                                },
+                                                "place": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "at": {
+                                                  "type": "string"
+                                                },
+                                                "receipt": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "number": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "title",
+                                                "place",
+                                                "at",
+                                                "receipt",
+                                                "number"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "byHand": {
+                                            "maxItems": 1000,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "row": {
+                                                  "type": "string"
+                                                },
+                                                "column": {
+                                                  "type": "string"
+                                                },
+                                                "was": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "maxLength": 2000
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "is": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "maxLength": 2000
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "row",
+                                                "column",
+                                                "was",
+                                                "is"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "leftOut": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "isTyped": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "columns",
+                                          "rows",
+                                          "sources"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "data"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "document"
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "text"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "diagram"
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 50000
+                                      },
+                                      "drawn": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "problem": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "text",
+                                      "drawn",
+                                      "problem"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "picture"
+                                      },
+                                      "file": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "media": {
+                                        "type": "string"
+                                      },
+                                      "shows": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "file",
+                                      "name",
+                                      "media",
+                                      "shows"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "const": "code"
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      },
+                                      "language": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "text",
+                                      "language"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "title",
+                          "kind",
+                          "by",
+                          "basedOn",
+                          "at",
+                          "turn",
+                          "size",
+                          "sheet",
+                          "content"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "heard": {
@@ -130251,7 +131167,8 @@
                                                 "memory",
                                                 "code",
                                                 "file",
-                                                "write"
+                                                "write",
+                                                "sheet"
                                               ]
                                             },
                                             "id": {
@@ -130300,6 +131217,26 @@
                                         },
                                         "ofTables": {
                                           "type": "boolean"
+                                        },
+                                        "sheet": {
+                                          "type": "object",
+                                          "properties": {
+                                            "sheet": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "version": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "sheet",
+                                            "version"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -131170,7 +132107,8 @@
                                                 "memory",
                                                 "code",
                                                 "file",
-                                                "write"
+                                                "write",
+                                                "sheet"
                                               ]
                                             },
                                             "id": {
@@ -131219,6 +132157,26 @@
                                         },
                                         "ofTables": {
                                           "type": "boolean"
+                                        },
+                                        "sheet": {
+                                          "type": "object",
+                                          "properties": {
+                                            "sheet": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "version": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "sheet",
+                                            "version"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -132432,6 +133390,3535 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/conversations/{conversation}/sheets": {
+      "get": {
+        "operationId": "conversations.sheets",
+        "summary": "What stands beside the conversation of the caller: the newest version of each chart, table, document or page that the agent has made, in the order in which they came, without what stands in it.",
+        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "page",
+                              "chart",
+                              "table",
+                              "document",
+                              "diagram",
+                              "picture",
+                              "code"
+                            ]
+                          },
+                          "by": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "person"
+                            ]
+                          },
+                          "basedOn": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "turn": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "columns": {
+                            "readOnly": true,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "lines": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "byHand": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "form": {
+                            "type": "string"
+                          },
+                          "sheet": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "versions": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "title",
+                          "kind",
+                          "by",
+                          "basedOn",
+                          "at",
+                          "turn",
+                          "size",
+                          "sheet",
+                          "versions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheets"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "sheets": [
+                    {
+                      "version": 2,
+                      "title": "Turnover by month",
+                      "kind": "chart",
+                      "by": "agent",
+                      "basedOn": 1,
+                      "at": "2027-01-04T08:02:10.000Z",
+                      "turn": 2,
+                      "size": 1204,
+                      "columns": [
+                        {
+                          "title": "Month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "unit": "EUR"
+                        }
+                      ],
+                      "lines": 2,
+                      "form": "columns",
+                      "sheet": 1,
+                      "versions": 2
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/conversations/{conversation}/sheets/{sheet}": {
+      "get": {
+        "operationId": "conversations.sheet",
+        "summary": "One of them with all that stands in it, in its newest version or in the one that is asked for, and the list of its versions, from the conversation of the caller.",
+        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "page",
+                        "chart",
+                        "table",
+                        "document",
+                        "diagram",
+                        "picture",
+                        "code"
+                      ]
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "agent",
+                        "person"
+                      ]
+                    },
+                    "basedOn": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "turn": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "columns": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "byHand": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "form": {
+                      "type": "string"
+                    },
+                    "sheet": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "page"
+                                },
+                                "html": {
+                                  "type": "string"
+                                },
+                                "refused": {
+                                  "maxItems": 60,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "what": {
+                                        "type": "string",
+                                        "enum": [
+                                          "script",
+                                          "address",
+                                          "form",
+                                          "frame",
+                                          "link",
+                                          "style",
+                                          "other"
+                                        ]
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "times": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "what",
+                                      "text",
+                                      "times"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "html",
+                                "refused"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "chart"
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "properties": {
+                                    "columns": {
+                                      "minItems": 1,
+                                      "maxItems": 40,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text",
+                                              "number",
+                                              "flag",
+                                              "day",
+                                              "week",
+                                              "month",
+                                              "quarter",
+                                              "year",
+                                              "time"
+                                            ]
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "maxLength": 40
+                                          },
+                                          "how": {
+                                            "type": "string",
+                                            "enum": [
+                                              "sum",
+                                              "average",
+                                              "count",
+                                              "least",
+                                              "most"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "kind"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "rows": {
+                                      "maxItems": 10000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 2000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "sources": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "place": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": "string"
+                                          },
+                                          "receipt": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "number": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "place",
+                                          "at",
+                                          "receipt",
+                                          "number"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "byHand": {
+                                      "maxItems": 1000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "row": {
+                                            "type": "string"
+                                          },
+                                          "column": {
+                                            "type": "string"
+                                          },
+                                          "was": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "is": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "row",
+                                          "column",
+                                          "was",
+                                          "is"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "leftOut": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "isTyped": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "columns",
+                                    "rows",
+                                    "sources"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "chart": {
+                                  "type": "object",
+                                  "properties": {
+                                    "form": {
+                                      "type": "string",
+                                      "enum": [
+                                        "columns",
+                                        "bars",
+                                        "line",
+                                        "area",
+                                        "pie",
+                                        "points"
+                                      ]
+                                    },
+                                    "along": {
+                                      "type": "string"
+                                    },
+                                    "show": {
+                                      "minItems": 1,
+                                      "maxItems": 12,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "isStacked": {
+                                      "type": "boolean"
+                                    },
+                                    "colours": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "enum": [
+                                          "green",
+                                          "orange",
+                                          "blue",
+                                          "yellow",
+                                          "pink",
+                                          "purple",
+                                          "red",
+                                          "grey"
+                                        ]
+                                      }
+                                    },
+                                    "withNumbers": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "form"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "data",
+                                "chart"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "table"
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "properties": {
+                                    "columns": {
+                                      "minItems": 1,
+                                      "maxItems": 40,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text",
+                                              "number",
+                                              "flag",
+                                              "day",
+                                              "week",
+                                              "month",
+                                              "quarter",
+                                              "year",
+                                              "time"
+                                            ]
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "maxLength": 40
+                                          },
+                                          "how": {
+                                            "type": "string",
+                                            "enum": [
+                                              "sum",
+                                              "average",
+                                              "count",
+                                              "least",
+                                              "most"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "kind"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "rows": {
+                                      "maxItems": 10000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 2000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "sources": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "place": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": "string"
+                                          },
+                                          "receipt": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "number": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "place",
+                                          "at",
+                                          "receipt",
+                                          "number"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "byHand": {
+                                      "maxItems": 1000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "row": {
+                                            "type": "string"
+                                          },
+                                          "column": {
+                                            "type": "string"
+                                          },
+                                          "was": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "is": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "row",
+                                          "column",
+                                          "was",
+                                          "is"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "leftOut": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "isTyped": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "columns",
+                                    "rows",
+                                    "sources"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "data"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "document"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "diagram"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 50000
+                                },
+                                "drawn": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "problem": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "text",
+                                "drawn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "picture"
+                                },
+                                "file": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "media": {
+                                  "type": "string"
+                                },
+                                "shows": {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "file",
+                                "name",
+                                "media",
+                                "shows"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "code"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "language": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "text",
+                                "language"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "page",
+                              "chart",
+                              "table",
+                              "document",
+                              "diagram",
+                              "picture",
+                              "code"
+                            ]
+                          },
+                          "by": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "person"
+                            ]
+                          },
+                          "basedOn": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "turn": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "columns": {
+                            "readOnly": true,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "lines": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "byHand": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "form": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "title",
+                          "kind",
+                          "by",
+                          "basedOn",
+                          "at",
+                          "turn",
+                          "size"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "title",
+                    "kind",
+                    "by",
+                    "basedOn",
+                    "at",
+                    "turn",
+                    "size",
+                    "sheet",
+                    "content",
+                    "versions"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "version": 2,
+                  "title": "Turnover by month",
+                  "kind": "chart",
+                  "by": "agent",
+                  "basedOn": 1,
+                  "at": "2027-01-04T08:02:10.000Z",
+                  "turn": 2,
+                  "size": 1204,
+                  "columns": [
+                    {
+                      "title": "Month"
+                    },
+                    {
+                      "title": "Lamps",
+                      "unit": "EUR"
+                    }
+                  ],
+                  "lines": 2,
+                  "form": "columns",
+                  "sheet": 1,
+                  "content": {
+                    "kind": "chart",
+                    "chart": {
+                      "form": "columns"
+                    },
+                    "data": {
+                      "columns": [
+                        {
+                          "title": "Month",
+                          "kind": "month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "kind": "number",
+                          "unit": "EUR",
+                          "how": "sum"
+                        }
+                      ],
+                      "rows": [
+                        [
+                          "2026-11",
+                          "42100"
+                        ],
+                        [
+                          "2026-12",
+                          "48300.50"
+                        ]
+                      ],
+                      "sources": [
+                        {
+                          "title": "List the turnover",
+                          "place": "Ledgerly",
+                          "at": "2027-01-04T08:02:04.000Z",
+                          "receipt": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
+                          "number": null
+                        }
+                      ]
+                    }
+                  },
+                  "versions": [
+                    {
+                      "version": 1,
+                      "title": "Turnover by month",
+                      "kind": "chart",
+                      "by": "agent",
+                      "basedOn": null,
+                      "at": "2027-01-04T08:02:10.000Z",
+                      "turn": 1,
+                      "size": 1204,
+                      "columns": [
+                        {
+                          "title": "Month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "unit": "EUR"
+                        }
+                      ],
+                      "lines": 2,
+                      "form": "columns"
+                    },
+                    {
+                      "version": 2,
+                      "title": "Turnover by month",
+                      "kind": "chart",
+                      "by": "agent",
+                      "basedOn": 1,
+                      "at": "2027-01-04T08:02:10.000Z",
+                      "turn": 2,
+                      "size": 1204,
+                      "columns": [
+                        {
+                          "title": "Month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "unit": "EUR"
+                        }
+                      ],
+                      "lines": 2,
+                      "form": "columns"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/conversations/{conversation}/sheets/{sheet}/versions/{version}/shown": {
+      "get": {
+        "operationId": "conversations.sheet_shown",
+        "summary": "A page or a picture as a browser shows it, from the conversation of the caller. A page is closed: it has no program, no origin of its own and no network, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves a file.",
+        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1600,
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 3000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page as `text/html` with a policy that closes it, or the picture as `image/webp`"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/conversations/{conversation}/sheets/{sheet}/versions/{version}/file": {
+      "get": {
+        "operationId": "conversations.sheet_file",
+        "summary": "A document as Word or PDF, or the numbers of a table or a chart as Excel, from the conversation of the caller. A page saves the other forms by itself.",
+        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "pdf",
+                "xlsx"
+              ]
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "type": "string",
+              "enum": [
+                "en",
+                "de"
+              ]
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/conversations/{conversation}/sheets/{sheet}/versions": {
+      "post": {
+        "operationId": "conversations.change_sheet",
+        "summary": "The person changes a sheet by hand, which makes its next version. The one before stays, and the agent hears of the change with the next message. \"from\": the version that was changed. \"newest\": the newest one that the person has seen: when another one has come in between, nothing is written, and the answer is 409 with \"sheet_changed\". Without a change, the version \"from\" becomes the newest one again.",
+        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "newest": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 400
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 2097152
+                  },
+                  "cells": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "line": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        "column": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 40
+                        },
+                        "is": {
+                          "type": "string",
+                          "maxLength": 4000
+                        }
+                      },
+                      "required": [
+                        "line",
+                        "column",
+                        "is"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "from",
+                  "newest"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "from": 2,
+                "newest": 2,
+                "cells": [
+                  {
+                    "line": 1,
+                    "column": 1,
+                    "is": "48,900"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "201: the next version is there. 200: nothing was changed, or the same request came before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "version"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "sheet": 1,
+                  "version": 3
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "201: the next version is there. 200: nothing was changed, or the same request came before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "version"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "sheet": 1,
+                  "version": 3
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/all-conversations/{conversation}/sheets": {
+      "get": {
+        "operationId": "conversations.read_sheets",
+        "summary": "What stands beside the conversation of somebody else: the newest version of each chart, table, document or page that the agent has made, in the order in which they came, without what stands in it. By the same rules as their messages (\"conversations.textsFor\"): each look stands in the record of the area, and what the area hides stays hidden.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "page",
+                              "chart",
+                              "table",
+                              "document",
+                              "diagram",
+                              "picture",
+                              "code"
+                            ]
+                          },
+                          "by": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "person"
+                            ]
+                          },
+                          "basedOn": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "turn": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "columns": {
+                            "readOnly": true,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "lines": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "byHand": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "form": {
+                            "type": "string"
+                          },
+                          "sheet": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "versions": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "title",
+                          "kind",
+                          "by",
+                          "basedOn",
+                          "at",
+                          "turn",
+                          "size",
+                          "sheet",
+                          "versions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheets"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "sheets": [
+                    {
+                      "version": 2,
+                      "title": "Turnover by month",
+                      "kind": "chart",
+                      "by": "agent",
+                      "basedOn": 1,
+                      "at": "2027-01-04T08:02:10.000Z",
+                      "turn": 2,
+                      "size": 1204,
+                      "columns": [
+                        {
+                          "title": "Month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "unit": "EUR"
+                        }
+                      ],
+                      "lines": 2,
+                      "form": "columns",
+                      "sheet": 1,
+                      "versions": 2
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/all-conversations/{conversation}/sheets/{sheet}": {
+      "get": {
+        "operationId": "conversations.read_sheet",
+        "summary": "One of them with all that stands in it, in its newest version or in the one that is asked for, and the list of its versions, from the conversation of somebody else. By the same rules as their messages (\"conversations.textsFor\"): each look stands in the record of the area, and what the area hides stays hidden.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "page",
+                        "chart",
+                        "table",
+                        "document",
+                        "diagram",
+                        "picture",
+                        "code"
+                      ]
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "agent",
+                        "person"
+                      ]
+                    },
+                    "basedOn": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "turn": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "columns": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "byHand": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "form": {
+                      "type": "string"
+                    },
+                    "sheet": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "page"
+                                },
+                                "html": {
+                                  "type": "string"
+                                },
+                                "refused": {
+                                  "maxItems": 60,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "what": {
+                                        "type": "string",
+                                        "enum": [
+                                          "script",
+                                          "address",
+                                          "form",
+                                          "frame",
+                                          "link",
+                                          "style",
+                                          "other"
+                                        ]
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "times": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "what",
+                                      "text",
+                                      "times"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "html",
+                                "refused"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "chart"
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "properties": {
+                                    "columns": {
+                                      "minItems": 1,
+                                      "maxItems": 40,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text",
+                                              "number",
+                                              "flag",
+                                              "day",
+                                              "week",
+                                              "month",
+                                              "quarter",
+                                              "year",
+                                              "time"
+                                            ]
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "maxLength": 40
+                                          },
+                                          "how": {
+                                            "type": "string",
+                                            "enum": [
+                                              "sum",
+                                              "average",
+                                              "count",
+                                              "least",
+                                              "most"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "kind"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "rows": {
+                                      "maxItems": 10000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 2000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "sources": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "place": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": "string"
+                                          },
+                                          "receipt": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "number": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "place",
+                                          "at",
+                                          "receipt",
+                                          "number"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "byHand": {
+                                      "maxItems": 1000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "row": {
+                                            "type": "string"
+                                          },
+                                          "column": {
+                                            "type": "string"
+                                          },
+                                          "was": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "is": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "row",
+                                          "column",
+                                          "was",
+                                          "is"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "leftOut": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "isTyped": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "columns",
+                                    "rows",
+                                    "sources"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "chart": {
+                                  "type": "object",
+                                  "properties": {
+                                    "form": {
+                                      "type": "string",
+                                      "enum": [
+                                        "columns",
+                                        "bars",
+                                        "line",
+                                        "area",
+                                        "pie",
+                                        "points"
+                                      ]
+                                    },
+                                    "along": {
+                                      "type": "string"
+                                    },
+                                    "show": {
+                                      "minItems": 1,
+                                      "maxItems": 12,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "isStacked": {
+                                      "type": "boolean"
+                                    },
+                                    "colours": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "enum": [
+                                          "green",
+                                          "orange",
+                                          "blue",
+                                          "yellow",
+                                          "pink",
+                                          "purple",
+                                          "red",
+                                          "grey"
+                                        ]
+                                      }
+                                    },
+                                    "withNumbers": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "form"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "data",
+                                "chart"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "table"
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "properties": {
+                                    "columns": {
+                                      "minItems": 1,
+                                      "maxItems": 40,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text",
+                                              "number",
+                                              "flag",
+                                              "day",
+                                              "week",
+                                              "month",
+                                              "quarter",
+                                              "year",
+                                              "time"
+                                            ]
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "maxLength": 40
+                                          },
+                                          "how": {
+                                            "type": "string",
+                                            "enum": [
+                                              "sum",
+                                              "average",
+                                              "count",
+                                              "least",
+                                              "most"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "kind"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "rows": {
+                                      "maxItems": 10000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 2000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "sources": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "place": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": "string"
+                                          },
+                                          "receipt": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "number": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "title",
+                                          "place",
+                                          "at",
+                                          "receipt",
+                                          "number"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "byHand": {
+                                      "maxItems": 1000,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "row": {
+                                            "type": "string"
+                                          },
+                                          "column": {
+                                            "type": "string"
+                                          },
+                                          "was": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "is": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 2000
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "row",
+                                          "column",
+                                          "was",
+                                          "is"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "leftOut": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "isTyped": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "columns",
+                                    "rows",
+                                    "sources"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "data"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "document"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "diagram"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 50000
+                                },
+                                "drawn": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "problem": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "text",
+                                "drawn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "picture"
+                                },
+                                "file": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "media": {
+                                  "type": "string"
+                                },
+                                "shows": {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "file",
+                                "name",
+                                "media",
+                                "shows"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "code"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "language": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "text",
+                                "language"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "page",
+                              "chart",
+                              "table",
+                              "document",
+                              "diagram",
+                              "picture",
+                              "code"
+                            ]
+                          },
+                          "by": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "person"
+                            ]
+                          },
+                          "basedOn": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "turn": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "columns": {
+                            "readOnly": true,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "lines": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "byHand": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "form": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "title",
+                          "kind",
+                          "by",
+                          "basedOn",
+                          "at",
+                          "turn",
+                          "size"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "title",
+                    "kind",
+                    "by",
+                    "basedOn",
+                    "at",
+                    "turn",
+                    "size",
+                    "sheet",
+                    "content",
+                    "versions"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "version": 2,
+                  "title": "Turnover by month",
+                  "kind": "chart",
+                  "by": "agent",
+                  "basedOn": 1,
+                  "at": "2027-01-04T08:02:10.000Z",
+                  "turn": 2,
+                  "size": 1204,
+                  "columns": [
+                    {
+                      "title": "Month"
+                    },
+                    {
+                      "title": "Lamps",
+                      "unit": "EUR"
+                    }
+                  ],
+                  "lines": 2,
+                  "form": "columns",
+                  "sheet": 1,
+                  "content": {
+                    "kind": "chart",
+                    "chart": {
+                      "form": "columns"
+                    },
+                    "data": {
+                      "columns": [
+                        {
+                          "title": "Month",
+                          "kind": "month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "kind": "number",
+                          "unit": "EUR",
+                          "how": "sum"
+                        }
+                      ],
+                      "rows": [
+                        [
+                          "2026-11",
+                          "42100"
+                        ],
+                        [
+                          "2026-12",
+                          "48300.50"
+                        ]
+                      ],
+                      "sources": [
+                        {
+                          "title": "List the turnover",
+                          "place": "Ledgerly",
+                          "at": "2027-01-04T08:02:04.000Z",
+                          "receipt": "0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55",
+                          "number": null
+                        }
+                      ]
+                    }
+                  },
+                  "versions": [
+                    {
+                      "version": 1,
+                      "title": "Turnover by month",
+                      "kind": "chart",
+                      "by": "agent",
+                      "basedOn": null,
+                      "at": "2027-01-04T08:02:10.000Z",
+                      "turn": 1,
+                      "size": 1204,
+                      "columns": [
+                        {
+                          "title": "Month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "unit": "EUR"
+                        }
+                      ],
+                      "lines": 2,
+                      "form": "columns"
+                    },
+                    {
+                      "version": 2,
+                      "title": "Turnover by month",
+                      "kind": "chart",
+                      "by": "agent",
+                      "basedOn": 1,
+                      "at": "2027-01-04T08:02:10.000Z",
+                      "turn": 2,
+                      "size": 1204,
+                      "columns": [
+                        {
+                          "title": "Month"
+                        },
+                        {
+                          "title": "Lamps",
+                          "unit": "EUR"
+                        }
+                      ],
+                      "lines": 2,
+                      "form": "columns"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/all-conversations/{conversation}/sheets/{sheet}/versions/{version}/shown": {
+      "get": {
+        "operationId": "conversations.read_sheet_shown",
+        "summary": "A page or a picture as a browser shows it, from the conversation of somebody else. A page is closed: it has no program, no origin of its own and no network, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves a file. By the same rules as their messages (\"conversations.textsFor\"): each look stands in the record of the area, and what the area hides stays hidden.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1600,
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 3000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page as `text/html` with a policy that closes it, or the picture as `image/webp`"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "chat"
+      }
+    },
+    "/api/v1/areas/{area}/all-conversations/{conversation}/sheets/{sheet}/versions/{version}/file": {
+      "get": {
+        "operationId": "conversations.read_sheet_file",
+        "summary": "A document as Word or PDF, or the numbers of a table or a chart as Excel, from the conversation of somebody else. A page saves the other forms by itself. By the same rules as their messages (\"conversations.textsFor\"): each look stands in the record of the area, and what the area hides stays hidden.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "pdf",
+                "xlsx"
+              ]
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "type": "string",
+              "enum": [
+                "en",
+                "de"
+              ]
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {

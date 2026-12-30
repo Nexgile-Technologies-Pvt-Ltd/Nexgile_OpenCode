@@ -47,6 +47,7 @@ COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
+COPY packages/diagram-source/package.json packages/diagram-source/
 COPY packages/feedback-button/package.json packages/feedback-button/
 COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
@@ -204,6 +205,7 @@ COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
 COPY packages/feedback-button/src packages/feedback-button/src
 COPY packages/feedback-button/released/versions.json packages/feedback-button/released/versions.json
+COPY packages/diagram-source/src packages/diagram-source/src
 COPY packages/document-systems/src packages/document-systems/src
 COPY packages/file-readers/src packages/file-readers/src
 COPY packages/platform-client/src packages/platform-client/src

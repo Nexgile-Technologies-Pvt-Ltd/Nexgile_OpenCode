@@ -16,16 +16,21 @@ import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
+import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
 import { problemWords, standingOf } from '../words.ts'
 import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
+import { NotTaken } from './NotTaken.tsx'
 import { OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
+import { useSheets } from './use-sheets.tsx'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
 const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'sentences')).SourcePanel }
+/** Loaded with the first chart, table or document that opens beside a conversation. */
+const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
 const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'inbox.problem')).SummaryWindow }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
@@ -80,12 +85,15 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
     setSource(null)
     mark.current?.focus({ preventScroll: true })
   }
+  const sheets = useSheets(params, messages, at, isBeside, isFirst)
+  const { open: sheet, isShown: isSheetShown } = sheets
+  const hasPane = isBeside && (source !== null || isSheetShown)
   const earlier = async (): Promise<void> => {
     keepPlace()
     await talk.earlier()
   }
   return (
-    <div className={`grow ${source && isBeside ? 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] gap-6' : 'flex flex-col'}`}>
+    <div className={`grow ${hasPane ? `grid gap-6 ${source ? 'grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] print:block'}` : 'flex flex-col'}`}>
       <div className="flex min-w-0 grow flex-col gap-6">
         {about.outside && <AlsoAt outside={about.outside} />}
         {deleted > 0 && !hasEarlier && <p className="text-label text-secondary">{t('chat.deleted', { count: deleted })}</p>}
@@ -97,7 +105,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
             <li key={entry.key} className="min-w-0">
-              <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} />
+              <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} />
             </li>
           ))}
         </ol>
@@ -112,6 +120,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
               </Button>
             </div>
           )}
+          {sheets.line}
           {about.state === 'ended' ? (
             <div data-tour-at="ended" className="flex flex-wrap items-start justify-end gap-2">
               <p className="min-w-0 flex-1 basis-32 text-label text-secondary">{t('chat.ended')}</p>
@@ -126,7 +135,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
               draft={about.id}
               newest={newest ? { number: newest.number, text: textOf(newest), files: partsOf(newest, 'file').length } : null}
               at={at}
-              send={(message, key) => client('conversations.send', { params, body: message }, { idempotencyKey: key })}
+              send={(message, key) => client('conversations.send', { params, body: { ...message, ...(sheet && { sheet: toldOf(sheet) }) } }, { idempotencyKey: key })}
               // it can have ended in another window, and after an answer that got lost the messages say whether this one came
               onFailed={() => void Promise.all([onChange(), talk.refresh()])}
               onTaken={() => {
@@ -141,6 +150,8 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <div ref={end} />
       </div>
       {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
+      {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} known={sheets.cards.about?.find((one) => one.sheet === sheet.sheet)} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} onVersions={sheets.onVersions} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} notTaken={(error, at) => <NotTaken error={error} at={at} />} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
+      {sheets.known}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}
     </div>
   )

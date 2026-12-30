@@ -1,7 +1,7 @@
 /** #1116: `A-->B` was one box named "A--", and what the renderer did not know was left out without a word. */
 import { describe, expect, test } from 'bun:test'
 import { renderMermaidSVG } from 'beautiful-mermaid'
-import { normalizeMermaidSource, unreadMermaidStatement } from '../mermaid-source'
+import { normalizeMermaidSource, unreadMermaidStatement } from '../index.ts'
 
 const plain = (...lines: string[]) => normalizeMermaidSource(['graph TD', ...lines].join('\n')).split('\n').slice(1)
 /** The words the drawing shows. */

@@ -2490,6 +2490,31 @@
       },
       "private": null,
       "digest": "97d7056b59264555bbac5d9ac8bc219a89e7c73e6010a9a3789b94bf18c357aa"
+    },
+    {
+      "number": 94,
+      "key": "example-94",
+      "at": "2026-12-04T10:01:34.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "sheet.made",
+      "v": 1,
+      "previousDigest": "97d7056b59264555bbac5d9ac8bc219a89e7c73e6010a9a3789b94bf18c357aa",
+      "details": {
+        "type": "sheet.made",
+        "v": 1,
+        "step": "analyst",
+        "sheet": 1,
+        "version": 2,
+        "kind": "chart",
+        "basedOn": 1,
+        "size": 2048,
+        "digest": "digest-of-the-sheet"
+      },
+      "private": null,
+      "digest": "45904cd2f8a79e822d04851a2067080a3847ca8823820c8e62d1aaa5d3a566d4"
     }
   ]
 }

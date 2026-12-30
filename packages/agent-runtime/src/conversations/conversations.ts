@@ -28,26 +28,28 @@ import {
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn } from '../triggers/passed-on.ts'
+import type { OpenSheet } from '../sheets/types.ts'
 import { runStart } from '../triggers/starts.ts'
 import { digestOf, type Handed, handedIn, placesOf, saidFiles } from './handed.ts'
 import { approvalPart, askedOfTurns, questionPart } from './asked.ts'
 import { Eyes, wordsOf } from './eyes.ts'
 import { FIND_AT_ONCE, FIND_FOR_MS, foundIn, wordsOfSearch } from './find.ts'
-import { type CheckedMessage, checkMessage, type HeldMessage, saidOf, tooMany, wrongText } from './message.ts'
+import { type CheckedMessage, checkMessage, heldBy, type HeldMessage, saidOf, tooMany, wrongText } from './message.ts'
 import { fitHeard, type Heard, NOTHING_HEARD } from './heard.ts'
 import { heldPart } from './held.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
+import { Sheets } from './sheets.ts'
 import { shownOf } from './shown.ts'
 import { mayTryAgain, stateOf } from './states.ts'
 import { NO_STEPS, toolParts } from './steps.ts'
 import { type SaidBefore, type SaidFile, type SaidText, TalkTexts } from './texts.ts'
 import { deleteOldMessages, deleteOldSummaries } from './old-messages.ts'
 import { Summaries, TOO_LONG } from './summaries.ts'
-import { refused } from './talking.ts'
+import { refused, type Shown } from './talking.ts'
 import { titleOf } from './title.ts'
 import {
   type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
-  type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type UsedInTalk, type WholeConversation, type WholeSummaryView,
+  type SheetChange, type SheetInTalk, type SheetSaved, type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type UsedInTalk, type WholeConversation, type WholeSheetView, type WholeSummaryView,
 } from './types.ts'
 
 const DAY_MS = 86_400_000
@@ -90,12 +92,14 @@ export class Conversations {
   private readonly same: SameInput
   private readonly nameDigests: ReturnType<typeof keyedDigests>
   private readonly summaries: Summaries
+  private readonly sheets: Sheets
 
   constructor(private readonly options: ConversationsOptions) {
     this.texts = new TalkTexts(options.store.objects)
     this.same = sameInput(options.keys)
     this.nameDigests = keyedDigests(options.keys, 'names of messages: digest')
     this.summaries = new Summaries({ store: options.store, clock: options.clock, keys: options.keys, texts: this.texts, releases: options.releases })
+    this.sheets = new Sheets({ store: options.store, clock: options.clock, keys: options.keys, texts: this.texts })
   }
 
   // --- Agents -----------------------------------------------------------------------------------------------------------------------------
@@ -221,7 +225,9 @@ export class Conversations {
     if (request.seenBy !== 'everyone') await this.options.outside?.look(areaId, conversation)
     const heard = request.seenBy === 'everyone' ? NOTHING_HEARD : fitHeard(await this.heardIn(areaId, row, caseKey))
     const before = [...heard.before, ...(request.before ?? [])]
-    const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, by: { person: person.id, agent: row.agent }, passOn })
+    const eyes = this.eyesOf(row, caseKey, areaId)
+    const sheet = request.sheet && (await this.sheets.looks(areaId, row, request.sheet, (one) => eyes.read(one)))
+    const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, sheet, by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
@@ -300,9 +306,9 @@ export class Conversations {
   }
 
   /** `by`: it is a message, and not the name that somebody gives to a conversation. */
-  private async check(areaId: string, caseId: string, said: string, { release, files, before, by, passOn = {} }: { release: string; files?: readonly SaidFile[]; before?: readonly SaidBefore[] | undefined; by?: { person: string; agent: string }; passOn?: PassedOn | undefined }): Promise<CheckedMessage | HeldMessage> {
+  private async check(areaId: string, caseId: string, said: string, { release, files, before, sheet, by, passOn = {} }: { release: string; files?: readonly SaidFile[]; before?: readonly SaidBefore[] | undefined; sheet?: OpenSheet | undefined; by?: { person: string; agent: string }; passOn?: PassedOn | undefined }): Promise<CheckedMessage | HeldMessage> {
     const { store, clock, content, harm = harmDesk() } = this.options
-    const checked = await checkMessage({ content, harm }, { areaId, caseId, release, text: said, ...(files && { files }), ...(before && { before }), ...(by && { agent: by.agent }) })
+    const checked = await checkMessage({ content, harm }, { areaId, caseId, release, text: said, ...(files && { files }), ...(before && { before }), ...(sheet && { sheet }), ...(by && { agent: by.agent }) })
     if ('refusal' in checked) {
       const { harms } = checked
       if (by && harms.length > 0) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { agent: by.agent }, by: by.person, harms, tells: harm.tells(areaId), at: clock.now() }), 'conversations.harm')
@@ -538,6 +544,66 @@ export class Conversations {
     return 'refusal' in checked ? checked.refusal : this.summaries.correct(areaId, row, checked.text, instead)
   }
 
+  // --- What stands beside it --------------------------------------------------------------------------------------------------------------
+
+  /** The newest version of everything that stands beside the conversation of this person. Null: there is no such conversation. */
+  async sheetsOf(areaId: string, personId: string, id: string): Promise<SheetInTalk[] | null> {
+    const own = await this.own(areaId, personId, id)
+    return own && this.sheets.list(areaId, own.row, own.shown)
+  }
+
+  /** One version with all that stands in it, or the newest one. Null: there is no such one. */
+  async sheet(areaId: string, personId: string, id: string, sheet: number, version?: number): Promise<WholeSheetView | null> {
+    const own = await this.own(areaId, personId, id)
+    return own && this.sheets.read(areaId, own.row, sheet, version, own.shown)
+  }
+
+  /** The same for somebody else, by the rules of `messagesFor`. */
+  async sheetsFor(areaId: string, reader: TextReader, id: string): Promise<SheetInTalk[] | null> {
+    const row = await this.lookedAt(areaId, reader, id, { sheets: 'all' })
+    return row && this.sheets.list(areaId, row, async (text) => text)
+  }
+  async sheetFor(areaId: string, reader: TextReader, id: string, sheet: number, version?: number): Promise<WholeSheetView | null> {
+    const row = await this.lookedAt(areaId, reader, id, { sheet, version: version ?? 'newest' })
+    return row && this.sheets.read(areaId, row, sheet, version, async (text) => text)
+  }
+
+  /** The person changes a sheet by hand, which makes its next version. The one before stays, and the record of the area names both. */
+  async changeSheet(areaId: string, personId: string, id: string, sheet: number, change: SheetChange): Promise<SheetSaved | TalkRefused> {
+    const own = await this.own(areaId, personId, id)
+    if (!own) return NO_SUCH_CONVERSATION
+    const { row } = own
+    if (row.state === 'ended') return ENDED
+    const { content, harm = harmDesk() } = this.options
+    return this.sheets.change(areaId, row, sheet, change, async (value) => {
+      const { value: read, ...note } = await content.check({ areaId, caseId: row.caseId, release: row.releaseDigest, place: 'input', value, about: { agent: row.agent } })
+      return heldBy(harm, areaId, note, JSON.stringify(value)) ?? { value: read }
+    })
+  }
+
+  private async allSheets(areaId: string, personId: string, id: string): Promise<WholeConversation['sheets']> {
+    const own = await this.own(areaId, personId, id)
+    const all: WholeConversation['sheets'] = []
+    for (const { sheet } of (own && (await this.sheets.list(areaId, own.row, own.shown))) ?? []) {
+      for (const { version } of (await this.sheets.read(areaId, own!.row, sheet, undefined, own!.shown))?.versions ?? []) {
+        const one = await this.sheets.read(areaId, own!.row, sheet, version, own!.shown)
+        if (one) { const { versions: _, ...whole } = one; all.push(whole) }
+      }
+    }
+    return all
+  }
+
+  /** The conversation of this person, and what they read in the place of a sign. */
+  private async own(areaId: string, personId: string, id: string): Promise<{ row: ConversationRow; shown: Shown } | null> {
+    const { row, key } = await this.options.store.inArea(areaId, async (tx) => {
+      const found = await getConversation(tx, id)
+      return { row: found && isOf(found, personId) ? found : null, key: found && (await readCaseKey(this.options.keys, tx, { areaId, caseId: found.caseId })) }
+    }, 'conversations.get')
+    if (!row) return null
+    const eyes = this.eyesOf(row, key, areaId)
+    return { row, shown: (text) => eyes.read(text) }
+  }
+
   /** The answer to one message, for a chat program that brings it to whoever may read it. Null: there is no such message any more. */
   async answerTo(areaId: string, id: string, turn: number): Promise<AnswerForOthers | null> {
     if (!Number.isSafeInteger(turn) || turn < 1) return null
@@ -578,7 +644,7 @@ export class Conversations {
       messages.push(...page.messages)
       deleted ??= page.deleted
       heard = page.heard
-      if (!page.hasLater) return { conversation, deleted, messages, heard, summary: await this.summary(areaId, personId, id) }
+      if (!page.hasLater) return { conversation, deleted, messages, heard, summary: await this.summary(areaId, personId, id), sheets: await this.allSheets(areaId, personId, id) }
       after = messages.at(-1)!.turn
     }
   }
@@ -630,10 +696,10 @@ export class Conversations {
       const placeOf = async (from: number): Promise<number> => (isOwn && from > 0 ? (await eyes.read(answer!.text.slice(0, from))).length : from)
       const placeOfAsked = (id: string): Promise<number> => placeOf(steps.asked?.find((one) => one.id === id)?.from ?? 0)
       const did = [
-        ...toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), {
+        ...(await this.sheets.titled(areaId, row, toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), {
           titleOf: ({ kind, id }) => (kind === 'read' ? pkg?.reads[id] : kind === 'action' ? pkg?.actions[id] : undefined)?.title ?? (kind === 'code' ? CALCULATED : id),
           asksTables: (read) => 'question' in (pkg?.reads[read]?.call ?? {}),
-        }, turn.endedAt !== null || state === 'stopped' || state === 'answered')
+        }, turn.endedAt !== null || state === 'stopped' || state === 'answered'), shown))
           .map((part) => ({ kind: 'tool' as const, ...part })),
         ...(await Promise.all(asked.approvals.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'approval' as const, ...approvalPart(one, asked, pkg), from: await placeOfAsked(one.id) })))),
         ...(await Promise.all(asked.questions.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'question' as const, ...questionPart(one, asked), from: await placeOfAsked(one.id) })))),
@@ -661,7 +727,7 @@ export class Conversations {
     const { store, content, settingsOf } = this.options
     return new Eyes({
       content, place: { areaId, caseId }, shownToPeople: () => settingsOf(areaId).shownToPeople,
-      said: async () => wordsOf(this.texts, areaId, key, await store.inArea(areaId, (tx) => listSaid(tx, id), 'conversations.said')),
+      said: async () => [...(await wordsOf(this.texts, areaId, key, await store.inArea(areaId, (tx) => listSaid(tx, id), 'conversations.said'))), ...(await this.sheets.ownSigns(areaId, { id, caseId }))],
     })
   }
 

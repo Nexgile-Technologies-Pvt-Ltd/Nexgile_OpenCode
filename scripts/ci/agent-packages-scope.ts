@@ -37,15 +37,17 @@ export const RULES: Record<string, FolderRule> = {
   'packages/agent-ontology': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // Descriptions of outside systems (#2011): Studio's pages, the kits and the Runtime read them, so they load nothing and call nobody
   'packages/agent-connectors': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
-  // A workflow as a picture (#2048): the pages of Studio and of the Console draw it, so both show the same one
-  'packages/agent-picture': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
+  // A workflow as a picture (#2048), and the pane with the sheets of an agent beside a chat (#2176): the pages of Studio and of the Console draw them, so both show
+  // the same. A cell of a sheet reads like one of a figure, whose words are in @nexgile/ui: only files of it that reach neither @nexgile/shared nor @nexgile/core
+  'packages/agent-picture': { may: ['@nexgile/agent-spec', '@nexgile/ui'], without: ['bun', 'node'], onlyBuiltIn: ['@nexgile/ui'] },
   // @nexgile/redaction imports nothing. @nexgile/db takes it to keep secrets out of its rows. @nexgile/text-vectors and @nexgile/text-recognition import
   // nothing of ours: the model for the search by meaning and the text of scans, which Specs has too (#1994, #2023). @nexgile/file-readers brings @nexgile/sheet-cells
   // alone: a file has the same text in Specs and for an agent (#2024). @nexgile/document-systems brings @nexgile/file-readers alone: the readers of SharePoint,
-  // Google Drive, Confluence and Notion of Specs, whose documents a knowledge base of the Runtime holds too (#2001)
-  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  // Google Drive, Confluence and Notion of Specs, whose documents a knowledge base of the Runtime holds too (#2001). @nexgile/diagram-source imports nothing: what the
+  // source of a diagram has to be before it is drawn, in the documents of Specs and in a sheet of an agent (#2176)
+  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   'packages/adk': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors'], without: ['bun'] },
-  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css. The catalogue of ready connections is
   // the same in the page and in the program that serves it (#2011)
   'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', '@nexgile/agent-picture', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },
