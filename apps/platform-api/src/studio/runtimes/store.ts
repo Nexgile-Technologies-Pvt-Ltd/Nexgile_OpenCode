@@ -20,7 +20,10 @@ export const LINK_OF_CHAT = 7
 export const LINK_OF_SEEN = 12
 
 /** What a Runtime said of itself, as it stands in `said`. */
-export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules' | 'textKey'>
+export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules' | 'textKey'> & {
+  /** It goes by its share of a limit of a unit (units/limits.ts). */
+  dividesLimits?: true
+}
 
 export interface RuntimeRow extends InUnit {
   id: string
@@ -146,7 +149,7 @@ export async function countRuntimes(tx: OrgTx): Promise<number> {
 
 /** What the Runtime says of itself, at the moment it was heard. */
 export async function storeSaid(tx: OrgTx, id: string, ask: StudioLinkAsk, at: Date): Promise<void> {
-  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases, ...(ask.contentRules && { contentRules: ask.contentRules }), ...(ask.textKey && { textKey: ask.textKey }) }
+  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases, ...(ask.contentRules && { contentRules: ask.contentRules }), ...(ask.textKey && { textKey: ask.textKey }), ...(ask.limits && { dividesLimits: true as const }) }
   await tx.named('studio.runtimes.said')`
     update studio_runtimes set last_seen_at = ${at}, version = ${ask.version}, link = ${ask.link}, said = ${JSON.stringify(said)}::text::jsonb, clock_behind_ms = ${ask.clockBehindMs}, clock_wrong_at = null
     where org_id = ${tx.orgId} and id = ${id}`

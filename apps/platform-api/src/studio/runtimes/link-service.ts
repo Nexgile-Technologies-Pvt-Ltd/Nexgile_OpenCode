@@ -8,7 +8,7 @@
  * - **Every other request is signed** (`signedIn`): the key is looked up by the Runtime's id, the signature is checked, and the word in it
  *   is written down, so that the same request is refused the second time. Only then is a body read.
  * - **A question** (`ask`) stays open until there is something new: an order, an order that was stopped, something that a person said to a
- *   try, another list of releases, other rules of the units, or a new version of the organisation's content rules. Each look reads the key again, so a key that is taken back ends a question that is open.
+ *   try, another list of releases, other rules of the units, another share of a limit of a unit, or a new version of the organisation's content rules. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
  *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
  * - **The tests of a package again** (`tests`, CNX-2): somebody at the Runtime wants them, because the models of an area there are other ones now. It is
@@ -47,6 +47,7 @@ import { improvingGoesOn, storeGroupsProgress, storeImproveProgress } from '../i
 import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
+import type { LimitDesk } from '../units/limit-desk.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
 import { forgetNow, storeNow } from './now.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
@@ -90,6 +91,8 @@ export interface StudioLinkDeps {
   releases?: ReleaseList
   /** What the units of the organisation say. Left out: nobody says anything. */
   rules?: RulesForRuntimes
+  /** Divides the limits of units between their Runtimes. Left out: there are none. */
+  limits?: LimitDesk
   /** The versions of the organisation's content rules. Left out: there are none. */
   contentRules?: ContentRulesForRuntimes
   /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
@@ -103,6 +106,13 @@ export interface StudioLinkDeps {
 
 /** The orders that the settings of this Runtime take. */
 const kindsFor = ({ takes }: StudioLinkAsk): StudioLinkOrderKind[] => (Object.keys(STUDIO_LINK_TAKEN_AS) as StudioLinkOrderKind[]).filter((kind) => takesOrder(takes, kind))
+
+/**
+ * Its shares are told with every answer, and only another one than it goes by is worth one. One that it does not name yet, because it has just heard of the
+ * limit, is news when it became another one while the question was open.
+ */
+const isShareNew = ({ shares = [] }: StudioLinkNews, { limits = [] }: StudioLinkAsk, first: StudioLinkNews): boolean =>
+  shares.some(({ id, number }) => number !== ((limits.find((limit) => limit.id === id) ?? first.shares?.find((share) => share.id === id))?.number ?? number))
 
 /** A request that a Runtime signed. */
 export interface SignedIn {
@@ -251,18 +261,21 @@ export class StudioLinkService {
             where org_id = ${tx.orgId} and runtime_id = ${me.runtimeId} and state = 'taken' and id = any(${textArray(ask.busy)}::uuid[])`
         }
         await tx.named('studio.link.old_nonces')`delete from studio_runtime_nonces where org_id = ${tx.orgId} and runtime_id = ${me.runtimeId} and until < ${at}`
+        await this.deps.limits?.heard(tx, me.runtimeId, ask, at.getTime())
       },
       { name: 'studio.link.said' },
     )
     if (me.isOurs) await keepLent(this.deps.db, me, ask.busy, at)
     const until = performance.now() + (ask.wait ? L.waitMs : 0)
+    let first: StudioLinkNews | null = null
     for (;;) {
       const woken = this.signals.next(me.runtimeId, Math.max(0, Math.min(LOOK_MS, until - performance.now())), signal)
       const news = await this.look(me, ask).catch((err: unknown) => {
         woken.cancel()
         throw err
       })
-      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined || news.contentRules !== undefined
+      first ??= news
+      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined || isShareNew(news, ask, first) || news.contentRules !== undefined
       if (isNew || signal.aborted || this.signals.isClosed || performance.now() >= until) {
         woken.cancel()
         this.deps.metrics?.asked(isNew ? 'news' : 'nothing')
@@ -306,8 +319,8 @@ export class StudioLinkService {
                 select id::text from unnest(${textArray(ask.busy)}::uuid[]) as id
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
         // the first programs do not say what they have heard, and would be told the same again and again
-        const [rules, contentRules] = [await this.newRules(tx, me, ask), await this.deps.contentRules?.news(tx, ask)]
-        return { orders: await this.take(tx, me, ask), ...(ask.waiting && { waiting: L.waiting }), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(contentRules !== undefined && { contentRules }) }
+        const [rules, shares, contentRules] = [await this.newRules(tx, me, ask), ask.takes.includes('rules') ? await this.deps.limits?.news(tx, me.runtimeId, ask, this.deps.now()) : undefined, await this.deps.contentRules?.news(tx, ask)]
+        return { orders: await this.take(tx, me, ask), ...(ask.waiting && { waiting: L.waiting }), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(shares && { shares }), ...(contentRules !== undefined && { contentRules }) }
       },
       { name: 'studio.link.look' },
     )

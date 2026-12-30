@@ -17,7 +17,7 @@ import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { FIELD, LABEL, useStep, WordsField } from '../release/parts'
 import { Refused } from './parts'
-import { onlyOf, nextContent, ruleProblem, rulesFor, setOf } from './rules-words'
+import { onlyOf, nextContent, ruleProblem, type RuleRow, rulesFor, setOf } from './rules-words'
 import { placeOf } from './store'
 import { amountOf, dollars } from './unit-words'
 
@@ -325,7 +325,7 @@ function ContentDialog(props: RuleDialogProps) {
 
 const DIALOGS = { content: ContentDialog, models: ModelsDialog, connections: ConnectionsDialog, monthUsd: BudgetDialog, approverOfUnit: ApproverDialog } as const
 
-export function RuleDialog({ field, ...props }: RuleDialogProps & { field: StudioUnitRuleField }) {
+export function RuleDialog({ field, ...props }: RuleDialogProps & { field: RuleRow }) {
   const Dialog = DIALOGS[field]
   return <Dialog {...props} />
 }

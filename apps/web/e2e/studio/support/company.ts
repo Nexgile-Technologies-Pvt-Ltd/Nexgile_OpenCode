@@ -54,7 +54,7 @@ export interface Company {
 
 /** The title of the private project. Nothing else has these words, so whoever may not see it can be tested for them. */
 export const PRIVATE = 'Letters with refunds'
-const NO_RULES: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+const NO_RULES: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 
 async function openPlace(request: APIRequestContext, org: TestOrg, what: { area: string; name: string; timeZone: string; publicKey: string; unitId: string; keepsBack?: string[]; talks?: boolean }): Promise<Place> {
   const client = platformClient(request)

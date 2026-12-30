@@ -10,7 +10,7 @@ import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
-import { amountIn, type Budget, endIn, highestOf, isClosed, isOwn, limitIn, nameOf, ORDER, type Part, partsOf, stateOf, momentOfDay, subjectName, whenGivenEnds } from '../words.ts'
+import { amountIn, type Budget, endIn, highestOf, isClosed, isOwn, limitIn, nameOf, ORDER, type Part, partsOf, shareSentences, stateOf, momentOfDay, subjectName, whenGivenEnds } from '../words.ts'
 import { Bar } from './Bar.tsx'
 import { type BudgetSettings, ChangeBudget, settingOf, TakeAway } from './BudgetDialogs.tsx'
 
@@ -168,6 +168,9 @@ function Depth({ area, budget, timeZone, settings, onPick }: { budget: Budget } 
       )}
       {budget.says !== null && !isClosed(budget) && <p className="wrap-anywhere">{t('budgets.saysTo', { text: visible(budget.says) })}</p>}
       {budget.asks === 'calls' && <p className="text-secondary">{t('budgets.asksCalls')}</p>}
+      {budget.more !== null && <p>{t('budgets.more.unit', { amount: amount(budget.more.amount), until: whenGivenEnds(texts, budget, budget.more, timeZone) })}</p>}
+      {budget.all !== null && <p className="empty:hidden">{shareSentences(texts, budget, budget.all).join(' ')}</p>}
+      {budget.timeZone !== null && <p className="text-secondary">{t('budgets.zone', { zone: budget.timeZone })}</p>}
       {parts.map((part) => (
         <Given key={part.subject?.id ?? ''} budget={budget} part={part} timeZone={timeZone} />
       ))}

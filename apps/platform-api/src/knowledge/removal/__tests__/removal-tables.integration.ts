@@ -137,7 +137,7 @@ const HOLDS_NONE: Record<string, string> = {
   'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,
   'the addresses of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses feedback_mail_addresses knowledge_mails`,
   'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
-  'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, how many runs those had, and how many wait for people': `studio_runtimes studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents studio_runtime_areas`,
+  'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, how many runs those had, how many wait for people, and what each may use of a limit': `studio_runtimes studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents studio_runtime_areas studio_limit_shares`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'short names that people give the agents of Studio to find them again: folders, tags, roles and filters': `studio_registry_folders studio_registry_notes studio_registry_views`,
   'what was deleted of the knowledge and can be brought back, by its name and its folders: a file that is removed is taken out of it': `knowledge_deletions`,

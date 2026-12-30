@@ -443,6 +443,7 @@ export interface StartedWaitsFor {
   isClosed?: unknown
   isCall?: unknown
   isSlow?: unknown
+  share?: 'full' | 'grows' | (string & {})
   says?: string
   own?: StartedWaitsForOwn
   seconds?: number
@@ -925,6 +926,7 @@ export interface RunInfoBudget {
   isClosed?: unknown
   isCall?: unknown
   isSlow?: unknown
+  share?: 'full' | 'grows' | (string & {})
   says?: string
   own?: RunInfoBudgetOwn
   seconds?: number

@@ -61,12 +61,23 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from org_unit_people where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   org_unit_rules: {
-    columns: ['org_id', 'unit_id', 'layer', 'number', 'models', 'connections_only', 'connections_not', 'month_usd', 'approver_of_unit', 'content', 'written_by', 'written_at', 'reason'],
+    columns: ['org_id', 'unit_id', 'layer', 'number', 'models', 'connections_only', 'connections_not', 'month_usd', 'approver_of_unit', 'content', 'written_by', 'written_at', 'reason', 'limits'],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_unit_rules')<Row>`
-      select org_id, unit_id, layer, number, to_jsonb(models) as models, to_jsonb(connections_only) as connections_only, to_jsonb(connections_not) as connections_not, month_usd::text as month_usd, approver_of_unit, content, written_by, written_at, reason
+      select org_id, unit_id, layer, number, to_jsonb(models) as models, to_jsonb(connections_only) as connections_only, to_jsonb(connections_not) as connections_not, month_usd::text as month_usd, approver_of_unit, content, written_by, written_at, reason, limits
       from org_unit_rules where org_id = ${tx.orgId}
         and (${id(after, 'layer')}::text is null or (coalesce(unit_id, org_id), layer, number) > (coalesce(${id(after, 'unit_id')}::uuid, org_id), ${id(after, 'layer')}::text, ${number(after, 'number')}::int))
       order by coalesce(unit_id, org_id), layer, number limit ${limit}`,
+  },
+  // BLD-10: how a limit is divided between the Runtimes. What one of them keeps back is not told here either
+  studio_limit_shares: {
+    columns: ['org_id', 'limit_id', 'runtime_id', 'share', 'number', 'target', 'holds', 'used', 'wants', 'used_until', 'told_at', 'leaves_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_limit_shares')<Row>`
+      select s.org_id, s.limit_id, s.runtime_id, s.share::text as share, s.number, s.target::text as target, s.holds::text as holds, case when k.is_told then s.used::text end as used, case when k.is_told then s.wants::text end as wants, s.used_until, s.told_at, s.leaves_at
+      from studio_limit_shares s left join studio_runtimes t on t.org_id = s.org_id and t.id = s.runtime_id
+        cross join lateral (select t.id is not null and not (case when s.limit_id like '%-runs' then 'runs' else 'cost' end = any(t.keeps_back)) as is_told) k
+      where s.org_id = ${tx.orgId}
+        and (${id(after, 'limit_id')}::text is null or (s.limit_id, s.runtime_id) > (${id(after, 'limit_id')}::text, ${id(after, 'runtime_id')}::uuid))
+      order by s.limit_id, s.runtime_id limit ${limit}`,
   },
   // ORG-4: what somebody locked, and who asks to unlock it
   studio_project_locks: {

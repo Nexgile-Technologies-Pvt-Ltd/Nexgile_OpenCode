@@ -2121,6 +2121,10 @@ The base tables:
 - `0567_weekly_pages_of_large_programmes.sql` (QAL, [../specs/programmes.md](../specs/programmes.md)) lets `markdown` of `programme_weeks`
   hold 150,000 characters instead of 20,000: a line for each of 100 projects and 200 planned releases. Expand only: a wider check, added
   `not valid` and validated afterwards.
+- `0570_limits_of_units.sql` (BLD-10, [limits over several Runtimes](../agents/units.md#limits-over-several-runtimes)) adds `limits` to
+  `org_unit_rules`: what all Runtimes of a unit, or of the organisation, may use together, for an hour, a day, a week, a month or a time that
+  rolls. `studio_limit_shares` holds how each of them is divided between the Runtimes. A row outlives its Runtime, because one that was removed
+  works on with its last share: it goes when the time of the limit is over, or after 32 days. Expand only: a new column and a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

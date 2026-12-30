@@ -146,7 +146,7 @@ import {
   STUDIO_LOCK_LIMITS,
   STUDIO_LOCK_PARTS,
   STUDIO_TRIAL_ENDS,
-  STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS, STUDIO_UNIT_RULE_LIMITS,
+  STUDIO_UNIT_LIMIT_END, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMIT_PER, STUDIO_UNIT_LIMIT_WHAT, STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TREND_FORMATS,
   STUDIO_TEST_RULES,
@@ -524,8 +524,12 @@ const MonthUsd = z.string().max(20).nullable().optional()
 /** Why somebody got a right, or lost it: only when whoever did it said so. */
 const WhyRight = z.string().max(STUDIO_ACCESS_LIMITS.reason).optional()
 /** What somebody wrote about a unit or the whole organisation (ORG-3). */
+/** Of a limit over several Runtimes: US dollars, tokens or runs. Null: there was none, or there is none any more. */
+const UnitAmount = z.string().max(20).nullable()
 const WrittenRules = {
-  changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length), budgetWas: MonthUsd, budget: MonthUsd, reason: z.string().max(STUDIO_UNIT_RULE_LIMITS.reason).optional(),
+  changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length), budgetWas: MonthUsd, budget: MonthUsd,
+  limits: z.array(z.strictObject({ per: z.enum(STUDIO_UNIT_LIMIT_PER), what: z.enum(STUDIO_UNIT_LIMIT_WHAT), was: UnitAmount, now: UnitAmount, atEnd: z.enum(STUDIO_UNIT_LIMIT_END).optional(), more: UnitAmount.optional(), until: z.iso.datetime().optional() })).max(2 * STUDIO_UNIT_LIMIT_LIMITS.limits).optional(),
+  reason: z.string().max(STUDIO_UNIT_RULE_LIMITS.reason).optional(),
 }
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
@@ -6910,14 +6914,14 @@ export const AUDIT_ACTIONS = {
   'studio.unit.rules_written': {
     targetType: 'org_unit',
     details: z.strictObject({ layer: z.enum(STUDIO_UNIT_RULE_LAYERS), number: Count, ...WrittenRules }),
-    description: 'A person wrote what holds in a unit and below it. `given`: as somebody who looks after the unit above it, `own`: as somebody who looks after the unit itself. `changed` names the rules, and the set of rules with this number has them. `budgetWas` and `budget`: US dollars for a month before and after, `null` for none, when that was changed. `reason`: why, when the person said it.',
+    description: 'A person wrote what holds in a unit and below it. `given`: as somebody who looks after the unit above it, `own`: as somebody who looks after the unit itself. `changed` names the rules, and the set of rules with this number has them. `budgetWas` and `budget`: US dollars for a month before and after, `null` for none, when that was changed. `limits`: the limits over several Runtimes that were changed, each with its amount before and after, and what was given on top until when. `reason`: why, when the person said it.',
     sample: { layer: 'given', number: 3, changed: ['monthUsd', 'connections'], budgetWas: '50', budget: '80', reason: 'The help desk works on Saturdays from January.' },
   },
   'studio.company.rules_written': {
     targetType: 'organization',
     details: z.strictObject({ number: Count, ...WrittenRules }),
-    description: 'An owner or admin wrote what holds for the agents of the whole organisation and in all of its units. `changed` names the rules, and the set of rules with this number has them. `budgetWas`, `budget` and `reason` as for a unit.',
-    sample: { number: 1, changed: ['models'] },
+    description: 'An owner or admin wrote what holds for the agents of the whole organisation and in all of its units. `changed` names the rules, and the set of rules with this number has them. `budgetWas`, `budget`, `limits` and `reason` as for a unit.',
+    sample: { number: 2, changed: ['limits'], limits: [{ per: 'any_24_hours', what: 'tokens', was: '2000000', now: '1000000', atEnd: 'wait' }] },
   },
   'studio.group.created': {
     targetType: 'org_group',

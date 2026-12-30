@@ -3,9 +3,9 @@ import { heardBy } from '../pages/Heard.tsx'
 import type { Budget, Part } from '../words.ts'
 
 const NOW = Date.parse('2026-12-30T10:00:00Z')
-const part = (more: Partial<Part>): Part => ({ subject: null, limit: '600', used: '0', guessed: '0', held: '0', isFull: false, hasNothingFree: false, roomAt: null, warnedAt: null, stoppedAt: null, waiting: 0, waitingSince: null, paused: 0, given: [], ...more })
+const part = (more: Partial<Part>): Part => ({ subject: null, limit: '600', used: '0', guessed: '0', held: '0', isFull: false, hasNothingFree: false, roomAt: null, share: null, warnedAt: null, stoppedAt: null, waiting: 0, waitingSince: null, paused: 0, given: [], ...more })
 const ofKey = (more: Partial<Budget>): Budget => ({
-  id: 'key', for: 'access_key', unit: null, package: null, packageTitle: null, agent: null, agentTitle: null, whose: null, per: 'hour', what: 'runs', limit: '600', atEnd: 'refuse', asks: 'starts', says: null, tell: null, locked: false, twoPeople: false, rolls: false,
+  id: 'key', for: 'access_key', unit: null, package: null, packageTitle: null, agent: null, agentTitle: null, whose: null, per: 'hour', what: 'runs', limit: '600', atEnd: 'refuse', asks: 'starts', says: null, tell: null, timeZone: null, more: null, locked: false, twoPeople: false, rolls: false,
   start: '2026-12-30T10:00:00.000Z', end: '2026-12-30T11:00:00.000Z', all: null, each: { count: 0, limit: '600', those: [] }, ...more,
 })
 const read = (budgets: Budget[]) => {

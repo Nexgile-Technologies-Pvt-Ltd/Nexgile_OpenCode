@@ -551,7 +551,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
     const others = new StoredOthers({ store, releases })
-    const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onMore: () => line.onWaits() })
+    const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onShort: () => studio?.hurry(), onMore: () => line.onWaits() })
     const workflows = connectInterpreter({ settings, store, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, pictureModels, stops, releases, facts, workers, cameAlong, code, calculations, computers, hashKeys: hashKeysOf(settings, secrets), live, files, caseFiles, filesToSend, bases: knowledge.steps, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)

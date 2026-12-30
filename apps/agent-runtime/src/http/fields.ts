@@ -65,6 +65,8 @@ export const BudgetStop = z.object({
   isCall: z.literal(true).optional(),
   /** At its end one goes at a time: whoever waits comes when it is their turn. */
   isSlow: z.literal(true).optional(),
+  /** Of a limit of a unit that Studio divides between several Runtimes: only the share of this one is used up. `grows`: others need less, so this one gets more in a moment, long before `until`. */
+  share: z.enum(['full', 'grows']).optional(),
   /** What whoever made the budget wants people to read. */
   says: z.string().optional(),
   /** Of the own budget of whoever asks, the person or the access key, in tokens or runs: how large it is, and what is left. */

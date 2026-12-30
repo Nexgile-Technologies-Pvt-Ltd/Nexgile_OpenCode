@@ -85,6 +85,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   getStudioReleases: 'as putStudioReleases',
   putStudioRules: 'what the units of the organisation say, which holds in every area',
   getStudioRules: 'as putStudioRules',
+  putStudioShares: 'as putStudioRules',
   listStudioCosts: 'a unit has one budget for all areas',
   putStudioContentRules: 'as getStudioLink',
   lookAtOrganizationRules: 'the rules of the organisation hold in every area',
@@ -1624,10 +1625,14 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listWaitingRuns: { call: (tx, ids) => store.listWaitingRuns(tx, [ids.runId]), answer: [] },
   listUnknownRuns: { call: (tx) => store.listUnknownRuns(tx, 10), answer: [] },
   budgetWaitOf: { call: (tx, ids) => store.budgetWaitOf(tx, ids.runId), answer: null },
-  hasCountedBudgetTimes: { call: (tx) => store.hasCountedBudgetTimes(tx), answer: false },
-  countBudgetTimes: { call: (tx) => store.countBudgetTimes(tx, { at, dearest: { input: '1', output: '1' } }), answer: undefined },
+  hasCountedBudgetTimes: { call: (tx) => store.hasCountedBudgetTimes(tx, at, 'days'), answer: false },
+  countBudgetTimes: { call: (tx) => store.countBudgetTimes(tx, { at, reach: 'days', dearest: { input: '1', output: '1' } }), answer: undefined },
   gatherBudgetHours: { call: (tx) => store.gatherBudgetHours(tx, new Date('2030-01-02')), answer: undefined },
   whenSoMuchHasLeft: { call: (tx) => store.whenSoMuchHasLeft(tx, { ...HOUR_ASKED, since: HOUR_ASKED.since! }, { amount: '1', lengthMs: 3_600_000 }), answer: null },
+  // a limit of a unit is one for all areas of the Runtime: `read` makes one sum of all, and after it the transaction sees its own area alone
+  overAreas: { call: async (tx) => (await store.overAreas(tx, async () => {}), store.listBudgetLines(tx)), answer: [] },
+  readBudgetNeeds: { call: (tx) => store.readBudgetNeeds(tx, [{ id: BUDGET_ASKED.id, what: 'runs' }], at, ['sales', 'finance']), answer: [{ line: '0', resting: 0 }] },
+  readStudioShares: { call: (tx) => store.readStudioShares(tx), answer: { shares: {}, heardAt: null } },
   payerOf: { call: (tx, ids) => store.payerOf(tx, ids.runId), answer: null },
   holdBudgetTurns: { call: (tx) => store.holdBudgetTurns(tx), answer: undefined },
   countBudgetTurns: { call: (tx) => store.countBudgetTurns(tx, TURN_ON_ITS_WAY.budgets, { runId: '', callKey: '' }, at), answer: [{ calls: 0, usd: '0', tokens: 0, resting: 0 }] },
@@ -2378,7 +2383,7 @@ beforeAll(async () => {
     await store.addBudgetRun(tx, { ...BUDGET_RUN, runId }, { budget: 'each', subject: PERSON, said: {} })
     await store.addBudgetRun(tx, { ...BUDGET_RUN, runId: waits })
     await store.beginBudgetRuns(tx, [waits], at)
-    await store.countBudgetTimes(tx, { at, dearest: { input: '1', output: '1' } })
+    await store.countBudgetTimes(tx, { at, reach: 'days', dearest: { input: '1', output: '1' } })
     await store.addBudgetTurn(tx, { ...TURN_ON_ITS_WAY, runId: waits })
     await store.addBudgetRest(tx, { ...REST, runId: waits, firstRun: waits, said: {} })
     await store.addBudgetExtra(tx, BUDGET_EXTRA)

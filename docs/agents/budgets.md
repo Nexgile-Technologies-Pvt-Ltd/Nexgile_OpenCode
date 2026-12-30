@@ -64,6 +64,9 @@ With `money: "0"`, `tokens: 0` or `runs: 0` nothing begins, also no run that nee
 **A budget of a unit** comes from Studio, where a [unit of the organisation](units.md#in-a-runtime) or the whole organisation may cost so much in a month. A Runtime whose settings take `rules` holds it beside its own, by the
 same rules, and with what other Runtimes of the unit have used. New runs wait at its end. It has the name `studio:<unit>` and the word `unit` for `for`, and nobody changes it or gives more here: that is done in Studio (403 `of_unit`).
 
+**A limit of a unit** for an hour, a day, a week, a month or a time that rolls comes from Studio too, in money, tokens or runs. Studio [divides it between the Runtimes](units.md#limits-over-several-runtimes), and this one holds its share before each
+call of a model, for all its areas together. `share` of the budget says how large it is, what is used of it, and whether Studio can give more in a moment (`grows`).
+
 ## When a run may begin
 
 Before a run begins, the Runtime **sets aside** the most that it may use: the `budget` and the `max_model_calls` of its agents say how much that is, with what tries, loops and helpers can add. What a run did not need is free again when it is over. While it waits for a person nothing is set aside.

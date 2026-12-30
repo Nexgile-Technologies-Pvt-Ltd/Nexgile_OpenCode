@@ -1431,6 +1431,9 @@
   "studio_runtime_numbers": {
     "optional": true
   },
+  "studio_limit_shares": {
+    "optional": true
+  },
   "studio_round_talks": {
     "optional": true
   },

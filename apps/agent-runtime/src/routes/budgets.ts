@@ -2,7 +2,7 @@
  * The budgets of an area as they stand now, and more for the time that runs (ORG-2). docs/agents/budgets.md is the page. A budget itself is a
  * setting of the area, `budgets.<id>`: it is made, changed and taken away with the routes of the settings (area-settings.ts).
  */
-import { asksCalls, BUDGET_ASKS, BUDGET_END, BUDGET_FOR_ALL, BUDGET_ID, BUDGET_PER, BUDGET_WHAT, type BudgetSeen, budgetSchema, isForEach, limitOfBudget, OF_STUDIO, oneOf, type WhyNotMore, whatOf } from '@nexgile/agent-runtime/budgets'
+import { asksCalls, BUDGET_ASKS, BUDGET_END, BUDGET_FOR_ALL, BUDGET_ID, BUDGET_PER, BUDGET_WHAT, type BudgetSeen, budgetSchema, isForEach, isShared, limitOfBudget, OF_STUDIO, oneOf, type WhyNotMore, whatOf } from '@nexgile/agent-runtime/budgets'
 import { namesOfIds, sha256 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -34,6 +34,8 @@ const Part = z.object({
   hasNothingFree: z.boolean(),
   /** Of one that is used up: when there is room again by itself. The next hour, day, week or month begins, or enough has left a window that rolls. Null: it is not used up, or it is zero, and then no time opens it. */
   roomAt: Time.nullable(),
+  /** Of a limit that Studio divides between several Runtimes: what this one may use by itself, and has used. It goes by that also when it does not reach Studio. `grows`: others need less, so it gets more in a moment. Null: no such limit. */
+  share: z.object({ limit: Amount, used: Amount, runtimes: z.int(), grows: z.boolean() }).nullable(),
   /** When 80 % were reached. */
   warnedAt: Time.nullable(),
   /** When it held a run back for the first time. */
@@ -95,6 +97,10 @@ export const budgetRoutes = [
         says: z.string().nullable(),
         /** Who gets an email when it is used up: everybody with one of these roles, and these addresses. */
         tell: z.object({ roles: z.array(z.string()), people: z.array(z.string()) }).nullable(),
+        /** Of a limit from Studio whose hours, days, weeks or months are those of another time zone than the area's: which one. */
+        timeZone: z.string().nullable(),
+        /** What was given on top in Studio, and until when. It is a part of `limit`. */
+        more: z.object({ amount: Amount, until: z.iso.datetime() }).nullable(),
         /** The settings file locks this one, or it comes from Studio: no page here changes it or gives more. */
         locked: z.boolean(),
         /** Another administrator has to agree to a change, and nobody gives more alone. */
@@ -131,12 +137,12 @@ export const budgetRoutes = [
           const { package: pkg = null, agent = null, per, atEnd } = budget
           const named = budget.for === 'person' ? names.people : names.keys
           const whose = oneOf(budget)
-          const part = ({ subject, given, ...rest }: BudgetSeen) => ({
-            ...rest, subject: isForEach(budget) ? { id: subject, name: named[subject] ?? null } : null,
+          const part = ({ subject, given, share, ...rest }: BudgetSeen) => ({
+            ...rest, share: share ?? null, subject: isForEach(budget) ? { id: subject, name: named[subject] ?? null } : null,
             given: given.map(({ id, amount, reason: why, by, byName, at, endsAt, subject: whose }) => ({ id, amount, reason: why, by: { id: by, name: byName }, at, until: endsAt, forAll: isForEach(budget) && whose === '' })),
           })
           return {
-            id, for: budget.for, unit: budget.for === 'unit' ? budget.unit : null, package: pkg, packageTitle: pkg && titles.package(pkg), agent, agentTitle: pkg && agent && titles.agent(pkg, agent), whose: whose === undefined ? null : { id: whose, name: named[whose] ?? null }, per, what, limit: limitOfBudget(budget), atEnd, asks: asksCalls(budget) ? ('calls' as const) : ('starts' as const), says: budget.says ?? null, tell: budget.for !== 'unit' && budget.tell ? { roles: budget.tell.roles ?? [], people: budget.tell.people ?? [] } : null, ...rulesOf(id), rolls, start: window.start, end: window.end,
+            id, for: budget.for, unit: budget.for === 'unit' ? budget.unit : null, package: pkg, packageTitle: pkg && titles.package(pkg), agent, agentTitle: pkg && agent && titles.agent(pkg, agent), whose: whose === undefined ? null : { id: whose, name: named[whose] ?? null }, per, what, limit: limitOfBudget(budget), atEnd, asks: asksCalls(budget) ? ('calls' as const) : ('starts' as const), says: budget.says ?? null, tell: budget.for !== 'unit' && budget.tell ? { roles: budget.tell.roles ?? [], people: budget.tell.people ?? [] } : null, timeZone: isShared(budget) && budget.timeZone !== null && budget.timeZone !== timeZone ? budget.timeZone : null, more: isShared(budget) && budget.more && Date.parse(budget.more.until) > runtime.clock.now().getTime() ? budget.more : null, ...rulesOf(id), rolls, start: window.start, end: window.end,
             all: whole && part(whole), each: each && { ...each, those: each.those.map(part) },
           }
         }),

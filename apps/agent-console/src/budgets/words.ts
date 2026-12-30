@@ -110,7 +110,9 @@ export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = Da
   if (paused > 0) said.push(t('budgets.paused', { count: paused }))
   // time opens nothing that is closed, and one goes after the other in any case where it slows down
   const when = part.roomAt === null ? null : whenNext(texts, budget, timeZone, { parts: [part], now })
-  if (part.isFull && Number(part.limit) > 0 && (when !== null || waiting + paused === 0)) said.push(when === null ? t('budgets.usedUp') : t('budgets.roomAgain', { when }))
+  // others may still have something of a limit that Studio divides
+  const isOnlyShare = Number(part.used) < Number(part.limit)
+  if (part.isFull && Number(part.limit) > 0 && (when !== null || waiting + paused === 0)) said.push(when === null ? t(isOnlyShare ? 'budgets.shareUsedUp' : 'budgets.usedUp') : t(isOnlyShare ? 'budgets.shareUsedUp.until' : 'budgets.roomAgain', { when }))
   else if (waiting + paused === 0 && part.warnedAt !== null) said.push(t('budgets.warned', { day: shortDay(language, part.warnedAt, timeZone) }))
   return said.join(' · ')
 }
@@ -131,6 +133,17 @@ export function stopSentences(texts: Texts, budget: Budget, parts: readonly Part
         ? [t('budgets.stop.refused'), t('budgets.stop.refused.until', { when, more })]
         : waiting === 0 ? [t('budgets.stop.wait'), t('budgets.stop.begin', { when, more })] : [t('budgets.waiting.sentence', { count: waiting }), t('budgets.waiting.begin', { count: waiting, when, more })]),
     ...(paused > 0 ? [t('budgets.paused.sentence', { count: paused })] : []),
+  ]
+}
+
+/** Of a limit that Studio divides between several Runtimes: what this one may use of it by itself. Nothing when it is the only one. */
+export function shareSentences(texts: Texts, { what }: Pick<Budget, 'what'>, { share: ours, limit, isFull }: Pick<Part, 'share' | 'limit' | 'isFull'>): string[] {
+  const { t, language } = texts
+  if (ours === null || ours.runtimes < 2 || Number(limit) === 0) return []
+  const isUsedUp = Number(ours.used) >= Number(ours.limit)
+  return [
+    t('budgets.share', { runtimes: String(ours.runtimes), share: amountIn(texts, what, ours.limit), percent: new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format((100 * Number(ours.limit)) / Number(limit)), used: amountIn(texts, what, ours.used) }),
+    ...(ours.grows && isUsedUp ? [t('budgets.share.grows')] : isFull && isUsedUp ? [t('budgets.share.full')] : []),
   ]
 }
 

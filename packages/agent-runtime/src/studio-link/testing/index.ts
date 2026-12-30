@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { STUDIO_LINK_LIMITS, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -78,6 +78,8 @@ export class MadeUpStudio {
   releases: StudioLinkReleases = { digest: 'e'.repeat(64), releases: [] }
   /** What the units say. Null: it is older than they are, or nobody has said anything. */
   rules: StudioLinkRules | null = null
+  /** The shares in the limits of units, for each Runtime that says how its limits stand. */
+  shares: StudioLinkShare[] = []
   readonly files = new Map<string, Uint8Array>()
   /** The newest version of the organisation's content rules (SAF-1), and the files of all. */
   contentRules: { number: number; digest: string } | null = null
@@ -158,8 +160,14 @@ export class MadeUpStudio {
   }
 
   /** The units say something else now. */
-  rule(sets: StudioLinkRules['sets'], budgets: StudioLinkRules['budgets'] = []): void {
-    this.rules = { digest: createHash('sha256').update(JSON.stringify([sets, budgets])).digest('hex'), sets, budgets }
+  rule(sets: StudioLinkRules['sets'], budgets: StudioLinkRules['budgets'] = [], limits?: StudioLinkRules['limits']): void {
+    this.rules = { digest: createHash('sha256').update(JSON.stringify([sets, budgets, limits])).digest('hex'), sets, budgets, ...(limits && { limits }) }
+    this.tell()
+  }
+
+  /** A Runtime may use so much of the limits of units now. The first number of a share is 1, and another share has a higher one. */
+  share(shares: StudioLinkShare[]): void {
+    this.shares = shares
     this.tell()
   }
 
@@ -311,7 +319,8 @@ export class MadeUpStudio {
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
         const said = named.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
         const contentRules = ask.contentRules && this.contentRules && ask.contentRules.heard !== this.contentRules.digest ? this.contentRules : null
-        if (orders.length + stopped.length + said.length > 0 || releases || rules || contentRules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, ...(this.takesWaiting && ask.waiting && { waiting: STUDIO_LINK_LIMITS.waiting }), stopped, said, releases, ...(rules && { rules }), ...(contentRules && { contentRules }) })
+        const shares = ask.limits && (rules || this.shares.some(({ id, number }) => ask.limits!.find((one) => one.id === id)?.number !== number)) ? this.shares : null
+        if (orders.length + stopped.length + said.length > 0 || releases || rules || shares || contentRules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, ...(this.takesWaiting && ask.waiting && { waiting: STUDIO_LINK_LIMITS.waiting }), stopped, said, releases, ...(rules && { rules }), ...(shares && { shares }), ...(contentRules && { contentRules }) })
         const until = new Date(Math.min(since + WAIT_MS, cutAt))
         await this.clock.waitUntil(until, AbortSignal.any([this.news.signal, line])).catch(() => {})
         line.throwIfAborted()

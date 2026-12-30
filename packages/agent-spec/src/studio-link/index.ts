@@ -47,7 +47,8 @@ import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { FieldsWork, SystemWithFields } from './fields.ts'
 import { KeptBackOfDay, StudioLinkQuality, Usd } from './numbers.ts'
 import { TryPins } from './pins.ts'
-import { StudioLinkRules } from './rules.ts'
+import { known } from './known.ts'
+import { STUDIO_LINK_RULE_LIMITS, StudioLinkLimitNow, StudioLinkRules, StudioLinkShare } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { LockedAnswer, LockedText, TextKey } from './texts.ts'
 import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
@@ -150,13 +151,6 @@ const AreaId = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/)
 const Word = z.string().max(100).regex(/^[a-z][a-z0-9._-]*$/)
 const Count = z.int().min(0).max(1_000_000_000)
 
-/** Reads a list and leaves out what this side does not understand, so that one entry of a newer program does not spoil the others. */
-const known = <T extends z.ZodType>(entry: T, max: number) =>
-  z.array(z.unknown()).max(max).transform((list): Array<z.output<T>> => list.flatMap((one) => {
-    const read = entry.safeParse(one)
-    return read.success ? [read.data] : []
-  }))
-
 // ── pairing ──────────────────────────────────────────────────────────────────
 
 export const StudioLinkPair = z.object({
@@ -238,6 +232,8 @@ export const StudioLinkAsk = z.object({
   releases: Digest.nullable(),
   /** The same for what the units say (`StudioLinkRules`). Left out: the settings do not take rules, or the program is older than they are. */
   rules: Digest.nullable().optional(),
+  /** Where each limit of `StudioLinkRules.limits` stands here. Not there: the settings take no rules, or the program is from before these limits and holds none. */
+  limits: known(StudioLinkLimitNow, STUDIO_LINK_RULE_LIMITS.limits).optional(),
   /** How far the clock of the Runtime's server is behind Studio's, in milliseconds. The Runtime signs with Studio's time then. */
   clockBehindMs: z.int().default(0),
   /** The orders that this program works on. Nobody else gets them meanwhile. */
@@ -523,6 +519,8 @@ export const StudioLinkNews = z.object({
   releases: StudioLinkReleases.nullable(),
   /** What the units say, when the Runtime takes rules and has others. */
   rules: StudioLinkRules.optional(),
+  /** The shares of the Runtime, for one that has said `limits`: all of them each time. One with another number than the Runtime has is news. */
+  shares: known(StudioLinkShare, STUDIO_LINK_RULE_LIMITS.limits).optional(),
   /** The newest signed version of the organisation's content rules, when the Runtime has heard of another one. */
   contentRules: z.object({ number: z.int().min(1), digest: Digest }).nullable().optional(),
 })

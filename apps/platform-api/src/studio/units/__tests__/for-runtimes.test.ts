@@ -15,11 +15,11 @@ const units = [
   { id: FINANCE, name: 'Finance', path: [EUROPE, FINANCE] },
   { id: ASIA, name: 'Asia', path: [ASIA] },
 ]
-const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 const said = (unit: string | null, rules: Partial<StudioUnitRuleSet>, layer: RuleSetRow['layer'] = 'own'): RuleSetRow => ({ unit: unit && { id: unit, name: NAMES[unit]! }, layer, number: 1, rules: { ...NOTHING, ...rules }, by: null, byName: null, at: new Date(0) }) as RuleSetRow
 const packages = new Map([['refunds', SERVICE], ['invoices', FINANCE], ['travel', ASIA], ['welcome', EUROPE]])
 const told = (sets: RuleSetRow[], over: Partial<Known> = {}, unitId: string | null = null, active: string[] = []) => {
-  const rules = rulesIn({ sets, units, packages, runtime: { id: 'mine', unitId, active }, costs: [], month: '2026-12', ...over })
+  const rules = rulesIn({ sets, units, packages, runtime: { id: 'mine', unitId, active }, costs: [], month: '2026-12', now: Date.parse('2026-12-30T12:00:00Z'), ...over })
   // whatever comes out has to be readable on the other side
   expect(StudioLinkRules.parse({ digest: NO_RULES.digest, ...rules })).toEqual({ digest: NO_RULES.digest, ...rules })
   return rules

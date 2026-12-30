@@ -78,7 +78,7 @@ const give = (request: APIRequestContext, org: StudioOrg, unitId: string, userId
   platformClient(request).call('studio.units.addPerson', { params: { orgId: org.id, unitId }, body: { kind: 'person', id: userId, may } })
 const put = (request: APIRequestContext, org: StudioOrg, projectId: string, unitId: string | null, was: string | null = null) =>
   platformClient(request).call('studio.units.placeProject', { params: { orgId: org.id, projectId }, body: { unitId, was } })
-const NO_RULES: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+const NO_RULES: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 const rule = (request: APIRequestContext, org: StudioOrg, place: string, rules: Partial<StudioUnitRuleSet>, was = 0) =>
   platformClient(request).call('studio.units.setRules', { params: { orgId: org.id, place }, body: { rules: { ...NO_RULES, ...rules }, was } })
 const refund = example('refund')

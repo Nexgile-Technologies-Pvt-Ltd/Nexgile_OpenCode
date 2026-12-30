@@ -82,10 +82,29 @@ export interface UnitBudget extends Omit<Budget, 'for' | 'per' | 'tell' | 'perso
   /** What it has used outside of this area in a month such as `2026-12`, in US dollars. */
   elsewhere(month: string): number
 }
+/**
+ * What a unit may use in all its Runtimes together (BLD-10, docs/agents/units.md#limits-over-several-runtimes). `money`, `tokens` or `runs` is the whole of
+ * it. This Runtime goes by the share that Studio gives it, for all its areas together, and asks before each call of a model.
+ */
+export interface UnitLimit extends Omit<Budget, 'for' | 'tell' | 'person' | 'key'> {
+  person?: undefined
+  key?: undefined
+  for: 'unit'
+  unit: string | null
+  packages: readonly string[] | null
+  /** Its id in Studio, by which the share is known. */
+  shared: string
+  /** Its hours, days, weeks and months are those of this time zone in every Runtime. Null: it rolls. */
+  timeZone: string | null
+  /** What is a part of it only until then, also when Studio is away at that moment. */
+  more?: { amount: string; until: string }
+}
 /** Those of the settings alone. */
 export type OwnBudgets = Readonly<Record<string, Budget>>
-export type Budgets = Readonly<Record<string, Budget | UnitBudget>>
-type AnyBudget = Budget | UnitBudget
+export type AnyBudget = Budget | UnitBudget | UnitLimit
+export type Budgets = Readonly<Record<string, AnyBudget>>
+/** Whether Studio divides it between several Runtimes. */
+export const isShared = (budget: AnyBudget): budget is UnitLimit => 'shared' in budget
 
 /** The name of a budget in the settings. */
 export const BUDGET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -94,6 +113,12 @@ export const OF_STUDIO = 'studio:'
 
 export const whatOf = (budget: AnyBudget): BudgetWhat => BUDGET_WHAT.find((what) => budget[what] !== undefined)!
 export const limitOfBudget = (budget: AnyBudget): string => String(budget[whatOf(budget)])
+/** The whole of a limit that Studio divides, and which part of its share a Runtime has: when what was given for a time is over, each one gives back its part of it by itself. */
+export function wholeAt({ more, ...budget }: UnitLimit, at: Date): { limit: number; part: number } {
+  const all = Number(limitOfBudget(budget))
+  const limit = more && at.getTime() >= Date.parse(more.until) ? Math.max(0, all - Number(more.amount)) : all
+  return { limit, part: all === 0 ? 1 : limit / all }
+}
 /** Nothing of it is there for anybody. */
 export const isClosedBudget = (budget: AnyBudget): boolean => Number(limitOfBudget(budget)) === 0
 
@@ -192,6 +217,13 @@ export function windowOfBudget(per: BudgetPer, at: Date, timeZone: string): Budg
   return { key, start: start!, end: end!, mark: key, from, to: new Date(Date.parse(from) + (days - 1) * DAY).toISOString().slice(0, 10) }
 }
 
+/** The same for a budget. That of a limit of a unit is counted by the hours of UTC, because its time zone can be another one than that of an area. */
+export function windowFor(budget: AnyBudget, at: Date, timeZone: string): BudgetWindow {
+  if (!isShared(budget)) return windowOfBudget(budget.per, at, timeZone)
+  const window = windowOfBudget(budget.per, at, budget.timeZone ?? 'UTC')
+  return { ...window, since: window.since ?? window.start }
+}
+
 export function askedOf(id: string, budget: AnyBudget, budgets: Budgets, subject: string, window: BudgetWindow): BudgetAsked {
   return {
     id, kind: kindOf(budget), subject, what: whatOf(budget), from: window.from, to: window.to, window: window.key, ...(window.since && { since: window.since }),
@@ -228,6 +260,8 @@ export interface BudgetStop {
   says?: string
   /** The run has begun: it is held back before a call of a model. */
   isCall?: true
+  /** Of a limit that Studio divides: `limit` is the share of this Runtime, and this is the whole. `grows`: others do not need theirs, so Studio can give this one more in a moment. */
+  share?: { of: string; runtimes: number; grows?: true }
 }
 
 /** What everybody may know who starts something: not how much the budget holds, nor what others have used. */
@@ -238,6 +272,8 @@ export interface BudgetStopTold extends Pick<BudgetStop, 'for' | 'package' | 'ag
   isClosed?: true
   /** At its end one goes at a time, so whoever waits comes when it is their turn. */
   isSlow?: true
+  /** Of a limit of a unit that Studio divides: only the share of this Runtime is used up. `grows`: others need less, so it gets more in a moment, long before `until`. */
+  share?: 'full' | 'grows'
   /** One sentence for the person. */
   message: string
   /**
@@ -261,10 +297,13 @@ export const isOwnOf = ({ for: whom, subject }: Pick<BudgetStop, 'for' | 'subjec
   asker !== null && ('personId' in asker ? whom === 'person' && subject === asker.personId : whom === 'access_key' && subject === asker.accessKey)
 
 /** What a budget of zero was made for: it is closed, and time does not open it. */
-export const isShut = ({ limit }: Pick<BudgetStop, 'limit'>): boolean => Number(limit) === 0
+export const isShut = ({ limit, share }: Pick<BudgetStop, 'limit' | 'share'>): boolean => Number(share?.of ?? limit) === 0
 
 /** The budget is not used up: what is left of it is set aside for runs at work, and comes back when they need less. */
 export const isOnlyHeld = ({ limit, used }: Pick<BudgetStop, 'limit' | 'used'>): boolean => Number(used) < Number(limit)
+
+/** Others may still have something of the whole. */
+const isOnlyShare = ({ limit, share }: Pick<BudgetStop, 'limit' | 'share'>): boolean => share !== undefined && Number(limit) < Number(share.of)
 
 const NOW: Record<BudgetPer, string> = { hour: 'this hour', day: 'today', week: 'this week', month: 'this month', any_60_minutes: 'any 60 minutes', any_24_hours: 'any 24 hours', any_7_days: 'any 7 days' }
 
@@ -293,7 +332,7 @@ export function dollars(amount: string): string {
 export function toldOf(stop: BudgetStop, words: { timeZone: string; does: 'waits' | 'refused'; isTheirs?: boolean }): BudgetStopTold {
   const { for: whom, package: pkg, agent, unit, per, until, says, what, limit, used, held } = stop
   return {
-    for: whom, ...(pkg !== undefined && { package: pkg }), ...(agent !== undefined && { agent }), ...(unit !== undefined && { unit }), per, until, isHeld: isOnlyHeld(stop), ...(isShut(stop) && { isClosed: true as const }), ...(says !== undefined && { says }), ...(stop.isCall && { isCall: true as const }), ...(stop.atEnd === 'slow' && !isShut(stop) && { isSlow: true as const }), message: sentenceOf(stop, words),
+    for: whom, ...(pkg !== undefined && { package: pkg }), ...(agent !== undefined && { agent }), ...(unit !== undefined && { unit }), per, until, isHeld: isOnlyHeld(stop), ...(isShut(stop) && { isClosed: true as const }), ...(says !== undefined && { says }), ...(stop.isCall && { isCall: true as const }), ...(stop.atEnd === 'slow' && !isShut(stop) && { isSlow: true as const }), ...(isOnlyShare(stop) && { share: stop.share?.grows ? ('grows' as const) : ('full' as const) }), message: sentenceOf(stop, words),
     ...(words.isTheirs === true && what !== 'money' && { own: { what, limit: Number(limit), left: leftOf(Number(limit), Number(used) + Number(held)) } }),
     ...((isFine(per) || (words.isTheirs === true && what !== 'money')) && { seconds: secondsUntil(until, stop.at) }),
   }
@@ -305,11 +344,13 @@ export const secondsUntil = (until: string | Date, at: string | Date): number =>
 /** For the person or the program that wants to start something. */
 export function sentenceOf(stop: BudgetStop, { timeZone, does, isTheirs = false }: { timeZone: string; does: 'waits' | 'refused'; isTheirs?: boolean }): string {
   // nobody reads how large a budget is, except their own, and there except the money
-  const name = nameOfBudget(stop, isTheirs)
+  const all = nameOfBudget(stop, isTheirs)
+  const name = isOnlyShare(stop) && !stop.share?.grows ? all.replace(/^The/, 'The share of this Runtime in the') : all
   const when = momentOf(new Date(stop.until), timeZone)
   const [ask, gives] = stop.for === 'unit' ? ['whoever manages it in Studio', 'somebody gives it more in Studio'] : ['an administrator', 'an administrator gives more']
   const limit = isTheirs && stop.what !== 'money' && !isShut(stop) ? ` Its limit is ${amountOf(stop.what, stop.limit)}.` : ''
   const why = `${limit}${stop.says === undefined ? '' : ` ${/[.!?…]$/.test(stop.says) ? stop.says : `${stop.says}.`}`}`
+  if (stop.share?.grows) return `${name} is not used up, but the share of this Runtime is. Others need less, so Studio gives it more in a moment. ${stop.isCall ? (does === 'waits' ? 'The run waits before its next question to a model, and goes on by itself.' : 'The step does not ask its model now.') : does === 'waits' ? 'This run waits and begins by itself.' : 'Try again in a minute.'}${why}`
   if (stop.isCall) return `${name} is ${isShut(stop) ? 'closed' : 'used up'}${isShut(stop) ? ', so the step does not ask its model.' : does === 'waits' ? `. The run waits before its next question to a model, and goes on by itself ${stop.atEnd === 'slow' ? 'when it is its turn' : `on ${when}, or when ${gives}`}.` : `. The step does not ask its model now. There is room again ${stop.atEnd === 'slow' ? 'when the ones before it are done' : `on ${when}, or when ${gives}`}.`}${why}`
   if (isShut(stop)) return `${name} is closed.${why}`
   if (stop.atEnd === 'slow') return `${name} is used up, so its runs go one at a time. ${does === 'waits' ? 'This run waits for its turn and begins by itself.' : 'Try again when the one that is at work is over.'}${why}`

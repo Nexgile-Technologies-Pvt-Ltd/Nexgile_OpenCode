@@ -3305,6 +3305,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | People and groups of a unit on one page of the list, those that a search answers with, and people whom a preview calls by name | answer | 100, 20 and 10 | — | the answer says how many there are | ORG-3 |
 | Models, ready connections and kinds of data that the rules of a unit or of the organisation name | request | 200, 500 and 200 | — | 400 `validation_failed` | ORG-3 |
 | Budget of a unit for a month | request | US$9,999,999 | — | 400 `validation_failed` | ORG-3 |
+| Limits over several Runtimes in one set of rules, and Runtimes of a limit that a page names | place | 20 and 100 | — | 400 `validation_failed`; the others are counted together | BLD-10 |
+| Amount of such a limit: money, tokens and runs | request | US$9,999,999, 999,999,999,999 and 1,000,000,000 | an hour to a month | 400 `validation_failed` | BLD-10 |
+| How long more is given for once, and characters of what whoever is held back reads | request | 31 days and 200 | — | 400 `too_long` and `validation_failed` | BLD-10 |
 | Older sets of the rules of one place that are kept | place | 1,000 | — | the oldest ones go | ORG-3 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |

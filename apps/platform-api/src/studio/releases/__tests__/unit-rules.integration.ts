@@ -11,7 +11,7 @@ import { HEAD, releasesWorld, type ReleasesWorld } from './releases-world.ts'
 
 setDefaultTimeout(120_000)
 
-const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 let r: ReleasesWorld
 let A: Record<'owner' | 'admin' | 'editor' | 'viewer', Person>
 /** Europe with Finance below it. The editor changes things there; Erik, a Studio approver, has a place in Finance. */

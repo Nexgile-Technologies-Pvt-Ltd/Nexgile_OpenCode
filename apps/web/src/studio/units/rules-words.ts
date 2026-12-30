@@ -9,8 +9,9 @@ import { detailsOf, detailString, reasonOf } from '../../shell/errors'
 import type { AccessProblem } from '../access/access-words'
 import { dollars, unitProblem } from './unit-words'
 
-/** In the order of the page. */
+/** The rows of the card about rules, in their order. The limits have a card of their own (limits-words.ts). */
 export const FIELDS = ['content', 'models', 'connections', 'monthUsd', 'approverOfUnit'] as const satisfies readonly StudioUnitRuleField[]
+export type RuleRow = (typeof FIELDS)[number]
 
 const APPS: ReadonlyMap<string, AppSummary> = new Map(SUMMARIES.map((app) => [app.id, app]))
 /** By name. A system that the catalogue does not have any more is called by its id. */
@@ -77,7 +78,7 @@ export function budgetSaid(t: TFunction, budget: StudioUnitHolds['budget'], of: 
 export const approverSaid = (t: TFunction, approverOf: StudioUnitRef | null): Said => ({ text: approverOf ? t('studio.unit.rule.approver.of', { name: written(approverOf.name) }) : t('studio.unit.rule.approver.anybody') })
 
 /** What stands in one row: what comes from above, and what holds here. `isSame`: the place adds nothing to it. */
-export function rowOf(t: TFunction, field: StudioUnitRuleField, { above, here, unit }: Pick<StudioUnitRules, 'above' | 'here' | 'unit'>, orgName: string): { above: Said; here: Said; isSame: boolean } {
+export function rowOf(t: TFunction, field: RuleRow, { above, here, unit }: Pick<StudioUnitRules, 'above' | 'here' | 'unit'>, orgName: string): { above: Said; here: Said; isSame: boolean } {
   switch (field) {
     case 'models':
       return { above: modelsSaid(t, above.models), here: modelsSaid(t, here.models, above.models), isSame: JSON.stringify(above.models?.toSorted() ?? null) === JSON.stringify(here.models?.toSorted() ?? null) }
@@ -95,7 +96,7 @@ export function rowOf(t: TFunction, field: StudioUnitRuleField, { above, here, u
   }
 }
 
-export const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+export const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 /** The set that the person writes, as it is now. */
 export const setOf = ({ sets, writes }: StudioUnitRules): { rules: StudioUnitRuleSet; number: number } => sets.find(({ layer }) => layer === writes?.layer) ?? { rules: NOTHING, number: 0 }
 

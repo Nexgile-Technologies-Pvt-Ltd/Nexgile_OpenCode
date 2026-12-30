@@ -488,6 +488,8 @@ public sealed record StartedWaitsFor
     [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
     [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
     [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    /// <summary>full, grows</summary>
+    [JsonPropertyName("share")] public string? Share { get; init; }
     [JsonPropertyName("says")] public string? Says { get; init; }
     [JsonPropertyName("own")] public StartedWaitsForOwn? Own { get; init; }
     [JsonPropertyName("seconds")] public long? Seconds { get; init; }
@@ -1044,6 +1046,8 @@ public sealed record RunInfoBudget
     [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
     [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
     [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    /// <summary>full, grows</summary>
+    [JsonPropertyName("share")] public string? Share { get; init; }
     [JsonPropertyName("says")] public string? Says { get; init; }
     [JsonPropertyName("own")] public RunInfoBudgetOwn? Own { get; init; }
     [JsonPropertyName("seconds")] public long? Seconds { get; init; }

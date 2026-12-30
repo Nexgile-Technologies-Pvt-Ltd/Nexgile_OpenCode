@@ -520,6 +520,7 @@ describe('bun run db:migrate', () => {
       'studio_judge_measurements',
       'studio_judge_versions',
       'studio_judges',
+      'studio_limit_shares',
       'studio_map_decisions',
       'studio_map_entries',
       'studio_maps',

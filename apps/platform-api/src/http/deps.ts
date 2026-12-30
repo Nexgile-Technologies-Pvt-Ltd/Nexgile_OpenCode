@@ -61,6 +61,7 @@ import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
 import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts'
 import { rulesForRuntimes } from '../studio/units/for-runtimes.ts'
+import { limitDesk } from '../studio/units/limit-desk.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks/alone'
@@ -369,6 +370,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       metrics: createRelayMetrics(metrics.registry),
     })
   const packagePlaces = overrides.packagePlaces ?? createPackagePlaces({ connections: config.database.poolMax })
+  const rulesOfUnits = rulesForRuntimes(orgRulesHold(flags))
   const studioLink =
     overrides.studioLink ??
     new StudioLinkService({
@@ -385,7 +387,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
-      rules: rulesForRuntimes(orgRulesHold(flags)),
+      rules: rulesOfUnits, limits: limitDesk(rulesOfUnits),
       contentRules: contentRulesForRuntimes({ decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), isOn: (orgId) => flags.isEnabled('studio.gaps.saf', { orgId }) }),
       places: packagePlaces,
       objects: () => objects,

@@ -2814,6 +2814,11 @@ export interface ApiRoutes {
           roles: Array<string>
           people: Array<string>
         } | null
+        timeZone: string | null
+        more: {
+          amount: string
+          until: string
+        } | null
         locked: boolean
         twoPeople: boolean
         rolls: boolean
@@ -2831,6 +2836,12 @@ export interface ApiRoutes {
           isFull: boolean
           hasNothingFree: boolean
           roomAt: string | null
+          share: {
+            limit: string
+            used: string
+            runtimes: number
+            grows: boolean
+          } | null
           warnedAt: string | null
           stoppedAt: string | null
           waiting: number
@@ -2864,6 +2875,12 @@ export interface ApiRoutes {
             isFull: boolean
             hasNothingFree: boolean
             roomAt: string | null
+            share: {
+              limit: string
+              used: string
+              runtimes: number
+              grows: boolean
+            } | null
             warnedAt: string | null
             stoppedAt: string | null
             waiting: number
@@ -4891,6 +4908,7 @@ export interface ApiRoutes {
         isClosed?: true
         isCall?: true
         isSlow?: true
+        share?: "full" | "grows"
         says?: string
         own?: {
           what: "tokens" | "runs"
@@ -13130,6 +13148,7 @@ export interface ApiRoutes {
         isClosed?: true
         isCall?: true
         isSlow?: true
+        share?: "full" | "grows"
         says?: string
         own?: {
           what: "tokens" | "runs"
@@ -13164,6 +13183,7 @@ export interface ApiRoutes {
         isClosed?: true
         isCall?: true
         isSlow?: true
+        share?: "full" | "grows"
         says?: string
         own?: {
           what: "tokens" | "runs"
@@ -13200,6 +13220,7 @@ export interface ApiRoutes {
         isClosed?: true
         isCall?: true
         isSlow?: true
+        share?: "full" | "grows"
         says?: string
         own?: {
           what: "tokens" | "runs"
@@ -13758,6 +13779,7 @@ export interface ApiRoutes {
           isClosed?: true
           isCall?: true
           isSlow?: true
+          share?: "full" | "grows"
           says?: string
           own?: {
             what: "tokens" | "runs"
@@ -13792,6 +13814,7 @@ export interface ApiRoutes {
         isClosed?: true
         isCall?: true
         isSlow?: true
+        share?: "full" | "grows"
         says?: string
         own?: {
           what: "tokens" | "runs"
@@ -15480,6 +15503,7 @@ export interface ApiRoutes {
           isClosed?: true
           isCall?: true
           isSlow?: true
+          share?: "full" | "grows"
           says?: string
           own?: {
             what: "tokens" | "runs"
@@ -16068,6 +16092,7 @@ export interface ApiRoutes {
           isClosed?: true
           isCall?: true
           isSlow?: true
+          share?: "full" | "grows"
           says?: string
           own?: {
             what: "tokens" | "runs"
@@ -16460,6 +16485,7 @@ export interface ApiRoutes {
           isClosed?: true
           isCall?: true
           isSlow?: true
+          share?: "full" | "grows"
           says?: string
           own?: {
             what: "tokens" | "runs"
@@ -16840,6 +16866,7 @@ export interface ApiRoutes {
         isClosed?: true
         isCall?: true
         isSlow?: true
+        share?: "full" | "grows"
         says?: string
         own?: {
           what: "tokens" | "runs"

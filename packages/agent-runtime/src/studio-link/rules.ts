@@ -6,7 +6,7 @@
  * the database is away, and it goes with the connection: the operators of the Runtime decide whether they take rules at all.
  */
 import { contentProblem, type ContentPlace, type ContentRule, type ContentShape } from '@nexgile/agent-spec/content'
-import { type StudioLinkBudget, StudioLinkRules, type StudioLinkRuleSet } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkBudget, type StudioLinkLimit, StudioLinkRules, type StudioLinkRuleSet } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../contracts/index.ts'
 import { getStudioRules, listReleasesInUse, listStudioCosts, type Store } from '../store/index.ts'
 
@@ -23,6 +23,8 @@ export interface StudioRulesOptions {
   areas: readonly string[]
   /** One of its content checks is none that this version knows. A newer one is needed to hold it. */
   onUnknown?(content: { kind: string; place: string; rule: string }): void
+  /** The time zone of one of its limits is none that this machine knows, so its hours and days are those of UTC here. */
+  onUnknownZone?(limit: { id: string; timeZone: string }): void
 }
 
 /** What the units say has changed for this area: the content checks, or the budgets. */
@@ -33,6 +35,13 @@ interface Known extends StudioLinkRules {
   byPackage: ReadonlyMap<string, StudioLinkRuleSet>
   /** The one for all others. */
   rest: StudioLinkRuleSet | null
+}
+const isTimeZone = (name: string): boolean => {
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: name }) !== null
+  } catch {
+    return false
+  }
 }
 const NOTHING: Known = { digest: '', sets: [], budgets: [], byPackage: new Map(), rest: null }
 
@@ -74,14 +83,21 @@ export class StudioRules {
       this.content.set(areaId, now)
       this.tell({ areaId, what: 'content' })
     }
-    if (before !== this.known && JSON.stringify(before.budgets) !== JSON.stringify(budgets)) for (const areaId of areas) this.tell({ areaId, what: 'budgets' })
+    if (before !== this.known && JSON.stringify([before.budgets, before.limits ?? []]) !== JSON.stringify([budgets, this.known.limits ?? []])) for (const areaId of areas) this.tell({ areaId, what: 'budgets' })
   }
 
   private read(kept: object): Known {
     const rules = StudioLinkRules.parse(kept)
     const byPackage = new Map(rules.sets.flatMap((set) => (set.packages ?? []).map((name) => [name, set] as const)))
     for (const one of rules.sets.flatMap(({ content }) => content)) if (contentProblem(one) !== null) this.options.onUnknown?.(one)
-    return { ...rules, byPackage, rest: rules.sets.find(({ packages }) => packages === null) ?? null }
+    // it holds in any case: rather with the wrong midnight than not at all
+    const limits = (rules.limits ?? []).map((limit) => {
+      const { id, timeZone } = limit
+      if (timeZone === null || isTimeZone(timeZone)) return limit
+      this.options.onUnknownZone?.({ id, timeZone })
+      return { ...limit, timeZone: 'UTC' }
+    })
+    return { ...rules, limits, byPackage, rest: rules.sets.find(({ packages }) => packages === null) ?? null }
   }
 
   onChange(listener: (change: StudioRulesChange) => void): () => void {
@@ -134,6 +150,10 @@ export class StudioRules {
 
   get budgets(): readonly StudioLinkBudget[] {
     return this.known.budgets
+  }
+  /** The limits that Studio divides between Runtimes. The shares of this one stand in the database, where every program reads them as they are. */
+  get limits(): readonly StudioLinkLimit[] {
+    return this.known.limits ?? []
   }
 
   /**

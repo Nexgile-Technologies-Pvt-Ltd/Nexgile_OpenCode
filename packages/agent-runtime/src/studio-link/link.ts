@@ -4,14 +4,14 @@
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
 import { LAW_SETS, PROOFS } from '@nexgile/agent-spec/content-rules'
-import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -24,7 +24,7 @@ export type StudioSaying =
   | { event: 'studio_refused'; code: string }
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
-  | { event: 'studio_rules'; sets: number; budgets: number }
+  | { event: 'studio_rules'; sets: number; budgets: number; limits: number }
   /** The settings keep back the cost, and it goes to Studio all the same, for a budget of a unit alone. */
   | { event: 'studio_cost_counts' }
   | { event: 'studio_content_rules_not_taken'; number: number; why: string }
@@ -51,6 +51,8 @@ export interface StudioLinkOptions {
   agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
   /** The budget of money of a whole area, as it is now. Null: it has none. */
   budgetOf?(area: string): Promise<StudioLinkAreaBudget | null>
+  /** Where the limits of units stand that Studio divides between Runtimes. Left out: this program holds none, and Studio hears so. */
+  limits?(): Promise<StudioLinkLimitNow[]>
   /** The numbers that the settings keep back from Studio. */
   keepsBack?: readonly StudioLinkNumber[]
   /** The address of the Console. Null: the settings do not let Studio know it. */
@@ -91,6 +93,8 @@ const SHORT_EVERY_MS = 10 * SECOND
 /** So many answers may come at once, one after another, as with several orders. After that something is wrong there, and a second passes between two questions. */
 const QUICK = 20
 const TELL_EVERY_MS = 5 * MINUTE
+/** Between two questions that begin because a share of a limit is not enough. */
+const HURRY_MS = 2 * SECOND
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
 /** What proves the rules of a set is counted again after this time. */
@@ -243,7 +247,8 @@ export class StudioLink {
   }
 
   private async question(wait: boolean): Promise<StudioLinkAsk> {
-    const { areas, store, takes, runners = {}, version, health, codeOf } = this.options
+    const { areas, store, takes, runners = {}, version, health, codeOf, limits } = this.options
+    this.askedAt = this.options.clock.now().getTime()
     const { ready, parts } = await health()
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
@@ -259,12 +264,25 @@ export class StudioLink {
     return StudioLinkAsk.parse({
       link: STUDIO_LINK_VERSION, version, takes: takesOf({ takes, runners }),
       health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
-      areas: said, releases: takes.includes('releases') && row.hasSigningKeys ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest }), clockBehindMs: client.clockBehindMs,
+      areas: said, releases: takes.includes('releases') && row.hasSigningKeys ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest, ...(limits && { limits: await limits() }) }), clockBehindMs: client.clockBehindMs,
       ...this.places(), wait,
       ...(contentRules && { contentRules }),
       ...(runners.text && takesOrder(takes, 'text') && { textKey: (await client.textKeys()).publicKey }),
     } satisfies StudioLinkAsk)
   }
+
+  /** A share of a limit will soon not be enough: a question that is open is asked again, with what is needed. Not more often than `HURRY_MS`. */
+  hurry(): void {
+    const waitMs = Math.max(0, this.askedAt + HURRY_MS - this.options.clock.now().getTime())
+    if (this.isStopping || this.hurries) return
+    this.hurries = true
+    void pause(this.options.clock, Math.min(waitMs, HURRY_MS), this.over.signal).catch(() => {}).then(() => {
+      this.hurries = false
+      if (!this.isStopping) this.wake.abort()
+    })
+  }
+  private hurries = false
+  private askedAt = 0
 
   /** Which orders are at work here, and for how many more there is room. Those that wait take no place, as far as Studio takes them beside the others. */
   private places(): Pick<StudioLinkAsk, 'busy' | 'waiting' | 'free' | 'heard'> {
@@ -285,7 +303,7 @@ export class StudioLink {
     if (wasFull && this.places().free > 0) this.wake.abort()
   }
 
-  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, contentRules }: StudioLinkNews): Promise<void> {
+  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, shares, contentRules }: StudioLinkNews): Promise<void> {
     for (const id of stopped) {
       if (this.working.has(id)) this.options.say({ event: 'studio_order_stopped', order: id })
       this.working.get(id)?.stopped.abort()
@@ -301,9 +319,13 @@ export class StudioLink {
       this.options.say({ event: 'studio_releases', releases: releases.releases.length })
     }
     // whoever takes no rules has not asked for them
-    if (rules && this.options.takes.includes('rules')) {
-      await this.options.store.asAdministrator((tx) => putStudioRules(tx, row.publicKey, rules), 'studio.rules')
-      this.options.say({ event: 'studio_rules', sets: rules.sets.length, budgets: rules.budgets.length })
+    if ((rules || shares) && this.options.takes.includes('rules')) {
+      // both in one: a limit never stands there without the share by which it holds
+      await this.options.store.asAdministrator(async (tx) => {
+        if (rules) await putStudioRules(tx, row.publicKey, rules)
+        if (shares) await putStudioShares(tx, row.publicKey, shares)
+      }, 'studio.rules')
+      if (rules) this.options.say({ event: 'studio_rules', sets: rules.sets.length, budgets: rules.budgets.length, limits: rules.limits?.length ?? 0 })
     }
   }
 

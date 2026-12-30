@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { amountIn, AT_END, barOf, type Budget, endIn, highestOf, levelOf, limitIn, nameOf, type Part, readAmount, stateOf, stoppedParts, stopSentences, waitingIn, whenGivenEnds, whenNext, writtenAmount } from '../words.ts'
+import { amountIn, AT_END, barOf, type Budget, endIn, highestOf, levelOf, limitIn, nameOf, type Part, readAmount, shareSentences, stateOf, stoppedParts, stopSentences, waitingIn, whenGivenEnds, whenNext, writtenAmount } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
 const plain = (text: string): string => text.replace(/\u00a0/g, ' ')
 const BERLIN = 'Europe/Berlin'
 
-const part = (more: Partial<Part> = {}): Part => ({ subject: null, limit: '20', used: '0', guessed: '0', held: '0', isFull: false, hasNothingFree: false, roomAt: null, warnedAt: null, stoppedAt: null, waiting: 0, waitingSince: null, paused: 0, given: [], ...more })
+const part = (more: Partial<Part> = {}): Part => ({ subject: null, limit: '20', used: '0', guessed: '0', held: '0', isFull: false, hasNothingFree: false, roomAt: null, share: null, warnedAt: null, stoppedAt: null, waiting: 0, waitingSince: null, paused: 0, given: [], ...more })
 const budget = (more: Partial<Budget> = {}): Budget => ({
-  id: 'help-desk-day', for: 'agent', unit: null, package: 'desk', packageTitle: 'Service', agent: 'clerk', agentTitle: 'Help desk', whose: null, per: 'day', what: 'money', limit: '20.00', atEnd: 'wait', asks: 'starts', says: null, tell: null, locked: false, twoPeople: false, rolls: false,
+  id: 'help-desk-day', for: 'agent', unit: null, package: 'desk', packageTitle: 'Service', agent: 'clerk', agentTitle: 'Help desk', whose: null, per: 'day', what: 'money', limit: '20.00', atEnd: 'wait', asks: 'starts', says: null, tell: null, timeZone: null, more: null, locked: false, twoPeople: false, rolls: false,
   start: '2026-12-27T23:00:00.000Z', end: '2026-12-28T23:00:00.000Z', all: part(), each: null, ...more,
 })
 const ofPeople = (parts: Part[], more: Partial<Budget> = {}): Budget => budget({ for: 'person', package: null, packageTitle: null, agent: null, agentTitle: null, all: null, each: { count: parts.length, limit: '5', those: parts }, ...more })
@@ -141,4 +141,20 @@ test('an amount is read as people write it, and asked again when it can be read 
   expect(readAmount('money', '-0', { mayClose: true })).toEqual({ ok: false, problem: 'wrong' })
   // what the page writes into the field, it reads as the same
   for (const limit of ['20', '20.00', '1.125', '0.000001', '1500']) for (const language of ['en', 'de'] as const) expect(Number(read('money', writtenAmount(language, limit)))).toBe(Number(limit))
+})
+
+test('of a limit that Studio divides, the page says what this Runtime may use of it by itself', () => {
+  const share = { limit: '40', used: '12.5', runtimes: 3, grows: false }
+  const ofUnit = (more: Partial<Part>, rest: Partial<Budget> = {}): Budget => budget({ for: 'unit', unit: 'Europe', limit: '100', per: 'any_24_hours', all: part({ limit: '100', used: '60', share, ...more }), ...rest })
+  const say = (texts: typeof en, one: Budget): string => plain(shareSentences(texts, one, one.all!).join(' '))
+  expect(say(en, ofUnit({}))).toBe('3 Runtimes use it together. This one may use USD 40.00 of it without asking anybody (40 %), also when it does not reach Studio. It has used USD 12.50.')
+  expect(say(de, ofUnit({}))).toContain('Diese hier darf davon 40,00 USD verbrauchen')
+  // used up: others can spare something, or nobody can
+  const full = { ...share, used: '40' }
+  expect(say(en, ofUnit({ share: { ...full, grows: true }, hasNothingFree: true }))).toEndWith('That share is used up. The others need less, so this Runtime gets more in a moment.')
+  expect(say(en, ofUnit({ share: full, isFull: true, hasNothingFree: true }))).toEndWith('That share is used up, and nobody else has something to spare now.')
+  // the bar is not full, so the words below it do not say that the whole is
+  expect(plain(stateOf(en, ofUnit({ share: full, isFull: true, roomAt: '2026-12-28T09:14:00.000Z' }), BERLIN, Date.parse('2026-12-28T08:00:00Z')))).toBe('USD 60.00 · the share of this Runtime is used up, room again at 10:14')
+  // the only one, one that is closed, and a budget of the area: nothing to say
+  expect([ofUnit({ share: { ...share, runtimes: 1 } }), ofUnit({ limit: '0', share: { ...share, limit: '0' } }), budget()].map((one) => shareSentences(en, one, one.all!))).toEqual([[], [], []])
 })

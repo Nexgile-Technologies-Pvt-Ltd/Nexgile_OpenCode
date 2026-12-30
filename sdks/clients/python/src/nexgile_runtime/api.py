@@ -482,6 +482,7 @@ class _StartedWaitsFor(TypedDict, total=False):
     isClosed: Any
     isCall: Any
     isSlow: Any
+    share: Literal["full", "grows"] | str
     says: str
     own: StartedWaitsForOwn
     seconds: int
@@ -1037,6 +1038,7 @@ class _RunInfoBudget(TypedDict, total=False):
     isClosed: Any
     isCall: Any
     isSlow: Any
+    share: Literal["full", "grows"] | str
     says: str
     own: RunInfoBudgetOwn
     seconds: int

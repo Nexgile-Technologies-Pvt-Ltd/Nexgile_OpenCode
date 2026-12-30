@@ -552,14 +552,15 @@ public final class Api {
      * @param isClosed can be null
      * @param isCall can be null
      * @param isSlow can be null
+     * @param share full, grows; can be null
      * @param says can be null
      * @param own can be null
      * @param seconds can be null
      */
-    public record StartedWaitsFor(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String says, StartedWaitsForOwn own, Long seconds, String message) {
+    public record StartedWaitsFor(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String share, String says, StartedWaitsForOwn own, Long seconds, String message) {
         static StartedWaitsFor of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartedWaitsFor(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "says", As::text), As.read(it, "own", StartedWaitsForOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
+            return new StartedWaitsFor(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "share", As::text), As.read(it, "says", As::text), As.read(it, "own", StartedWaitsForOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
         }
     }
 
@@ -1221,14 +1222,15 @@ public final class Api {
      * @param isClosed can be null
      * @param isCall can be null
      * @param isSlow can be null
+     * @param share full, grows; can be null
      * @param says can be null
      * @param own can be null
      * @param seconds can be null
      */
-    public record RunInfoBudget(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String says, RunInfoBudgetOwn own, Long seconds, String message) {
+    public record RunInfoBudget(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String share, String says, RunInfoBudgetOwn own, Long seconds, String message) {
         static RunInfoBudget of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoBudget(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "says", As::text), As.read(it, "own", RunInfoBudgetOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
+            return new RunInfoBudget(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "share", As::text), As.read(it, "says", As::text), As.read(it, "own", RunInfoBudgetOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
         }
     }
 

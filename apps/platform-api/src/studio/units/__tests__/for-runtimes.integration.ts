@@ -13,7 +13,7 @@ import { unitsWorld, type UnitsWorld } from './units-world.ts'
 
 setDefaultTimeout(120_000)
 
-const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 const OPEN: StudioLinkRuleSet = { unit: null, packages: null, models: null, connections: { only: null, not: [] }, content: [] }
 /** What others have used is looked at again after this. */
 const AGAIN = 31_000

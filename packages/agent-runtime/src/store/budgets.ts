@@ -5,6 +5,7 @@
  */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal, JsonObject } from '../contracts/json.ts'
+import type { StudioShare } from './admin.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 export type BudgetSubjectKind = 'area' | 'package' | 'agent' | 'person' | 'key'
@@ -14,6 +15,8 @@ export type BudgetWhat = 'money' | 'tokens' | 'runs'
 const KEPT_DAYS = 62
 /** The longest window that rolls has seven days, and its first hour may have begun up to an hour before. */
 const KEPT_FINE_DAYS = 8
+/** The month of a limit of a unit is counted by the hours of UTC, because its time zone can be another one than that of the area. */
+const KEPT_LONG_DAYS = 33
 const DAY = 86_400_000
 
 /** Whether the days of this area are counted, and in its time zone. */
@@ -33,17 +36,22 @@ export async function countBudgetDays(tx: AreaTx, { timeZone, from, at, dearest 
     where b.area_id = ${tx.area} and b.waits_budget is not null and s.area_id = b.area_id and s.run_id = b.run_id and s.begun_at is not null`
 }
 
-/** Whether the hours, the minutes and the seconds of this area are counted too. */
-export async function hasCountedBudgetTimes(tx: AreaTx): Promise<boolean> {
-  return (await sqlOf(tx)`select 1 from budget_areas where area_id = ${tx.area} and fine_from is not null`).length > 0
+/** How far back the hours are needed. `minutes`: a month there begins in the middle of an hour of UTC, so its first minutes are needed too. */
+export type FineReach = 'days' | 'month' | 'month_minutes'
+const fineFrom = (at: Date, reach: FineReach): Date => new Date(at.getTime() - (reach === 'days' ? KEPT_FINE_DAYS : KEPT_LONG_DAYS) * DAY)
+
+/** Whether the hours, the minutes and the seconds of this area are counted too, as far back as somebody needs them. */
+export async function hasCountedBudgetTimes(tx: AreaTx, at: Date, reach: FineReach): Promise<boolean> {
+  // a day less, because the oldest ones are deleted once a day
+  return (await sqlOf(tx)`select 1 from budget_areas where area_id = ${tx.area} and fine_from <= ${new Date(fineFrom(at, reach).getTime() + DAY)}`).length > 0
 }
 
 /** Counts them from the record, as far back as a window can reach, unless another program did it a moment ago. The days have to be counted before. */
-export async function countBudgetTimes(tx: AreaTx, { at, dearest }: { at: Date; dearest: DearestPrice }): Promise<void> {
+export async function countBudgetTimes(tx: AreaTx, { at, reach, dearest }: { at: Date; reach: FineReach; dearest: DearestPrice }): Promise<void> {
   const sql = sqlOf(tx)
   await sql`select hold_budget_days(${tx.area}, true)`
-  if (await hasCountedBudgetTimes(tx)) return
-  await sql`select count_budget_times(${tx.area}, ${new Date(at.getTime() - KEPT_FINE_DAYS * DAY)}, ${dearest.input}::numeric, ${dearest.output}::numeric)`
+  if (await hasCountedBudgetTimes(tx, at, reach)) return
+  await sql`select count_budget_times(${tx.area}, ${fineFrom(at, 'days')}, ${dearest.input}::numeric, ${dearest.output}::numeric, ${fineFrom(at, reach)}, ${reach === 'month_minutes'})`
 }
 
 /** What calls count for whose price nobody knows: US dollars for a million tokens. */
@@ -57,10 +65,12 @@ export async function setDearestPrice(tx: AreaTx, { input, output }: DearestPric
 }
 
 /** What no page shows any more. The record of the area keeps what was given, and which budget held something back. */
-export async function deleteOldBudgetRows(tx: AreaTx, today: string, now: Date): Promise<void> {
+export async function deleteOldBudgetRows(tx: AreaTx, today: string, now: Date, reach: FineReach = 'days'): Promise<void> {
   const sql = sqlOf(tx)
-  const fine = new Date(now.getTime() - KEPT_FINE_DAYS * DAY)
-  await sql`delete from budget_times where area_id = ${tx.area} and at < ${fine}`
+  await sql`update budget_areas set fine_from = greatest(fine_from, ${fineFrom(now, reach)}) where area_id = ${tx.area} and fine_from is not null`
+  await sql`
+    delete from budget_times where area_id = ${tx.area}
+      and at < case unit when 's' then ${fineFrom(now, 'days')}::timestamptz when 'm' then ${fineFrom(now, reach === 'month' ? 'days' : reach)}::timestamptz else ${fineFrom(now, reach)}::timestamptz end`
   await sql`delete from budget_turns where area_id = ${tx.area} and until < ${now}`
   await sql`delete from budget_rests where area_id = ${tx.area} and until < ${new Date(now.getTime() - DAY)}`
   await sql`delete from budget_days where area_id = ${tx.area} and day < ${today}::text::date - ${KEPT_DAYS}::int`
@@ -133,6 +143,13 @@ export async function waitForBudgets(tx: AreaTx, runs: ReadonlyArray<{ runId: st
     where b.area_id = ${tx.area} and b.run_id = w."runId" and b.begun_at is null`
 }
 
+/** Whoever stands in the line of a limit that Studio divides reads why, and until when, as it is now: a larger share did not come after all, or can come. */
+export async function tellWaitingRuns(tx: AreaTx, { budget, subject, said }: WaitsFor): Promise<void> {
+  await sqlOf(tx)`
+    update budget_runs set waits = ${JSON.stringify(said)}::text::jsonb
+    where area_id = ${tx.area} and waits_budget = ${budget} and waits_subject = ${subject} and begun_at is null and waits -> 'share' is distinct from ${JSON.stringify(said)}::text::jsonb -> 'share'`
+}
+
 /** Whoever asks whether a run may begin does it alone in its area, until the end of the transaction. */
 export async function holdBudgets(tx: AreaTx): Promise<void> {
   await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`budgets:${tx.area}`}, 0))`
@@ -158,6 +175,48 @@ export interface BudgetAsked {
   since?: Date
 }
 
+// --- Limits of units over all areas -----------------------------------------------------------------------------------------------------------
+
+/**
+ * A limit of a unit in Studio is one for all areas of this Runtime. `read` sees the budgets of all of them, one after the other in the whole Runtime,
+ * and writes nothing: whoever calls it makes one sum of what it reads, and shows no row of another area.
+ */
+export async function overAreas<T>(tx: AreaTx, read: () => Promise<T>): Promise<T> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended('budget_units', 0)), set_config('agent_runtime.area_id', '*', true)`
+  const result = await read()
+  await sqlOf(tx)`select set_config('agent_runtime.area_id', ${tx.area}, true)`
+  return result
+}
+
+/** The shares of this Runtime in the limits of units, as Studio said last, and when Studio was heard last. */
+export async function readStudioShares(tx: AreaTx): Promise<{ shares: Readonly<Record<string, StudioShare>>; wanted: Readonly<Record<string, WantedShare>>; heardAt: Date | null }> {
+  const row = one(await sqlOf(tx)<{ shares: string; wanted: string; heardAt: Date | null }>`select shares::text as shares, shares_wanted::text as wanted, heard_at as "heardAt" from studio_link`)
+  return row ? { shares: JSON.parse(row.shares) as Record<string, StudioShare>, wanted: JSON.parse(row.wanted) as Record<string, WantedShare>, heardAt: row.heardAt } : { shares: {}, wanted: {}, heardAt: null }
+}
+
+/** Somebody waits for a larger share than the one with this number. */
+export interface WantedShare {
+  number: number
+  /** Milliseconds. */
+  since: number
+}
+/** The first one says since when, for every program. What was said before `oldest` is forgotten. */
+export async function wantLargerShare(tx: AreaTx, limit: string, { number, since }: WantedShare, oldest: number): Promise<void> {
+  await sqlOf(tx)`
+    update studio_link set shares_wanted = shares_wanted || jsonb_build_object(${limit}::text, jsonb_build_object('number', ${number}::int, 'since', ${since}::bigint))
+    where ((shares_wanted #>> array[${limit}, 'number'])::int = ${number} and (shares_wanted #>> array[${limit}, 'since'])::bigint between ${oldest} and ${since}) is not true`
+}
+
+/** What whoever waits for these budgets needs next: the first runs in the line, and whether steps wait before a call. */
+export async function readBudgetNeeds(tx: AreaTx, budgets: ReadonlyArray<{ id: string; what: BudgetWhat }>, now: Date, areas: readonly string[]): Promise<Array<{ line: Decimal; resting: number }>> {
+  return all(await sqlOf(tx)<{ line: Decimal; resting: number }>`
+    select coalesce((select sum(n) from (select case b.what when 'money' then r.most_usd when 'tokens' then r.most_tokens else 1 end as n from budget_runs r
+        where ${areaIs(tx, partOf(tx)`r.area_id`, areas)} and r.waits_budget = b.id and r.begun_at is null and (r.until is null or r.until > ${now}) order by r.asked_at limit ${NEXT_IN_LINE}) one), 0)::text as line,
+      (select count(*)::int from budget_rests w where ${areaIs(tx, partOf(tx)`w.area_id`, areas)} and w.budget = b.id and w.until > ${now}) as resting
+    from jsonb_to_recordset(${JSON.stringify(budgets.map((one, place) => ({ ...one, place })))}::text::jsonb) as b (id text, what text, place int) order by b.place`)
+}
+const NEXT_IN_LINE = 20
+
 /** Everything in the unit of the budget: US dollars, tokens or runs. */
 export interface BudgetNumbers {
   id: string
@@ -178,15 +237,19 @@ export interface BudgetNumbers {
 /** What `b` counts in a row of `budget_days`, or of one of the finer tables. */
 const counted = (tx: AreaTx): SqlFragment => partOf(tx)`sum(case b.what when 'money' then d.usd + d.guessed_usd when 'tokens' then d.tokens else d.runs end) as used, sum(case b.what when 'money' then d.guessed_usd else 0 end) as guessed`
 
+/** The areas that count: that of the transaction, or for a limit of a unit in Studio all of them (`overAreas`). */
+type Areas = readonly string[] | undefined
+const areaIs = (tx: AreaTx, column: SqlFragment, areas: Areas): SqlFragment => (areas ? partOf(tx)`${column} = any(string_to_array(${areas.join(' ')}, ' '))` : partOf(tx)`${column} = ${tx.area}`)
+
 /**
  * The rows `d` in which the use of the window of `b` stands: those of its days; or for an hour and for a window that rolls, the hours that lie in it as
  * a whole, the minutes of the hour in which it begins, and the seconds of its first minute.
  */
-const usesOf = (tx: AreaTx, kind: SqlFragment, which: SqlFragment): SqlFragment => partOf(tx)`(
-  select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_days d where b.since is null and d.area_id = ${tx.area} and d.kind = ${kind} and d.day between b."from" and b."to" and ${which}
-  union all select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_times d where b.since is not null and d.area_id = ${tx.area} and d.kind = ${kind} and d.unit = 'h' and d.at >= b.hours and ${which}
-  union all select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_times d where b.since is not null and d.area_id = ${tx.area} and d.kind = ${kind} and d.unit = 'm' and d.at >= b.minutes and d.at < b.hours and ${which}
-  union all select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_times d where b.since is not null and d.area_id = ${tx.area} and d.kind = ${kind} and d.unit = 's' and d.at > b.since and d.at < b.minutes and ${which}) d`
+const usesOf = (tx: AreaTx, kind: SqlFragment, which: SqlFragment, areas?: Areas): SqlFragment => partOf(tx)`(
+  select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_days d where b.since is null and ${areaIs(tx, partOf(tx)`d.area_id`, areas)} and d.kind = ${kind} and d.day between b."from" and b."to" and ${which}
+  union all select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_times d where b.since is not null and ${areaIs(tx, partOf(tx)`d.area_id`, areas)} and d.kind = ${kind} and d.unit = 'h' and d.at >= b.hours and ${which}
+  union all select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_times d where b.since is not null and ${areaIs(tx, partOf(tx)`d.area_id`, areas)} and d.kind = ${kind} and d.unit = 'm' and d.at >= b.minutes and d.at < b.hours and ${which}
+  union all select d.subject, d.usd, d.guessed_usd, d.tokens, d.runs from budget_times d where b.since is not null and ${areaIs(tx, partOf(tx)`d.area_id`, areas)} and d.kind = ${kind} and d.unit = 's' and d.at > b.since and d.at < b.minutes and ${which}) d`
 
 /** What a run `r` of `budget_runs` may still use, in the unit of the budget `b`. A budget of runs has them in its days already. */
 const left = (tx: AreaTx): SqlFragment => partOf(tx)`case
@@ -204,12 +267,12 @@ const isOf = (tx: AreaTx, name: SqlFragment): SqlFragment => partOf(tx)`case whe
  * What packages have used because others called them, in a row of `called`. With a budget that is about the caller and not about the one that was
  * called, it belongs to the caller as well. The run itself is none of its own; and when the budget is about both, the call is no second run.
  */
-const calledToo = (tx: AreaTx): SqlFragment => partOf(tx)`
+const calledToo = (tx: AreaTx, areas: Areas): SqlFragment => partOf(tx)`
   select case b.what when 'runs' then case when c.own then - c.runs else 0 end when 'money' then case when c.own then 0 else c.usd + c.guessed_usd end else case when c.own then 0 else c.tokens end end as used,
     case when b.what = 'money' and not c.own then c.guessed_usd else 0 end as guessed
   from (
     select d.usd, d.guessed_usd, d.tokens, d.runs, ${isOf(tx, partOf(tx)`p.names[1]`)} as own, (select bool_or(${isOf(tx, partOf(tx)`one`)}) from unnest(p.names[2:]) one) as calls
-    from ${usesOf(tx, partOf(tx)`'called'`, partOf(tx)`b.kind = 'package'`)} cross join lateral (select string_to_array(d.subject, ' ') as names) p
+    from ${usesOf(tx, partOf(tx)`'called'`, partOf(tx)`b.kind = 'package'`, areas)} cross join lateral (select string_to_array(d.subject, ' ') as names) p
   ) c where c.calls`
 
 const MINUTE = 60_000
@@ -223,19 +286,19 @@ function fineOf(since: Date | undefined): { since: Date | null; minutes: Date | 
 /** Of a run `r` that waits for a budget in the middle, nothing is set aside meanwhile. */
 const rests = (tx: AreaTx, now: Date): SqlFragment => partOf(tx)`exists (select 1 from budget_rests w where w.area_id = r.area_id and (w.first_run = r.run_id or w.run_id = r.run_id) and w.until > ${now})`
 
-export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now: Date, { usedAlone = false }: { /** Before a call of a model: what is set aside for whole runs says nothing there, so nobody looks for it. */ usedAlone?: boolean } = {}): Promise<BudgetNumbers[]> {
+export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now: Date, { usedAlone = false, areas }: { /** Before a call of a model: what is set aside for whole runs says nothing there, so nobody looks for it. */ usedAlone?: boolean; areas?: readonly string[] } = {}): Promise<BudgetNumbers[]> {
   if (asked.length === 0) return []
   return all(await sqlOf(tx)<BudgetNumbers>`
     select b.id, b.subject, trim_scale(u.used)::text as used, trim_scale(u.guessed)::text as guessed, trim_scale(h.held)::text as held, h.working, trim_scale(x.more)::text as more,
-      coalesce((select true from budget_runs w where not ${usedAlone} and w.area_id = ${tx.area} and w.waits_budget = b.id and w.waits_subject = b.subject limit 1), false) as "hasLine"
+      coalesce((select true from budget_runs w where not ${usedAlone} and ${areaIs(tx, partOf(tx)`w.area_id`, areas)} and w.waits_budget = b.id and w.waits_subject = b.subject limit 1), false) as "hasLine"
     from jsonb_to_recordset(${JSON.stringify(asked.map((one, place) => ({ ...one, ...fineOf(one.since), place })))}::text::jsonb) as b (id text, kind text, subject text, without jsonb, those jsonb, what text, "from" date, "to" date, "window" text, since timestamptz, minutes timestamptz, hours timestamptz, place int)
       cross join lateral (select coalesce(sum(used), 0) as used, coalesce(sum(guessed), 0) as guessed from (
-        select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.without is null and b.those is null and d.subject = b.subject`)}
-        union all select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.without is not null and not b.without ? d.subject`)}
-        union all select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.those is not null and b.those ? d.subject`)}
-        union all ${calledToo(tx)}
+        select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.without is null and b.those is null and d.subject = b.subject`, areas)}
+        union all select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.without is not null and not b.without ? d.subject`, areas)}
+        union all select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.those is not null and b.those ? d.subject`, areas)}
+        union all ${calledToo(tx, areas)}
       ) one) u
-      cross join lateral (select coalesce(sum(${left(tx)}), 0) as held, count(*)::int as working from budget_runs r where not ${usedAlone} and r.area_id = ${tx.area} and r.working > 0 and (r.until is null or r.until > ${now}) and not ${rests(tx, now)}
+      cross join lateral (select coalesce(sum(${left(tx)}), 0) as held, count(*)::int as working from budget_runs r where not ${usedAlone} and ${areaIs(tx, partOf(tx)`r.area_id`, areas)} and r.working > 0 and (r.until is null or r.until > ${now}) and not ${rests(tx, now)}
         and case b.kind when 'area' then r.callers = '{}' when 'person' then r.callers = '{}' and r.person_id = b.subject when 'key' then r.callers = '{}' and r.access_key = b.subject
           when 'agent' then r.package = split_part(b.subject, '/', 1) and r.agents ? split_part(b.subject, '/', 2)
           -- what another package calls is a part of what it may use itself
@@ -248,10 +311,10 @@ export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now
  * When so much of what a window that rolls holds has left it: the first moment at which that is so. Null: also all of it together is not so much. It is
  * asked only when something is held back, because it goes through the window.
  */
-export async function whenSoMuchHasLeft(tx: AreaTx, asked: BudgetAsked & { since: Date }, { amount, lengthMs }: { amount: Decimal; lengthMs: number }): Promise<Date | null> {
+export async function whenSoMuchHasLeft(tx: AreaTx, asked: BudgetAsked & { since: Date }, { amount, lengthMs, areas }: { amount: Decimal; lengthMs: number; areas?: readonly string[] }): Promise<Date | null> {
   const b = partOf(tx)`jsonb_to_record(${JSON.stringify({ ...asked, ...fineOf(asked.since) })}::text::jsonb) as b (kind text, subject text, without jsonb, those jsonb, what text, since timestamptz, minutes timestamptz, hours timestamptz)`
   const used = partOf(tx)`case b.what when 'money' then d.usd + d.guessed_usd when 'tokens' then d.tokens else d.runs end`
-  const own = (kind: SqlFragment): SqlFragment => partOf(tx)`d.area_id = ${tx.area} and d.kind = ${kind} and case when b.without is not null then not b.without ? d.subject when b.those is not null then b.those ? d.subject else d.subject = b.subject end`
+  const own = (kind: SqlFragment): SqlFragment => partOf(tx)`${areaIs(tx, partOf(tx)`d.area_id`, areas)} and d.kind = ${kind} and case when b.without is not null then not b.without ? d.subject when b.those is not null then b.those ? d.subject else d.subject = b.subject end`
   const kind = partOf(tx)`b.kind`
   // the hour in which it is so. A package that others call counts here only for itself: then the moment is too late by little, and nobody begins too early
   const rows = all(await sqlOf(tx)<{ hour: Date; enough: boolean; before: Decimal }>`
@@ -369,12 +432,12 @@ export interface BudgetTurns {
 }
 
 /** For each of these budgets, without this call itself. */
-export async function countBudgetTurns(tx: AreaTx, budgets: readonly string[], but: { runId: string; callKey: string }, now: Date): Promise<BudgetTurns[]> {
+export async function countBudgetTurns(tx: AreaTx, budgets: readonly string[], but: { runId: string; callKey: string }, now: Date, areas?: readonly string[]): Promise<BudgetTurns[]> {
   return all(await sqlOf(tx)<BudgetTurns>`
-    select (select count(*)::int from budget_rests w join runs r on r.area_id = w.area_id and r.id = w.run_id where w.area_id = ${tx.area} and w.until > ${now} and r.ended_at is null and w.budget = split_part(b.name, ' ', 1) and w.subject = substring(b.name from position(' ' in b.name) + 1)) as resting,
+    select (select count(*)::int from budget_rests w join runs r on r.area_id = w.area_id and r.id = w.run_id where ${areaIs(tx, partOf(tx)`w.area_id`, areas)} and w.until > ${now} and r.ended_at is null and w.budget = split_part(b.name, ' ', 1) and w.subject = substring(b.name from position(' ' in b.name) + 1)) as resting,
       count(t.run_id)::int as calls, coalesce(sum(t.most_usd), 0)::text as usd, coalesce(sum(t.most_tokens), 0)::float8 as tokens
     from jsonb_array_elements_text(${JSON.stringify(budgets)}::text::jsonb) with ordinality b (name, place)
-      left join budget_turns t on t.area_id = ${tx.area} and t.until > ${now} and b.name = any (t.budgets) and (t.run_id, t.call_key) <> (${but.runId}, ${but.callKey})
+      left join budget_turns t on ${areaIs(tx, partOf(tx)`t.area_id`, areas)} and t.until > ${now} and b.name = any (t.budgets) and (t.area_id, t.run_id, t.call_key) <> (${tx.area}, ${but.runId}, ${but.callKey})
     group by b.place, b.name order by b.place`)
 }
 
