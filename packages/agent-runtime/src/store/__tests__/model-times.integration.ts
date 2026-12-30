@@ -74,6 +74,14 @@ describe('the row of a call', () => {
     expect(await usedBy(id)).toEqual({ input: 160, cached: 60, output: 40, thinking: 12, word: 1510 })
   })
 
+  test('is there once when two programs write at the same moment, and no sum loses a call', async () => {
+    const id = await addRun('together', '2026-03-02T09:00:00Z')
+    // 10 calls, and each of them from two programs
+    await Promise.all(Array.from({ length: 20 }, (_, n) => tell(id, `model/${n % 10}`, '2026-03-02T09:00:03Z', called(measured('2026-03-02T09:00:01Z', { cached: 5 }), { usage: { cacheRead: 5 } }))))
+    expect([...(await rowsOf(id))].map((row) => (row as unknown as { number: number }).number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(await usedBy(id)).toEqual({ input: 1050, cached: 50, output: 400, thinking: 120, word: 1510 })
+  })
+
   test('says of what the vendor does not tell that nobody knows it, and never 0', async () => {
     const id = await addRun('silent', '2026-03-02T09:00:00Z')
     await tell(id, 'model/1', '2026-03-02T09:00:03Z', called(measured('2026-03-02T09:00:01Z', { thinking: null, thinkingUsd: null, cached: null, firstWordMs: null, writingMs: null, words: 0 })))
@@ -269,6 +277,14 @@ describe('how long the models of an area take', () => {
     expect(all[0]).toEqual({ connection: 'house', model: 'big', day: null, calls: 101, failed: 1, firstWord: { of: 100, half: 50, p95: 95, p99: 99 }, whole: { of: 101, half: 500, p95: 950, p99: 990 }, thinking: { of: 10, half: 4, p95: 9, p99: 9 }, wordsInSecond: 20 })
     // a day on which it wrote no word says so, and not 0
     expect(all[1]).toEqual({ connection: 'house', model: 'big', day: '2026-04-09', calls: 1, failed: 1, firstWord: null, whole: { of: 1, half: 7, p95: 7, p99: 7 }, thinking: null, wordsInSecond: null })
+  })
+
+  test('is by the days of the area, also on the day with 25 hours', async () => {
+    await owner`update areas set time_zone = 'Europe/Berlin' where id = 'sales'`
+    const id = await addRun('autumn', '2026-10-20T09:00:00Z', { area: 'sales' })
+    // on 2026-10-25 the clocks go from 3 to 2: that day begins at 22:00 UTC and is over at 23:00 UTC
+    await addCalls('sales', id, [{ at: '2026-10-24T21:59:59Z' }, { at: '2026-10-24T22:00:00Z' }, { at: '2026-10-25T00:30:00Z' }, { at: '2026-10-25T01:30:00Z' }, { at: '2026-10-25T22:59:59Z' }, { at: '2026-10-25T23:00:00Z' }])
+    expect((await times(3, '2026-10-26T10:00:00Z', 'sales')).map(({ day, calls }) => [day, calls])).toEqual([[null, 6], ['2026-10-24', 1], ['2026-10-25', 4], ['2026-10-26', 1]])
   })
 
   test('is by the days of the area, also on the day with 23 hours', async () => {
