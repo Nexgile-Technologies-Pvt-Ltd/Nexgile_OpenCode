@@ -2222,6 +2222,13 @@ The base tables:
   `area_limit`: what the agent and people said of one line of a report, once for all runs of the project (`same_key`), so that nobody decides a thing twice: what
   it costs when it is wrong, whom somebody asked, and what a person decided. `files` are the files of Knowledge that the line rests on: an export has no row of a line
   from a file that is closed to who asks. `recovery_runs` gets `report`: how the run ended, and how far the agent is with the order. Expand only.
+- `0601_studio_findings.sql` (EVA-7, [the improvement begins by itself](../agents/improve.md#it-begins-by-itself)) adds six tables on the tenant convention with
+  `project_access`: `studio_agent_watches`, how often the real work of an agent is looked at and how much that may cost in a month, and `studio_watch_months`,
+  what it has cost; `studio_findings`, a mistake that comes again and again, with its severity and its state, `studio_finding_days` and `studio_finding_runs`,
+  the cases and the runs of each day, and `studio_finding_events`, its history. Sentences and words of people are encrypted with the organisation's key.
+  `studio_wrong_looks` and `studio_improvements` say which of these rhythms began them and whether their cost is in the sum of the month,
+  `studio_runtime_agents` how many low marks wait. Expand only: new tables, and columns that are empty or have a default. `0602_studio_looks_not_counted.sql` and
+  `0603_studio_changes_not_counted.sql` build the two indexes that find what is not in the sum of a month yet.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

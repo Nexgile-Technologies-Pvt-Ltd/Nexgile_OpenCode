@@ -1846,6 +1846,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.examples.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/examples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.findings.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/improve/findings/:findingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
+| `studio.findings.list` (GET /api/v1/orgs/:orgId/studio/findings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
+| `studio.findings.state` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/improve/findings/:findingId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
 | `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
@@ -2146,6 +2149,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.versions.restore` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.save` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.sittings` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/sittings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.watches.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/improve/watches) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
+| `studio.watches.set` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/improve/watches) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |

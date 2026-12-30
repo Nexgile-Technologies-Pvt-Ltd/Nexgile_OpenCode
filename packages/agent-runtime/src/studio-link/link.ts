@@ -10,7 +10,7 @@ import type { Fetch } from '../http/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -99,6 +99,8 @@ const TELL_EVERY_MS = 5 * MINUTE
 const HURRY_MS = 2 * SECOND
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
+/** How far back a look that Studio begins by itself reads. */
+const LOOK_DAYS = 30
 /** What proves the rules of a set is counted again after this time. */
 const PROOFS_EVERY_MS = 60 * MINUTE
 /** A setting that breaks a rule of a set stands in Studio within a minute: so often somebody looks. */
@@ -691,12 +693,18 @@ export class StudioLink {
   private async agentsIn(area: string): Promise<StudioLinkAgent[]> {
     const active = await this.options.agentsOf(area)
     if (active.length === 0) return []
-    const signs = new Map((await this.options.store.inArea(area, listAgentSigns, 'studio.agents')).map((sign) => [`${sign.package} ${sign.agent}`, sign]))
+    const { store, areas, clock } = this.options
+    const signs = new Map((await store.inArea(area, listAgentSigns, 'studio.agents')).map((sign) => [`${sign.package} ${sign.agent}`, sign]))
+    // only where Studio may look at the work at all, and where nobody keeps the marks back
+    const isLookedAt = areas.some(({ improves }) => improves?.includes(area)) && !this.keptOfDays.includes('quality')
+    const since = new Date(clock.now().getTime() - LOOK_DAYS * 86_400_000)
+    const low = isLookedAt ? new Map((await store.inArea(area, (tx) => countNewLowScores(tx, since), 'studio.low_scores')).map((one) => [`${one.package} ${one.agent}`, one.low])) : null
     return active.slice(0, L.agents).map(({ package: name, agent }) => {
       const sign = signs.get(`${name} ${agent}`)
       return {
         package: name, agent, lastUsedAt: sign?.lastUsedAt?.toISOString() ?? null, problem: sign?.problem ?? null,
         asked: sign?.askedAt ? { at: sign.askedAt.toISOString(), answers: sign.answers!, since: sign.since!.toISOString(), tookMs: sign.tookMs! } : null,
+        ...(low && { lowWaiting: low.get(`${name} ${agent}`) ?? 0 }),
       }
     })
   }

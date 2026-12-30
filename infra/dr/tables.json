@@ -1974,5 +1974,23 @@
   },
   "studio_mail_fronts": {
     "optional": true
+  },
+  "studio_agent_watches": {
+    "optional": true
+  },
+  "studio_finding_days": {
+    "optional": true
+  },
+  "studio_finding_events": {
+    "optional": true
+  },
+  "studio_finding_runs": {
+    "optional": true
+  },
+  "studio_findings": {
+    "optional": true
+  },
+  "studio_watch_months": {
+    "optional": true
   }
 }

@@ -2,7 +2,7 @@
  * What went wrong, and the changes that were tried for it, in the database (QUA-5; migration 0523_studio_improve.sql says what each column is). Rules
  * are in service.ts and told.ts. Every function runs in the caller's organisation transaction.
  */
-import type { ImproveReport, ProposedEdit, WrongGroup } from '@nexgile/agent-spec/improve'
+import type { ImproveReport, Missing, ProposedEdit, WrongGroup } from '@nexgile/agent-spec/improve'
 import { STUDIO_LINK_TAKEN_AS } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_IMPROVE_LIMITS as L, STUDIO_RELEASE_LIMITS, STUDIO_RUNTIME_LIMITS, type StudioImprovePlace, type StudioImproveState, type StudioImproveChange } from '@nexgile/platform-client'
@@ -26,7 +26,7 @@ export interface AboutChange {
 export interface DecisionBody {
   group: GroupOfChange
   edits: ProposedEdit[] | null
-  missing: { kind: 'document' | 'rule' | 'system'; what: string } | null
+  missing: Missing | null
   /** Why the person said no. */
   reason: string | null
 }
@@ -50,19 +50,22 @@ interface OfOrder {
 }
 export interface LookRow extends OfOrder {
   days: number
+  agent: string | null
+  isByItself: boolean
   looked: number | null
   cases: number | null
 }
 export interface ChangeRow extends OfOrder {
   ways: number
   isOwn: boolean
+  isByItself: boolean
   ended: ImproveReport['end'] | null
   verdict: StudioImproveChange['verdict']
   about: Uint8Array
   decision: 'taken' | 'refused' | null
 }
 
-const STATES: Record<OrderState['state'], StudioImproveState> = { waiting: 'waiting', taken: 'running', done: 'done', failed: 'failed', stopped: 'stopped' }
+export const STATE_OF_ORDER: Record<OrderState['state'], StudioImproveState> = { waiting: 'waiting', taken: 'running', done: 'done', failed: 'failed', stopped: 'stopped' }
 
 /** What a look and a change have in common. `message`: why it failed. */
 export const orderJson = (row: OfOrder, message: string | null) => ({
@@ -75,7 +78,7 @@ export const orderJson = (row: OfOrder, message: string | null) => ({
   startedBy: person(row.createdBy, row.createdByName, row.tokenName),
   startedAt: row.createdAt.toISOString(),
   endedAt: row.endedAt?.toISOString() ?? null,
-  state: STATES[row.order],
+  state: STATE_OF_ORDER[row.order],
   message: row.order === 'failed' ? message : null,
 })
 
@@ -113,11 +116,13 @@ export async function packageNameOf(tx: OrgTx, projectId: string): Promise<strin
 
 // ── looks ────────────────────────────────────────────────────────────────────
 
-export async function insertLook(tx: OrgTx, projectId: string, { id, area, days, usd }: Pick<LookRow, 'id' | 'area' | 'days' | 'usd'>): Promise<void> {
-  await tx.named('studio.improve.insert_look')`insert into studio_wrong_looks (org_id, id, project_id, area, days, usd) values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${days}, ${usd}::numeric)`
+/** `watchId`: Studio has begun it by itself, and what it costs is counted for that month. */
+export async function insertLook(tx: OrgTx, projectId: string, { id, area, days, usd, agent, watchId }: Pick<LookRow, 'id' | 'area' | 'days' | 'usd' | 'agent'> & { watchId: string | null }): Promise<void> {
+  await tx.named('studio.improve.insert_look')`
+    insert into studio_wrong_looks (org_id, id, project_id, area, days, usd, agent, watch_id, is_counted) values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${days}, ${usd}::numeric, ${agent}, ${watchId}, ${watchId === null})`
 }
 
-const looksWith = (tx: OrgTx) => tx.fragment`${ofOrder(tx)}, w.days::int as days, w.looked, w.cases from studio_wrong_looks w ${itsOrder(tx)}`
+const looksWith = (tx: OrgTx) => tx.fragment`${ofOrder(tx)}, w.days::int as days, w.looked, w.cases, w.agent, w.watch_id is not null as "isByItself" from studio_wrong_looks w ${itsOrder(tx)}`
 
 /** The newest one, or the newest one that has a result. */
 export async function newestLook(tx: OrgTx, projectId: string, { isDone }: { isDone: boolean }): Promise<LookRow | null> {
@@ -133,14 +138,15 @@ export async function findLook(tx: OrgTx, projectId: string, id: string): Promis
 
 // ── changes ──────────────────────────────────────────────────────────────────
 
-export type NewChange = Pick<ChangeRow, 'id' | 'area' | 'ways' | 'isOwn' | 'usd' | 'about'> & { groupId: string }
-export async function insertChange(tx: OrgTx, projectId: string, { id, area, groupId, ways, isOwn, usd, about }: NewChange): Promise<void> {
+export type NewChange = Pick<ChangeRow, 'id' | 'area' | 'ways' | 'isOwn' | 'usd' | 'about'> & { groupId: string; watchId: string | null }
+export async function insertChange(tx: OrgTx, projectId: string, { id, area, groupId, ways, isOwn, usd, about, watchId }: NewChange): Promise<void> {
   await tx.named('studio.improve.insert_change')`
-    insert into studio_improvements (org_id, id, project_id, area, group_id, is_own, ways, usd, about_encrypted) values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${groupId}, ${isOwn}, ${ways}, ${usd}::numeric, ${about})`
+    insert into studio_improvements (org_id, id, project_id, area, group_id, is_own, ways, usd, about_encrypted, watch_id, is_counted)
+    values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${groupId}, ${isOwn}, ${ways}, ${usd}::numeric, ${about}, ${watchId}, ${watchId === null})`
 }
 
 const changesWith = (tx: OrgTx) => tx.fragment`
-  ${ofOrder(tx)}, w.ways::int as ways, w.is_own as "isOwn", w.ended, w.verdict, w.about_encrypted as about, d.decision
+  ${ofOrder(tx)}, w.ways::int as ways, w.is_own as "isOwn", w.watch_id is not null as "isByItself", w.ended, w.verdict, w.about_encrypted as about, d.decision
   from studio_improvements w ${itsOrder(tx)} left join studio_improve_decisions d on d.org_id = w.org_id and d.improvement_id = w.id`
 
 /** The newest of each group, the newest first. */
@@ -165,6 +171,12 @@ export async function isUnderWay(tx: OrgTx, projectId: string, groupId: string |
         select 1 from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id
         where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.group_id = ${groupId} and o.state in ('waiting', 'taken') limit 1`
   return rows.length > 0
+}
+
+/** The number of the messages that a Runtime knows, as it said itself. */
+export async function linkOf(tx: OrgTx, runtimeId: string): Promise<number> {
+  const [row] = await tx.named('studio.improve.link')<{ link: number | null }>`select link from studio_runtimes where org_id = ${tx.orgId} and id = ${runtimeId}`
+  return row?.link ?? 0
 }
 
 /** Whether this order is a look or a change of this project. */

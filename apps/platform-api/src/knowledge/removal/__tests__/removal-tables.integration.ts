@@ -128,6 +128,9 @@ const HOLDS_NONE: Record<string, string> = {
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
   'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,
   'changes of an agent that a model writes after what went wrong in its work, and what people said to them, encrypted, and no knowledge file': `studio_improve_decisions`,
+  'mistakes that come again and again in the work of an agent: a sentence of a model without personal data and the words of people, encrypted, with numbers for each day, and no knowledge file':
+    `studio_findings studio_finding_runs studio_finding_events`,
+  'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
   'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'what the merged work of a project was: the titles of its pull requests, commits and finished tickets, as its code and its tracker hold them, and what an agent makes of them': `past_work past_work_repositories past_work_sources past_work_items past_work_phases past_work_jobs`,

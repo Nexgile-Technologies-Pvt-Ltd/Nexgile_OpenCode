@@ -1,0 +1,201 @@
+{
+  "groups": {
+    "do": "groups",
+    "id": "0194b6a2-0000-7000-8000-0000000000fc",
+    "link": 14,
+    "area": "finance-tests",
+    "from": "finance",
+    "groups": {
+      "package": "refund",
+      "days": 30,
+      "usd": "2",
+      "signs": [
+        "low_score",
+        "mark",
+        "repair",
+        "said_no",
+        "error",
+        "asked_again",
+        "handed_over"
+      ],
+      "agent": "refunds",
+      "tests": [],
+      "known": [
+        {
+          "id": "0194b6a2-0000-4000-8000-000000000001",
+          "name": "Takes the amount of the whole invoice",
+          "cause": "instructions",
+          "kind": "value"
+        }
+      ]
+    }
+  },
+  "improve": {
+    "do": "improve",
+    "id": "0194b6a2-0000-7000-8000-0000000000fc",
+    "link": 14,
+    "area": "finance-tests",
+    "from": "finance",
+    "improve": {
+      "package": "refund",
+      "group": "0194b6a2-0000-4000-8000-000000000001",
+      "ways": 3,
+      "usd": "3",
+      "knows": [
+        "describe",
+        "search",
+        "tool"
+      ],
+      "others": [],
+      "refused": [
+        {
+          "why": "The search is right.",
+          "edits": [
+            {
+              "do": "search",
+              "agent": "refunds",
+              "tool": "read:find-rules",
+              "by": "both",
+              "limit": 10
+            }
+          ]
+        },
+        {
+          "why": "Too long.",
+          "edits": [
+            {
+              "do": "describe",
+              "agent": "refunds",
+              "tool": "read:find-rules",
+              "text": "Finds a rule for returns."
+            }
+          ]
+        },
+        {
+          "why": "It is there.",
+          "edits": null,
+          "missing": {
+            "kind": "tool",
+            "what": "A way to see open bills.",
+            "at": "read:find-rules"
+          }
+        }
+      ]
+    }
+  },
+  "found": {
+    "end": "all",
+    "looked": {
+      "low_score": 20,
+      "mark": 0,
+      "repair": 0,
+      "said_no": 4,
+      "test": 0,
+      "error": 2,
+      "asked_again": 3,
+      "handed_over": 1
+    },
+    "groups": [
+      {
+        "id": "0194b6a2-0000-4000-8000-000000000001",
+        "name": "Takes the amount of the whole invoice",
+        "cause": "instructions",
+        "cases": 28,
+        "from": {
+          "low_score": 20,
+          "mark": 0,
+          "repair": 0,
+          "said_no": 4,
+          "test": 0,
+          "error": 0,
+          "asked_again": 3,
+          "handed_over": 1
+        },
+        "agent": "refunds",
+        "since": {
+          "version": "1.8.0",
+          "isNew": true
+        },
+        "last": "2027-01-12",
+        "more": {
+          "kind": "value",
+          "first": "2027-01-08T09:12:00.000Z",
+          "last": "2027-01-12T07:40:00.000Z",
+          "days": [
+            {
+              "day": "2027-01-08",
+              "cases": 6
+            },
+            {
+              "day": "2027-01-12",
+              "cases": 22
+            }
+          ],
+          "versions": [
+            {
+              "version": "1.8.0",
+              "cases": 27,
+              "last": "2027-01-12T07:40:00.000Z"
+            },
+            {
+              "version": "1.7.0",
+              "cases": 1,
+              "last": "2027-01-08T09:12:00.000Z"
+            }
+          ],
+          "examples": [
+            {
+              "run": "0194b6a2-0000-7000-8000-000000000201",
+              "at": "2027-01-12T07:40:00.000Z",
+              "from": "low_score",
+              "version": "1.8.0"
+            }
+          ],
+          "worst": "high",
+          "isMoney": true
+        }
+      }
+    ],
+    "alone": 2,
+    "waiting": 0,
+    "unreadable": 0,
+    "costUsd": "0.41",
+    "model": "careful-1",
+    "runs": [
+      {
+        "agent": "refunds",
+        "day": "2027-01-08",
+        "runs": 90
+      },
+      {
+        "agent": "refunds",
+        "day": "2027-01-12",
+        "runs": 322
+      }
+    ],
+    "joined": [
+      {
+        "from": "0194b6a2-0000-4000-8000-000000000002",
+        "into": "0194b6a2-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "agents": {
+    "days": [],
+    "areas": [
+      {
+        "id": "finance",
+        "agents": [
+          {
+            "package": "refund",
+            "agent": "refunds",
+            "lastUsedAt": null,
+            "asked": null,
+            "problem": null,
+            "lowWaiting": 21
+          }
+        ]
+      }
+    ]
+  }
+}

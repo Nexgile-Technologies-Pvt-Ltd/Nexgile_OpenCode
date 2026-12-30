@@ -177,7 +177,7 @@ const NOT_ITS_WORDS = new Set([
 ])
 
 /** What is in an encrypted value once it is opened: an object of some kind, with its word where the export reads it. */
-const opened = (label: string, word: string) => JSON.stringify(label.endsWith('-about') ? { name: word } : { text: word, reason: word })
+const opened = (label: string, word: string) => JSON.stringify(label.endsWith('-about') ? { name: word } : { text: word, reason: word, why: word })
 
 /** Encrypted values of Studio that this test does not follow: their exports are tested in studio/judges and studio/classes. */
 const OF_OTHER_TESTS = [

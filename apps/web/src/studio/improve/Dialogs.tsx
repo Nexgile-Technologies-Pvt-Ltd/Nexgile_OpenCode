@@ -10,9 +10,10 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FIELD, Labelled, saidOf, Segments } from '../judges/parts'
 import { useStep } from '../release/parts'
 import { keepUnsent, unsentOf, useUnsentText } from '../unsent'
-import { amountOf, type Draft, draftsOf, firstPlace, isDraftOf, ownOf, placeKey } from './improve'
+import { amountOf, type Draft, draftsOf, firstPlace, isDraftOf, ownOf, placeKey, proposalOf, triedOf } from './improve'
 import { MostUsd, Refused } from './parts'
-import { editWords, improveProblem, limitWords, placeWords } from './words'
+import type { OpenChange } from './use-change'
+import { editWords, improveProblem, limitWords, placeWords, type TitleOf, titleOfTool } from './words'
 
 const DAYS = [7, 14, 30, L.days] as const
 
@@ -64,8 +65,8 @@ export function LookAgain({ places, last, onClose, onLook }: LookAgainProps) {
 }
 
 /** The titles that the files give themselves. */
-export const titlesOf = (model: PackageModel) => (kind: 'agent' | 'object' | 'rule', id: string): string => {
-  const all: Record<string, { title?: string }> = { agent: model.agents, object: model.objects, rule: model.rules }[kind]
+export const titlesOf = (model: PackageModel): TitleOf => (kind, id) => {
+  const all: Record<string, { title?: string }> = { agent: model.agents, object: model.objects, rule: model.rules, read: model.reads, action: model.actions }[kind]
   return (Object.hasOwn(all, id) && all[id]?.title) || id
 }
 
@@ -125,7 +126,9 @@ export function ChangeFirst({ changeId, edits, model, lastUsd, onClose, onTry }:
             </>
           )}
           {isIn && edit.do === 'limit' && <LimitField id={`${id}-${at}-limit`} label={limitWords(t, edit.limit)} value={edit.to} disabled={busy !== null} onChange={(to) => put(at, { edit: { ...edit, to } })} />}
-          {(!isIn || edit.do === 'know') && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{editWords(t, edit, titleOf)}</p>}
+          {isIn && edit.do === 'describe' && <Words id={`${id}-${at}-describe`} label={t('studio.improve.own.describe', { tool: titleOfTool(titleOf, edit.tool) })} value={edit.text} disabled={busy !== null} onChange={(text) => put(at, { edit: { ...edit, text } })} />}
+          {isIn && edit.do === 'search' && edit.limit !== undefined && <LimitField id={`${id}-${at}-parts`} label={t('studio.improve.own.parts', { tool: titleOfTool(titleOf, edit.tool) })} value={edit.limit} disabled={busy !== null} onChange={(limit) => put(at, { edit: { ...edit, limit } })} />}
+          {(!isIn || edit.do === 'know' || (edit.do === 'search' && edit.by !== undefined)) && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{editWords(t, edit, titleOf)}</p>}
         </fieldset>
       ))}
       <MostUsd id={`${id}-usd`} value={usd} disabled={busy !== null} onChange={setUsd} />
@@ -187,5 +190,18 @@ export function SayNo({ changeId, onClose, onSay }: { changeId: string; onClose(
       </Labelled>
       <Refused error={error} />
     </SettingsDialog>
+  )
+}
+
+/** What a person writes about the change that is open: other words in it, or why they say no. */
+export function ChangeDialogs({ open: { look, dialog, setDialog, refresh, tryOwn, refuse }, model }: { open: OpenChange; model: PackageModel }) {
+  if (!look) return null
+  const { id, usd } = look.change
+  const edits = proposalOf(triedOf(look))?.edits
+  return (
+    <>
+      {dialog === 'own' && edits && <ChangeFirst changeId={id} edits={edits} model={model} lastUsd={usd} onClose={() => setDialog(null)} onTry={tryOwn} />}
+      {dialog === 'no' && <SayNo changeId={id} onClose={() => { setDialog(null); refresh() }} onSay={refuse} />}
+    </>
   )
 }

@@ -70,8 +70,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). */
-export const STUDIO_LINK_VERSION = 13
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). */
+export const STUDIO_LINK_VERSION = 14
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -315,6 +315,8 @@ export const StudioLinkAgent = z.object({
   asked: z.object({ at: Moment, answers: z.boolean(), since: Moment, tookMs: Count }).nullable(),
   /** Why it did not answer, or why it is not asked: the code of a failure of a model, `price_unknown`, `too_dear`, `content_held`, `too_late`. */
   problem: z.string().max(60).regex(/^[a-z][a-z0-9_]*$/).nullable(),
+  /** How many of its answers got a low mark from a judge that no look at what goes wrong has read yet (EVA-7). Only of an area whose work may be used to improve agents. */
+  lowWaiting: Count.optional(),
 })
 export type StudioLinkAgent = z.infer<typeof StudioLinkAgent>
 /**

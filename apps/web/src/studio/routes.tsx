@@ -34,6 +34,8 @@ const RealHostedPage = lazy(() => import('./hosted/real/RealHostedPage'))
 const HostedStatePage = lazy(() => import('./hosted/watch/StatePage'))
 const OperatorsPage = lazy(() => import('./hosted/watch/OperatorsPage'))
 const AllRuntimesPage = lazy(() => import('./all-runtimes/AllRuntimesPage'))
+const FindingsPage = lazy(() => import('./findings/FindingsPage'))
+const FindingPage = lazy(() => import('./findings/FindingPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const AgentPage = lazy(() => import('./agents/register/AgentPage'))
 const NewOutsidePage = lazy(() => import('./agents/register/OutsidePage').then(({ NewOutsidePage: page }) => ({ default: page })))
@@ -130,6 +132,10 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.watch.loading')} />}><HostedStatePage /></Suspense>
     case 'allRuntimes':
       return <WithGap group="obs" loading={t('studio.allRuntimes.reading')}><AllRuntimesPage /></WithGap>
+    case 'findings':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsPage /></WithGap>
+    case 'finding':
+      return <WithGap group="qua" loading={t('studio.findings.readingOne')}><FindingPage projectId={route.projectId} findingId={route.findingId} /></WithGap>
     case 'agents':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.agents.loading')} />}><AgentsPage /></Suspense>
     case 'agent':

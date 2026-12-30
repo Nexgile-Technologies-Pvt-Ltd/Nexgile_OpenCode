@@ -41,6 +41,7 @@ import { heldPart } from './held.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { Sheets } from './sheets.ts'
 import { shownOf } from './shown.ts'
+import { signOf } from './signs.ts'
 import { mayTryAgain, stateOf } from './states.ts'
 import { NO_STEPS, toolParts } from './steps.ts'
 import { type SaidBefore, type SaidFile, type SaidText, TalkTexts } from './texts.ts'
@@ -202,10 +203,10 @@ export class Conversations {
     const found = await store.inArea(areaId, async (tx) => {
       const row = await getConversation(tx, conversation)
       if (!row || !isOf(row, person.id)) return null
-      return { row, same: await getTurn(tx, conversation, { keys: names }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0], caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }) }
+      return { row, same: await getTurn(tx, conversation, { keys: names }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0], caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }), last: await getTurn(tx, conversation, { number: row.turns }) }
     }, 'conversations.look')
     if (!found) return NO_SUCH_CONVERSATION
-    const { row, same, active, caseKey } = found
+    const { row, same, active, caseKey, last } = found
     if (same) return this.sameAgain(conversation, same, text, handed)
     if (row.state === 'ended') return ENDED
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
@@ -232,6 +233,7 @@ export class Conversations {
     const sheet = request.sheet && (await this.sheets.looks(areaId, row, request.sheet, (one) => eyes.read(one)))
     const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, sheet, by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
+    const sign = this.options.looksAtWork?.(areaId) ? signOf(text, await this.answeredBefore(areaId, caseKey, last)) : null
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
     const workflow = chatWorkflowId(row.agent)
@@ -249,7 +251,7 @@ export class Conversations {
       const isInLine = await isAnswering(tx, conversation)
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
-      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text) }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text), sign }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId })
       return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, isInLine) }
@@ -264,6 +266,14 @@ export class Conversations {
     if (!begins) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at, passOn }))
     return { kind: 'taken', conversation, turn, runId, isNew: true }
+  }
+
+  /** The last message and its answer. Null: there is no answer yet, or nobody can read them any more. */
+  private async answeredBefore(areaId: string, key: Uint8Array, last: TurnRow | null): Promise<{ said: string; answer: string } | null> {
+    if (!last?.answered) return null
+    const place = { areaId, runId: last.runId }
+    const [said, answer] = [await this.texts.openSaid(place, key, last.said), await this.texts.openAnswer(place, key, last.answered)]
+    return said && answer && { said: said.text, answer: answer.text }
   }
 
   /** What came to it elsewhere, and no message has taken along. */

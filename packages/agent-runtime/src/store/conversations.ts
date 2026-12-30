@@ -374,15 +374,17 @@ export interface NewTurn {
   channel?: string
   /** In which language it is written, such as `de`. Null: it is too short to tell, so it has that of the message before it. */
   language?: string | null
+  /** What it says of the answer before it: the same was asked once more, or a person is wanted. */
+  sign?: 'asked_again' | 'handed_over' | null
 }
 
 /** Counts it in its conversation too, which keeps its data from now on for its time once more. `release`: the one that answers from now on. */
 export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string; keepMs: number }): Promise<void> {
   const sql = sqlOf(tx)
-  const { conversationId, number, runId, key, body, said, at, isNewer, channel = null, language = null } = turn
+  const { conversationId, number, runId, key, body, said, at, isNewer, channel = null, language = null, sign = null } = turn
   await sql`
-    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel, language)
-    values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel},
+    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel, sign, language)
+    values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel}, ${sign},
       coalesce(${language}, (select language from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId} and number < ${number} order by number desc limit 1)))`
   if (release) await sql`update conversations set release_id = ${release.id}, release_since = ${at}, keep_ms = ${release.keepMs} where area_id = ${tx.area} and id = ${conversationId}`
   await sql`

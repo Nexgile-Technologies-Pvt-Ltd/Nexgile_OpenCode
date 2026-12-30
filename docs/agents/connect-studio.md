@@ -26,7 +26,8 @@ as before, and tells its numbers when the line is back.
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models of an area for tests, by their names, and which of them cannot answer a try | |
 | "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
-| for each group of [what went wrong](improve.md), its name and its size, when somebody in Studio asks for it and an administrator of the area allows it. No piece of a sentence, no number and no name out of a case is in it | "look at what went wrong in the last days" |
+| for each group of [what went wrong](improve.md): its name, its kind, how many cases it had on each day and in each release, and the numbers of its newest runs; and how many runs the agent had on each day. When somebody in Studio asks for it, or has said [how often](improve.md#it-begins-by-itself), and an administrator of the area allows it. No piece of a sentence, no number and no name out of a case is in it | "look at what went wrong in the last days", with the names of the groups that Studio knows |
+| how many low marks of an agent no look has read yet, from an area that allows it: a number | |
 | a [test made of a real case](case-tests.md), with made-up data in the place of people and after two people of the area have agreed | |
 | | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
 

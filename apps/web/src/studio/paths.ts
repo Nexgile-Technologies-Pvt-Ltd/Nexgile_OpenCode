@@ -9,6 +9,8 @@
  *   runtimes/hosted                the Runtime that Nexgile runs for real work (RDY-6)
  *   runtimes/hosted/state          how often it was there, each break, and what it takes beside its limits (RDY-8)
  *   all-runtimes                   what works in all of them, what it costs and who answers (OBS-5); `days` and `search` in the query
+ *   findings                       the mistakes that agents make again and again (EVA-7), of which `?search=`, `?state=`, `?severity=`, `?kind=` and `?project=` find some
+ *   findings/:projectId/:findingId one of them: how bad it is, the change that was tried, its history, and how often the work of its agent is looked at
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
  *   agents/:projectId/:agent       one of them: who answers for it, where it works, its versions, its tests and its cost (LIB-1)
  *   agents/outside/new             the form for an agent of another platform
@@ -54,7 +56,7 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 /** Where a copy of a ready skill stands. */
 export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'findings' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -74,6 +76,11 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
   if (rest === 'content-rules/try' || rest === 'content-rules/try/') return { page: 'contentRulesTry' }
   if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
+  if (parts[0] === 'findings') {
+    const [, projectId, findingId] = parts
+    if (parts.length === 1) return { page: 'findings' }
+    return parts.length === 3 && isId(projectId!) && isId(findingId!) ? { page: 'finding', projectId: projectId!.toLowerCase(), findingId: findingId!.toLowerCase() } : { page: 'notFound' }
+  }
   if (parts[0] === 'agents') {
     const [, first, second] = parts
     if (parts.length === 1) return { page: 'agents' }
@@ -164,6 +171,9 @@ export const studioRulesTryPath = (orgSlug: string, place: Place = {}): string =
 /** `place`: what is searched there. */
 export const studioRuntimePath = (orgSlug: string, runtimeId: string): string => `${studioRuntimesPath(orgSlug)}#${runtimeId}`
 export const studioAllRuntimesPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/all-runtimes${queryOf(place)}`
+/** `place`: what is searched there. */
+export const studioFindingsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/findings${queryOf(place)}`
+export const studioFindingPath = (orgSlug: string, projectId: string, findingId: string): string => `${studioPath(orgSlug)}/findings/${projectId}/${findingId}`
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`
 export const studioNewOutsideAgentPath = (orgSlug: string): string => `${studioAgentsPath(orgSlug)}/outside/new`

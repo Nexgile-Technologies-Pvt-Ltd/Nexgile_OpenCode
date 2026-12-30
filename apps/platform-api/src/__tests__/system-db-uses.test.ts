@@ -125,6 +125,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'studio.git',
       'studio.given',
       'studio.hosted',
+      'studio.improve',
       'studio.registry',
       'studio.runtimes',
       'studio.skill_sources',
