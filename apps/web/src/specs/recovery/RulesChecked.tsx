@@ -204,7 +204,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
         <p className="max-w-3xl text-label-sm text-foreground/80">{t('specs.recovery.rules.about')}</p>
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
           {t('specs.recovery.areas.show')}
-          <select className={SPECS_FILTER_SELECT} value={show} onChange={(event) => onShow(event.target.value as RuleShown)} data-recovery-rules-show="">
+          <select className={`${SPECS_FILTER_SELECT} max-w-full min-w-0`} value={show} onChange={(event) => onShow(event.target.value as RuleShown)} data-recovery-rules-show="">
             {RULE_SHOWN.map((s) => <option key={s} value={s}>{t('specs.recovery.areas.option', { label: t(shownKey(s, isOver(run))), number: formatNumber(countOf(run.rules, s)) })}</option>)}
           </select>
         </label>

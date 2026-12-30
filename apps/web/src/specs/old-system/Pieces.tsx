@@ -339,7 +339,7 @@ export function PieceList({ client, params, filter, onFilter, version, mayDecide
         <h3 id={id} className="text-label font-semibold">{t('specs.codeSort.list.title')}</h3>
         <label className="flex min-w-0 items-center gap-2 text-label-sm">
           {t('specs.codeSort.list.show')}
-          <select className={SPECS_FILTER_SELECT} value={filter} onChange={(event) => onFilter(event.target.value as PieceFilter)} data-pieces-filter="">
+          <select className={`${SPECS_FILTER_SELECT} max-w-full min-w-0`} value={filter} onChange={(event) => onFilter(event.target.value as PieceFilter)} data-pieces-filter="">
             {PIECE_FILTERS.map((f) => <option key={f} value={f}>{t('specs.codeSort.list.option', { name: t(FILTER_KEYS[f]), number: formatNumber(countOf(f)) })}</option>)}
           </select>
         </label>

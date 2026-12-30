@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { scrollerOf } from '../agent/chat/keep-place'
 
 /** What a person does to go on: from then on the page stays where they put it. */
 const GOES_ON = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
@@ -29,16 +30,25 @@ export function useStaysInSight(element: RefObject<HTMLElement | null>, page: Re
 
 /**
  * Brings what a link named into view, and once more each time that a page which still draws itself pushes it out, until the person goes
- * on. `find` is constant for each `named`; null for nothing.
+ * on. A page can also be scrolled without one of the events of `GOES_ON`: by a screen reader, by the voice, or by its bar in Firefox. Then
+ * the thing has left the window and still has its place in what scrolls. `find` is constant for each `named`; null for nothing.
  */
 export function useLinkedInView(find: (named: string) => Element | null, named: string | null): void {
   useEffect(() => {
     const linked = named === null ? null : find(named)
     if (!linked || typeof IntersectionObserver === 'undefined') return
+    const scroller = scrollerOf(linked)
+    const placeNow = () => linked.getBoundingClientRect().top - (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top) + scroller.scrollTop
+    let place: number | null = null
     const leaves = new IntersectionObserver((seen) => {
-      if (seen.at(-1)!.intersectionRatio < 1) linked.scrollIntoView({ block: 'nearest' })
+      const now = placeNow()
+      const isOut = seen.at(-1)!.intersectionRatio < 1
+      if (isOut && place !== null && Math.abs(now - place) < 1) return stop()
+      place = now
+      if (isOut) linked.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     }, { threshold: [0, 1] })
     leaves.observe(linked)
-    return untilGoneOn(leaves)
+    const stop = untilGoneOn(leaves)
+    return stop
   }, [find, named])
 }

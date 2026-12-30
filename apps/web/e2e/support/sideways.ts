@@ -20,7 +20,8 @@ export function sideways(page: Page): Promise<string[]> {
     // name the innermost element that is wider inside than out, and its children
     const pastEdge = (box: Element) => {
       const edge = box.getBoundingClientRect().left + box.clientWidth + 1
-      const past = [...box.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > edge && !scrolledIn(el, box))
+      // (what a closed <details> holds is not drawn, and keeps the width of its last layout)
+      const past = [...box.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > edge && el.checkVisibility() && !scrolledIn(el, box))
       if (past.length > 0) return past.slice(0, 3).map(describe).join(' ')
       const wider = [...box.querySelectorAll('*')].filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !scrolledIn(el, box)).at(-1)
       return wider ? `inside ${describe(wider)} ${wider.scrollWidth}>${wider.clientWidth}: ${[...wider.children].map(describe).join(' ')}` : ''

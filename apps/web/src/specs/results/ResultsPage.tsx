@@ -201,9 +201,9 @@ export function PeriodLine({ name, view, results, now, isRunning, onPeriod }: { 
           </>
         )}
       </p>
-      <div role="group" aria-label={t('specs.results.period.label')} className="flex shrink-0 items-center gap-1.5">
+      <div role="group" aria-label={t('specs.results.period.label')} className="flex max-w-full min-w-0 items-center gap-1.5">
         <button type="button" aria-disabled={!earlier} onClick={() => earlier && onPeriod(earlier)} className={STEP} aria-label={earlier ? t('specs.results.period.earlier', { period: said(earlier) }) : t('specs.results.period.noEarlier')} title={earlier ? said(earlier) : t('specs.results.period.noEarlier')} data-results-earlier=""><ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" /></button>
-        <select aria-label={t('specs.results.period.length')} value={period.kind} onChange={(event) => onPeriod(ofKind(period, RESULT_PERIODS.find((k) => k === event.target.value) ?? 'quarter', now))} className={`${SPECS_SELECT} pointer-coarse:h-11`} data-results-length="">
+        <select aria-label={t('specs.results.period.length')} value={period.kind} onChange={(event) => onPeriod(ofKind(period, RESULT_PERIODS.find((k) => k === event.target.value) ?? 'quarter', now))} className={`${SPECS_SELECT} min-w-0 pointer-coarse:h-11`} data-results-length="">
           {RESULT_PERIODS.map((kind) => <option key={kind} value={kind}>{t(PERIOD_WORDS[kind].name)}</option>)}
         </select>
         <button type="button" aria-disabled={!later} onClick={() => later && onPeriod(later)} className={STEP} aria-label={later ? t('specs.results.period.later', { period: said(later) }) : t('specs.results.period.noLater')} title={later ? said(later) : t('specs.results.period.noLater')} data-results-later=""><ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" /></button>

@@ -14,6 +14,7 @@ import type { Page, Route } from '@playwright/test'
 import type { SpecCommentThread, Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { sideways } from '../support/sideways.ts'
+import { holds } from '../support/waits.ts'
 import { bar, cards, chipsInText, findingsPage, OFFER_THERE, type FindingsPage } from './support/findings.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, lockDocument, openDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
@@ -134,6 +135,11 @@ test('taken, accepted, undone: two presses settle a finding, text, bar, list and
   await expect(decided).toBeFocused()
   await expect(decided).toHaveAttribute('aria-current', 'true')
   await expect(decided).toContainText('Olivia Owner')
+  // scrolled without a wheel or a key, as a screen reader does it: the panel does not go back to the suggestion
+  const top = () => decided.evaluate((one) => one.closest('[data-frame-page]')!.scrollTop)
+  expect(await top()).toBeGreaterThan(0)
+  await decided.evaluate((one) => one.closest('[data-frame-page]')!.scrollTo({ top: 0 }))
+  await holds(top, 0, 500, 'the panel where it was scrolled to')
 
   // Take it back in the thread: open again, with each step in its history
   await openPanel(page, 'comments')

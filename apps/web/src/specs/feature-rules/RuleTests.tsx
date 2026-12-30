@@ -62,7 +62,7 @@ export function RuleTestsState({ ruleId, tests, marked, place, date }: RuleTests
         </p>
       )}
       <p className="min-w-0 break-words text-foreground/70">
-        {place ? <ShellLink href={testsPath(place.orgSlug, place.projectKey, `?rule=${encodeURIComponent(ruleId)}`)} className={LINK} data-rule-cases="">{counted}</ShellLink> : counted}
+        {place ? <ShellLink href={testsPath(place.orgSlug, place.projectKey, `?rule=${encodeURIComponent(ruleId)}`)} className={`${LINK} inline-block min-h-6`} data-rule-cases="">{counted}</ShellLink> : counted}
       </p>
       {tests.limits.map((l) => (
         <p key={l.limit} className="min-w-0 break-words text-foreground/70" data-rule-limit-missing={l.sides.join(' ')}>
