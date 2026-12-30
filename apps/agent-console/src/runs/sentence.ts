@@ -63,7 +63,7 @@ const onlyOne = (gives: JsonObject | undefined): Json => (gives === undefined ? 
 const OTHERWISE = 'otherwise'
 
 /** The model that was asked, and why the ones before it did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
-function insteadOf({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): { asked: string | null; reasons: string } {
+function insteadOf({ model }: EventOf<'model.called'>, passedOver: Extract<EventOf<'model.called'>, { v: 2 }>['passedOver'], words: Words): { asked: string | null; reasons: string } {
   const all = [...(model ? [model] : []), ...passedOver]
   const nameOf = ({ connection, model: name }: { connection: string; model: string }): string => (all.filter((one) => one.model === name).length > 1 ? `${name} (${connection})` : name)
   const reasons = words.list(passedOver.map(({ reason, since, ...one }) => {
@@ -338,15 +338,18 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
-      if (event.v === 2 && event.passedOver.length > 0) {
-        const { asked: other, reasons } = insteadOf(event, words)
+      const { passedOver = [] } = 'passedOver' in event ? event : {}
+      if (passedOver.length > 0) {
+        const { asked: other, reasons } = insteadOf(event, passedOver, words)
         if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model: other ?? model, reasons }))
         return say('bad', other !== null ? sentence('runs.story.modelInsteadFailed', { model: other, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
       }
-      if (event.v === 3 && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
+      if ('level' in event && event.level !== undefined && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
       return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
     }
+    case 'model.thought':
+      return say('plain', sentence('runs.story.modelThought'), fact('runs.fact.thought', event.text === null && view.values === 'shown' ? words.t('runs.story.modelThoughtHeld') : event.text), event.isCut ? fact('runs.fact.thoughtCut', words.t('runs.story.modelThoughtCut')) : null)
     case 'model.level': {
       if (event.by === 'again') return say('plain', sentence('runs.story.level.again'))
       const key = keyNamed(`runs.story.levelWhy.${event.why}`)

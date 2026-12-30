@@ -206,6 +206,8 @@ const Role = z.object({
   /** What these agents ask for together: the first model needs all of them. */
   labels: z.array(z.string()),
   thinking: z.enum(['off', 'low', 'medium', 'high']),
+  /** What the models of this role think before they answer is kept with the run, as personal data of its case. */
+  keepsThinking: z.boolean(),
   temperature: z.number().nullable(),
   topP: z.number().nullable(),
   /** The most that every model of the role takes. */

@@ -1,8 +1,8 @@
 /** OpenTelemetry's protocol over HTTP with JSON (OTLP 1.x), as much of it as the Runtime sends. Whole numbers of 64 bits are texts in it, and ids are hex. */
-import { NAMES_VERSION, SERVICE } from './names.ts'
+import { AI, NAMES_VERSION, OUR, SERVICE } from './names.ts'
 import { NotSent, post, type Post, type Target } from './post.ts'
 
-export type AttributeValue = string | number | boolean
+export type AttributeValue = string | number | boolean | readonly string[]
 /** An attribute without a value is left out. */
 export type Attributes = Record<string, AttributeValue | null | undefined>
 
@@ -31,9 +31,13 @@ export const SCOPE = { name: 'nexgile.agent-runtime', version: NAMES_VERSION }
 
 export const nanos = (at: Date): string => `${BigInt(at.getTime()) * 1_000_000n}`
 
-const valueOf = (value: AttributeValue): object => (typeof value === 'string' ? { stringValue: value } : typeof value === 'boolean' ? { boolValue: value } : Number.isInteger(value) ? { intValue: String(value) } : { doubleValue: value })
+const valueOf = (value: AttributeValue): object => (typeof value === 'object' ? { arrayValue: { values: value.map(valueOf) } } : typeof value === 'string' ? { stringValue: value } : typeof value === 'boolean' ? { boolValue: value } : Number.isInteger(value) ? { intValue: String(value) } : { doubleValue: value })
 
-export const attributesOf = (attributes: Attributes): object[] => Object.entries(attributes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [{ key, value: valueOf(value) }]))
+/** Numbers that are seldom whole. One that is whole by chance must not have another type in the system that gets it. */
+const NEVER_WHOLE: ReadonlySet<string> = new Set([AI.firstPiece, OUR.firstWord, OUR.wordsInSecond])
+
+export const attributesOf = (attributes: Attributes): object[] =>
+  Object.entries(attributes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [{ key, value: NEVER_WHOLE.has(key) ? { doubleValue: value } : valueOf(value) }]))
 
 export const resourceOf = ({ version, instance }: Service): object => ({ attributes: attributesOf({ [SERVICE.name]: 'nexgile-agent-runtime', [SERVICE.version]: version, [SERVICE.instance]: instance }) })
 

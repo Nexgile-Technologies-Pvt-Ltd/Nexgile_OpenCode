@@ -23,7 +23,7 @@ export function Values({ draft, role, connections, isOpen, change }: ValuesProps
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { thinking = 'off', temperature, topP, slowAfter = SLOW_AFTER, agentsMaySet = {} } = draft.values
+  const { thinking = 'off', temperature, topP, slowAfter = SLOW_AFTER, keepsThinking = false, agentsMaySet = {} } = draft.values
   const most = Math.min(2, ...draft.models.map(({ connection }) => connections.find(({ name }) => name === connection)?.mostTemperature ?? 2))
   const hasList = draft.models.length > 1
   const set = <Name extends keyof ValuesOfRole>(name: Name, value: ValuesOfRole[Name] | undefined): void => change(withValue(draft, name, value))
@@ -32,6 +32,7 @@ export function Values({ draft, role, connections, isOpen, change }: ValuesProps
   if (!isOpen) {
     const said: Array<[string, string]> = [
       [t('models.temperature'), own(temperature)], [t('models.topP'), own(topP)], [t('models.thinking'), t(`models.thinking.${thinking}`)],
+      ...(keepsThinking ? [[t('models.keepsThinking.name'), t('models.keepsThinking.yes')] satisfies [string, string]] : []),
       ...(hasList ? [[t('models.slowAfter'), t('models.slowAfter.seconds', { count: slowAfter })] satisfies [string, string]] : []),
       ...(role.agentsMaySet.temperature || role.agentsMaySet.topP ? [[t('models.agents'), `${t('models.temperature')}: ${rangeText(agentsMaySet.temperature)}. ${t('models.topP')}: ${rangeText(agentsMaySet.topP)}.`] satisfies [string, string]] : []),
     ]
@@ -77,6 +78,15 @@ export function Values({ draft, role, connections, isOpen, change }: ValuesProps
               <span>{t('models.slowAfter.after')}</span>
             </label>
           )}
+          <div>
+            <label className="flex items-center gap-2 pointer-coarse:min-h-11">
+              <input type="checkbox" className="size-4 shrink-0" checked={keepsThinking} aria-describedby={`${id}-keeps`} onChange={(event) => set('keepsThinking', event.target.checked || undefined)} />
+              {t('models.keepsThinking')}
+            </label>
+            <p id={`${id}-keeps`} className="text-secondary">
+              {t('models.keepsThinking.more')}
+            </p>
+          </div>
           <fieldset>
             <legend className="font-medium">{t('models.agents')}</legend>
             <p className="mb-2 text-secondary">{t('models.agents.more')}</p>

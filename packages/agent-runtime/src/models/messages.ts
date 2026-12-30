@@ -150,6 +150,12 @@ export function fromPi(answer: AssistantMessage, note: Omit<VendorNote, 'parts'>
   return { role: 'assistant', text, toolCalls, vendor: asJson({ ...note, parts }) }
 }
 
+/** What the model has written before its answer, as far as its vendor shows it. Some send only a sign that it is there, and that is nothing to read. */
+export function thoughtOf({ vendor }: Pick<Extract<ModelMessage, { role: 'assistant' }>, 'vendor'>): string {
+  const parts = (noteOf(vendor)?.parts ?? []) as unknown as AssistantMessage['content']
+  return parts.flatMap(part => (part.type === 'thinking' && !part.redacted && typeof part.thinking === 'string' && part.thinking.trim() !== '' ? [part.thinking.trim()] : [])).join('\n\n')
+}
+
 /**
  * A part in the form that the library promises. It hands on what a server wrote, and a server for open models can leave out an id, or write a
  * number for it. Google gives an input as a value, so it can be a list. And one that no other part of the Runtime could look into is no input.

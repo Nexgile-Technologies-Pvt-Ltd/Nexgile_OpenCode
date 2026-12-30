@@ -1868,6 +1868,38 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"model.called: The model model-a answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (rate_limited).
+    (bad)"
+,
+  
+"model.called: The model model-a, which is there for hard requests, answered.
+    (plain)"
+,
+  
+"model.called: The model model-a (models) answered, because the limit of model-a (house) was used up.
+    (plain)"
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: Ada Example asks for her money."
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: Ada Example asks for her money.
+    Not all of it: It was longer. Only its beginning is kept."
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: The rules of the area do not let it be shown."
+,
+  
 "model.called: The model model-a answered, because model-b has not answered since 4 Dec 2026, 09:12.
     (plain)"
 ,
@@ -4440,6 +4472,38 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil a-newer-reason.
     (plain)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (rate_limited).
+    (bad)"
+,
+  
+"model.called: Das Modell model-a für schwere Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a (models) hat geantwortet, weil das Limit von model-a (house) aufgebraucht war.
+    (plain)"
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Ada Example asks for her money."
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Ada Example asks for her money.
+    Nicht alles: Es war länger. Nur der Anfang ist aufbewahrt."
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Die Regeln des Bereichs lassen nicht zu, dass es gezeigt wird."
 ,
   
 "model.called: Das Modell model-a hat geantwortet, weil model-b seit 4. Dez. 2026, 09:12 nicht mehr antwortet.

@@ -94089,6 +94089,9 @@
                               "high"
                             ]
                           },
+                          "keepsThinking": {
+                            "type": "boolean"
+                          },
                           "temperature": {
                             "type": [
                               "number",
@@ -96171,6 +96174,7 @@
                           "usedBy",
                           "labels",
                           "thinking",
+                          "keepsThinking",
                           "temperature",
                           "topP",
                           "mostTemperature",

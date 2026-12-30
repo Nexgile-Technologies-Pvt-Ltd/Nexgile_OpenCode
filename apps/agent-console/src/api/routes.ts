@@ -11812,6 +11812,7 @@ export interface ApiRoutes {
         }>
         labels: Array<string>
         thinking: "off" | "low" | "medium" | "high"
+        keepsThinking: boolean
         temperature: number | null
         topP: number | null
         mostTemperature: number

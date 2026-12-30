@@ -4,7 +4,7 @@
  */
 
 /** The version of the names below, which each span and number carries with it. Raise it when a name or its meaning changes. */
-export const NAMES_VERSION = '1.0.0'
+export const NAMES_VERSION = '1.1.0'
 
 /** The state of github.com/open-telemetry/semantic-conventions-genai from which the names of `AI` are. */
 export const AI_NAMES_OF = '2e994c6d59a93bb4fc1752c5378eedb9b8e14d6b'
@@ -19,6 +19,11 @@ export const AI = {
   outputTokens: 'gen_ai.usage.output_tokens',
   cacheReadTokens: 'gen_ai.usage.cache_read.input_tokens',
   cacheWriteTokens: 'gen_ai.usage.cache_creation.input_tokens',
+  /** A part of the output tokens. It is missing when the vendor does not tell it. */
+  thinkingTokens: 'gen_ai.usage.reasoning.output_tokens',
+  /** In seconds, from the request to the first piece of any kind: a thought and a call of a tool are pieces too. */
+  firstPiece: 'gen_ai.response.time_to_first_chunk',
+  finishReasons: 'gen_ai.response.finish_reasons',
   agent: 'gen_ai.agent.name',
   tool: 'gen_ai.tool.name',
   toolInput: 'gen_ai.tool.call.arguments',
@@ -64,6 +69,10 @@ export const OUR = {
   /** The models of the list that did not answer before this one, each with its connection and the reason: `house/model-a:away`. */
   passedOver: 'nexgile.model.passed_over',
   level: 'nexgile.model.level',
+  /** Of a call of a model: how many seconds until a person could read its first word, how many words it wrote in a second from there on, and which try it was that answered. */
+  firstWord: 'nexgile.model.first_word',
+  wordsInSecond: 'nexgile.model.words_per_second',
+  tries: 'nexgile.model.tries',
   costUsd: 'nexgile.cost.usd',
   /** The number of the event in the record of the run with which the span ends. */
   event: 'nexgile.event.number',
@@ -92,7 +101,13 @@ export const NUMBERS = {
   approvalDuration: 'nexgile.approval.duration',
   modelCalls: 'nexgile.model.calls',
   modelDuration: 'nexgile.model.duration',
+  /** From the request to the first word that a person could read. */
+  modelFirstWord: 'nexgile.model.first_word.duration',
+  /** The one that the standard has for it: until the first piece of any kind. */
+  modelFirstPiece: 'gen_ai.client.operation.time_to_first_chunk',
   modelTokens: 'nexgile.model.tokens',
+  /** A part of the output tokens, for the vendors that tell it. */
+  modelThinking: 'nexgile.model.thinking_tokens',
   modelCost: 'nexgile.model.cost.usd',
   // as it is now
   runsOpen: 'nexgile.runs.open',
@@ -134,7 +149,10 @@ export const ATTRIBUTES_OF: Readonly<Record<(typeof NUMBERS)[keyof typeof NUMBER
   [NUMBERS.approvalDuration]: [OUR.area, OUR.package],
   [NUMBERS.modelCalls]: [OUR.area, ...ofModel, ERROR_TYPE],
   [NUMBERS.modelDuration]: [OUR.area, ...ofModel],
+  [NUMBERS.modelFirstWord]: [OUR.area, ...ofModel],
+  [NUMBERS.modelFirstPiece]: [OUR.area, ...ofModel, AI.operation],
   [NUMBERS.modelTokens]: [OUR.area, ...ofModel, LABELS.tokenType],
+  [NUMBERS.modelThinking]: [OUR.area, ...ofModel],
   [NUMBERS.modelCost]: [OUR.area, ...ofModel, OUR.workflow],
   [NUMBERS.runsOpen]: [OUR.area, LABELS.state],
   [NUMBERS.approvalsWaiting]: [OUR.area],
@@ -150,9 +168,9 @@ export const ATTRIBUTES_OF: Readonly<Record<(typeof NUMBERS)[keyof typeof NUMBER
   [NUMBERS.unsentAge]: [LABELS.receiver],
 }
 
-const COUNTED: ReadonlySet<string> = new Set([NUMBERS.runsFinished, NUMBERS.stepsFinished, NUMBERS.toolCalls, NUMBERS.refusals, NUMBERS.codeCalls, NUMBERS.approvals, NUMBERS.modelCalls, NUMBERS.modelTokens, NUMBERS.modelCost])
+const COUNTED: ReadonlySet<string> = new Set([NUMBERS.runsFinished, NUMBERS.stepsFinished, NUMBERS.toolCalls, NUMBERS.refusals, NUMBERS.codeCalls, NUMBERS.approvals, NUMBERS.modelCalls, NUMBERS.modelTokens, NUMBERS.modelThinking, NUMBERS.modelCost])
 
 /** The name that Prometheus gives a number or an attribute that comes to it over OpenTelemetry. A duration has `_bucket`, `_count` and `_sum` behind it. */
 export const inPrometheus = (name: string): string => `${name.replaceAll('.', '_')}${isInSeconds(name) ? '_seconds' : ''}${COUNTED.has(name) ? '_total' : ''}`
 
-export const isInSeconds = (name: string): boolean => /(?:_age|\.late|\.duration)$/.test(name)
+export const isInSeconds = (name: string): boolean => name === NUMBERS.modelFirstPiece || /(?:_age|\.late|\.duration)$/.test(name)

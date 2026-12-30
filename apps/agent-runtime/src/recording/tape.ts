@@ -5,7 +5,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asAsked, innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
-import { AT_WORK, type CameAlong, type JsonObject, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
+import { AT_WORK, type CameAlong, type JsonObject, type ModelAnswer, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
@@ -62,6 +62,13 @@ export const stepOf = (key: string): string => /^@?[^/@]+(?:\/\d+)*(?:\/back-\d+
 
 /** What the Runtime itself writes into a text for a model, and what is another one in each run: the border around data, which has a digest of it, and where a long answer is kept. */
 const DRAWN = /<\/?data-[0-9a-f]{16}\b|\b(?:observation|receipt|attempt) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
+
+/** How long the vendor took is of that moment. A replay asks no vendor, so nobody measures it there. */
+function withoutTimes({ measured: _, left, ...answer }: ModelAnswer): ModelAnswer {
+  if (!left) return answer
+  const { measured: _ofLeft, ...rest } = left
+  return { ...answer, left: rest }
+}
 
 const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: OwnValues): AskedOfModel => {
   const digest = (value: unknown): string => inputDigest(ordered(asAsked(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
@@ -223,7 +230,7 @@ export class Tape {
         const asked = askedOf(request, place.own)
         if (player) return player.askModel(place, asked, JSON.stringify([request.instructions, request.messages]))
         const answer = await client.call(request, signal, watch)
-        this.keep(place, { kind: 'model', asked, answer })
+        this.keep(place, { kind: 'model', asked, answer: withoutTimes(answer) })
         return answer
       },
     }

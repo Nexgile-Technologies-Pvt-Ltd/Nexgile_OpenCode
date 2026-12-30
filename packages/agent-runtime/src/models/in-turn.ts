@@ -170,7 +170,7 @@ export async function askInTurn(parts: InTurnParts, request: ModelRequest, first
           isAway(chosen, known.state)
           return end(answer, null)
         }
-        left = { model: answer.model!, failure: answer.code, usage, costUsd: answer.costUsd }
+        left = { model: answer.model!, failure: answer.code, usage, costUsd: answer.costUsd, ...(answer.measured && { measured: answer.measured }) }
       }
       // most troubles are over in a second. Whoever saw this one first looks once more, and nobody else waits
       const wait = known.state.nextTryAt.getTime() - clock.now().getTime()

@@ -67,6 +67,6 @@ export {
   type PersonalWord,
   type RevealedValue,
 } from './content.ts'
-export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason, RequestLevel } from './model.ts'
+export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMeasured, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason, RequestLevel } from './model.ts'
 export { type CodeFile, COMPUTER_DOES, COMPUTER_ENDS, type ComputerDoes, type ComputerEnd, type ComputerPicture, type JudgeSaid, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

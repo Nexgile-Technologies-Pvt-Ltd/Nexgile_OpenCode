@@ -69,6 +69,13 @@ const computerPicture = z.strictObject({
 })
 const hosts = z.array(name).max(1_000)
 const modelCalled = { step: name, role: name, model: model.nullable(), usage: usage.nullable(), costUsd: decimal.nullable(), failure: name.nullable() }
+const passedOver = z.array(z.strictObject({ connection: name, model: name, reason: name, since: time.nullable() })).min(1).max(10)
+const levelOfCall = z.enum(['easy', 'hard', 'decides'])
+const measured = z.strictObject({
+  beganAt: time, ms: milliseconds, sentMs: milliseconds.nullable(), firstPieceMs: milliseconds.nullable(), firstWordMs: milliseconds.nullable(), writingMs: milliseconds.nullable(), words: count,
+  thinking: count.nullable(), thinkingUsd: decimal.nullable(), cached: count.nullable(), stopped: z.string().max(100).nullable(),
+  tries: z.array(z.strictObject({ connection: name, model: name, failure: name.nullable() })).max(100),
+})
 const decision = z.strictObject({
   person: name,
   answer: z.enum(['yes', 'no']),
@@ -433,10 +440,12 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       type: z.literal('model.called'),
       v: z.literal(2),
       ...modelCalled,
-      passedOver: z.array(z.strictObject({ connection: name, model: name, reason: name, since: time.nullable() })).min(1).max(10),
+      passedOver,
     }),
-    3: z.strictObject({ type: z.literal('model.called'), v: z.literal(3), ...modelCalled, level: z.enum(['easy', 'hard', 'decides']), normalUsd: decimal.nullable() }),
+    3: z.strictObject({ type: z.literal('model.called'), v: z.literal(3), ...modelCalled, level: levelOfCall, normalUsd: decimal.nullable() }),
+    4: z.strictObject({ type: z.literal('model.called'), v: z.literal(4), ...modelCalled, measured, passedOver: passedOver.optional(), level: levelOfCall.optional(), normalUsd: decimal.nullable().optional() }),
   },
+  'model.thought': { 1: z.strictObject({ type: z.literal('model.thought'), v: v1, step: name, role: name, text: personal(longText.nullable()), isCut: z.boolean() }) },
   'model.level': {
     1: z.strictObject({
       type: z.literal('model.level'), v: v1, step: name, role: name,

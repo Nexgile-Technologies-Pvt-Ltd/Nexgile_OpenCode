@@ -125,6 +125,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
+    // what a model thinks before it answers is about what was said
+    case 'model.thought':
     // with made-up data in the place of people, and still what they talked about
     case 'case.given_out':
     // a plan is made of what the run is about, and so is what a person says to it
@@ -230,6 +232,8 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         // what an agent wanted to keep can hold what it has read
         case 'memory.used':
         case 'memory.proposed':
+        // and so can its thoughts
+        case 'model.thought':
         // and so can a program with its files, what it says about them, and what it writes
         case 'code.asked':
         case 'code.ended':

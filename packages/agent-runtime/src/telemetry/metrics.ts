@@ -14,6 +14,9 @@ import { spanOf } from './spans.ts'
 
 /** The ends of the ranges of a duration, in seconds: from a rule that needs a moment to an approval that takes days. */
 export const RANGES = [0.01, 0.05, 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 900, 3600, 14_400, 86_400, 604_800] as const
+/** Those that the standard names for how long a model is silent, so that the numbers of several programs can be added. */
+const OF_FIRST_PIECE = [0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92] as const
+export const rangesOf = (name: string): readonly number[] => (name === NUMBERS.modelFirstPiece || name === NUMBERS.modelFirstWord ? OF_FIRST_PIECE : RANGES)
 
 /** Counts what a span says. */
 export function countsOf(span: Span, count: (name: string, labels: Attributes, value: number, isDuration?: boolean) => void): void {
@@ -44,6 +47,10 @@ export function countsOf(span: Span, count: (name: string, labels: Attributes, v
     count(NUMBERS.modelCalls, { ...ofModel, ...pick(ERROR_TYPE) }, 1)
     count(NUMBERS.modelDuration, ofModel, seconds, true)
     for (const [type, tokens] of [['input', has[AI.inputTokens]], ['output', has[AI.outputTokens]]] as const) if (tokens) count(NUMBERS.modelTokens, { ...ofModel, [LABELS.tokenType]: type }, Number(tokens))
+    if (has[AI.thinkingTokens]) count(NUMBERS.modelThinking, ofModel, Number(has[AI.thinkingTokens]))
+    const [firstWord, firstPiece] = [has[OUR.firstWord], has[AI.firstPiece]]
+    if (typeof firstWord === 'number') count(NUMBERS.modelFirstWord, ofModel, firstWord, true)
+    if (typeof firstPiece === 'number') count(NUMBERS.modelFirstPiece, { ...ofModel, ...pick(AI.operation) }, firstPiece, true)
     if (has[OUR.costUsd]) count(NUMBERS.modelCost, { ...ofModel, ...pick(OUR.workflow) }, Number(has[OUR.costUsd]))
   } else if (name === 'approval') {
     count(NUMBERS.approvals, pick(OUR.package, OUR.result), 1)
@@ -60,12 +67,13 @@ export function eventCounter(store: Store): Receiver {
       const count = (name: string, attributes: Attributes, value: number, isDuration = false) => {
         const labels = Object.fromEntries(Object.entries(attributes).flatMap(([key, given]) => (given === null || given === undefined ? [] : [[key, String(given)]])))
         const key = JSON.stringify([name, labels])
-        const known = counts.get(key) ?? { name, labels, value: 0, times: 0, buckets: isDuration ? Array.from({ length: RANGES.length + 1 }, () => 0) : null }
+        const ranges = rangesOf(name)
+        const known = counts.get(key) ?? { name, labels, value: 0, times: 0, buckets: isDuration ? Array.from({ length: ranges.length + 1 }, () => 0) : null }
         known.value += value
         known.times++
         if (known.buckets) {
-          const range = RANGES.findIndex((end) => value <= end)
-          known.buckets[range === -1 ? RANGES.length : range]!++
+          const range = ranges.findIndex((end) => value <= end)
+          known.buckets[range === -1 ? ranges.length : range]!++
         }
         counts.set(key, known)
       }
@@ -169,7 +177,7 @@ class Numbers {
 
   count(areaId: string, { name, labels, value, times, buckets }: EventCount): void {
     const point = { attributes: attributesOf({ [OUR.area]: areaId, ...labels }), startTimeUnixNano: nanos(this.since), timeUnixNano: nanos(this.at) }
-    if (buckets) this.add(name, 'histogram', { ...point, count: String(times), sum: value, bucketCounts: buckets.map(String), explicitBounds: RANGES })
+    if (buckets) this.add(name, 'histogram', { ...point, count: String(times), sum: value, bucketCounts: buckets.map(String), explicitBounds: rangesOf(name) })
     else this.add(name, 'sum', { ...point, asDouble: value })
   }
 

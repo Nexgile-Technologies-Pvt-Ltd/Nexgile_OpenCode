@@ -66,6 +66,9 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
       return false
     case 'model.called':
       return index.isOtherModel(event)
+    // it stands beside the call, where somebody looks for it
+    case 'model.thought':
+      return false
     // that an answer had to be written twice changes nothing for whoever reads the story
     case 'model.level':
       return event.by !== 'again'

@@ -56,6 +56,8 @@ export interface Values extends Fields {
   temperature?: number
   topP?: number
   slowAfter?: number
+  /** Left out: no. */
+  keepsThinking?: boolean
   agentsMaySet?: { temperature?: Range; topP?: Range }
 }
 export interface Draft {
@@ -74,14 +76,14 @@ export function draftOf(value: unknown): Draft {
 }
 
 /** What the page shows of a role that nobody can change here, in the form of a change. */
-export const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter, levels }: Role): unknown => {
+export const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter, keepsThinking, levels }: Role): unknown => {
   if (models.length === 0) return null
   const [first, ...next] = models.map(({ connection, model, knownAs, when, price, limits: { reads, writes, listed } }) => ({
     connection, model, ...(knownAs !== null && { knownAs }), ...(when && { when }), ...(reads !== null && reads !== listed?.reads && { contextTokens: reads }), ...(writes !== null && writes !== listed?.writes && { maxOutputTokens: writes }),
     ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }),
   }))
   const range = { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { topP: agentsMaySet.topP }) }
-  return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }), ...(levels && { levels: asLevels(levels) }) }
+  return { ...first, thinking, slowAfter, ...(keepsThinking && { keepsThinking }), ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }), ...(levels && { levels: asLevels(levels) }) }
 }
 function asLevels({ on, easy, hard, decides, sureFrom, mayFall, notFor }: LevelsOfRole): Levels {
   const one = ({ connection, model, knownAs, price }: typeof easy): OneLevel => ({ connection, model, ...(knownAs !== null && { knownAs }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) })
@@ -109,8 +111,9 @@ const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(inOrder(a)) =
 export const LEVELS_AS_USUAL = { on: true, sureFrom: 0.8, mayFall: 1 } as const
 /** Without the values that say what holds anyway. */
 function plain(value: unknown): unknown {
-  const { levels, ...rest } = (value ?? {}) as Values
-  return levels ? { ...rest, levels: Object.fromEntries(Object.entries(levels).filter(([name, one]) => LEVELS_AS_USUAL[name as keyof typeof LEVELS_AS_USUAL] !== one)) } : value
+  if (typeof value !== 'object' || value === null) return value
+  const { levels, keepsThinking, ...rest } = value as Values
+  return { ...rest, ...(keepsThinking && { keepsThinking }), ...(levels && { levels: Object.fromEntries(Object.entries(levels).filter(([name, one]) => LEVELS_AS_USUAL[name as keyof typeof LEVELS_AS_USUAL] !== one)) }) }
 }
 export const isChanged = (draft: Draft, value: unknown): boolean => draft.models.length > 0 && !isSame(plain(valueOf(draft)), plain(value))
 

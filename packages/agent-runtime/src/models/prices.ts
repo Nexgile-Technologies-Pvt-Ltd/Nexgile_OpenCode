@@ -25,7 +25,8 @@ export interface ModelPrices extends TokenRates {
 /** All input of a call, from the cache or not. */
 export const inputOf = (usage: ModelUsage): number => usage.input + usage.cacheRead + usage.cacheWrite
 
-export function costOf(prices: ModelPrices, usage: ModelUsage): Decimal {
+/** The prices of a call: longer inputs can have others, for all of it. */
+function ratesOf(prices: ModelPrices, usage: ModelUsage): TokenRates {
   const input = inputOf(usage)
   let rates: TokenRates = prices
   let from = -1
@@ -35,6 +36,11 @@ export function costOf(prices: ModelPrices, usage: ModelUsage): Decimal {
       from = tier.inputTokens
     }
   }
+  return rates
+}
+
+export function costOf(prices: ModelPrices, usage: ModelUsage): Decimal {
+  const rates = ratesOf(prices, usage)
   return sum([
     perMillion(rates.input, usage.input),
     perMillion(rates.output, usage.output),
@@ -42,6 +48,9 @@ export function costOf(prices: ModelPrices, usage: ModelUsage): Decimal {
     perMillion(rates.cacheWrite, usage.cacheWrite),
   ])
 }
+
+/** The part of `costOf` that was thinking. Every vendor takes for it what it takes for the words of the answer. */
+export const thinkingCostOf = (prices: ModelPrices, usage: ModelUsage, thinking: number): Decimal => perMillion(ratesOf(prices, usage).output, Math.min(thinking, usage.output))
 
 /**
  * The most that a call with up to `inputTokens` and `outputTokens` can cost. The input can be plain, read from the

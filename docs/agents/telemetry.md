@@ -52,7 +52,7 @@ A **case** is one trace. In it there is one span for each run, and below it:
 | `run <workflow>` | From the start of the run to its end. A run that a person let go on after an error has a second one | `nexgile.result`, `nexgile.release`, `nexgile.run.started_by`, `nexgile.run.parent_id`, `nexgile.cost.usd` |
 | `invoke_agent <agent>` | A call of a helper in a [team](teams.md), within the step of the agent that asked it | `gen_ai.agent.name`, `nexgile.agent.called_by`, `nexgile.step`, `nexgile.result` |
 | `step <id>` | A step, with the time for which it waited | `nexgile.step` with its places in loops, `nexgile.step.kind`, `nexgile.result` |
-| `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd`. When [another model of the list](models.md#models-in-their-order) answers: `nexgile.model.passed_over`, with the ones before it and why, such as `house/model-a:away`. When it is a model for [easy or hard requests](models.md#easy-requests-go-to-a-cheaper-model), or the one that says how hard a request is: `nexgile.model.level`, with `easy`, `hard` or `decides` |
+| `chat <model>` | A call of a model, as long as it was [measured](models.md#how-long-a-model-takes). One that was not measured begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd`. Of a measured call too: `gen_ai.response.time_to_first_chunk` and `nexgile.model.first_word` in seconds, `nexgile.model.words_per_second`, `nexgile.model.tries`, `gen_ai.usage.reasoning.output_tokens` and `gen_ai.response.finish_reasons`. When [another model of the list](models.md#models-in-their-order) answers: `nexgile.model.passed_over`, with the ones before it and why, such as `house/model-a:away`. When it is a model for [easy or hard requests](models.md#easy-requests-go-to-a-cheaper-model), or the one that says how hard a request is: `nexgile.model.level`, with `easy`, `hard` or `decides` |
 | `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval. When a step [tries again](package-format.md), there is one for each try, and it begins where the one before it failed | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result`. Of a [question about tables](questions.md#how-a-question-runs) and of a read of a warehouse too: `nexgile.database.took` in seconds, `nexgile.database.stated_bytes` as the database said before, and `nexgile.database.read_bytes`. How many lines came back stands in the record |
 | `code <language>` | A program in a [sealed box](sealed-box.md), with its wait for a box | `nexgile.code.language`, `nexgile.result`, and in seconds `nexgile.code.waited` for a free box, `nexgile.code.started` until its first line and `nexgile.code.took` of the program itself |
 | `settled` | From an unknown result to the time at which it was known what had happened | `nexgile.result` |
@@ -60,6 +60,8 @@ A **case** is one trace. In it there is one span for each run, and below it:
 
 All of them have `nexgile.area`, `nexgile.package`, `nexgile.workflow`, `nexgile.case.id`, `nexgile.run.id` and `nexgile.event.number`, with which you find the place in the [record](record.md). A span with an error has `error.type` with the code.
 
+- **What nobody told is missing.** Not every vendor says how many tokens a model spent on thinking or took from its cache. Then the attribute is not there, which is something else than 0.
+- **The first piece and the first word** are two times. The standard counts until the first piece of any kind (`gen_ai.response.time_to_first_chunk`), and a thought or the call of a tool is a piece too. `nexgile.model.first_word` counts until a person could read something, and is missing when the model wrote nothing.
 - **When a span comes.** At its end. The span of a run that is still open is missing, and its steps are there already.
 - **To find the slow step of a case**, open its trace and look at the steps by their length. A step whose time went into an `approval` or a `question` waited for a person.
 - **At most 10,000 spans for one case.** Then comes one with the name `more is left out`, and the span of each later run says in `nexgile.trace.left_out` how many are missing.
@@ -92,8 +94,10 @@ Once a minute all numbers go out, those of all areas together. The attribute `ne
 | `nexgile.code.duration`, `nexgile.code.start.duration` | Of the program itself, and from its call to its first line with the wait for a free box | `nexgile.package`, `nexgile.code.language` |
 | `nexgile.approvals.ended`, `nexgile.approval.duration` | Approvals, from the question to the answer | `nexgile.package`; the first also `nexgile.result` |
 | `nexgile.model.calls`, `nexgile.model.duration` | Calls of models | `nexgile.package`, `gen_ai.provider.name`, `gen_ai.request.model`; the first also `error.type` |
-| `nexgile.model.tokens` | Tokens | As above, with `gen_ai.token.type` `input` or `output` |
-| `nexgile.model.cost.usd` | Cost in US dollars | As above, with `nexgile.workflow` |
+| `nexgile.model.first_word.duration`, `gen_ai.client.operation.time_to_first_chunk` | From the request to the first word that a person could read, and to the first piece of any kind. Only of calls that were [measured](models.md#how-long-a-model-takes). Both have the ranges that the standard names, from 0.01 to 81.92 seconds | `nexgile.package`, `gen_ai.provider.name`, `gen_ai.request.model`; the second also `gen_ai.operation.name` |
+| `nexgile.model.tokens` | Tokens | `nexgile.package`, `gen_ai.provider.name`, `gen_ai.request.model`, and `gen_ai.token.type` with `input` or `output` |
+| `nexgile.model.thinking_tokens` | Those of the output that a model spent on thinking, for the vendors that tell it | `nexgile.package`, `gen_ai.provider.name`, `gen_ai.request.model` |
+| `nexgile.model.cost.usd` | Cost in US dollars. What was spent on thinking is in it | As above, with `nexgile.workflow` |
 
 **How things stand** is read at the moment at which it is sent. Ages are in seconds, and 0 when there is nothing.
 

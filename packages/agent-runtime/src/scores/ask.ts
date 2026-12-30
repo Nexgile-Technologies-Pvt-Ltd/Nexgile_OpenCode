@@ -78,7 +78,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
   const { scope, workflowId, step, until, allowed } = of
   const about: ContentAbout = { run: scope.runId, workflow: workflowId }
   const actor = { kind: 'workflow', id: workflowId } as const
-  const written = new CallRecord({ ctx, record, scope, step, actor })
+  const written = new CallRecord({ ctx, record, scope, step, actor, thoughts: { content, about, ...(modelLabels?.length && { modelLabels }) } })
   const messages: ModelMessage[] = [{ role: 'user', text }, ...(before ? [{ role: 'assistant' as const, text: before.answer, toolCalls: [], vendor: null }, { role: 'user' as const, text: before.message }] : [])]
   const use = emptyUse()
   let counted = { messages: 0, tokens: 0 }

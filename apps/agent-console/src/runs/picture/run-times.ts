@@ -5,7 +5,7 @@
  */
 import type { Json, Problem } from '@nexgile/agent-runtime/contracts'
 import type { PictureStep, Standing, StepTime, TimeState } from '@nexgile/agent-picture'
-import { decimalOf, indexRun, type RunIndex, type StepState, unitsOf } from '../run-index.ts'
+import { decimalOf, hasLevel, indexRun, type RunIndex, type StepState, unitsOf } from '../run-index.ts'
 import type { RunEventView, RunNames, ValueState } from '../types.ts'
 import { placeOf } from '../words.ts'
 
@@ -93,7 +93,7 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
       case 'model.called':
         step.calls++
         // when the model of a level gives no answer, the one of the role does the work
-        if (event.failure !== null && own === key && event.v !== 3) step.failures.push({ number, problem: { code: event.failure, message: '' } })
+        if (event.failure !== null && own === key && !hasLevel(event)) step.failures.push({ number, problem: { code: event.failure, message: '' } })
         if (event.model) step.models.add(event.model.model)
         if (event.costUsd !== null) step.units += unitsOf(event.costUsd)
         if (event.usage) {

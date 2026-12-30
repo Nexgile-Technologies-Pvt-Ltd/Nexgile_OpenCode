@@ -4,7 +4,7 @@ import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlac
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { ModelName, ModelUsage, RequestLevel } from './model.ts'
+import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, ReadUse } from './tools.ts'
@@ -61,6 +61,7 @@ export type RunEvent =
   | ComputerGivenBack
   | ComputerEnded
   | ModelCalled
+  | ModelThought
   | ModelLevelSaid
   | ActionAsked
   | ActionDone
@@ -841,7 +842,7 @@ interface ComputerEnded {
   times: number
 }
 
-type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3
+type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3 | ModelCalled4
 
 interface ModelCalled1 {
   type: 'model.called'
@@ -869,6 +870,28 @@ interface ModelCalled3 extends Omit<ModelCalled1, 'v'> {
   level: 'easy' | 'hard' | 'decides'
   /** What the same tokens cost with the model of the role. `"0"`: without levels nobody would have asked. Null: nobody set a price. */
   normalUsd: Decimal | null
+}
+
+/** With how long it took and what the model thought (SEE-1), in an area with the part `models`. The rest as in the versions before, where there is something to say. */
+interface ModelCalled4 extends Omit<ModelCalled1, 'v'> {
+  v: 4
+  measured: Omit<ModelMeasured, 'tries'> & { tries: Array<{ connection: string; model: string; failure: string | null }> }
+  passedOver?: ModelCalled2['passedOver']
+  level?: ModelCalled3['level']
+  /** Only beside a level. */
+  normalUsd?: Decimal | null
+}
+
+/** What a model thought before it answered: only where the area keeps it (SEE-1). It is a text of the case, and goes with it. */
+interface ModelThought {
+  type: 'model.thought'
+  v: 1
+  step: string
+  role: string
+  /** Null: the rules of the area do not let it out. */
+  text: string | null
+  /** It was longer than what is kept of it. */
+  isCut: boolean
 }
 
 /** How hard the request of an agent step is, so which model works on it (MDL-3). A step can move up in the middle, and never down. */
@@ -1415,7 +1438,8 @@ export const RUN_EVENTS = {
   'computer.taken': [1],
   'computer.given_back': [1],
   'computer.ended': [1],
-  'model.called': [1, 2, 3],
+  'model.called': [1, 2, 3, 4],
+  'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],
   'action.done': [1, 2, 3, 4, 5],

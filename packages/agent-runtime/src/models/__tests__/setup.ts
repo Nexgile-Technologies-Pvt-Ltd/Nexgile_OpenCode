@@ -96,7 +96,7 @@ export interface Made {
 export function makeClient(
   vendors: MadeUpVendors,
   settings: ModelSettings | (() => ModelSettings),
-  more: { reserveTested?: ModelClientParts['reserveTested']; levelsTested?: ModelClientParts['levelsTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays' | 'refuses' | 'staysAtItsAddress'>> & { clock?: ReturnType<typeof quickClock> } = {},
+  more: { reserveTested?: ModelClientParts['reserveTested']; levelsTested?: ModelClientParts['levelsTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays' | 'measures' | 'refuses' | 'staysAtItsAddress'>> & { clock?: ReturnType<typeof quickClock> } = {},
 ): Made {
   const notices: ModelNotice[] = []
   const clock = more.clock ?? quickClock()
@@ -114,6 +114,7 @@ export function makeClient(
     ...(more.states && { states: more.states }),
     ...(more.azure && { azure: more.azure }),
     ...(more.hasNewWays && { hasNewWays: more.hasNewWays }),
+    ...(more.measures && { measures: more.measures }),
     ...(more.refuses && { refuses: more.refuses }),
     ...(more.staysAtItsAddress && { staysAtItsAddress: more.staysAtItsAddress }),
   })

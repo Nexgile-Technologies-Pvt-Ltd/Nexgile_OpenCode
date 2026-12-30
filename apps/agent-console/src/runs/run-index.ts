@@ -79,6 +79,9 @@ export function decimalOf(value: bigint): string {
   return `${text.slice(0, -PLACES)}.${text.slice(-PLACES)}`.replace(/(\.\d\d\d*?)0+$/, '$1')
 }
 
+/** A model for easy or hard requests was asked. When it gives no answer, the one of the role does the work. */
+export const hasLevel = (event: EventOf<'model.called'>): boolean => 'level' in event && event.level !== undefined
+
 /** Whether the run left this step because it had to read something again. */
 export const goesBack = ({ result, problem }: EventOf<'step.finished'>): boolean => result === 'canceled' && problem?.code === 'data_changed'
 
@@ -187,9 +190,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       }
       case 'model.called': {
         const step = steps.get(stepOfKey(event.step))
-        const answers = event.v === 2 && event.passedOver.length > 0 && event.model ? `${event.model.connection}/${event.model.model}` : undefined
+        const answers = 'passedOver' in event && (event.passedOver ?? []).length > 0 && event.model ? `${event.model.connection}/${event.model.model}` : undefined
         // the model of a level is another one on purpose, and `model.level` says why
-        if (event.v !== 3 && event.failure === null && answers !== inPlace.get(event.role)) {
+        if (!hasLevel(event) && event.failure === null && answers !== inPlace.get(event.role)) {
           otherModel.add(event)
           if (answers) inPlace.set(event.role, answers)
           else inPlace.delete(event.role)

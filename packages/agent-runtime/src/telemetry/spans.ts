@@ -7,7 +7,7 @@
  * words of an error and the names of people are not in it, unless `content` is given.
  */
 import { createHmac } from 'node:crypto'
-import type { Json, PassedOver, ReadUse, RunEvent, RunEventType } from '../contracts/index.ts'
+import type { Json, ReadUse, RunEvent, RunEventType } from '../contracts/index.ts'
 import { personIn } from '../people/who.ts'
 import type { RunEventRow, RunOfEvent } from '../store/index.ts'
 import { AI, AI_OPERATIONS, ERROR_TYPE, OUR } from './names.ts'
@@ -46,6 +46,8 @@ const whoAnswers = (role: string | undefined): string | null => (role !== undefi
 /** A step without its places in loops: a name that few spans have in common is of no use in a list. */
 const nameOf = (step: string): string => plain(step.split('/')[0]) ?? '_OTHER'
 
+const inSeconds = (ms: number | null | undefined): number | null => (typeof ms === 'number' ? Math.round(ms * 10) / 10_000 : null)
+
 export function idsOf(salt: Uint8Array, areaId: string) {
   const digest = (...parts: string[]) => createHmac('sha256', salt).update(JSON.stringify([areaId, ...parts])).digest('hex')
   return {
@@ -75,11 +77,14 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
     return ids.run(runId, step && isType(step, 'step.started') ? retriesOf(step.key) : '0')
   }
   /** A span with what all have in common. */
-  const make = async (of: { id: string; parent: string | null; name: string; kind?: Span['kind']; start: RunEventRow | null; attributes: Attributes; error?: string | null; isError?: boolean; inputOf?: RunEventRow | null; hasOutput?: boolean }): Promise<Span> => {
+  const make = async (of: { id: string; parent: string | null; name: string; kind?: Span['kind']; start: RunEventRow | null; /** Measured: when it began, and how many milliseconds it took. */ began?: Date; took?: number; attributes: Attributes; error?: string | null; isError?: boolean; inputOf?: RunEventRow | null; hasOutput?: boolean }): Promise<Span> => {
     const error = of.error ?? null
     const { input } = content && of.inputOf ? await content(of.inputOf) : {}
     const { output } = content && of.hasOutput ? await content(end) : {}
     const isTool = AI.tool in of.attributes
+    const start = of.began ?? of.start?.at ?? end.at
+    // the event is written after the answer, and after a restart much later
+    const over = of.began && of.took !== undefined ? new Date(Math.min(end.at.getTime(), of.began.getTime() + Math.round(of.took))) : end.at
     return {
       traceId: ids.trace(run.caseId),
       spanId: of.id,
@@ -87,8 +92,8 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
       name: of.name,
       kind: of.kind ?? 'internal',
       // A clock that was set back must not make a span that ends before it begins
-      start: of.start && of.start.at < end.at ? of.start.at : end.at,
-      end: end.at,
+      start: start < over ? start : over,
+      end: over,
       attributes: {
         [OUR.area]: areaId,
         [OUR.package]: plain(run.package),
@@ -166,9 +171,9 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
       })
     }
     case 'model.called': {
-      const { step = '', role, model, usage, costUsd, failure, passedOver = [], level }: Said<'model.called'> & { passedOver?: PassedOver[]; level?: string } = saidOf<'model.called'>(end)
+      const { step = '', role, model, usage, costUsd, failure, passedOver = [], level, measured }: Said<'model.called'> & Partial<Pick<Extract<RunEvent, { type: 'model.called'; v: 4 }>, 'passedOver' | 'level' | 'measured'>> = saidOf<'model.called'>(end)
       const own = await stepStart(step)
-      // The record knows when the answer was there. The question went out after the last thing that happened in the step
+      // The record knows when the answer was there. When nobody has measured it, the question went out after the last thing that happened in the step
       const start = await before((event) => {
         const { step: of, requestKey } = saidOf<'action.asked'>(event)
         return of === step || requestKey?.startsWith(`${step}/`) === true || event.number === own?.number
@@ -179,6 +184,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         name: `${AI_OPERATIONS.model} ${plain(model?.model) ?? ''}`.trim(),
         kind: 'client',
         start,
+        ...(measured && { began: new Date(Math.max(Date.parse(measured.beganAt), start?.at.getTime() ?? 0)), took: measured.ms }),
         error: failure ?? null,
         attributes: {
           [AI.operation]: AI_OPERATIONS.model,
@@ -187,12 +193,18 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           [AI.responseModel]: plain(model?.version),
           [AI.inputTokens]: usage && usage.input + usage.cacheRead + usage.cacheWrite,
           [AI.outputTokens]: usage?.output,
-          [AI.cacheReadTokens]: usage?.cacheRead,
+          [AI.cacheReadTokens]: measured ? measured.cached : usage?.cacheRead,
           [AI.cacheWriteTokens]: usage?.cacheWrite,
+          [AI.thinkingTokens]: measured?.thinking,
+          [AI.firstPiece]: inSeconds(measured?.firstPieceMs),
+          [AI.finishReasons]: measured?.stopped ? [plain(measured.stopped)!] : null,
           [AI.agent]: end.actor.kind === 'agent' ? plain(end.actor.id) : null,
           [OUR.calledBy]: calledBy(end),
           [OUR.step]: plain(step),
           [OUR.role]: plain(role),
+          [OUR.firstWord]: inSeconds(measured?.firstWordMs),
+          [OUR.wordsInSecond]: measured?.writingMs ? Math.round((measured.words / measured.writingMs) * 10_000) / 10 : null,
+          [OUR.tries]: measured?.tries.length || null,
           [OUR.passedOver]: passedOver.length === 0 ? null : passedOver.map((one) => `${plain(one.connection)}/${plain(one.model)}:${plain(one.reason)}`).join(' '),
           [OUR.level]: plain(level),
           [OUR.costUsd]: costUsd === null || costUsd === undefined ? null : Number(costUsd),

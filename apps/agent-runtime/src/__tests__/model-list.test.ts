@@ -44,7 +44,7 @@ describe('the settings of a list', () => {
 
   test('are taken with the part, and refused without it, each new field with its name', () => {
     expect(read(list).models.areas.finance!.main!.next).toMatchObject([{ connection: 'cloud', model: 'b', when: ['away', 'slow', 'limit'] }, { connection: 'eu', model: 'c', when: ['limit'] }])
-    for (const [field, value] of [['next', '[{ connection: cloud, model: b }]'], ['temperature', '0.2'], ['topP', '0.9'], ['agentsMaySet', '{ temperature: { from: 0, to: 1 } }']]) {
+    for (const [field, value] of [['next', '[{ connection: cloud, model: b }]'], ['temperature', '0.2'], ['topP', '0.9'], ['agentsMaySet', '{ temperature: { from: 0, to: 1 } }'], ['keepsThinking', 'true']]) {
       const models = `      main: { connection: eu, model: a, ${field}: ${value} }\n`
       expect(problems(models)).toEqual([])
       expect(problems(models, '')).toEqual([expect.stringMatching(new RegExp(`^models\\.areas\\.finance\\.main\\.${field}.*: is a new part of the models, which is off in this area\\. Write "features: \\[models\\]" in "areas\\.finance" to switch it on$`))])
