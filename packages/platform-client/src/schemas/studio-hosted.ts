@@ -20,7 +20,7 @@
  * POST   /leave                 studio.hosted.leave          studio.hosted.order     ends the work, and makes the export
  * POST   /stay                  studio.hosted.stay           studio.hosted.order     it was no end after all
  * POST   /end                   studio.hosted.end            studio.hosted.order     deletes everything of it now
- * GET    /export                studio.hosted.export         studio.hosted.order     the file, by an address that works for a few minutes
+ * GET    /export                studio.hosted.export         studio.hosted.order     where the file is, for a few minutes
  * GET    /export/keys           studio.hosted.exportKeys     studio.hosted.order     the keys that open what is encrypted in it
  *
  * What an Owner alone does asks for a sign-in of the last minutes. A change of something that somebody else changed meanwhile is refused (`was`).
@@ -180,8 +180,8 @@ export const StudioHostedLook = z.strictObject({
   hosted: StudioHosted.nullable(),
   offer: z.strictObject({
     regions: z.array(z.strictObject({ code: z.string().max(16), name: z.string().max(100), isFull: z.boolean(), goesOutFrom: z.array(z.string().max(100)).max(100) })).max(50),
-    /** The clouds in which the customer's own key can be. */
-    keyProviders: z.array(z.enum(STUDIO_HOSTED_KEY_PROVIDERS)),
+    /** The clouds in which the customer's own key can be, each with our login there, which the customer lets use the key. */
+    keyProviders: z.array(z.strictObject({ provider: z.enum(STUDIO_HOSTED_KEY_PROVIDERS), login: z.string().max(500) })).max(STUDIO_HOSTED_KEY_PROVIDERS.length),
     /** Whether the customer can have an own name for it. */
     ownDomains: z.boolean(),
   }),
@@ -225,6 +225,9 @@ export type StudioHostedSettings = z.infer<typeof StudioHostedSettings>
 export const StudioHostedSetSettings = z.strictObject({ was: Count, text: z.string().min(1).max(L.settings), secrets: z.record(StudioHostedSecretName, z.string().min(1).max(L.secretValue).nullable()).refine((all) => Object.keys(all).length <= L.secrets, `has more than ${L.secrets}`).default({}) })
 export type StudioHostedSetSettings = z.infer<typeof StudioHostedSetSettings>
 
+/** Whoever has the address gets the file, so it works for a few minutes only. */
+export const StudioHostedExport = z.strictObject({ address: z.string().max(4_000), until: Timestamp })
+export type StudioHostedExport = z.infer<typeof StudioHostedExport>
 export const StudioHostedKeys = z.strictObject({ keys: z.array(z.strictObject({ id: z.string().max(63), key: z.string().max(100) })).max(L.keys) })
 export type StudioHostedKeys = z.infer<typeof StudioHostedKeys>
 
@@ -253,6 +256,6 @@ export const STUDIO_HOSTED_ROUTES = {
   'studio.hosted.stay': defineRoute({ id: 'studio.hosted.stay', ...on('POST', '/stay'), body: Was, response: StudioHostedLook, ...people }),
   /** `hostedId`: which one is meant, so that a page of yesterday does not end the one of today. */
   'studio.hosted.end': defineRoute({ id: 'studio.hosted.end', ...on('POST', '/end'), body: z.strictObject({ hostedId: Id }), response: StudioHostedLook, ...people }),
-  'studio.hosted.export': defineRoute({ id: 'studio.hosted.export', ...on('GET', '/export'), response: { kind: 'redirect' }, status: 303, ...people }),
+  'studio.hosted.export': defineRoute({ id: 'studio.hosted.export', ...on('GET', '/export'), response: StudioHostedExport, ...people }),
   'studio.hosted.exportKeys': defineRoute({ id: 'studio.hosted.exportKeys', ...on('GET', '/export/keys'), response: StudioHostedKeys, ...people }),
 } as const

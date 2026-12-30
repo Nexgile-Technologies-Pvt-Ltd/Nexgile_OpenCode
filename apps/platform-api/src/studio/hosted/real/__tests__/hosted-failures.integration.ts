@@ -16,12 +16,13 @@ import { hostedWorld, type HostedWorld, ORDER } from './hosted-world.ts'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const KEY = 'projects/acme-keys/locations/europe-west3/keyRings/nexgile/cryptoKeys/runtime'
+const LOGIN = 'hosted@made-up.iam.gserviceaccount.com'
 let all: HostedWorld
 let cloud: GcpKmsStandIn
 beforeAll(async () => {
   cloud = startGcpKmsStandIn()
   cloud.createKey(KEY)
-  all = await hostedWorld({ config: { ownKeys: { providers: ['gcp-kms'], endpoint: cloud.url, azure: null, gcpMetadataHost: cloud.host } } })
+  all = await hostedWorld({ config: { ownKeys: { providers: ['gcp-kms'], logins: { 'gcp-kms': LOGIN }, endpoint: cloud.url, azure: null, gcpMetadataHost: cloud.host } } })
 }, 120_000)
 afterAll(async () => {
   await all?.close()
@@ -41,7 +42,7 @@ describe("the customer's own key", () => {
   const own = { kind: 'own' as const, provider: 'gcp-kms' as const, id: KEY }
 
   test('is tried before anything depends on it, and nothing opens without it', async () => {
-    expect((await all.look()).offer.keyProviders).toEqual(['gcp-kms'])
+    expect((await all.look()).offer.keyProviders).toEqual([{ provider: 'gcp-kms', login: LOGIN }])
     for (const [key, message] of [[{ ...own, id: 'my key' }, 'is not the name of a key in that cloud'], [{ ...own, provider: 'aws-kms' as const, id: 'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab' }, 'is not offered here'], [{ ...own, id: `${KEY}-2` }, 'cannot be used']] as const) {
       const { status, body } = await all.call('POST', '', { ...ORDER, key })
       expect([status, body.error.details[0].message.slice(0, message.length)]).toEqual([400, message])

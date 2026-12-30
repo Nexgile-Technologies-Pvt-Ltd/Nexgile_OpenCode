@@ -79,9 +79,12 @@ describe('on a computer', () => {
   })
 
   test('own names and own keys', () => {
-    const { hosted } = loadConfig({ ...LOCAL, STUDIO_HOSTED_CERTIFICATES: 'usual', STUDIO_HOSTED_CERTIFICATES_CONTACT: 'certificates@nexgile.test', STUDIO_HOSTED_OWN_KEYS: 'aws-kms, gcp-kms', STUDIO_HOSTED_OWN_KEYS_ADDRESS: 'http://127.0.0.1:4566' })
+    const { hosted } = loadConfig({ ...LOCAL, STUDIO_HOSTED_CERTIFICATES: 'usual', STUDIO_HOSTED_CERTIFICATES_CONTACT: 'certificates@nexgile.test', STUDIO_HOSTED_OWN_KEYS: 'aws-kms, gcp-kms', STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN: ' arn:aws:iam::111122223333:role/hosted ', STUDIO_HOSTED_OWN_KEYS_GCP_KMS_LOGIN: 'hosted@made-up.iam.gserviceaccount.com', STUDIO_HOSTED_OWN_KEYS_ADDRESS: 'http://127.0.0.1:4566' })
     expect(hosted!.certificates).toEqual({ directory: USUAL_CERTIFICATES, contact: 'certificates@nexgile.test', port: 8443, host: '0.0.0.0', isTold: false, authority: null })
-    expect(hosted!.ownKeys).toMatchObject({ providers: ['aws-kms', 'gcp-kms'], endpoint: 'http://127.0.0.1:4566' })
+    expect(hosted!.ownKeys).toMatchObject({ providers: ['aws-kms', 'gcp-kms'], logins: { 'aws-kms': 'arn:aws:iam::111122223333:role/hosted', 'gcp-kms': 'hosted@made-up.iam.gserviceaccount.com' }, endpoint: 'http://127.0.0.1:4566' })
+    expect(names({ ...LOCAL, STUDIO_HOSTED_OWN_KEYS: 'aws-kms', STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN: 'x'.repeat(501) })).toEqual(['STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN'])
+    // a customer who reads the page has to know whom to let use the key
+    expect(names({ ...LOCAL, STUDIO_HOSTED_OWN_KEYS: 'aws-kms' })).toEqual(['STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN'])
   })
 })
 
@@ -118,7 +121,7 @@ describe('on real machines', () => {
     expect(names({ ...STAGING, STUDIO_HOSTED_EU_PROVIDER: 'made-up' })).toContain('STUDIO_HOSTED_EU_PROVIDER')
     for (const address of ['http://eu.hosted.localhost', 'http://eu.hosted.example.net', 'https://app.staging.example.com', 'https://staging.example.com', 'https://example.com']) expect([address, names({ ...STAGING, STUDIO_HOSTED_EU_ADDRESS: address })]).toEqual([address, ['STUDIO_HOSTED_EU_ADDRESS']])
     for (const [name, value] of [['EU_REACHES', 'erp:1'], ['EU_DATABASE', DATABASE], ['EU_BUCKETS_ADDRESS', undefined], ['EU_BUCKETS_KEY_FILE', '/nowhere'], ['EU_BUCKETS_ADDRESS', 'http://s3.example.net'], ['OWN_KEYS_ADDRESS', 'http://127.0.0.1:1'], ['CERTIFICATES_AUTHORITY_FILE', file('ca.pem', ca.certPem)], ['CERTIFICATES_PORT', '0']] as const) {
-      expect([name, names({ ...STAGING, STUDIO_HOSTED_CERTIFICATES: 'usual', STUDIO_HOSTED_OWN_KEYS: 'aws-kms', [`STUDIO_HOSTED_${name}`]: value })]).toEqual([name, name === 'EU_BUCKETS_KEY_FILE' ? ['STUDIO_HOSTED_EU_BUCKETS_KEY_FILE', 'STUDIO_HOSTED_EU_BUCKETS_KEY'] : [`STUDIO_HOSTED_${name}`]])
+      expect([name, names({ ...STAGING, STUDIO_HOSTED_CERTIFICATES: 'usual', STUDIO_HOSTED_OWN_KEYS: 'aws-kms', STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN: 'arn:aws:iam::111122223333:role/hosted', [`STUDIO_HOSTED_${name}`]: value })]).toEqual([name, name === 'EU_BUCKETS_KEY_FILE' ? ['STUDIO_HOSTED_EU_BUCKETS_KEY_FILE', 'STUDIO_HOSTED_EU_BUCKETS_KEY'] : [`STUDIO_HOSTED_${name}`]])
     }
     expect(names({ ...STAGING, STUDIO_HOSTED_IMAGE: 'registry.fly.io/nexgile-hosted:latest' })).toEqual(['STUDIO_HOSTED_IMAGE'])
     expect(names({ ...STAGING, STUDIO_HOSTED_EU_RUNNER_FLY_APP: undefined })).toEqual(['STUDIO_HOSTED_EU_RUNNER_FLY_APP'])

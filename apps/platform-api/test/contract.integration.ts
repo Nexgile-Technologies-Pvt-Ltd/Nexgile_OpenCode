@@ -316,7 +316,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.hosted.leave': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'studio.hosted.stay': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'studio.hosted.end': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
-  'studio.hosted.export': 'src/studio/hosted/real/__tests__/hosted.integration.ts (the address in the bucket is asked)',
+  'studio.hosted.export': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'studio.hosted.exportKeys': 'src/studio/hosted/real/__tests__/hosted.integration.ts (every answer parsed with its schema)',
   'me.trials.list': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',
   'me.trials.longer': 'src/studio/hosted/__tests__/operators.integration.ts (every answer parsed with its schema)',

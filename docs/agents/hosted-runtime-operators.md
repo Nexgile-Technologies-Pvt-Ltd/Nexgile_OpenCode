@@ -79,6 +79,7 @@ For all regions:
 | `STUDIO_HOSTED_CERTIFICATES_PROXY_PROTOCOL` | `0` | `1`: what stands before that port says who the person is, and nothing comes in without it |
 | `STUDIO_HOSTED_CERTIFICATES_AUTHORITY_FILE` | unset | Only for tests: the certificate of a made-up authority |
 | `STUDIO_HOSTED_OWN_KEYS` | `none` | Where a customer's own key may be: `aws-kms`, `gcp-kms`, `azure-key-vault`, `oci-vault`. The platform needs a login at each, as for [its own key](../cloud/secrets-and-keys.md) |
+| `STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN`, `…_GCP_KMS_LOGIN`, `…_AZURE_KEY_VAULT_LOGIN`, `…_OCI_VAULT_LOGIN` | unset | For each service of the line above, the name of that login, such as the ARN of its role or the address of its service account. The page shows it, and the customer lets it use their key |
 | `STUDIO_HOSTED_OWN_KEYS_ADDRESS` | unset | Only for tests: a made-up service of keys |
 
 For each region, with its name in capital letters in place of `EU`:

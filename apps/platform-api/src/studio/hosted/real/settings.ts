@@ -52,6 +52,8 @@ export interface HostedRegion {
 /** The clouds in which a customer's own key can be, and this program's own login in each. */
 export interface OwnKeysConfig {
   providers: readonly StudioHostedKeyProvider[]
+  /** This login by the name under which a customer lets it use a key, such as the ARN of a role. */
+  logins: Readonly<Partial<Record<StudioHostedKeyProvider, string>>>
   /** A stand-in on this computer. Null: the cloud's own address. */
   endpoint: string | null
   /** The login of a pod in Azure, by the variables that AKS sets. */
@@ -82,7 +84,10 @@ export interface HostedConfig {
 }
 
 const PREFIX = 'STUDIO_HOSTED_'
-const KNOWN = ['REAL', 'REGIONS', 'IMAGE', 'DOORS', 'CERTIFICATES', 'CERTIFICATES_CONTACT', 'CERTIFICATES_PORT', 'CERTIFICATES_HOST', 'CERTIFICATES_PROXY_PROTOCOL', 'CERTIFICATES_AUTHORITY_FILE', 'OWN_KEYS', 'OWN_KEYS_ADDRESS'] as const
+/** `aws-kms`: `OWN_KEYS_AWS_KMS_LOGIN` */
+const loginSetting = (provider: StudioHostedKeyProvider): string => `OWN_KEYS_${provider.toUpperCase().replaceAll('-', '_')}_LOGIN`
+const KNOWN: readonly string[] = ['REAL', 'REGIONS', 'IMAGE', 'DOORS', 'CERTIFICATES', 'CERTIFICATES_CONTACT', 'CERTIFICATES_PORT', 'CERTIFICATES_HOST', 'CERTIFICATES_PROXY_PROTOCOL', 'CERTIFICATES_AUTHORITY_FILE', 'OWN_KEYS', 'OWN_KEYS_ADDRESS',
+  ...STUDIO_HOSTED_KEY_PROVIDERS.map((one) => loginSetting(one))]
 const OF_REGION = [
   'NAME', 'ADDRESS', 'PROVIDER', 'WITHIN', 'MACHINES_REGION', 'LOGS_REGION', 'GOES_OUT_FROM', 'MOST', 'DATABASE', 'DATABASE_FILE', 'REACHES', 'BUCKETS_ADDRESS', 'BUCKETS_USERS_ADDRESS', 'BUCKETS_REGION', 'BUCKETS_KEY_ID',
   'BUCKETS_KEY', 'BUCKETS_KEY_FILE',
@@ -123,7 +128,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     const rest = name.slice(PREFIX.length)
     const code = codes.find((one) => rest.startsWith(`${one.toUpperCase()}_`))
     const own = code && rest.slice(code.length + 1)
-    if (!(KNOWN as readonly string[]).includes(rest) && !(own && ((OF_REGION as readonly string[]).includes(own) || own.startsWith('RUNNER_')))) problems.push(`${name} is not a setting of the hosted Runtimes (check the name, and that its region stands in ${PREFIX}REGIONS)`)
+    if (!KNOWN.includes(rest) && !(own && ((OF_REGION as readonly string[]).includes(own) || own.startsWith('RUNNER_')))) problems.push(`${name} is not a setting of the hosted Runtimes (check the name, and that its region stands in ${PREFIX}REGIONS)`)
   }
   const real = value('REAL')
   const isOff = real === '' || real === 'off'
@@ -272,12 +277,19 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     const providers = [...new Set(value('OWN_KEYS').split(',').map((one) => one.trim()).filter((one) => one !== '' && one !== 'none'))]
     if (providers.length === 0) return null
     for (const one of providers) if (!(STUDIO_HOSTED_KEY_PROVIDERS as readonly string[]).includes(one)) say('OWN_KEYS', `"${one.slice(0, 40)}" is none of ${STUDIO_HOSTED_KEY_PROVIDERS.join(', ')}`)
+    const logins: Partial<Record<StudioHostedKeyProvider, string>> = {}
+    for (const one of STUDIO_HOSTED_KEY_PROVIDERS) {
+      const login = value(loginSetting(one))
+      if (login.length > 500 || /[\r\n]/.test(login)) say(loginSetting(one), 'must be one line of at most 500 characters')
+      if (providers.includes(one) && login === '') say(loginSetting(one), 'is needed: the name of the login of this program there, such as the ARN of its role. Customers let it use their key')
+      else if (login !== '') logins[one] = login
+    }
     const { AZURE_TENANT_ID: tenantId = '', AZURE_CLIENT_ID: clientId = '', AZURE_FEDERATED_TOKEN_FILE: federatedTokenFile = '' } = env
     const hasAzure = tenantId !== '' && clientId !== '' && federatedTokenFile !== ''
     if (providers.includes('azure-key-vault') && !hasAzure) say('OWN_KEYS', 'azure-key-vault needs AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_FEDERATED_TOKEN_FILE, the login of this program in Azure')
     const endpoint = value('OWN_KEYS_ADDRESS') || null
     if (endpoint !== null && !(isLocal && URL.canParse(endpoint))) say('OWN_KEYS_ADDRESS', 'is only for a stand-in on this computer')
-    return { providers: providers as StudioHostedKeyProvider[], endpoint: endpoint?.replace(/\/+$/, '') ?? null, azure: hasAzure ? { tenantId, clientId, federatedTokenFile, authorityHost: env.AZURE_AUTHORITY_HOST ?? null } : null, gcpMetadataHost: env.GCE_METADATA_HOST ?? null }
+    return { providers: providers as StudioHostedKeyProvider[], logins, endpoint: endpoint?.replace(/\/+$/, '') ?? null, azure: hasAzure ? { tenantId, clientId, federatedTokenFile, authorityHost: env.AZURE_AUTHORITY_HOST ?? null } : null, gcpMetadataHost: env.GCE_METADATA_HOST ?? null }
   }
 }
 

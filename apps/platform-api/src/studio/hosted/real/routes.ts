@@ -148,14 +148,11 @@ export function studioHostedHandlers(deps: AppDeps): Handlers<typeof STUDIO_HOST
       },
     },
     'studio.hosted.export': {
-      authz: { ...ORDER, transaction: 'authz-only' }, rateLimit: CHANGES, audit: { none: 'writes studio.hosted.export_taken in the transaction in which it reads where the file is' },
-      dynamicRedirect: { reason: "RDY-6: the file of the organisation's own export, at an address of its bucket that works for a few minutes" },
-      async handle(ctx, { params }) {
+      ...of(ORDER),
+      async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        ctx.responseHeaders.set('Referrer-Policy', 'no-referrer')
         recent(ctx)
-        const location = await inOrgOf(ctx, params.orgId)('export', (tx) => exportAddress(hostedServiceEnv(deps), tx, actorOf(ctx)))
-        return { location, allowOrigin: new URL(location).origin }
+        return exportAddress(await envFor(ctx), orgScope(ctx).tx, actorOf(ctx))
       },
     },
     'studio.hosted.exportKeys': {

@@ -37,7 +37,7 @@ It connects with Studio by itself. The page **Runtimes** lists it beside your ot
 
 ## Sign-in
 
-People come in through your own sign-in service (OpenID Connect) and through nothing else. Register an application there with the address that the page shows under **They come back to**, and give its client, its secret and the name of
+People come in through your own sign-in service (OpenID Connect) and through nothing else. Register an application there with the address that the page shows for it, and give its client, its secret and the name of
 the claim that holds the groups. Your service has to be reachable from the internet; its names are allowed as a way out by themselves. Who may do what is said by the groups in the [settings](#settings), as in [install.md](install.md).
 
 ## Addresses
@@ -79,7 +79,7 @@ Another size is another machine with the same volume. Whoever comes meanwhile wa
 Every secret of the Runtime, and what it encrypts in its database, is encrypted with keys that nobody else has. You choose what encrypts these keys:
 
 - **Our key:** the key of your organisation at Nexgile ([secrets and keys](../cloud/secrets-and-keys.md)).
-- **Your own key, in your cloud:** AWS KMS, Google Cloud KMS, Azure Key Vault or OCI Vault. You let our account encrypt and decrypt with it, and can take that back at any time. **Then the Runtime stops:** ten minutes after your cloud says that
+- **Your own key, in your cloud:** AWS KMS, Google Cloud KMS, Azure Key Vault or OCI Vault. The page names our login in that cloud: you let it encrypt and decrypt with your key, and can take that back at any time. **Then the Runtime stops:** ten minutes after your cloud says that
   we may not use the key any more, and one hour after it does not answer at all. Nothing is deleted, and it goes on when the key is back.
 
 **Renew** makes a new key for what is new. What is there already stays readable with the keys of before.

@@ -226,9 +226,9 @@ test('without buckets the export comes from the machine, to whoever has the addr
     await own.ok('POST', '/leave', { was: 1 })
     await own.run(one, '', own.env, async () => (await own.w.t.admin`select export_at from studio_hosted where id = ${one}`)[0].export_at !== null)
     await doorsKnow()
-    const { status, headers } = await own.call('GET', '/export')
-    expect(status).toBe(303)
-    const to = headers.get('location')!
+    const { status, body: { address } } = await own.call('GET', '/export')
+    expect(status).toBe(200)
+    const to = address
     const file = await own.front(to)!
     expect([file.status, await file.text(), file.headers.get('content-disposition')]).toEqual([200, `everything of ${one}`, 'attachment; filename="runtime-export.tar"'])
     const { pathname, searchParams, origin } = new URL(to)

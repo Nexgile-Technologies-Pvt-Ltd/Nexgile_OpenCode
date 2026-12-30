@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import {
-  STUDIO_HOSTED_LIMITS as L, STUDIO_HOSTED_PARTS, STUDIO_HOSTED_STEPS, STUDIO_RUNTIME_LIMITS, type StudioHosted, type StudioHostedKey, type StudioHostedKeys, type StudioHostedLook, type StudioHostedOrder, type StudioHostedSettings,
+  STUDIO_HOSTED_LIMITS as L, STUDIO_HOSTED_PARTS, STUDIO_HOSTED_STEPS, STUDIO_RUNTIME_LIMITS, type StudioHosted, type StudioHostedExport, type StudioHostedKey, type StudioHostedKeys, type StudioHostedLook, type StudioHostedOrder, type StudioHostedSettings,
   type StudioHostedSetSettings, type StudioHostedSignIn, type StudioHostedSize, type StudioHostedStep,
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../../audit/catalogue.ts'
@@ -93,7 +93,11 @@ export async function lookAtHosted(env: Pick<HostedServiceEnv, 'config' | 'studi
   for (const { code, name, most, goesOutFrom } of isOffered ? env.config.regions : []) regions.push({ code, name, isFull: (await countHosted(tx, code)) >= most, goesOutFrom: [...goesOutFrom] })
   return {
     hosted: row && (await hostedJson(env, tx, row)),
-    offer: { regions, keyProviders: [...(env.config.ownKeys?.providers ?? [])], ownDomains: env.config.certificates !== null },
+    offer: {
+      regions, ownDomains: env.config.certificates !== null,
+      // whoever cannot choose a key has no use for the names of our logins
+      keyProviders: (may.order ? (env.config.ownKeys?.providers ?? []) : []).map((provider) => ({ provider, login: env.config.ownKeys!.logins[provider]! })),
+    },
     may,
   }
 }
@@ -391,17 +395,18 @@ const made = async (tx: OrgTx): Promise<HostedRow> => {
 }
 
 /** Where the file is for the next minutes. */
-export async function exportAddress(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor): Promise<string> {
+export async function exportAddress(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor): Promise<StudioHostedExport> {
   const row = await made(tx)
   const reach = env.reach.get(row.region)
   if (!reach) throw none()
   const secrets = await open(env, tx, row)
   await record(env, tx, actor, 'studio.hosted.export_taken', row.id, { bytes: row.exportBytes! })
-  if (reach.buckets && secrets.bucket) return reach.buckets.address(row.id, exportKeyOf(row.exportId!), EXPORT_SECONDS, secrets.bucket)
+  const until = Math.floor(env.now() / 1000) + EXPORT_SECONDS
+  const at = (address: string): StudioHostedExport => ({ address, until: new Date(until * 1000).toISOString() })
+  if (reach.buckets && secrets.bucket) return at(reach.buckets.address(row.id, exportKeyOf(row.exportId!), EXPORT_SECONDS, secrets.bucket))
   // on this computer the file lies on the volume of the machine
   if (!row.machineId || !row.door) throw refuse('not_made', 'The machine with the export does not answer now.')
-  const until = Math.floor(env.now() / 1000) + EXPORT_SECONDS
-  return `${addressIn(reach.region, row.label)}${exportPathOf(row.exportId!)}?${new URLSearchParams({ until: String(until), proof: proofOf(await openDoorKey(env, tx, row.machineId, row.door), row.exportId!, until) })}`
+  return at(`${addressIn(reach.region, row.label)}${exportPathOf(row.exportId!)}?${new URLSearchParams({ until: String(until), proof: proofOf(await openDoorKey(env, tx, row.machineId, row.door), row.exportId!, until) })}`)
 }
 
 /** The keys that open what is encrypted in the export: connections and secrets that people wrote into the Runtime. */

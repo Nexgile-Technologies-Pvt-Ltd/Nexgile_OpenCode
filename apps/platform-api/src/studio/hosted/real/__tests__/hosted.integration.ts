@@ -77,9 +77,10 @@ test('ordered, made, used, taken along and ended, and the page says each of it',
   // the Runtime works no more, and only an Owner takes the file, from the bucket itself
   expect((await all.front(asked!.address)!).status).toBe(410)
   expect((await all.call('GET', '/export', undefined, admin)).status).toBe(403)
-  const file = await w.fetch(`http://localhost:8080/api/v1/orgs/${c.orgA.id}/studio/hosted/export`, { headers: { cookie: owner.cookie }, redirect: 'manual' })
-  expect(file.status).toBe(303)
-  expect(await (await fetch(file.headers.get('location')!)).text()).toBe(`everything of ${id}`)
+  const file = await all.call('GET', '/export')
+  expect(file).toMatchObject({ status: 200 })
+  expect(Date.parse(file.body.until)).toBeGreaterThan(w.clock.now)
+  expect(await (await fetch(file.body.address)).text()).toBe(`everything of ${id}`)
   const keys = await all.call('GET', '/export/keys')
   expect(keys.body.keys).toEqual(first!.encryptionKeys)
 
