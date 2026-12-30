@@ -1,10 +1,10 @@
 /** PAS-1: what is kept of a commit's words: a title that says something, tickets, a day that can be; never a person or a secret. */
 import { describe, expect, test } from 'bun:test'
 import { leftOutWithoutReading } from '../left-out.ts'
-import { daysOf, saysNothing, textOf } from '../sources.ts'
+import { daysOf, kept, People, saysNothing, textOf } from '../sources.ts'
 
 const of = (message: string, subjects: string[] = [], request: { title: string; body: string; people?: string[] } | null = null, people: string[] = []) =>
-  textOf({ message, subjects }, request && { people: [], ...request }, people)
+  textOf({ message, subjects }, request, request ? [...people, ...(request.people ?? [])] : people)
 
 describe('the title', () => {
   test('behind what each host writes', () => {
@@ -115,4 +115,15 @@ describe('what is not told without asking an agent', () => {
     // more files than could be counted
     expect(work('The whole shop', { fileCount: null, files: [] })).toBeNull()
   })
+})
+
+test('many names cost no more than few, and take the same words out', () => {
+  const names = ['Ada Lovelace', 'j.doe-x', 'Jean-Luc Picard', 'kim@example.test', '123+octo@users.example.test', 'Müller, Eva', 'O’Brien Sean', 'ghost']
+  const many = new People([...names, ...Array.from({ length: 5_000 }, (_, i) => `Person${i} Surname${i}`)])
+  const texts = ['Thanks Ada for the basket', 'As J.Doe-x said', 'Jean-Luc wants a list, and Picard too', 'ask kim or octo', 'Eva Müller, Eva', 'lovelace in lower case', 'by Surname42', 'O’Brien', 'a ghost in the shell', 'nobody here']
+  for (const text of texts) expect(kept(text, many)).toBe(kept(text, many.names))
+  expect(kept(texts[0]!, many)).toBe('Thanks [name] for the basket')
+  const from = performance.now()
+  for (let i = 0; i < 20_000; i++) kept(`Change number ${i} of the basket and its sum for the shop`, many)
+  expect(performance.now() - from).toBeLessThan(4_000)
 })

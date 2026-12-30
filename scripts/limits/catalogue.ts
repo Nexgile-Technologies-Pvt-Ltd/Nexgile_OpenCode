@@ -118,6 +118,7 @@ import {
   REHEARSAL_LIMITS,
   PROJECT_HOME_LIMITS,
   PAST_VERSION_LIMITS,
+  PAST_WORK_LIMITS,
   RELEASE_LIMITS,
   REPO_SYNC_LIMITS,
   DOCUMENT_FILE_LIMITS,
@@ -280,6 +281,7 @@ import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making
 import { PROMPT_DOCUMENTS_MAX } from '../../apps/platform-api/src/specs/agent-chat/prompt-documents.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.ts'
+import { JOBS_AT_ONCE as PAST_WORK_JOBS, TRIES as PAST_WORK_TRIES } from '../../apps/platform-api/src/specs/past-work/work.ts'
 import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
 import { BATCH_FILES, BATCH_RULES } from '../../apps/platform-api/src/specs/rule-verdicts/work.ts'
 import { AREA_TIMEOUT_MS, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
@@ -711,6 +713,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.rechecks.*', 'RUL-7'],
   ['specs.oldSpecs.*', 'RUL-9'],
   ['specs.codeSorts.*', 'OLD-2'],
+  ['specs.pastWork.*', 'PAS-1'],
   ['specs.oldSystem.*', 'OLD-1'],
   ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.ruleSamples.*', 'OLD-5'],
@@ -1415,6 +1418,13 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Jobs that sort code and fail one after another', key: 'sorting', limit: num(CODE_SORT_LIMITS.failuresInARow), window: '—', over: 'it pauses until somebody starts it again', owner: 'OLD-2' },
       { what: 'How often an agent is asked what a piece of code is', key: 'piece and agent', limit: num(CODE_SORT_LIMITS.tries), window: '—', over: 'the third agent decides, or a person', owner: 'OLD-2' },
       { what: 'Pieces of code that a person decides about at once', key: 'request', limit: num(CODE_SORT_LIMITS.decide), window: '—', over: '400 `validation_failed`', owner: 'OLD-2' },
+      { what: 'Repositories whose history is read together', key: 'project', limit: num(PAST_WORK_LIMITS.repositories), window: '—', over: 'the ones that were connected last are not read', owner: 'PAS-1' },
+      { what: 'Pieces of merged work and finished tickets that are read', key: 'project', limit: num(PAST_WORK_LIMITS.works), window: '—', over: 'the oldest ones after that are not read, and the answer says so (`truncated`)', owner: 'PAS-1' },
+      { what: 'Phases that the past of the code becomes', key: 'project', limit: num(PAST_WORK_LIMITS.phases), window: '—', over: 'what is newer goes to the last one', owner: 'PAS-1' },
+      { what: 'What reading the history may cost', key: 'project', limit: `the amount who starts it says, ${String(PAST_WORK_LIMITS.budgetMinUsd)} to ${num(PAST_WORK_LIMITS.budgetMaxUsd)} US dollars; without one ${num(PAST_WORK_LIMITS.budgetUsd)}`, window: '—', over: 'it pauses until somebody allows more', owner: 'PAS-1' },
+      { what: 'Jobs that read the history at the same time', key: 'project', limit: `the agent jobs an organisation may have at once but one, at most ${num(PAST_WORK_JOBS)}`, window: '—', over: 'the next one starts when one ends', owner: 'PAS-1' },
+      { what: 'Jobs that read the history and fail one after another', key: 'project', limit: num(PAST_WORK_LIMITS.failuresInARow), window: '—', over: 'the reading pauses until somebody starts it again', owner: 'PAS-1' },
+      { what: 'How often an agent is asked what a piece of work was', key: 'piece of work', limit: num(PAST_WORK_TRIES), window: '—', over: 'the item takes the words of the history as they are', owner: 'PAS-1' },
       { what: 'Old specs that are compared together', key: 'folder or source', limit: num(OLD_SPEC_LIMITS.files), window: '—', over: 'the ones after that, by name, are left out, and the page says how many', owner: 'RUL-9' },
       { what: 'Old specs that the agent compares in one run', key: 'run', limit: `${num(OLD_SPEC_LIMITS.filesPerRun)}; ${num(OLD_SPEC_LIMITS.charsPerRun)} characters`, window: '—', over: 'the others, and the rest of a long one, wait for the next run', owner: 'RUL-9' },
       { what: 'Folders and sources of old specs that are compared', key: 'project', limit: num(OLD_SPEC_LIMITS.plans), window: '—', over: '409 `conflict` (`details.reason`: `too_many_plans`)', owner: 'RUL-9' },

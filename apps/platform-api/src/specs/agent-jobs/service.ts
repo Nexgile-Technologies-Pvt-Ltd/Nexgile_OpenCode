@@ -184,6 +184,8 @@ export interface CreateAgentJobInput {
   oldSpecs?: { repository: { fullName: string; defaultBranch: string } | null }
   /** OLD-2's `sort_code`: which look at how many pieces of a sorting (never taken from a request body). */
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
+  /** PAS-1's `read_past_work`: a step of the reading of a project's history, about so many pieces of work, or items (never taken from a request body). */
+  pastWork?: { pastWorkId: string; step: 'read' | 'gather' | 'phases'; works: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
   /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */

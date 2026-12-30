@@ -2174,6 +2174,12 @@ The base tables:
   long recovery run may read Knowledge and copied tickets beside the code, `recovery_areas.words`: what the files of an area are about, and the kind `sources` of `recovery_jobs`. `recovery_reads` says which parts of
   which file and which ticket they were given, without a word of them, and `recovery_promises` what these promise and no code does. Both on the tenant
   convention with the limit of areas; a row of a file goes with the file. Expand only.
+- `0585_past_work.sql` (PAS-1, [the work that is already done](../specs/work-items.md#the-work-that-is-already-done)) adds six tables on the
+  tenant convention, with `area_limit`, for the history of a project's code as a proposal of phases and finished items. `past_work`: the reading, one of each
+  project, with its state, its budget and what it cost. `past_work_repositories`: how far each repository was read; the names in its commits are there
+  only while it is read. `past_work_sources`: each piece of merged work and each finished ticket, with the item that it is in or the reason why it is not told; its
+  texts as they were written are cleared when it is read. `past_work_items`, `past_work_phases`, and `past_work_jobs`: the agent jobs and what each cost.
+  Nobody who wrote or merged something is named. Expand only: six new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

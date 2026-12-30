@@ -678,6 +678,7 @@ describe('the registry', () => {
       'specs.oldSpecs.create': 'specs.old_specs',
       'specs.oldSpecs.start': 'specs.old_specs',
       'specs.oldSpecs.decide': 'specs.old_specs',
+      'specs.pastWork.start': 'specs.full_depth',
       'specs.codeSorts.create': 'specs.code_sorts',
       'specs.codeSorts.start': 'specs.code_sorts',
       'specs.codeSorts.decide': 'specs.code_sorts',

@@ -1275,6 +1275,28 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 - **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
   `packages/spec-model/src/__tests__/{old-specs,old-spec-kinds,old-spec-rules}.test.ts`.
 
+**The work that is already done (PAS-1, `src/specs/past-work/`, migration `0585_past_work.sql`).**
+What people read about it: [docs/specs/work-items.md](../../docs/specs/work-items.md#the-work-that-is-already-done). All paths are under
+`/spec-projects/:projectId/past-work`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.pastWork.get` | `specs.document.read` |
+| `GET …/items`, `…/items/:itemId`, `…/left-out` | `specs.pastWork.items`, `.item`, `.leftOut` | `specs.document.read` |
+| `POST …/start`, `/stop` | `specs.pastWork.start`, `.stop` | `specs.document.edit` |
+| `DELETE …` | `specs.pastWork.delete` | `specs.document.edit` |
+
+- **The repositories** (`collect.ts`, job `specs.past_work.collect`, one repository): `codeHistory:merged` of the project's agent machine, part
+  by part ([docs/cloud/code-history.md](../../docs/cloud/code-history.md#what-was-merged)), then the host's list of merged pull requests (`requests.ts`). Every part is
+  written with where the next one begins, so a try that breaks off loses one part. A host that may not list them costs the links to the pull requests and nothing else.
+- **One piece of work** (`joining.ts`, `join.ts`, `left-out.ts`): when every repository is read or failed, what belongs together is joined and what
+  is not told gets its reason, without an agent.
+- **The work** (`work.ts`, job `specs.past_work.work`): agent jobs `read_past_work` (`kind.ts`, prompts in `packages/spec-model/src/past-work.ts`): `read` says what
+  up to 120 pieces were, `gather` puts a long list together, `phases` names the times. It looks when a repository was read, when a job ended
+  (`past_work.job_finished`), and every 15 minutes while it waits for the day's limit. What no agent says anything about in three tries keeps its own title.
+- **Who sees what** (`reads.ts`): an item with a source in a repository that the person may not open is in no answer and in no number.
+- **Events** `specs.past_work.changed`: counts and codes. Switch `specs.full_depth`. Tests: `past-work/__tests__/`, `packages/spec-model/src/__tests__/past-work.test.ts`.
+
 **The code of an old system, sorted into business and technical (OLD-2, `src/specs/code-sorts/`, migration `0432_code_sorts.sql`).**
 What people read about it: [docs/specs/business-or-technical.md](../../docs/specs/business-or-technical.md). All paths are under
 `/spec-projects/:projectId/code-sorts`.

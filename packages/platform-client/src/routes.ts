@@ -60,6 +60,7 @@ import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
+import { SPECS_PAST_WORK_ROUTES } from './schemas/specs-past-work.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
 import { SPECS_PRODUCT_MERGE_ROUTES } from './schemas/specs-product-merges.ts'
@@ -258,6 +259,7 @@ export const ROUTES = {
   ...SPECS_RECHECK_ROUTES,
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,
+  ...SPECS_PAST_WORK_ROUTES,
   ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,

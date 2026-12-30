@@ -87,6 +87,7 @@ import type {
   SPECS_RECHECK_ROUTES,
   SPECS_OLD_SPECS_ROUTES,
   SPECS_CODE_SORTS_ROUTES,
+  SPECS_PAST_WORK_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
   SPECS_RULE_SAMPLE_ROUTES,
   SPECS_WORD_CHANGE_ROUTES,
@@ -196,6 +197,7 @@ import { transitionHandlers } from './parity/transition/routes.ts'
 import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
+import { pastWorkHandlers } from './past-work/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
 import { oldSystemFileHandlers } from './old-system-files/routes.ts'
 import { wordChangesHandlers } from './word-changes/routes.ts'
@@ -309,6 +311,7 @@ export function specsHandlers(
     typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_OLD_SPECS_ROUTES &
     typeof SPECS_CODE_SORTS_ROUTES &
+    typeof SPECS_PAST_WORK_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
     typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_WORD_CHANGE_ROUTES &
@@ -428,6 +431,7 @@ export function specsHandlers(
     ...recheckHandlers(deps),
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
+    ...pastWorkHandlers(deps),
     ...ruleVerdictsHandlers(deps),
     ...wordChangesHandlers(deps),
     ...oldSystemFileHandlers(deps),

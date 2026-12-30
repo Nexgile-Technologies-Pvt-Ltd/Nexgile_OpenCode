@@ -912,6 +912,10 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **A long recovery run** reads Knowledge and the copied tickets beside the code, each criterion says where it comes from, and what no code does stands under
   "Only on paper" ([../specs/recovery-runs.md](../specs/recovery-runs.md#what-a-run-reads)). Off, a run that began with it reads the code alone from its next
   answer on, and its page shows nothing of what it read.
+- **The work that is already done**: who edits the documents has the history of the code read into phases and finished items
+  ([../specs/work-items.md](../specs/work-items.md#the-work-that-is-already-done)). Off, nobody starts it (403 `feature_disabled`), a reading that
+  runs pauses before its next step (`agent_unavailable`), and what an agent at work answers then is not used; what was read can be read, stopped and
+  deleted.
 
 - **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
 - **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.

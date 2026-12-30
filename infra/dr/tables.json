@@ -771,6 +771,24 @@
   "parity_targets": {
     "optional": true
   },
+  "past_work": {
+    "optional": true
+  },
+  "past_work_items": {
+    "optional": true
+  },
+  "past_work_jobs": {
+    "optional": true
+  },
+  "past_work_phases": {
+    "optional": true
+  },
+  "past_work_repositories": {
+    "optional": true
+  },
+  "past_work_sources": {
+    "optional": true
+  },
   "person_deputies": {
     "optional": true
   },

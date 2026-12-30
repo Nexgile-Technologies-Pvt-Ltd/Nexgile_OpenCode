@@ -1074,6 +1074,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.pastVersions.read` (POST /api/v1/orgs/:orgId/documents/:documentId/past-versions/read) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | JSY-5 |
 | `specs.pastVersions.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/past-versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
 | `specs.pastVersions.table` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/past-versions/table) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
+| `specs.pastWork.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/past-work) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
+| `specs.pastWork.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/past-work) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
+| `specs.pastWork.item` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/items/:itemId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
+| `specs.pastWork.items` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
+| `specs.pastWork.leftOut` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/left-out) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
+| `specs.pastWork.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
+| `specs.pastWork.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
 | `specs.phases.approve` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/phases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.delete` (DELETE /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
@@ -2661,6 +2668,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Jobs that sort code and fail one after another | sorting | 3 | — | it pauses until somebody starts it again | OLD-2 |
 | How often an agent is asked what a piece of code is | piece and agent | 2 | — | the third agent decides, or a person | OLD-2 |
 | Pieces of code that a person decides about at once | request | 200 | — | 400 `validation_failed` | OLD-2 |
+| Repositories whose history is read together | project | 200 | — | the ones that were connected last are not read | PAS-1 |
+| Pieces of merged work and finished tickets that are read | project | 200,000 | — | the oldest ones after that are not read, and the answer says so (`truncated`) | PAS-1 |
+| Phases that the past of the code becomes | project | 10 | — | what is newer goes to the last one | PAS-1 |
+| What reading the history may cost | project | the amount who starts it says, 0.1 to 1,000 US dollars; without one 3 | — | it pauses until somebody allows more | PAS-1 |
+| Jobs that read the history at the same time | project | the agent jobs an organisation may have at once but one, at most 8 | — | the next one starts when one ends | PAS-1 |
+| Jobs that read the history and fail one after another | project | 3 | — | the reading pauses until somebody starts it again | PAS-1 |
+| How often an agent is asked what a piece of work was | piece of work | 3 | — | the item takes the words of the history as they are | PAS-1 |
 | Old specs that are compared together | folder or source | 1,000 | — | the ones after that, by name, are left out, and the page says how many | RUL-9 |
 | Old specs that the agent compares in one run | run | 10; 120,000 characters | — | the others, and the rest of a long one, wait for the next run | RUL-9 |
 | Folders and sources of old specs that are compared | project | 50 | — | 409 `conflict` (`details.reason`: `too_many_plans`) | RUL-9 |

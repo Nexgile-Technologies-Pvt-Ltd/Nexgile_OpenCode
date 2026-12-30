@@ -72,7 +72,7 @@ of who wrote them, only so that they can be taken out of what else is read. A re
 
 `codeHistory:merged` (`packages/protocol/src/merged-work.ts`, `merged.ts` of the service) tells platform-api what the default
 branch got, the newest first and at most 300 pieces of work in one answer: the work that is already done, from which Specs
-makes phases and finished items (PAS-1). A piece of work is a merge with the
+makes [phases and finished items](../specs/work-items.md#the-work-that-is-already-done) (PAS-1). A piece of work is a merge with the
 commits that it brought, a squashed pull request, or a commit right on the branch.
 
 - **Read from the clone.** The clone has every commit and folder, so an answer says which files a merge changed without asking

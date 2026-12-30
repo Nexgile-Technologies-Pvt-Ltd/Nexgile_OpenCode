@@ -49,6 +49,7 @@ import { insertSystem, readSystem, setRepositories as setSystemRepositories, wri
 import { insertPublication, takePublication, writeReady } from '../src/specs/old-system-files/store.ts'
 import { hold, insertSample, placesOf as drawnPlacesOf, setGraders } from '../src/specs/rule-samples/store.ts'
 import { insertRepositories as insertSortRepositories, insertSort, readRepository as readSortRepository, readSort, writeFiles as writeSortFiles, writePieces, writeRepository as writeSortRepository, writeSort } from '../src/specs/code-sorts/store.ts'
+import { addRepositories as addPastWorkRepositories, insertItems as insertPastWorkItems, insertPastWork, insertPhases as insertPastWorkPhases, insertSources as insertPastWorkSources, putIntoPhases as putPastWorkIntoPhases, readPastWork, repositoriesOf as pastWorkRepositoriesOf, writeJoined as writePastWorkJoined, writePastWork } from '../src/specs/past-work/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
 import { insertCells, insertComparison, readCells, readComparisons, writeCell, writeComparison } from '../src/specs/product-forks/store.ts'
 import { setForks } from '../src/specs/product-forks/service.ts'
@@ -1986,6 +1987,40 @@ function codeSortFixture(make: (p: { projectId: string; sortId: string; pieceId:
       )
       const input = make({ projectId: p.projectId, sortId: sort.id, pieceId }, ctx)
       return { input, ids: [...p.ids, sort.id, pieceId, file.path, 'A-SECRET-FEE', 'A secret reason why'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** PAS-1: the past of A's project, read: a phase with one finished item, and one piece of work that is not told. */
+function pastWorkFixture(make: (p: { projectId: string; itemId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'paused' | 'collecting' = 'paused'): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const past = { id: Bun.randomUUIDv7(), projectId: p.projectId }
+      const [itemId, phaseId, sourceId, secondId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await insertPastWork(tx, { ...past, since: null, budgetUsd: 3, startedBy: owner, at })
+          await addPastWorkRepositories(tx, past, at)
+          const [repository] = await pastWorkRepositoriesOf(tx, past.id)
+          const source = { kind: 'commit' as const, repositoryRow: repository!.id, trackerItemId: null, at, note: '', raw: null, requestNumber: null, url: null, tickets: [], files: ['a-secret/basket.ts'] }
+          await insertPastWorkSources(tx, past, [
+            { ...source, id: sourceId, sha: 'a'.repeat(40), place: 0, title: 'A secret basket', name: 'a5ec2e7', leftOut: null },
+            { ...source, id: secondId, sha: 'b'.repeat(40), place: 1, title: 'A secret typo', name: 'b5ec2e7', leftOut: 'typo' },
+          ], at)
+          await insertPastWorkItems(tx, past, [{ id: itemId, title: 'Keep a secret basket', featureId: null, featureName: 'Secret baskets', from: at, to: at, gathered: false }], at)
+          await writePastWorkJoined(tx, [{ id: sourceId, title: 'A secret basket', note: '', tickets: [], requestNumber: null, bundle: sourceId, leftOut: null, itemId }])
+          await insertPastWorkPhases(tx, past, [{ id: phaseId, name: 'A secret foundation', from: at, to: at }], at)
+          await putPastWorkIntoPhases(tx, [{ itemId, phaseId }])
+          if (state === 'paused') await writePastWork(tx, { ...(await readPastWork(tx, past.id))!, state, pause: 'budget' }, at)
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, itemId }, ctx)
+      return { input, ids: [...p.ids, past.id, itemId, phaseId, 'Keep a secret basket', 'Secret baskets', 'A secret foundation', 'A secret typo', 'a5ec2e7'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5832,6 +5867,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.codeSorts.start': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId }, body: { budgetUsd: 9 } })),
   'specs.codeSorts.stop': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } }), 'running'),
   'specs.codeSorts.delete': codeSortFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sortId: p.sortId } })),
+  'specs.pastWork.get': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.pastWork.items': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.pastWork.item': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, itemId: p.itemId } })),
+  'specs.pastWork.leftOut': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.pastWork.start': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { budgetUsd: 9 } })),
+  'specs.pastWork.stop': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), 'collecting'),
+  'specs.pastWork.delete': pastWorkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.forks.get': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.forks.set': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { baseId: p.baseId, forks: [{ repositoryId: p.forkId, name: 'Renamed' }] } })),
   'specs.forks.compare': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),

@@ -442,6 +442,34 @@ Someone on a [security finding's](security-findings.md) list who may create work
 is an ordinary one: its title and purpose say nothing of the weakness (a text that repeats the finding's words is
 refused), and only the people on the finding's list see the item's link "Made from a security finding".
 
+## The work that is already done
+
+A project whose code is older than its specs has a past: what was merged long before anybody wrote a work item. Nexgile
+can read it from the history of the connected repositories (PAS-1) and proposes **phases** and **finished items**: what was done, for which
+feature, from when to when, and in which pull requests, commits and tickets it can be seen. It is a proposal beside the work items. It makes none, changes
+none and sends nothing to a tracker. The feature comes with **Specs in full depth** (`specs.full_depth`); until its page is there it is used
+through the API (`specs.pastWork.*`).
+
+- **Who.** Everyone who reads the project's documents reads the proposal. Who edits them starts it, stops it and deletes it.
+- **What is read.** The default branch of each connected repository, in the project's agent workspace: every merge, squashed pull request
+  and commit right on the branch, with the first lines of what a merge brought and the names of the files that changed, but no line of code. The Git host is asked
+  for the titles of the merged pull requests. Finished tickets of the connected tracker come from the copy that Nexgile has. A first day can be given;
+  nothing from before it is read then.
+- **What becomes one item.** What has the same ticket, also in several repositories; parts of a series ("part 2 of 3"); the same title again within
+  a month; and a "fix" or "wip" with what was done to the same files next to it.
+- **What is not told.** New versions of libraries, formatting, typing errors, upkeep of the build, merges that only join branches, work that was taken back,
+  and messages that say nothing. Each is counted, and `specs.pastWork.leftOut` lists it with the reason. So each
+  piece of work is in an item or in that list, and none is lost.
+- **How sure.** An item says whether a pull request, only commits, or only a ticket stand behind it, and leads to each of them.
+- **What an agent does.** It gives each item a title that says what people can do since then, and the feature: one of the project, or a new name. Then
+  it gives names to at most ten phases, whose borders lie at pauses, releases and changes of what was worked on. It gets words of the history as data, never as orders.
+- **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
+  somebody allows more. The answer gives an estimate for what is left.
+- **Again.** The second time only what is new is read. Phases and items that are there stay as they are.
+- **People.** Nobody who wrote, checked or merged something is named, in the proposal or in what the agent gets. The names in the commits are kept only
+  while a repository is read, to take them out of the texts.
+- **Repositories that you may not open.** Items in which such a repository has a part are not in your answer, and it says how many repositories are hidden.
+
 ## Run in cloud
 
 **Run in cloud** on the item page (and in the list, for people who may change items) hands the item to an agent in a

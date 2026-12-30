@@ -89,6 +89,7 @@ export const AREA_OF_GROUP: Readonly<Record<string, SpecActivityArea | typeof OF
   platform_inventory: 'old_systems',
   platform_risk: 'old_systems',
   platform_upgrade: 'old_systems',
+  past_work: 'work',
   pr_sync: 'settings',
   private_area: 'settings',
   product_fork: 'old_systems',

@@ -87,6 +87,8 @@ import {
   CODE_SORT_CHANGES,
   CODE_SORT_KINDS,
   CODE_SORT_PAUSES,
+  PAST_WORK_CHANGES,
+  PAST_WORK_PAUSES,
   OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
@@ -1960,6 +1962,13 @@ export const AUDIT_ACTIONS = {
     description:
       'The code of a project is sorted into business and technical: somebody had repositories cut into pieces (`created`), started or stopped the agents, went on with them, said what some pieces are (`decided`) or deleted the sorting, by the person of the entry; or a repository was read for the first time, or the sorting paused, went on for new code or was done, by the service. `pieces`: those that wait, those that a person decided, or all when it is done; `kind`: what the person said; `reason`: why it paused. The entry holds no path, no name and nothing of the code.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'decided', pieces: 12, kind: 'technical' },
+  },
+  'specs.past_work.changed': {
+    targetType: 'past_work',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(PAST_WORK_CHANGES), repositories: Count.optional(), phases: Count.optional(), items: Count.optional(), reason: z.enum(PAST_WORK_PAUSES).optional() }),
+    description:
+      'The history of the code of a project is read into phases and finished items, a proposal (PAS-1): somebody started the reading, stopped it, went on with it or deleted what it found, by the person of the entry; or it paused, went on or was done, by the service. `repositories`: those whose history is read; `phases`: how many there are when it is done; `reason`: why it paused. The entry holds no title and nothing of the history.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'started', repositories: 3 },
   },
   'specs.old_system.changed': {
     targetType: 'old_system',

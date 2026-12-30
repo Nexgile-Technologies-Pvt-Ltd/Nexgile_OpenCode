@@ -86,7 +86,7 @@ export type PastWorkChange = (typeof PAST_WORK_CHANGES)[number]
 
 const Count = z.number().int().min(0)
 const Usd = z.number().min(0)
-const Day = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/)
+const Day = z.iso.date()
 const Person = z.strictObject({ id: Id, name: z.string().max(200).nullable() })
 const Url = z.string().max(8_000).nullable()
 

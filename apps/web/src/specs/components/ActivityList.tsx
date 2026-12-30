@@ -113,6 +113,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   // RUL-9: the old specs of a folder or a source are compared with the documents
   'specs.old_specs.changed': 'specs.project.activity.oldSpecsChanged',
   'specs.code_sort.changed': 'specs.project.activity.codeSortChanged',
+  // PAS-1: the history of the code is read into phases and finished items
+  'specs.past_work.changed': 'specs.project.activity.pastWorkChanged',
   'specs.old_system.changed': 'specs.project.activity.oldSystemChanged',
   'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   'specs.word_change.changed': 'specs.project.activity.wordChangeChanged',

@@ -134,6 +134,7 @@ export const UNNAMED: Readonly<Record<string, string>> = {
   measurement_import: 'an import of measurements has no name',
   word_change: 'a change of words in all texts has no name',
   code_sort: 'there is one at a time, and it has no name',
+  past_work: 'a project has one, and it has no name',
   recovery_run: 'there is one at a time, and it has no name',
   feature_recheck: 'there is one at a time, and it has no name',
   platform_upgrade: 'the line says what it is',

@@ -164,6 +164,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   // OLD-4: the agent looks for the rules of the code in the old specs
   find_rules_in_old_specs: 'specs.agent.panel.kindFindRulesInOldSpecs',
   sort_code: 'specs.agent.panel.kindSortCode',
+  // PAS-1: the agent says what the merged work of a project was
+  read_past_work: 'specs.agent.panel.kindReadPastWork',
   skill_try: 'specs.agent.panel.kindSkillTry',
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
   check_rules: 'specs.agent.panel.kindCheckRules',

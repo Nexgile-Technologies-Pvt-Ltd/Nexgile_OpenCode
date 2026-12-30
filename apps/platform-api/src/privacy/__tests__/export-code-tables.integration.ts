@@ -124,7 +124,8 @@ async function fill(at: Whose): Promise<void> {
       const key = keyOf.get(table)!
       const last = columnsOf.get(table)!.find((c) => c.name === key.at(-1))!
       // a second row, which differs from the first one in the last column of the key; what is below of a row that is there once has one
-      if (table === 'spec_impact_approvals') continue
+      // and a project's history is read once
+      if (table === 'spec_impact_approvals' || table === 'past_work') continue
       const again = last.type === 'uuid' ? id() : last.type === 'text' ? `${String(first[last.name])} 2` : 40
       const { id: _, ...above } = own[table] ?? {}
       const differs: Row = {}

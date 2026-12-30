@@ -91,6 +91,56 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // PAS-1: what the history of a project's code says was done
+  past_work: {
+    columns: [
+      'id', 'org_id', 'project_id', 'state', 'pause', 'error', 'since', 'round', 'budget_usd', 'spent_usd', 'truncated', 'started_by', 'started_at',
+      'ended_at', 'created_at', 'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_past_work')<Row>`
+        select t.id, t.org_id, t.project_id, t.state, t.pause, t.error, to_char(t.since, 'YYYY-MM-DD') as since, t.round,
+          t.budget_usd::float8 as budget_usd, t.spent_usd::float8 as spent_usd, t.truncated, t.started_by, t.started_at, t.ended_at, t.created_at,
+          t.updated_at
+        from past_work t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  past_work_phases: {
+    columns: [
+      'id', 'org_id', 'project_id', 'past_work_id', 'name', 'from_at', 'to_at', 'created_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_past_work_phases')<Row>`
+        select t.id, t.org_id, t.project_id, t.past_work_id, t.name, t.from_at, t.to_at, t.created_at
+        from past_work_phases t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  past_work_items: {
+    columns: [
+      'id', 'org_id', 'project_id', 'past_work_id', 'phase_id', 'title', 'feature_id', 'feature_name', 'from_at', 'to_at', 'created_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_past_work_items')<Row>`
+        select t.id, t.org_id, t.project_id, t.past_work_id, t.phase_id, t.title, t.feature_id, t.feature_name, t.from_at, t.to_at, t.created_at
+        from past_work_items t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  past_work_sources: {
+    columns: [
+      'id', 'org_id', 'project_id', 'past_work_id', 'past_work_repository_id', 'tracker_item_id', 'kind', 'sha', 'at', 'title', 'request_number',
+      'name', 'url', 'tickets', 'files', 'item_id', 'left_out', 'created_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_past_work_sources')<Row>`
+        select t.id, t.org_id, t.project_id, t.past_work_id, t.past_work_repository_id, t.tracker_item_id, t.kind, t.sha, t.at, t.title,
+          t.request_number, t.name, t.url, to_json(t.tickets) as tickets, to_json(t.files) as files, t.item_id, t.left_out, t.created_at
+        from past_work_sources t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   unused_code_kept: {
     columns: ['id', 'org_id', 'project_id', 'connection_id', 'file', 'container', 'name', 'kept_by', 'kept_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_unused_code_kept')<Row>`

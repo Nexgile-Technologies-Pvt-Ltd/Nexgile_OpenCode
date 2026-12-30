@@ -33,8 +33,34 @@ export const cut = (s: string, max: number): string => {
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('').trimEnd()}…`
 }
 
+const TOKENS = /[\p{L}\p{N}]+/gu
+/** Many names, of which a text is only compared with those that one of its words is a part of. */
+export class People {
+  private readonly byWord = new Map<string, Set<string>>()
+  constructor(readonly names: readonly string[]) {
+    for (const name of names) {
+      for (const part of name.split(/[\s,]+/)) {
+        // all of a part has to stand in the text, so its longest word is enough
+        const longest = (part.split('@')[0]!.toLowerCase().match(TOKENS) ?? []).reduce((a, b) => (b.length > a.length ? b : a), '')
+        if (longest === '') continue
+        const of = this.byWord.get(longest)
+        if (of) of.add(name)
+        else this.byWord.set(longest, new Set([name]))
+      }
+    }
+  }
+  in(text: string): string[] {
+    const found = new Set<string>()
+    for (const word of text.toLowerCase().match(TOKENS) ?? []) for (const name of this.byWord.get(word) ?? []) found.add(name)
+    return [...found]
+  }
+}
+
 /** A text of the code's history as it is kept: without people, contact data and secrets. */
-export const kept = (text: string, people: readonly string[]): string => withoutContactData(withoutNames(redactSecretsInText(text), people))
+export function kept(text: string, people: readonly string[] | People): string {
+  const clean = redactSecretsInText(text)
+  return withoutContactData(withoutNames(clean, people instanceof People ? people.in(clean) : people))
+}
 
 /** The first line of a commit that a host wrote, not a person: what was done stands in the lines after it. */
 const HOSTS_OWN = [
@@ -113,12 +139,11 @@ export function ticketsOf(title: string, branch: string, rest: string): string[]
 export const branchOf = (message: string): string => HOSTS_OWN.map((pattern) => pattern.exec(message.split('\n', 1)[0]!.trim())?.groups?.branch).find((b) => b !== undefined) ?? /^Merge in \S+ from (\S+) to \S+$/m.exec(message)?.[1] ?? ''
 
 /** What is kept of a piece of merged work's texts. */
-export function textOf(work: Pick<MergedWork, 'message' | 'subjects'>, request: Pick<HostMergedRequest, 'title' | 'body' | 'people'> | null, people: readonly string[]): WorkText {
-  const everybody = request ? [...people, ...request.people] : people
+export function textOf(work: Pick<MergedWork, 'message' | 'subjects'>, request: Pick<HostMergedRequest, 'title' | 'body'> | null, people: readonly string[] | People): WorkText {
   const { title, rest } = wordsOf(work.message, work.subjects, request)
   return {
-    title: cut(kept(cut(title, 2 * L.titleChars), everybody), L.titleChars),
-    note: cut(oneLine(kept(cut(rest.join('; '), 3 * L.noteChars), everybody)), L.noteChars),
+    title: cut(kept(cut(title, 2 * L.titleChars), people), L.titleChars),
+    note: cut(oneLine(kept(cut(rest.join('; '), 3 * L.noteChars), people)), L.noteChars),
     tickets: ticketsOf(title, branchOf(work.message), request ? `${work.message}\n${request.body}` : work.message),
   }
 }
