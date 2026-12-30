@@ -14,9 +14,9 @@ export function topicsFor(question: string, knows: KnowsTopics, sure = 95): stri
   const said = dataIn(question, 'the new message')
   const all = said.startsWith('[The person has sent this without a word.') ? question.slice(question.indexOf('which came with the new message')) : said
   const has = (text: string, name: string) => (knows[name] ?? []).some((word) => text.toLowerCase().includes(word.toLowerCase()))
-  if (has(all, 'talk')) return JSON.stringify({ talk: true, parts: [] })
-  const parts = (all.match(/[^.?!]+[.?!]*/gu) ?? [all]).filter((one) => /\p{L}/u.test(one)).map((one) => ({ topics: topics.filter(({ name }) => has(one, name)).map(({ number }) => number), sure, called: one.trim().split(/\s+/u).slice(0, 3).join(' ') }))
+  if (has(all, 'talk')) return JSON.stringify({ parts: [{ wants: '', about: 'talk', topics: [], sure }] })
+  const parts = (all.match(/[^.?!]+[.?!]*/gu) ?? [all]).filter((one) => /\p{L}/u.test(one)).map((one) => ({ topics: topics.filter(({ name }) => has(one, name)).map(({ number }) => number), sure, wants: one.trim().split(/\s+/u).slice(0, 3).join(' ') }))
   // "And for Austria?" is about what was said last
   if (parts.length === 1 && parts[0]!.topics.length === 0 && /^(?:and|und)\b/iu.test(all)) parts[0]!.topics = topics.filter(({ name }) => has(dataIn(question, 'what was said before'), name)).map(({ number }) => number)
-  return JSON.stringify({ talk: false, parts: parts.slice(0, 8) })
+  return JSON.stringify({ parts: parts.slice(0, 8).map(({ topics: of, wants }) => ({ wants, about: of.length > 0 ? 'topic' : 'other', topics: of, sure })) })
 }

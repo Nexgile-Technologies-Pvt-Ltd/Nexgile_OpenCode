@@ -70,18 +70,28 @@ describe('the question to the model', () => {
   })
 
   test('an answer is read, rounded down, and what cannot be is said', () => {
-    expect(readJudged('{"talk": false, "parts": [{"topics": [2, 2], "sure": 79.9, "called": "slow\\n VPN"}]}', 3)).toEqual({ isTalk: false, parts: [{ topics: [1], sure: 0.79, called: 'slow VPN' }] })
-    expect(readJudged('```json\n{"talk": true, "parts": []}\n```', 3)).toEqual({ isTalk: true, parts: [] })
-    // what wants something is not only talk
-    expect(readJudged('{"talk": true, "parts": [{"topics": [], "sure": 90, "called": "a poem"}]}', 3)).toMatchObject({ isTalk: false })
-    expect(readJudged('{"talk": false, "parts": [{"topics": [4], "sure": 90, "called": ""}]}', 3)).toBe('There are only the topics 1 to 3.')
-    expect(readJudged('{"talk": false, "parts": []}', 3)).toContain('at least one part')
-    for (const text of ['It is about the network.', '{"talk": false}', '{"talk": false, "parts": [{"topics": [1], "sure": 200}]}', '{"talk": false, "parts": [{"topics": ["Network"], "sure": 90}]}']) expect(typeof readJudged(text, 3)).toBe('string')
+    const says = (...parts: unknown[]) => JSON.stringify({ parts })
+    const [vpn, poem, thanks] = [{ wants: 'slow\n VPN', about: 'topic', topics: [2, 2], sure: 79.9 }, { wants: 'a poem', about: 'other', topics: [], sure: 90 }, { wants: 'thanks', about: 'talk', topics: [], sure: 100 }]
+    expect(readJudged(says(vpn), 3)).toEqual({ isTalk: false, parts: [{ topics: [1], sure: 0.79, called: 'slow VPN' }] })
+    expect(readJudged(`\`\`\`json\n${says(thanks)}\n\`\`\``, 3)).toEqual({ isTalk: true, parts: [] })
+    // thanks beside a wish are no part, and "topics" can be left out where there are none
+    expect(readJudged(says(thanks, { about: 'other', sure: 90 }), 3)).toEqual({ isTalk: false, parts: [{ topics: [], sure: 0.9, called: '' }] })
+    expect(readJudged(says({ ...vpn, topics: [4] }), 3)).toBe('There are only the topics 1 to 3.')
+    // two words that do not go together are not a yes
+    for (const one of [{ ...vpn, about: 'talk' }, { ...vpn, about: 'other' }, { ...poem, about: 'topic' }]) expect(readJudged(says(one), 3)).toContain('names its numbers in "topics"')
+    for (const text of ['It is about the network.', '{}', says(), says({ ...vpn, sure: 200 }), says({ ...vpn, topics: ['Network'] }), says({ ...poem, about: 'poems' }), says({ topics: [1], sure: 90 })]) expect(typeof readJudged(text, 3)).toBe('string')
+  })
+
+  test('that only a file says it is taken for true when there is one that nobody could read, and when nothing else is wanted', () => {
+    const file = { wants: 'what it means', about: 'file', topics: [], sure: 90 }
+    expect(readJudged(JSON.stringify({ parts: [file] }), 3, true)).toEqual({ isTalk: false, parts: [], onlyInFile: true })
+    expect(readJudged(JSON.stringify({ parts: [file, { wants: 'a poem', about: 'other', topics: [], sure: 90 }] }), 3, true)).toMatchObject({ isTalk: false, parts: [{ topics: [], called: 'a poem' }] })
+    expect(readJudged(JSON.stringify({ parts: [file] }), 3)).toContain('Every file could be read')
   })
 
   test('is asked once more after an answer in another shape, and then nobody has said it', async () => {
     const said: unknown[] = []
-    const answers = ['Network', '{"talk": false, "parts": [{"topics": [2], "sure": 90, "called": "VPN"}]}']
+    const answers = ['Network', '{"parts": [{"wants": "VPN", "about": "topic", "topics": [2], "sure": 90}]}']
     expect(await judgeByModel(async (nth, { before }) => (said.push([nth, before?.answer]), { text: answers[nth - 1]! }), topics, [], 'VPN')).toMatchObject({ parts: [{ topics: [1], sure: 0.9 }] })
     expect(said).toEqual([[1, undefined], [2, 'Network']])
     expect(await judgeByModel(async () => ({ text: 'Network' }), topics, [], 'VPN')).toEqual({ problem: 'answer_invalid' })
