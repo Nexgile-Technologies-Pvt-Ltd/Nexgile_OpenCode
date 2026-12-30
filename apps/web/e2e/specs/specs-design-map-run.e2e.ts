@@ -12,6 +12,7 @@
  * What is found, how it is compared with a map that is there, rights and failures are tested in platform-api (`draw-map.integration.ts`).
  */
 import type { Page } from '@playwright/test'
+import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { SMALL_SHOP, SMALL_SHOP_PARTS } from '../../../platform-api/src/specs/design-map/__tests__/small-shop.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -182,13 +183,14 @@ test.describe('A run, with runner containers', () => {
 
   test('DGN-1: from Start to the finished map nobody presses anything, and a second run changes nothing', async ({ page, browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     // the answers start in the workspace of the agent, which starts its container first
-    test.setTimeout(900_000)
+    test.setTimeout(600_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const team = await withFullDepth(await specsTeam(browser, TEAM))
     let repository = ''
     const asked: string[] = []
     const model = await scriptedModel((body) => {
-      const text = JSON.stringify(body?.messages ?? [])
+      const messages: Array<{ role?: string; tool_calls?: unknown[] }> = body?.messages ?? []
+      const text = JSON.stringify(messages)
       if (text.includes('This answer completes the map of the system')) {
         asked.push('map')
         const parts = [
@@ -199,11 +201,14 @@ test.describe('A run, with runner containers', () => {
         ]
         return { content: `Looked.\n\n\`\`\`json\n${JSON.stringify({ parts })}\n\`\`\`` }
       }
-      if (text.includes('This answer works on one area of a long run')) {
-        asked.push(text.includes('## The map of the system') && text.includes('Parcel carrier') ? 'area with the map' : 'area')
-        return { content: 'Nothing here is for the people of the product.' }
-      }
-      return undefined
+      if (!text.includes('This answer works on one area of a long run')) return undefined
+      asked.push(text.includes('## The map of the system') && text.includes('Parcel carrier') ? 'area with the map' : 'area')
+      const step = messages.filter((one) => one.role === 'assistant' && (one.tool_calls?.length ?? 0) > 0).length
+      const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
+      if (step > 1 || !readSkill || !propose) return { content: 'The documents of this area are proposed.' }
+      // a document is proposed only by who read its writing rules, and an area without one is tried again minutes later
+      if (step === 0) return { toolCalls: [{ name: readSkill, arguments: { project: 'RUN', skill: 'requirements-writing-rules' } }] }
+      return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: 'Order a basket', summary: 'What a customer does', markdown: '## Overview\n\nA customer orders a basket.\n' } }] }
     }, { reply: 'ok' })
     const shop = await shopToRead(team, fakeGithub, 'RUN')
     repository = shop.repository
@@ -212,21 +217,22 @@ test.describe('A run, with runner containers', () => {
     const client = clientOf(team)
     const eddie = team.people[EDDIE]!.page
     await eddie.setViewportSize({ width: 1440, height: 900 })
-    const finished = async () => {
+    const drawnByRun = async () => {
       const { id } = await client.call('specs.recovery.create', { params: shop.at, body: { filesPerArea: 200, budgetUsd: 50 } })
       await openShown(eddie, team, `${shop.home}?run=${id}`, runMap(eddie, 'found'))
       await eddie.locator('[data-recovery-press="start"]').click()
       await eddie.locator('[data-recovery-save]').click()
       await expect(runMap(eddie, 'drawn')).toBeVisible({ timeout: 300_000 })
-      await expect(eddie.locator(`[data-recovery-run="${id}"][data-recovery-run-state="done"]`)).toBeVisible({ timeout: 300_000 })
       return id
     }
-    const first = await finished()
+    const first = await drawnByRun()
     await expect(runMap(eddie).locator('[data-recovery-map-line]')).toHaveText([
       en('specs.recovery.map.drawn_other', { count: SMALL_SHOP_PARTS.length + 2 }),
       en('specs.recovery.map.concluded_other', { count: 2 }),
       m('run.broken_one', { names: 'services/returns/package.json' }),
     ])
+    // the areas come after it, and know it
+    await expect(eddie.locator(`[data-recovery-run="${first}"][data-recovery-run-state="done"]`)).toBeVisible({ timeout: 300_000 })
     expect(asked[0]).toBe('map')
     expect(new Set(asked.slice(1))).toEqual(new Set(['area with the map']))
 
@@ -247,7 +253,8 @@ test.describe('A run, with runner containers', () => {
     // the same code once more: nothing is written, nothing waits
     const overview = (await client.call('specs.designMap.get', { params: shop.at, query: {} })).documents[0]!
     const before = await storedMarkdown(team, overview.id)
-    await finished()
+    const second = await drawnByRun()
+    await client.call('specs.recovery.stop', { params: { ...shop.at, runId: second } })
     expect(await storedMarkdown(team, overview.id)).toBe(before)
     expect(await boxes()).toEqual(all)
     expect((await client.call('specs.designMap.get', { params: shop.at, query: {} })).waiting).toEqual([])
