@@ -19,7 +19,7 @@ import { VoiceBox } from './ui/Voice.tsx'
 type Me = Answer<'me.get'>
 
 /** The page behind the link in an email to somebody outside. */
-const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.problem', 'inbox.question', 'runs.head')).AnswerPage }
+const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.done', 'inbox.problem', 'inbox.question', 'runs.head')).AnswerPage }
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }

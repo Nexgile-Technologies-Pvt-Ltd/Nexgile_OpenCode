@@ -31,7 +31,7 @@ const MADE = { path: 'files/made', load: async () => (await withLateTexts(import
 /** Loaded with the first chart, table or document that stands beside a conversation. */
 const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateTexts(import('./SheetCards.tsx'), 'figures', 'sheet')).SheetCards }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.data', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'runs.content')).AskedCard }
+const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'runs.content')).AskedCard }
 
 export interface TalkEntryProps {
   entry: Entry
