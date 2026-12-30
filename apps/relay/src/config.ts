@@ -11,6 +11,7 @@
  *   something. Its address is told, because the tickets are opened with it.
  * - One of **`publish`** is a space of a Confluence that approved specs are published to. Its address and its key are told, because the
  *   pages are opened with them.
+ * - One of **`systems`** (MCH-12) is what programs in a workspace may reach: a package server, an API or a database (systems/config.ts).
  * - **`hosts`** is checked before every connection to a system in the network, redirects included. It is a list of its own beside
  *   the addresses, so that a change of one line does not lead the relay to another system.
  * - A **secret** is `{ "env": "NAME" }`, `{ "file": "/path" }`, or the text itself. It is read when it is needed, so a new
@@ -24,6 +25,7 @@ import { RELAY_GIT_KINDS, RELAY_LIMITS, RelaySourceRef } from '@nexgile/platform
 import { z } from 'zod'
 import { SPACE_KEY } from '../../platform-api/src/relay/confluence-requests.ts'
 import { hostEntryOf, type HostEntry } from './hosts.ts'
+import { SystemConfig, systemOf, type System } from './systems/config.ts'
 
 const Secret = z.union([z.string().min(1).max(10_000), z.strictObject({ env: z.string().min(1).max(200) }), z.strictObject({ file: z.string().min(1).max(1000) })])
 export type Secret = z.infer<typeof Secret>
@@ -158,6 +160,8 @@ const ConfigFile = z
     publish: z.array(PublishConfig).max(RELAY_LIMITS.trackers).default([]),
     /** RPO-9: where the webhooks of these servers are taken. Without it the relay opens no port. */
     webhooks: WebhooksConfig.optional(),
+    /** MCH-12: what the commands of a workspace reach through this relay, once an Owner or Admin opened it in Nexgile. */
+    systems: z.array(SystemConfig).max(RELAY_LIMITS.systems).default([]),
     directories: z.record(z.string(), DirectoryConfig).default({}),
     /** Whether Nexgile gets the addresses of pages, so that people can open the original from there. They hold the names of your servers. */
     links: z.boolean().default(false),
@@ -212,6 +216,18 @@ const ConfigFile = z
       seen.add(ref)
     })
     if (file.jira.length + file.publish.length > RELAY_LIMITS.trackers) ctx.addIssue({ code: 'custom', path: ['publish'], message: `has too many: "jira" and "publish" have at most ${RELAY_LIMITS.trackers} together` })
+    const reached = new Map<string, string>()
+    file.systems.forEach((one, i) => {
+      const say = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: ['systems', i, path], message })
+      if (seen.has(one.ref)) say('ref', 'is the ref of another part of the file')
+      seen.add(one.ref)
+      const { hosts, port } = systemOf(one)
+      for (const host of hosts) {
+        const other = reached.get(`${host} ${port}`)
+        if (other !== undefined && other !== one.ref) say('address', `is reached by a name and port that "${other}" has already`)
+        reached.set(`${host} ${port}`, one.ref)
+      }
+    })
     if (file.webhooks) {
       const { listen, certificate, key } = file.webhooks
       const say = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: ['webhooks', path], message })
@@ -223,8 +239,9 @@ const ConfigFile = z
     })
   })
 
-export interface RelayConfig extends Omit<z.infer<typeof ConfigFile>, 'hosts' | 'state' | 'certificates' | 'webhooks'> {
+export interface RelayConfig extends Omit<z.infer<typeof ConfigFile>, 'hosts' | 'state' | 'certificates' | 'webhooks' | 'systems'> {
   hosts: HostEntry[]
+  systems: System[]
   webhooks: WebhooksConfig | null
   state: string
   certificates?: string
@@ -247,10 +264,10 @@ export function parseConfig(text: string, folder: string): RelayConfig {
   const read = ConfigFile.safeParse(value)
   if (!read.success) throw new ConfigProblem(read.error.issues.slice(0, 20).map((i) => `${i.path.map(String).join('.') || 'the file'}: ${i.message}`).join('\n'))
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
-  const { hosts, state, certificates, webhooks, ...rest } = read.data
+  const { hosts, state, certificates, webhooks, systems, ...rest } = read.data
   const [, host, port] = LISTEN.exec(webhooks?.listen ?? '') ?? []
   const tls = webhooks?.certificate && webhooks.key ? { certificate: at(webhooks.certificate), key: at(webhooks.key) } : null
-  return { ...rest, webhooks: webhooks ? { host: host?.replace(/^\[|\]$/g, '') ?? null, port: Number(port), tls } : null, hosts: hosts.map((h) => hostEntryOf(h)!), state: at(state ?? (process.env.NEXGILE_RELAY_STATE || 'state')), ...(certificates ? { certificates: at(certificates) } : {}) }
+  return { ...rest, systems: systems.map(systemOf), webhooks: webhooks ? { host: host?.replace(/^\[|\]$/g, '') ?? null, port: Number(port), tls } : null, hosts: hosts.map((h) => hostEntryOf(h)!), state: at(state ?? (process.env.NEXGILE_RELAY_STATE || 'state')), ...(certificates ? { certificates: at(certificates) } : {}) }
 }
 
 export function readConfig(path: string): RelayConfig {

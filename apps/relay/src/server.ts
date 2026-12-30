@@ -7,7 +7,7 @@
  * the answer says what time it is, and the request is signed again with that.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { RELAY_HEADERS, RelayOrder, RelayPartResult, relaySignedText, type RelayAnswerBody, type RelayEndBody, type RelayEventBody, type RelayPairBody, type RelayPairResult, type RelayWorkBody } from '@nexgile/platform-client/schemas/relay'
+import { RELAY_HEADERS, RELAY_LIMITS, RelayOrder, RelayPartResult, relaySignedText, type RelayAnswerBody, type RelayEndBody, type RelayEventBody, type RelayPairBody, type RelayPairResult, type RelaySystemsBody, type RelayWorkBody } from '@nexgile/platform-client/schemas/relay'
 import { z } from 'zod'
 import { signedWith, type Identity } from './identity.ts'
 
@@ -25,7 +25,7 @@ const EVENT_MS = 30_000
  * understood is told apart: it is not done in part, and the others are done.
  */
 const Paired = z.object({ relayId: z.uuid(), name: z.string() })
-const Work = z.object({ orders: z.array(z.unknown()).max(100), endsAt: z.string().nullable() })
+const Work = z.object({ orders: z.array(z.unknown()).max(RELAY_LIMITS.tunnelsAtOnce + 100), endsAt: z.string().nullable() })
 const Named = z.object({ id: z.uuid() })
 const Part = z.object({ state: RelayPartResult.shape.state })
 
@@ -133,14 +133,28 @@ export class Server {
     await this.signed(me, 'POST', '/api/v1/relay/events', 'application/json', text, digestOf(text), AbortSignal.timeout(EVENT_MS))
   }
 
+  /** MCH-12: what programs in a workspace may reach through this relay. */
+  async systems(me: Identity, body: RelaySystemsBody): Promise<void> {
+    const text = JSON.stringify(body)
+    await this.signed(me, 'PUT', '/api/v1/relay/systems', 'application/json', text, digestOf(text), AbortSignal.timeout(EVENT_MS))
+  }
+
+  /** MCH-12: the line of a program's connection to a system. Its way out is that of every request. */
+  tunnel(me: Identity, orderId: string): WebSocket {
+    const path = `/api/v1/relay/tunnels/${orderId}`
+    const { proxy, ca } = this.opts
+    return new WebSocket(`${this.origin.replace(/^http/, 'ws')}${path}`, { headers: this.signatureOf(me, 'GET', path, digestOf('')), ...(proxy ? { proxy } : {}), ...(ca ? { tls: { ca } } : {}) } as never)
+  }
+
+  private signatureOf(me: Identity, method: string, path: string, digest: string): Record<string, string> {
+    const time = String((this.opts.now ?? Date.now)() + this.behindMs)
+    const nonce = randomBytes(18).toString('base64url')
+    const signature = signedWith(me.key, relaySignedText({ method, path, time, nonce, digest }))
+    return { [RELAY_HEADERS.relay]: me.relayId, [RELAY_HEADERS.time]: time, [RELAY_HEADERS.nonce]: nonce, [RELAY_HEADERS.digest]: digest, [RELAY_HEADERS.signature]: signature }
+  }
+
   private async signed(me: Identity, method: string, path: string, contentType: string, body: string | Blob | Uint8Array | null, digest: string, signal: AbortSignal): Promise<Response> {
-    const once = () => {
-      const time = String((this.opts.now ?? Date.now)() + this.behindMs)
-      const nonce = randomBytes(18).toString('base64url')
-      const signature = signedWith(me.key, relaySignedText({ method, path, time, nonce, digest }))
-      const headers = { 'content-type': contentType, [RELAY_HEADERS.relay]: me.relayId, [RELAY_HEADERS.time]: time, [RELAY_HEADERS.nonce]: nonce, [RELAY_HEADERS.digest]: digest, [RELAY_HEADERS.signature]: signature }
-      return this.send(method, path, headers, body, signal)
-    }
+    const once = () => this.send(method, path, { 'content-type': contentType, ...this.signatureOf(me, method, path, digest) }, body, signal)
     try {
       return await once()
     } catch (err) {

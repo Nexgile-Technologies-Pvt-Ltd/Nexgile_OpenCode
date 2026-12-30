@@ -27,6 +27,7 @@ test('of platform-api only the kinds of connection, requests to a Git server and
     'modules/git/bitbucket/names.ts',
     'modules/git/ref-updates.ts',
     'modules/git/url-normalise.ts',
+    'modules/runners/providers/der.ts',
     'relay/confluence-requests.ts',
     'relay/git-events.ts',
     'relay/git-requests.ts',

@@ -1,6 +1,6 @@
 {
   "name": "@nexgile/relay",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "The relay that a customer runs inside their network: it reads Confluence, SharePoint Server and file shares there, passes requests to Git servers, and only calls out.",
   "license": "Apache-2.0",
