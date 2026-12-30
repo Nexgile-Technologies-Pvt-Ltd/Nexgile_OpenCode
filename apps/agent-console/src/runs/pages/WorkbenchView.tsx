@@ -6,7 +6,9 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { type Answer, ApiError } from '../../api/client.ts'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
 import type { TextKey } from '../../i18n/index.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import type { InboxPlace } from '../../inbox/pages/parts.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
@@ -23,14 +25,16 @@ import { useHeard } from '../../ui/Voice.tsx'
 import { amountIn, clockOf, lengthIn } from '../lengths.ts'
 import type { Times } from '../times.ts'
 import { type Acts, memoryWords, packagesWords, withNewest, type Workbench } from '../workbench.ts'
+import type { AsksOnBenchProps } from './AsksOnBench.tsx'
 import { DoneOnIt } from './DoneOnIt.tsx'
+import { Repositories } from './Repositories.tsx'
 import { Shell } from './Shell.tsx'
 import { WorkFolder } from './WorkFolder.tsx'
 
 export interface WorkbenchViewProps {
-  area: Pick<AreaOfMe, 'id'>
-  /** The id of the person who reads the page. */
-  me: string
+  area: InboxPlace['area']
+  /** Whoever reads the page. */
+  me: InboxPlace['me']
   run: string
   /** Shown on the page of this approval, which needs no way to itself. */
   question?: string
@@ -44,6 +48,9 @@ export interface WorkbenchViewProps {
   /** Asks for the new events of the run at once. */
   ask(): Promise<void>
 }
+
+/** Only when its agent waits for a person, and that person can say yes or no right here. */
+const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'inbox.change', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'runs.content', 'workbenches')).AsksOnBench }
 
 /** As often as it does something, about once a second. */
 const WATCHED_MS = 1000
@@ -88,7 +95,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
   const { step, title, image, takenBy, running, approval, mayTake } = workbench
   const state = isHeld && workbench.state !== 'over' ? 'held' : workbench.state
   const done = useActs(area.id, run, workbench, at)
-  const isMine = state === 'taken' && takenBy?.id === me
+  const isMine = state === 'taken' && takenBy?.id === me.id
   // the clock goes on between two answers
   const clock = clockOf(workbench.activeMs + (state === 'works' && at !== null ? Math.max(0, now - at) : 0))
   const [says, tone] = STATES[state]
@@ -113,7 +120,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
         <Pill tone={tone}>{stands}</Pill>
         {isGoing && state !== 'over' && <Ways workbench={workbench} area={area.id} run={run} isMine={isMine} isHeld={isHeld} stop={stop} at={at} refresh={again} />}
       </div>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 rounded-xl border bg-paper p-4">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h3 className="mr-auto text-label-lg font-semibold">{t('workbenches.title')}</h3>
@@ -121,7 +128,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
             <Pill>{t(`workbenches.image.${image}`)}</Pill>
           </div>
           <Shell title={title} acts={done.known?.acts ?? []} running={running} isOpen={state === 'works' || isMine} />
-          {isMine && <OwnCommand step={step} area={area.id} run={run} isBusy={running.some(({ by }) => by?.id === me)} at={at} refresh={again} />}
+          {isMine && <OwnCommand step={step} area={area.id} run={run} isBusy={running.some(({ by }) => by?.id === me.id)} at={at} refresh={again} />}
           <ul aria-label={t('workbenches.limits')} className="mt-3 flex flex-wrap gap-2 text-label tabular-nums">
             {[
               t('workbenches.limit.commands', { count: workbench.commands, most: workbench.mostCommands }), t('workbenches.limit.time', { clock, most: lengthIn(language, workbench.mostMs) }),
@@ -133,7 +140,9 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
           {state === 'waits' && isGoing && <p className="mt-3 text-label text-secondary">{t('workbenches.waits.more')}</p>}
         </div>
         <div className="min-w-0 space-y-4">
-          {approval !== null && approval !== question && state === 'asks' && (
+          {workbench.repositories.length > 0 && <Repositories repositories={workbench.repositories} isGoing={isGoing && state !== 'over'} />}
+          {approval !== null && approval !== question && state === 'asks' && workbench.asksFor === 'action' && <OpenPage<AsksOnBenchProps> page={ASKS} area={area} me={me} approval={approval} times={times} refresh={again} />}
+          {approval !== null && approval !== question && state === 'asks' && workbench.asksFor !== 'action' && (
             <Notice title={t('workbenches.asks')}>
               <p>{t('workbenches.asks.more')}</p>
               <p className="mt-2"><Link to={areaPath(area.id, 'inbox', approval)} className="font-medium underline underline-offset-2">{t(workbench.mayDecide ? 'workbenches.asks.decide' : 'workbenches.asks.look')}</Link></p>
@@ -148,15 +157,17 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
 }
 
 /** What its commands get to outside, in one paragraph. */
-function Reaches({ workbench: { sites, packages, allowed, refused } }: { workbench: Workbench }) {
+function Reaches({ workbench: { sites, packages, allowed, refused, repositories } }: { workbench: Workbench }) {
   const texts = useTexts()
   const { t } = texts
+  const hasGit = repositories.length > 0
   return (
     <p className="mt-3 flex gap-2 text-label">
       <Icon name="globe" className="mt-0.5" />
       <span className="min-w-0 break-words" data-reaches>
-        {sites.length === 0 ? t('workbenches.reaches.nothing') : <>{t('workbenches.reaches')} <strong className="font-semibold">{sites.map(visible).join(', ')}</strong>.</>}
-        {packages.length > 0 && ` ${t('workbenches.packages', { packages: packagesWords(texts, packages) })}`}
+        {sites.length === 0 ? t(hasGit ? 'workbenches.reaches.onlyGit' : 'workbenches.reaches.nothing') : <>{t('workbenches.reaches')} <strong className="font-semibold">{sites.map(visible).join(', ')}</strong>{hasGit && ` ${t('workbenches.reaches.andGit')}`}.</>}
+        {hasGit && ` ${t('workbenches.reaches.writes')}`}
+        {packages.length > 0 && ` ${t(packages.some(({ names }) => names.includes('*')) ? 'workbenches.packages.may' : 'workbenches.packages', { packages: packagesWords(texts, packages) })}`}
         {allowed.length > 0 && ` ${t('workbenches.allowed', { packages: allowed.map(({ name, from }) => `${visible(name)} (${from})`).join(', ') })}`}
         {refused > 0 && ` ${t('workbenches.refused.count', { count: refused })}`}
       </span>

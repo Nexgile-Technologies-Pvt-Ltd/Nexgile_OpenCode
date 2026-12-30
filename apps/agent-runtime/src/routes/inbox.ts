@@ -16,6 +16,7 @@ import { Cursor, Id, RoleName, RunNames, runNames, Search, Time } from '../http/
 import { route, type RouteContext } from '../http/routes.ts'
 import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
+import { changePicture, ChangeView, changeView } from '../inbox/change-view.ts'
 import { Now, whatIsNow } from '../inbox/look-again.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
@@ -194,6 +195,41 @@ export const inboxRoutes = [
       const now = await whatIsNow(runtime, area, { id: params.approval, runId: run.id }, await personHere(ctx))
       if (now === null) throw nothing()
       return now
+    },
+  }),
+  route({
+    id: 'approvals.change',
+    method: 'GET',
+    path: `${AREA}/approvals/:approval/change`,
+    who: PEOPLE,
+    summary: 'What the commits of an approval with `push` change, line by line, as they were when the question was made: exactly they go out with a yes. For whoever sees the values of the approval, until the folder of the workbench is deleted.',
+    params: ApprovalPath,
+    answer: ChangeView,
+    async handle(ctx) {
+      const { runtime, area, params, request } = ctx
+      const view = await approvalOf(ctx, params.approval)
+      if (view.values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
+      const change = await changeView(runtime, area, view, request.signal)
+      if (change === null) throw nothing()
+      return change
+    },
+  }),
+  route({
+    id: 'approvals.change_picture',
+    method: 'GET',
+    path: `${AREA}/approvals/:approval/change/picture`,
+    who: PEOPLE,
+    summary: 'A picture that stands in this difference, as it was before or as it is now. For whoever sees the values of the approval.',
+    params: ApprovalPath,
+    query: z.object({ name: z.string().regex(/^[0-9a-f]{40,64}$/) }),
+    answer: { own: 'The picture as `image/png`, `image/jpeg`, `image/gif` or `image/webp`' },
+    async handle(ctx) {
+      const { runtime, area, params, query, request } = ctx
+      const view = await approvalOf(ctx, params.approval)
+      if (view.values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
+      const picture = await changePicture(runtime, area, view, query.name, request.signal)
+      if (picture === null) throw nothing()
+      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'cache-control': 'private, max-age=86400, immutable', 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
     },
   }),
   route({
