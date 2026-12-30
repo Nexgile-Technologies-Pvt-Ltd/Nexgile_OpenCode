@@ -248,7 +248,6 @@ actions:
     - input: {draft: r-54333267031220094}
       request: {method: DELETE, path: /users/me/drafts/r-54333267031220094}
       status: 204
-      repeats: true
       written: {begun: true}
       output: {}
     - input: {draft: r-37590912804659003}
