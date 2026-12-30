@@ -5,7 +5,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { SheetContent, SheetView } from '@nexgile/agent-spec/sheets'
+import { type SheetContent, type SheetView, shownPage } from '@nexgile/agent-spec/sheets'
 import { type SheetHost, SheetPane } from '@nexgile/agent-picture/sheets'
 import type { TrySource, TryTool } from '@nexgile/agent-spec/studio-link'
 import { IsolatedFrame } from '@nexgile/ui/frames'
@@ -130,7 +130,7 @@ function Pane({ sheets, chatId, open, mayChange, isWriting, cited, onSource, onS
     say: onSay,
     page: (version, title) => (
       <IsolatedFrame
-        key={version} html={content?.kind === 'page' ? content.html : ''} sandbox="" scripts={false} title={title} component="StudioSheet" className="size-full border-0" data-sheet-frame={version}
+        key={version} html={content?.kind === 'page' ? shownPage(content.html) : ''} sandbox="" scripts={false} title={title} component="StudioSheet" className="size-full border-0" data-sheet-frame={version}
       />
     ),
     picture: (version) => contents.current.get(version) ?? '',

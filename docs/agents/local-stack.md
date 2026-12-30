@@ -93,6 +93,18 @@ bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/helpdesk -
 
 Ten seconds later it is installed. Sign in to the Console as Adam Admin and activate it under **Agents** of the area Finance. Then ask as Mia Member: "Is inv-1001 paid, and how long can the lamp go back?", "And the other one, inv-1002?", "Please pay inv-1001 back, it came broken".
 
+## A chart beside the chat
+
+`packages/agent-spec/fixtures/v1/turnover` is an agent that puts [charts, tables, documents and pages beside the chat](sheets.md). It reads the turnover of Ledgerly below, from January 2025 to December 2026, and the scripted model plays it in English and German.
+
+```sh
+bun run agents:dev --detach --features=chat,files
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/turnover --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/turnover.tar.gz
+```
+
+Activate it as the help desk above, and ask as Mia Member: "Make me a chart of the turnover by month.", "Make the lamps blue", "Show only the bulbs", "Now as a line", "The turnover of 2025 and 2026 as a table", "Write a report about the turnover from January to March 2026", "Show me how you do it, as a flow". A pie of June 2026 is refused, because more bulbs came back than were sold.
+
 ## With Studio on the same machine
 
 Everything from an empty organisation to an answer in Teams can be done on one machine: Studio is [`bun run local:dev --local-db`](../cloud/local-stack.md#without-docker), and the Runtime this command.
@@ -156,7 +168,7 @@ One program on port 4151 plays the systems of a company. Nothing in it is a real
 
 ### Ledgerly, a made-up finance system
 
-A REST API at `http://127.0.0.1:4151/ledgerly` with customers, invoices, refunds and supplier records. Its description in OpenAPI 3.1 is at `/ledgerly/openapi.json`, and `GET /_dev` lists its made-up sign-ins: two API keys (one may only read), a name with a password, and an OAuth client whose tokens last 300 seconds.
+A REST API at `http://127.0.0.1:4151/ledgerly` with customers, invoices, refunds and supplier records, and with a report of the turnover by month and product (`GET /ledgerly/turnover?from=2026-01&to=2026-12`). Its description in OpenAPI 3.1 is at `/ledgerly/openapi.json`, and `GET /_dev` lists its made-up sign-ins: two API keys (one may only read), a name with a password, and an OAuth client whose tokens last 300 seconds.
 
 A refund can be booked on two routes, and that is on purpose:
 

@@ -8,7 +8,7 @@ import type { WholeSheetView } from '@nexgile/agent-runtime/conversations'
 import { PAGE_POLICY, SHEET_FILES } from '@nexgile/agent-runtime/sheets'
 import { getFile, getQuestionFile } from '@nexgile/agent-runtime/store'
 import { SheetChangeSchema, SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
-import { SHEET_LIMITS } from '@nexgile/agent-spec/sheets'
+import { SHEET_LIMITS, shownPage } from '@nexgile/agent-spec/sheets'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -104,7 +104,7 @@ export const sheetRoutes = WAYS.flatMap(({ isOwn, ids, path, who, of, more }) =>
       if (content.kind === 'page') {
         // in a window of its own, the words of a model would stand under the address of the Console
         const isFrame = ['iframe', 'empty', null].includes(request.headers.get('sec-fetch-dest'))
-        return new Response(content.html, { headers: { ...(isFrame ? {} : savedAs(`${title ?? 'page'}.html`)), 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_POLICY, 'cross-origin-resource-policy': 'same-origin' } })
+        return new Response(shownPage(content.html), { headers: { ...(isFrame ? {} : savedAs(`${title ?? 'page'}.html`)), 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_POLICY, 'cross-origin-resource-policy': 'same-origin' } })
       }
       if (content.kind !== 'picture') throw new HttpError('not_found', 'Only a page and a picture have an address of their own.', { reason: 'no_such_sheet' })
       const { file } = content

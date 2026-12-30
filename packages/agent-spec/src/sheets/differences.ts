@@ -1,5 +1,6 @@
 /** What is different between two versions of a sheet, as a person reads it: lines of a text, cells of a table, the look of a chart. */
 import { replacedParts } from '../merge/sequence.ts'
+import { coloursOf } from './chart.ts'
 import { type Cell, keysOf, linesOf, type SheetColumn, type SheetContent, type SheetData, textOfSheet } from './contents.ts'
 
 export type TextPart = { kind: 'same'; lines: string[] } | { kind: 'left_out'; count: number } | { kind: 'changed'; before: string[]; after: string[]; leftOut: number }
@@ -30,13 +31,18 @@ const NOTHING: Differences = { isOther: false, text: null, table: null, look: []
 
 export function differencesOf(before: SheetContent, after: SheetContent): Differences {
   if ('data' in before && 'data' in after) {
-    const look = before.kind === 'chart' && after.kind === 'chart' ? (['form', 'along', 'show', 'isStacked', 'colours', 'withNumbers'] as const).filter((name) => JSON.stringify(before.chart[name] ?? null) !== JSON.stringify(after.chart[name] ?? null)) : before.kind === after.kind ? [] : ['form']
+    const look = before.kind === 'chart' && after.kind === 'chart' ? (['form', 'along', 'show', 'isStacked', 'colours', 'withNumbers'] as const).filter((name) => (name === 'colours' ? hasOtherColours(before, after) : JSON.stringify(before.chart[name] ?? null) !== JSON.stringify(after.chart[name] ?? null))) : before.kind === after.kind ? [] : ['form']
     return { ...NOTHING, table: tableDifference(before.data, after.data), look }
   }
   const [one, other] = [textOfSheet(before), textOfSheet(after)]
   if (before.kind === 'picture' && after.kind === 'picture') return { ...NOTHING, look: before.file === after.file ? [] : ['picture'] }
   if (one === null || other === null || before.kind !== after.kind) return { ...NOTHING, isOther: true }
   return textDifference(readable(one, before.kind), readable(other, after.kind))
+}
+/** Whether something that both show has another colour now, whoever has chosen it. */
+function hasOtherColours(before: Extract<SheetContent, { kind: 'chart' }>, after: Extract<SheetContent, { kind: 'chart' }>): boolean {
+  const now = coloursOf(after.data, after.chart)
+  return Object.entries(coloursOf(before.data, before.chart)).some(([name, colour]) => Object.hasOwn(now, name) && now[name] !== colour)
 }
 /** A page is often one long line. */
 const readable = (text: string, kind: SheetContent['kind']): string[] => (kind === 'page' ? text.replace(/>\s*</g, '>\n<') : text).replace(/\r\n?/g, '\n').split('\n')

@@ -1,6 +1,6 @@
 /** What a chart shows: every number at its place, and nothing where nothing is (TLK-1). */
 import { describe, expect, test } from 'bun:test'
-import { type Chart, type ChartWords, drawChart, type Drawing, type Mark, pageOfDocument, pictureOf, SHEET_LIMITS, type SheetData, ticksOf } from '../index.ts'
+import { type Chart, type ChartWords, coloursOf, drawChart, type Drawing, type Mark, pageOfDocument, pictureOf, SHEET_LIMITS, type SheetData, shownPage, ticksOf } from '../index.ts'
 
 const words: ChartWords = { cell: (cell) => cell ?? '–', tick: String, rest: 'Others' }
 const SIZE = { width: 640, height: 300, words }
@@ -86,12 +86,32 @@ test('a chosen colour holds, and the others stay different from it', () => {
   expect(new Set(draw(data([['a', ...Array.from({ length: 12 }, () => '1')]], ...Array.from({ length: 12 }, (_, at) => `s${at}`)), { form: 'line' }).lines).size).toBe(SHEET_LIMITS.lines)
 })
 
+test('each piece of a pie can have a colour of its own, by the name that it has in the table', () => {
+  const goods = data([['Lamps', '10'], ['Bulbs', '30'], ['Cables', null], ['toString', '5']], 'N')
+  expect(coloursOf(goods, { form: 'pie' })).toEqual({ Bulbs: 'green', Lamps: 'orange', toString: 'blue' } as never)
+  const chosen: Chart = { form: 'pie', colours: { Lamps: 'green' } }
+  expect(coloursOf(goods, chosen)).toEqual({ Bulbs: 'orange', Lamps: 'green', toString: 'blue' } as never)
+  expect(marks(draw(goods, chosen), 'box').map(({ paint }) => paint)).toEqual(['orange', 'green', 'blue'])
+  // the small ones that are drawn together are grey, whatever they are called
+  const many = data(Array.from({ length: 20 }, (_, at) => [at === 0 ? 'Others' : `p${at}`, String(100 - at)]), 'N')
+  const paints = marks(draw(many, { form: 'pie' }), 'box').map(({ paint }) => paint)
+  expect([paints.length, paints[0], paints.at(-1), Object.keys(coloursOf(many, { form: 'pie' })).length]).toEqual([12, 'green', 'grey', 11])
+  expect(coloursOf(data([]), { form: 'pie' })).toEqual({})
+})
+
 test('an axis has round numbers around the values', () => {
   expect(ticksOf(0, 48_300)).toEqual([0, 10_000, 20_000, 30_000, 40_000, 50_000])
   expect(ticksOf(-3, 7)).toEqual([-4, -2, 0, 2, 4, 6, 8])
   expect(ticksOf(0, 0)).toEqual([0, 1])
   expect(ticksOf(0, 0.003)).toEqual([0, 0.001, 0.002, 0.003])
   for (const most of [1, 9.99, 100, 12345.6, 1e12, 1e-6]) { const ticks = ticksOf(0, most); expect(ticks.at(-1)! >= most && ticks.length <= 12).toBe(true) }
+})
+
+test('a page without a look of its own gets plain letters, and its own look comes after them', () => {
+  const page = '<!doctype html><html><head><meta charset="utf-8"><style>html{font-family:serif}</style></head><body><p>&lt;head></p></body></html>'
+  const shown = shownPage(page)
+  expect(shown.indexOf(':where(html)')).toBeLessThan(shown.indexOf('html{font-family:serif}'))
+  expect(shown.replace(/<style>:where.*?<\/style>/, '')).toBe(page)
 })
 
 test('a picture and a saved page hold text and never code', () => {

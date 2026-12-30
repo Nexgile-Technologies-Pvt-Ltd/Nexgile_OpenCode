@@ -80,6 +80,10 @@ describe('two versions', () => {
     expect(differencesOf(chart('blue'), chart('red'))).toMatchObject({ look: ['colours'], table: { lines: [] } })
     expect(isSame(differencesOf(chart('red'), chart('red')))).toBe(true)
     expect(differencesOf(table(DATA), chart('red')).look).toEqual(['form'])
+    // what counts is what is to be seen: a colour that is only written down now is the same one
+    const plain: SheetContent = { kind: 'chart', data: DATA, chart: { form: 'columns' } }
+    expect(differencesOf(plain, { ...plain, chart: { form: 'columns', colours: { Amount: 'green' } } }).look).toEqual([])
+    expect(differencesOf(plain, chart('red')).look).toEqual(['colours'])
   })
   test('the lines of a text', () => {
     const text = (...lines: string[]): SheetContent => ({ kind: 'document', text: lines.join('\n') })

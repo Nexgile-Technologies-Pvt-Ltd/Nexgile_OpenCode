@@ -401,7 +401,7 @@ describe('worlds: all systems once more, for one test alone', () => {
     expect([ledgerly.suppliers, ledgerly.tokensIssued]).toEqual([[], 0])
     // without a start it is the company of the guide
     expect((await stateOf(await open())).ledgerly.invoices).toHaveLength(12)
-    expect((await stateOf(await open({ ledgerly: {} }))).ledgerly).toEqual({ customers: [], invoices: [], refunds: [], suppliers: [], tokensIssued: 0 })
+    expect((await stateOf(await open({ ledgerly: {} }))).ledgerly).toEqual({ customers: [], invoices: [], refunds: [], suppliers: [], turnover: [], tokensIssued: 0 })
   })
 
   it('20 at the same time do not see each other: not the state, not the faults, not the calls, not a key that was used', async () => {
@@ -468,6 +468,11 @@ describe('worlds: all systems once more, for one test alone', () => {
     ['a customer who is not there', { ledgerly: { invoices: [{ id: 'i', customerId: 'c', total: '1.00' }] } }, 'who is not in customers'],
     ['an amount as a number', { ledgerly: { customers: [{ id: 'c' }], invoices: [{ id: 'i', customerId: 'c', total: 1 }] } }, 'is text with two decimals'],
     ['more paid back than was paid', { ledgerly: { customers: [{ id: 'c' }], invoices: [{ id: 'i', customerId: 'c', total: '1.00' }], refunds: [{ id: 'r', invoiceId: 'i', amount: '1.01' }] } }, 'are more than its total'],
+    ['a line of the turnover in no month', { ledgerly: { turnover: [{ month: '2026-13', product: 'Lamps', amount: '1.00' }] } }, 'month is a month such as 2026-05'],
+    ['a line of the turnover twice', { ledgerly: { turnover: [{ month: '2026-01', product: 'Lamps', amount: '1.00' }, { month: '2026-01', product: 'Lamps', amount: '2.00' }] } }, 'turnover has "Lamps" twice in 2026-01'],
+    ['a line of the turnover without its product', { ledgerly: { turnover: [{ month: '2026-01', amount: '1.00' }] } }, 'The field product is missing'],
+    ['a turnover as a number', { ledgerly: { turnover: [{ month: '2026-01', product: 'Lamps', amount: 1 }] } }, 'is text with two decimals'],
+    ['a turnover with a thousands separator', { ledgerly: { turnover: [{ month: '2026-01', product: 'Lamps', amount: '1,000.00' }] } }, 'is an amount such as "120.00" or "-310.25"'],
     ['no object', [], 'start is a JSON object'],
   ])('refuses %s, and makes no world', async (_, start, message) => {
     const before = (await dev('GET', '/_dev/worlds')).body.worlds.length
@@ -827,6 +832,56 @@ function mismatch(value: unknown, schema: any, at = '$'): string | null {
   return null
 }
 
+describe('Ledgerly: the report of what was sold', () => {
+  const report = (query: string, who: Record<string, string> = CLERK) => ledger('GET', `/turnover${query}`, undefined, who)
+  const refused = async (query: string) => {
+    const { status, body } = await report(query)
+    return [status, body.error?.code]
+  }
+
+  it('gives a line for each month and product, both named months with it, the oldest first', async () => {
+    const { status, body } = await report('?from=2025-12&to=2026-02')
+    expect([status, body.map(({ month, product }: any) => `${month} ${product}`)]).toEqual([200, ['2025-12', '2026-01', '2026-02'].flatMap((month) => ['Lamps', 'Bulbs', 'Cables'].map((product) => `${month} ${product}`))])
+    for (const line of body) expect(line.amount).toMatch(/^\d+\.\d{2}$/)
+    // one that is below zero, as a month in which more came back than was sold
+    expect((await report('?from=2026-06&to=2026-06')).body).toContainEqual({ month: '2026-06', product: 'Bulbs', amount: '-310.25' })
+    // the same numbers each time, also after a reset
+    business.reset()
+    expect((await report('?from=2025-12&to=2026-02')).body).toEqual(body)
+    expect((await report('?from=2025-01&to=2026-12')).body).toHaveLength(72)
+  })
+
+  it('has no line for a time in which nothing was sold, and that is no mistake', async () => {
+    expect(await report('?from=2020-01&to=2020-12')).toMatchObject({ status: 200, body: [] })
+    expect((await report('?from=2026-12&to=2027-03')).body).toHaveLength(3)
+  })
+
+  it('refuses what is no time', async () => {
+    for (const query of ['', '?from=2026-01', '?to=2026-01', '?from=&to=2026-01', '?from=2026-1&to=2026-02', '?from=2026-13&to=2027-01', '?from=2026-00&to=2026-01', '?from=2026-01-01&to=2026-02-01', '?from=January&to=2026-02', '?from=1999-01&to=2026-01']) {
+      expect([query, await refused(query)]).toEqual([query, [400, 'month_invalid']])
+    }
+    expect(await refused('?from=2026-03&to=2026-02')).toEqual([400, 'months_invalid'])
+    expect((await report('?from=2022-01&to=2026-12')).status).toBe(200)
+    expect(await refused('?from=2021-12&to=2026-12')).toEqual([400, 'months_invalid'])
+    expect(await refused('?from=2026-01&to=2026-02&product=Lamps')).toEqual([400, 'query_unknown'])
+  })
+
+  it('needs a sign-in, also one that only reads, and books nothing', async () => {
+    expect((await report('?from=2026-01&to=2026-02', {})).status).toBe(401)
+    expect((await report('?from=2026-01&to=2026-02', READ_ONLY)).status).toBe(200)
+    expect((await ledger('POST', '/turnover', { month: '2026-01' })).status).toBe(405)
+  })
+
+  it('a world of its own holds the lines of its start, and no other ones', async () => {
+    const turnover = [{ month: '2026-02', product: 'Lamps', amount: '48300.50' }, { month: '2026-01', product: 'Lamps', amount: '-0.01' }, { month: '2026-01', product: 'Bulbs', amount: '0.00' }]
+    const { body: world } = await dev('POST', '/_dev/worlds', { start: { ledgerly: { turnover } } })
+    const at = async (url: string) => (await ask(`${url}/turnover?from=2026-01&to=2026-12`, 'GET', undefined, CLERK)).body
+    expect(await at(world.urls.ledgerly)).toEqual([turnover[1], turnover[2], turnover[0]])
+    const empty = (await dev('POST', '/_dev/worlds', { start: { ledgerly: {} } })).body
+    expect(await at(empty.urls.ledgerly)).toEqual([])
+  })
+})
+
 describe('Ledgerly: the description', () => {
   it('is OpenAPI 3.1, names every route once, and every reference leads somewhere', async () => {
     const { body: description, headers } = await ledger('GET', '/openapi.json', undefined, {})
@@ -836,7 +891,7 @@ describe('Ledgerly: the description', () => {
     const described = Object.entries(description.paths as Record<string, Record<string, any>>).flatMap(([path, methods]) => Object.entries(methods).map(([method, operation]) => `${method.toUpperCase()} ${path} ${operation.operationId}`))
     expect(described).toEqual(LEDGERLY_OPERATIONS.map(o => `${o.method} ${o.path} ${o.operationId}`))
     expect(new Set(LEDGERLY_OPERATIONS.map(o => o.operationId)).size).toBe(LEDGERLY_OPERATIONS.length)
-    expect(LEDGERLY_OPERATIONS).toHaveLength(17)
+    expect(LEDGERLY_OPERATIONS).toHaveLength(18)
     const references = [...JSON.stringify(description).matchAll(/"\$ref":"#\/components\/schemas\/(\w+)"/g)].map(m => m[1]!)
     expect(references.length).toBeGreaterThan(30)
     for (const name of references) expect(Object.keys(description.components.schemas)).toContain(name)
@@ -844,6 +899,7 @@ describe('Ledgerly: the description', () => {
     for (const [path, methods] of Object.entries(description.paths as Record<string, Record<string, any>>)) {
       for (const operation of Object.values(methods)) expect((operation.parameters ?? []).filter((p: any) => p.in === 'path').map((p: any) => `{${p.name}}:${p.required}`)).toEqual([...path.matchAll(/\{\w+\}/g)].map(m => `${m[0]}:true`))
     }
+    expect(description.paths['/turnover'].get.parameters).toEqual(['from', 'to'].map((name) => ({ name, in: 'query', required: true, description: expect.any(String), schema: { $ref: '#/components/schemas/Month' } })))
     expect(description.paths['/refunds'].post.parameters).toEqual([{ name: 'Idempotency-Key', in: 'header', required: true, description: expect.any(String), schema: { type: 'string', maxLength: 255 } }])
     // The old route says nothing about a key or a repeat: that gap is on purpose
     expect(JSON.stringify(description.paths['/invoices/{invoiceId}/refund'])).not.toMatch(/idempot|repeat|twice/i)
@@ -868,6 +924,7 @@ describe('Ledgerly: the description', () => {
       createSupplier: ['/suppliers', { name: 'Neu', iban: 'XX00 1', email: 'neu@neu.test' }],
       getSupplier: ['/suppliers/sup-1001'],
       changeSupplier: ['/suppliers/sup-1001', { status: 'blocked' }],
+      listTurnover: ['/turnover?from=2026-05&to=2026-07'],
     }
     expect(Object.keys(good)).toEqual(LEDGERLY_OPERATIONS.map(o => o.operationId))
     const { body: description } = await ledger('GET', '/openapi.json', undefined, {})
@@ -897,6 +954,7 @@ describe('Ledgerly: the description', () => {
     holds(refunds, await ledger('POST', '/refunds', { invoiceId: 'inv-1004', amount: '1.00', currency: 'EUR' }, { ...CLERK, 'idempotency-key': 'a' }), 'an open invoice')
     holds(refunds, await ledger('POST', '/refunds', { invoiceId: 'inv-1001', amount: '2.00', currency: 'EUR' }, { ...CLERK, 'idempotency-key': 'described' }), 'a key with another body')
     holds(LEDGERLY_OPERATIONS.find(o => o.operationId === 'refundInvoice')!, await oldRefund('1.00', 'inv-1004'), 'the old route, refused')
+    holds(LEDGERLY_OPERATIONS.find(o => o.operationId === 'listTurnover')!, await ledger('GET', '/turnover'), 'a report without its months')
     holds(LEDGERLY_OPERATIONS.find(o => o.operationId === 'changeSupplier')!, await ledger('PATCH', '/suppliers/sup-1002', { status: 'blocked' }, { ...CLERK, 'if-match': '"7"' }), 'another version')
   })
 

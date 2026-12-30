@@ -39,14 +39,14 @@ describe('drafts from a service', () => {
     const { exit, out, error } = await draft()
     expect(exit).toBe(0)
     expect(out).toContain('GET /invoices/{invoiceId}  read, Reads one invoice\n')
-    expect(error).toStartWith('17 operations. Nothing was written. Choose some with --choose, such as --choose \'')
+    expect(error).toStartWith('18 operations. Nothing was written. Choose some with --choose, such as --choose \'')
     expect(everything()).toEqual(before)
   })
 
   test('writes one file for each entry, as a draft, and the second time nothing', async () => {
     const first = await draft(...ALL, '--owner', 'role:finance-head', '--from-day', '2027-01-01', '--json')
     expect(first.exit).toBe(0)
-    expect(first.json.added.length).toBe(23)
+    expect(first.json.added.length).toBe(24)
     expect(first.json.written).toEqual(expect.arrayContaining(['ontology/objects/refund.yaml', 'ontology/actions/create-refund.yaml', '.nexgile-map.json']))
     expect(read(REFUND)).toMatch(/^# Drafted by a machine\. Nobody has approved it yet\.\n# Open, /)
     for (const says of ['\nstate: draft\n', '\nowner: role:finance-head\n', '\nvalid: { from: 2027-01-01, until: null }\n']) expect(read(REFUND)).toContain(says)

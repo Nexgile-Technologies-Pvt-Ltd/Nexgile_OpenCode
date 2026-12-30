@@ -1,6 +1,6 @@
 /** The tools for what stands beside a chat (TLK-1), one call at a time: what stops them, what they say, and what the model reads. The way with the database is in `conversations/__tests__/sheets.integration.ts`. */
 import { describe, expect, test } from 'bun:test'
-import type { SheetContent, SheetData } from '@nexgile/agent-spec/sheets'
+import { coloursOf, type SheetContent, type SheetData } from '@nexgile/agent-spec/sheets'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
 import { type Json, type JsonObject, NotNow, type Stop } from '../../contracts/index.ts'
 import type { KeptVersion, TalkSheets } from '../../sheets/types.ts'
@@ -137,6 +137,59 @@ describe('one call', () => {
     expect(sheets.all[1]).toMatchObject({ title: 'T', basedOn: 1, rests: ['seen-1'], content: { kind: 'chart', data, chart: { form: 'line' } } })
     expect(await show({ sheet: 1, kind: 'table' }, { sheets, key: 'answer/tool-2' })).toMatchObject({ made: { sheet: 1, version: 3 } })
     expect(await show({ sheet: 1, kind: 'document' }, { sheets })).toMatchObject({ isError: true, text: expect.stringContaining('needs its "text"') })
+  })
+})
+
+describe('the colours of a chart', () => {
+  const GOODS = ['Lamps', 'Bulbs', 'Cables']
+  const SOLD = ['2026-05', '2026-06'].flatMap((month) => GOODS.map((product, at) => ({ month, product, amount: 30 - at * 10 })))
+  const byGoods = (...only: string[]): JsonObject => ({ source: 1, columns: [{ title: 'Month', field: 'month' }, { title: 'Sum', field: 'amount', how: 'sum' }], split: 'product', ...(only.length > 0 && { only: [{ field: 'product', is: only }] }) })
+  const chartOf = (sheets: PlayedSheets) => (sheets.all.at(-1)!.content as Extract<SheetContent, { kind: 'chart' }>)
+  const colours = (sheets: PlayedSheets) => { const { data, chart } = chartOf(sheets); return coloursOf(data, chart) }
+  /** The versions of one chart, one after the other. */
+  async function versions(...inputs: JsonObject[]) {
+    const sheets = reads(SOLD)
+    const seen: Array<Record<string, string>> = []
+    for (const [at, input] of [{ kind: 'chart', title: 'T', chart: { form: 'columns' }, data: [byGoods()] } as JsonObject, ...inputs].entries()) {
+      expect(await show(at === 0 ? input : { sheet: 1, ...input }, { sheets, key: `answer/tool-${at}` })).toMatchObject({ isError: false })
+      seen.push(colours(sheets))
+    }
+    return { seen: seen.slice(1), chart: chartOf(sheets).chart }
+  }
+
+  test('stay with what they are for when other columns go, come or change their places', async () => {
+    const { seen } = await versions({ data: [byGoods('Bulbs', 'Cables')] }, { data: [byGoods('Cables')] }, { data: [byGoods()] }, { chart: { form: 'line', show: ['Cables', 'Bulbs'] } })
+    expect(seen).toEqual([{ Bulbs: 'orange', Cables: 'blue' }, { Cables: 'blue' }, { Lamps: 'green', Bulbs: 'orange', Cables: 'blue' }, { Cables: 'blue', Bulbs: 'orange' }])
+  })
+
+  test('are written down only when it matters', async () => {
+    expect((await versions({ chart: { form: 'line' } }, { data: [byGoods('Lamps')] })).chart).toEqual({ form: 'line' })
+  })
+
+  test('one that somebody chooses takes the place of the one that had it by itself, and stays', async () => {
+    const { seen } = await versions({ chart: { colours: { Lamps: 'blue' } } }, { chart: { form: 'area' } }, { chart: { colours: { Bulbs: 'blue' } } })
+    expect(seen[0]).toEqual({ Lamps: 'blue', Bulbs: 'orange', Cables: 'green' })
+    expect(seen[1]).toEqual(seen[0]!)
+    // both, because the person has asked for both
+    expect(seen[2]).toMatchObject({ Lamps: 'blue', Bulbs: 'blue' })
+  })
+
+  test('stay when columns become the pieces of a pie, and each piece can be chosen by its name', async () => {
+    const pieces: JsonObject = { source: 1, columns: [{ title: 'Product', field: 'product' }, { title: 'Sum', field: 'amount', how: 'sum' }] }
+    const { seen } = await versions({ chart: { colours: { Cables: 'red' } } }, { chart: { form: 'pie' }, data: [pieces] }, { chart: { colours: { Lamps: 'pink' } } })
+    expect(seen).toEqual([{ Lamps: 'green', Bulbs: 'orange', Cables: 'red' }, { Lamps: 'green', Bulbs: 'orange', Cables: 'red' }, { Lamps: 'pink', Bulbs: 'orange', Cables: 'red' }])
+    const sheets = reads(SOLD)
+    expect(await show({ kind: 'chart', title: 'T', chart: { form: 'pie', colours: { Lamp: 'blue' } }, data: [pieces] }, { sheets })).toMatchObject({ isError: true, text: expect.stringContaining('There is no column "Lamp"') })
+  })
+
+  test('a piece whose name the area hides is not named in the colours either', async () => {
+    const policy = parseContentPolicy({ places: { to_system: { email: 'hide' } } } as never)
+    const sheets = reads([{ who: 'ada@example.test', sum: 2 }, { who: 'Shop', sum: 1 }])
+    const data = [{ source: 1, columns: [{ title: 'Who', field: 'who' }, { title: 'Sum', field: 'sum' }] }]
+    const made = await show({ kind: 'chart', title: 'T', chart: { form: 'pie', colours: { 'ada@example.test': 'red', Shop: 'blue' } }, data }, { sheets, content: createContentChecks({ policyOf: () => policy, values: new MemoryHiddenValues() }) })
+    expect(made).toMatchObject({ isError: false })
+    expect(JSON.stringify(sheets.all)).not.toContain('ada@')
+    expect(Object.values(colours(sheets))).toEqual(['red', 'blue'])
   })
 })
 
