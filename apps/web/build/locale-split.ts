@@ -66,8 +66,12 @@ export const SPECS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
   '/apps/web/src/dev/PiecesPage.tsx',
 ]
-/** The Studio area (STU-1), and its page among the settings of an organisation, loaded the same way (`withStudioStrings`). */
-export const STUDIO_BOUNDARIES: readonly string[] = ['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/parts/PartsPage.tsx']
+/** The Studio area (STU-1), and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
+export const STUDIO_BOUNDARIES: readonly string[] = [
+  '/apps/web/src/studio/routes.tsx',
+  '/apps/web/src/studio/parts/PartsPage.tsx',
+  '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
+]
 /** The keys only one area has: the app's chunk leaves them out unless a module of the app names them. */
 const AREA_PREFIXES = ['specs.', 'studio.']
 
