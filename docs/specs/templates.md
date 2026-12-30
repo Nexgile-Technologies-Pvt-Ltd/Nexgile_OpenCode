@@ -59,7 +59,10 @@ the [MCP server](mcp.md), the agent in a chat, a run that reads an old program, 
   (nothing on the page is counted, checked or tested as one), a placeholder that nothing fills in, a broken table, a requirement number that
   would be the same on each page. **Show the line** goes there.
 - **Try it with a made-up feature** shows the page that the text makes, also before it is saved. Nothing of it is stored.
-- **Take back our text** asks again first. In a project whose organisation has a text, that one comes back.
+- **Take back our text** asks again first. In a project whose organisation has a text, that one comes back. When somebody saved another text
+  meanwhile, that one stays and is shown: nobody takes back a text that they have not seen.
+- **A text that is not saved** waits in the tab for the person who wrote it, also after a reload and when the sign-in ended by itself. Signing
+  out takes it away.
 - It holds up to 32 KB, less than the others: the agent reads it before each page that it writes.
 
 What the agent writes is put into the form of the template: its sections in the template's order under the template's headings, the ones that it
