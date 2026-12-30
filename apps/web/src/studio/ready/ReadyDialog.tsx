@@ -179,7 +179,7 @@ function Known({ files, company, what, problem, onAdd, onClose, onBack }: { file
   const read = useCallback(async () => (await factsFor([app]))[app] ?? null, [app])
   const { value: facts, error, reading, again } = useRead(read)
   const summary = SUMMARIES.find(({ id }) => id === app)
-  if (facts) return <TakeIn files={files} company={company} facts={facts} what={what} isTried={summary?.triedWith !== 'made_up_service'} problem={problem} onAdd={onAdd} onClose={onClose} onBack={onBack} />
+  if (facts) return <TakeIn files={files} company={company} facts={facts} what={what} tried={summary?.tried} problem={problem} onAdd={onAdd} onClose={onClose} onBack={onBack} />
   return (
     <SettingsDialog
       name="ready-connections" title={t('studio.ready.title')} wide="lg" scrollBody onClose={onClose}

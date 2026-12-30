@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ActionDescription, AppDescription } from '../src/schema/index.ts'
 import { rightsOf } from '../src/schema/index.ts'
+import { sayDay } from '../src/proof/index.ts'
 import { isForPeopleOnly } from '../src/rights/index.ts'
 
 const DOCS = join(import.meta.dir, '..', '..', '..', 'docs', 'agents')
@@ -70,7 +71,7 @@ export function systemsTable(apps: readonly AppDescription[], folder = DOCS): st
     const actions = Object.values(app.actions)
     const reading = actions.filter(({ changes }) => !changes).length
     const page = pageOf(app, folder)
-    return { name: page === null ? cell(app.name) : `[${cell(app.name)}](${page})`, reading, changing: actions.length - reading, starts: Object.keys(app.starts ?? {}).length, tried: app.tried_with === 'real_account' ? 'A real account' : 'A made-up service' }
+    return { name: page === null ? cell(app.name) : `[${cell(app.name)}](${page})`, reading, changing: actions.length - reading, starts: Object.keys(app.starts ?? {}).length, tried: app.tried ? `A real account, ${sayDay(app.tried.on)}` : 'A made-up service' }
   })
   const sum = (of: 'reading' | 'changing' | 'starts'): number => rows.reduce((all, row) => all + row[of], 0)
   return [

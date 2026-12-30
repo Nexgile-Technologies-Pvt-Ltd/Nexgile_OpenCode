@@ -51,19 +51,22 @@ async function officeFinds(apps: FakeApps): Promise<Record<string, string>> {
   return { team: group, channel: body.value[0].webUrl }
 }
 
+/** What the check asks them to write. */
+const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words.en)![0]
+
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
   asana: { secret: asanaToken('eddie'), fields: { workspace: DEV_ASANA.workspace } },
-  calendly: { secret: calendlyToken('mia'), person: (apps, { link }) => apps.do('calendly', 'book', { link, guest: 'otto', starts: '2027-04-02T13:00:00Z', as: 'Nexgile check' }) },
+  calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', starts: '2027-04-02T13:00:00Z', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },
   'confluence-data-center': { service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host } },
   freshdesk: { secret: deskToken('freshdesk', 'mia'), fields: { site: 'acme' } },
   intercom: {
     secret: deskToken('intercom', 'mia'), fields: { region: 'api' },
-    person: (apps) => apps.do('intercom', 'write', { customer: 'kim', text: 'Nexgile check 4711' }),
+    person: (apps, does) => apps.do('intercom', 'write', { customer: 'kim', text: markOf(does) }),
   },
   linear: { secret: linearKey('eddie') },
-  hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: 'Nexgile check 4711' }) },
+  hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps, does) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) },
   'microsoft-365': {
     service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.tenantId }, given: OFFICE, before: officeBefore, finds: officeFinds,
     token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...Object.keys(OFFICE_RIGHTS)),
@@ -79,7 +82,7 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   notion: { secret: notionToken('eddie') },
   shopify: {
     secret: shopifyToken('adam'), fields: { shop: DEV_SHOPIFY.shop },
-    person: (apps, { words }) => (words.en.includes('product') ? apps.do('shopify', 'product', { title: 'Nexgile check 4711' }) : apps.do('shopify', 'order', { note: 'Nexgile check 4711' })),
+    person: (apps, does) => (does.words.en.includes('product') ? apps.do('shopify', 'product', { title: markOf(does) }) : apps.do('shopify', 'order', { note: markOf(does) })),
   },
   slack: { secret: DEV_SLACK_APP.botToken, given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
   'slack-person': { system: 'slack', secret: DEV_SLACK_APP.userToken('mia'), given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
@@ -119,7 +122,7 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
       return JSON.stringify(await googleOf(() => apps).newKey())
     },
   },
-  stripe: { secret: stripeKey('adam'), fields: { account: DEV_STRIPE.account }, person: (apps, { words }) => apps.do('stripe', 'pay', { customer: 'kim', coins: 1200, ...(words.en.includes('transfer') ? { about: 'Nexgile check 4711, transfer', by: 'customer_balance' } : { about: 'Nexgile check 4711' }) }) },
+  stripe: { secret: stripeKey('adam'), fields: { account: DEV_STRIPE.account }, person: (apps, does) => apps.do('stripe', 'pay', { customer: 'kim', coins: 1200, ...(does.words.en.includes('transfer') ? { about: `${markOf(does)}, transfer`, by: 'customer_balance' } : { about: markOf(does) }) }) },
   todoist: { secret: DEV_TODOIST.personalToken('mia') },
   zendesk: { secret: deskToken('zendesk', 'adam'), fields: { site: 'acme' } },
   trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key } },

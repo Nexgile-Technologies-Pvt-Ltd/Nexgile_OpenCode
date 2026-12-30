@@ -478,7 +478,15 @@ export const AppDescriptionSchema = z
     short: WordsSchema.describe('What it has, in a few words: "Tasks, projects, comments".'),
     words: SearchWordsSchema,
     docs: z.strictObject({ url: link, read: DateSchema.describe('The day on which its documents were read for this description.') }),
-    tried_with: z.enum(['made_up_service', 'real_account']).describe('With what somebody has seen it work. The pages say so.'),
+    tried_with: z.enum(['made_up_service', 'real_account']).describe('With what somebody has seen it work. The pages say so. "bun run connection:prove <system>" writes "real_account", together with "tried".'),
+    tried: z
+      .strictObject({
+        on: DateSchema.describe('The day.'),
+        version: line(100).describe('The version of the interface that answered, where the description names one.').optional(),
+        without: z.array(IdSchema).min(1).max(1_000).describe('The actions and starts that nobody has seen work there, such as one that the plan of the account does not have.').optional(),
+      })
+      .describe('When a real account was tried, and with what. "bun run connection:prove <system>" writes it.')
+      .optional(),
     addresses: z.record(IdSchema, address).refine((value) => 'api' in value, { error: 'One address has the name "api".' }),
     stores: z
       .array(IdSchema)
@@ -672,6 +680,8 @@ function filesAreSent(request: AppRequest, input: ObjectData, ctx: Report): void
 
 function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): void {
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
+  if ((app.tried_with === 'real_account') !== (app.tried !== undefined)) say(['tried'], app.tried === undefined ? 'Say when somebody saw it work with a real account: { on: 2027-01-04, version: v1 }. "bun run connection:prove" writes it.' : 'Nobody has tried it with a real account, says "tried_with".')
+  for (const [index, name] of (app.tried?.without ?? []).entries()) if (!Object.hasOwn(app.actions, name) && !Object.hasOwn(app.starts ?? {}, name)) say(['tried', 'without', index], `There is no action and no start "${name}".`)
   const rights = (path: Array<string | number>, right: string | string[]) => {
     for (const one of rightsOf({ right })) if (!Object.hasOwn(app.rights, one)) say([...path, 'right'], `"rights" does not say what "${one}" is.`)
   }

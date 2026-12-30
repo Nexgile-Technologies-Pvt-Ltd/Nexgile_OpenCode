@@ -14,7 +14,7 @@ import { attemptOf } from '../testing/attempt.ts'
 import { type Copy, isKnown } from './copy.ts'
 import type { Account, Doors, DoorsOf, Heard, Order, Outcome, OwnFile, Seen } from './doors.ts'
 import { type Checked, type CheckReport, type Difference, type LeftBehind, together, type Why } from './results.ts'
-import { type Act, type Here, type JsonLike, lacks, missing, type PersonDoes, type Round, type StepHow, unlike } from './round.ts'
+import { type Act, type Asks, type Here, type JsonLike, lacks, type Look, missing, type PersonDoes, type Round, type StepHow, unlike } from './round.ts'
 import { apart } from './shape.ts'
 
 /** Something that the check makes, as it stands in the journal: enough to find it again and to take it away after a sudden end. */
@@ -28,9 +28,15 @@ export interface Made {
   /** Null: it was asked for, and nobody has seen an answer. */
   output: Json | null
   isDone: boolean
+  /** A person may have made it at our word, and nobody has seen it yet. */
+  isMaybe?: true
+  /** When it was asked for. A system may need a while until it shows it. */
+  asked: string
   attemptId: string
   key: string | null
   memory: JsonObject | null
+  /** What goes along, in base64, for so long as nobody has seen an answer: whoever asks once more has to send the same. */
+  files?: ReadonlyArray<Omit<OwnFile, 'data'> & { data: string }>
 }
 export interface Journal {
   /** Comes back when it is kept. All that stands is there each time, the oldest first. */
@@ -66,7 +72,7 @@ export interface CheckOptions {
   patienceMs?: number
 }
 /** What happens, for whoever looks on. */
-export type Said = { kind: 'begins'; name: string } | { kind: 'ended'; result: Checked } | { kind: 'waits'; why: 'busy' | 'away'; ms: number } | { kind: 'takes_away'; name: string }
+export type Said = { kind: 'begins'; name: string } | { kind: 'ended'; result: Checked } | { kind: 'waits'; why: 'busy' | 'away' | 'late'; ms: number } | { kind: 'takes_away'; name: string }
   /** What we and the system say about a no. It can hold anything, so it is only for whoever sits in front of the screen, and never for a report. */
   | { kind: 'no'; name: string; words: string }
 
@@ -112,6 +118,8 @@ export class Check {
   private readonly files = new Map<string, OwnFile>()
   /** Everything that was made and still stands, the oldest first. */
   private made: Made[] = []
+  /** What could not be taken away. It stays in the journal, so that the next check tries it once more. What nobody can take away stays there until somebody has been told. */
+  private readonly stays: Made[] = []
   /** What carries our mark or came from our own things: only this may be changed. */
   private readonly own = new Set<string>()
   private readonly seen = new Set<string>()
@@ -122,11 +130,22 @@ export class Check {
   private countMade = 0
   private countAway = 0
   private notLetIn = 0
+  /** The system was away, or took no more calls, for as long as somebody waits for it. */
+  private isGivenUp = false
+  /** When it was asked the last time, by `clock`. How long the answer itself took says nothing about how late something is there. */
+  private asked = 0
+  /** For so long the check has waited for a system that was away or took no more calls. */
+  private held = 0
   private readonly left: LeftBehind[] = []
   /** For the wait and the look at the end nobody is stopped any more. */
   private isTidying = false
   private began = 0
 
+  /**
+   * Of this start of the program. A system that knows our keys takes one that it has heard already for the same change, says yes and does nothing: whoever
+   * takes things away after a sudden end must not say the keys of the check that has made them.
+   */
+  private readonly series: string
   readonly mark: string
   private readonly slug: string
   private readonly now: () => Date
@@ -136,6 +155,7 @@ export class Check {
     const { app, round, now = () => new Date(), number } = options
     this.now = now
     this.sleep = options.sleep ?? ((ms) => pause(ms, options.now_or_never))
+    this.series = now().getTime().toString(36)
     this.mark = `Nexgile check ${number}`
     this.slug = `nexgile-check-${number}`
     this.app = withTidies(app, round)
@@ -174,7 +194,10 @@ export class Check {
   /** Takes away what a check before this one has made, when it came to a sudden end. */
   async takenAway(made: readonly Made[]): Promise<{ takenAway: number; left: LeftBehind[] }> {
     this.made = structuredClone(made) as Made[]
-    for (const one of this.made) this.owns(one.output, one.input)
+    for (const one of this.made) {
+      this.owns(one.output, one.input)
+      for (const { data, ...file } of one.files ?? []) this.files.set(file.id, { ...file, data: Uint8Array.fromBase64(data) })
+    }
     await this.tidied()
     return { takenAway: this.countAway, left: this.left }
   }
@@ -209,7 +232,9 @@ export class Check {
       read: (action, input, how) => this.step('action', action, [input, how?.has], () => this.reads(action, input, how)),
       make: (action, input, how) => {
         if (!may.changes) return this.not(action, 'not_allowed')
-        if (!Object.hasOwn(this.options.round.back, action) && !may.lasts) return this.not(action, 'lasts')
+        const lasts = this.options.round.lasts?.includes(action) === true
+        if (lasts === Object.hasOwn(this.options.round.back, action)) throw new Error(`The round has to say of "${action}" either how it is taken away, or that it lasts.`)
+        if (lasts && !may.lasts) return this.not(action, 'lasts')
         return this.step('action', action, input, () => this.makes(action, input, how))
       },
       change: (action, input, how) => {
@@ -240,7 +265,8 @@ export class Check {
       },
       start: (name, chosen, finds, how) => this.step('start', name, [chosen, finds], () => this.tells(name, chosen, finds, how)),
       choices: (of, within = {}, how) => this.step('choice', of, [within, how?.has], () => this.toChoose(of, within, how)),
-      fields: (kind) => this.step('fields', kind, {}, () => this.fieldsOf(kind)),
+      // a kind that the company has made has a number or a name of its own, and neither belongs into a report
+      fields: (kind) => this.step('fields', kind === 'kinds' || Object.hasOwn(this.app.fields_of?.kinds ?? {}, String(kind)) ? kind : 'one of its own', { kind }, () => this.fieldsOf(kind)),
       refused: async (action, input, code) => {
         const isChange = this.actionOf(action).changes
         if (isChange && !may.changes) return void (await this.not(action, 'not_allowed'))
@@ -256,34 +282,55 @@ export class Check {
         return found ?? missing(lack ?? { why: 'thing_missing', about: what })
       },
       part: (steps) => this.going(steps),
-      brought: async (action, output) => {
-        if (lacks(output)) return
-        this.made.push({ action, name: nameIn(output, mark), at: addressIn(output), input: {}, output, isDone: true, attemptId: '', key: null, memory: null })
-        this.countMade++
-        await this.keep()
-      },
-      person: (does, is) => this.asksPerson(does, is),
+      person: (name, does, is) => this.asksPerson(name, does, is),
       wait: (seconds) => this.waits(seconds * 1_000),
     }
   }
 
-  private async asksPerson<T>(does: PersonDoes, is: () => Promise<T | null | undefined>): Promise<any> {
+  private async asksPerson(name: string, does: PersonDoes, is: (found: any) => boolean = () => true): Promise<any> {
     const lack = lacks(does)
     if (lack) return missing(lack)
     if (!this.options.may.changes) return missing({ why: 'not_allowed', about: null })
-    const until = this.now().getTime() + PERSON_MS
-    if (await this.options.person?.(does)) {
-      while (this.now().getTime() < until) {
-        const found = await is()
-        if (found !== null && found !== undefined && !lacks(found)) {
-          // they did it for this check
-          for (const one of leavesOf(found)) this.own.add(one)
-          return found
-        }
-        await this.waits(5_000)
-      }
+    // it stands in the journal before anybody does it: when the check ends meanwhile, it is looked for
+    const made: Made = { action: name, name: this.mark, at: null, input: {}, output: null, isDone: false, isMaybe: true, asked: this.now().toISOString(), attemptId: '', key: null, memory: null }
+    this.made.push(made)
+    await this.keep()
+    const unseen = missing({ why: 'not_told', about: does.words.en })
+    if (!(await this.options.person?.(does))) {
+      this.made = this.made.filter((one) => one !== made)
+      await this.keep()
+      return unseen
     }
-    return missing({ why: 'not_told', about: does.words.en })
+    const began = this.now()
+    made.asked = began.toISOString()
+    await this.keep()
+    const asks = this.asksFor((action, input, how) => this.step('action', action, [input, how?.has], () => this.reads(action, input, how)))
+    while (this.now().getTime() < began.getTime() + PERSON_MS) {
+      const found = (await this.brought(name, asks)).find(is)
+      if (found !== undefined) {
+        this.sawBrought(made, found)
+        await this.keep()
+        return found
+      }
+      await this.waits(5_000)
+    }
+    return unseen
+  }
+  private asksFor(read: Here['read']): Asks {
+    const today = this.now().getTime()
+    return { read, mark: this.mark, seen: new Set(), at: (minutes) => new Date(today + minutes * 60_000).toISOString() }
+  }
+  /** What persons have made at our word and does not stand among our things yet. */
+  private async brought(name: string, asks: Asks): Promise<any[]> {
+    const all = await this.options.round.finds![name]!(asks)
+    const known = new Set([...this.stays, ...this.made].map(({ at }) => at))
+    return Array.isArray(all) ? all.filter((one) => !lacks(one) && !known.has(addressIn(one))) : []
+  }
+  private sawBrought(made: Made, found: Json): void {
+    Object.assign(made, { output: found, at: addressIn(found), name: nameIn(found, this.mark), isDone: true, isMaybe: undefined })
+    // they did it for this check. A word such as "paid" or "eur" names nothing of theirs
+    for (const one of leavesOf(found)) if (/\d/.test(one)) this.own.add(one)
+    this.countMade++
   }
 
   /** Runs steps to their end. An answer that has not what the round takes from it ends only these. */
@@ -349,38 +396,42 @@ export class Check {
   private async reads(action: string, input: JsonObject, { has, within, limit, holds }: StepHow = {}): Promise<Judged> {
     const wanted = has ?? undefined
     const patience = within === undefined ? 0 : lengthOf(within)
-    const began = this.now().getTime()
+    const began = this.clock()
     for (let time = 0; ; time++) {
       const outcome = await this.patiently(() => this.doors.read(this.callOf(action, input, limit)))
       if (outcome.kind !== 'done') return this.judge(outcome, action)
       this.sees(outcome.output)
       const wrong = unlike(outcome.output, wanted) ?? (holds === undefined || (await holdsWords(outcome, holds)) ? null : 'file')
-      const took = this.now().getTime() - began
+      const took = this.asked - began
       if (wrong === null) return { ...good(outcome.output), ...(patience > 0 && took > patience && { state: 'differs' as const, differences: [{ what: 'late' as const, line: null, at: null, ours: secondsOf(patience), theirs: secondsOf(took) }] }) }
       if (took >= (patience === 0 ? 0 : Math.max(patience * MOST_LATE, LEAST_LATE_MS))) return { ...good(outcome.output), state: 'differs', differences: [{ what: 'result', line: null, at: wrong || null, ours: '', theirs: '' }] }
-      await this.waits(PAUSES_MS[Math.min(time, PAUSES_MS.length - 1)]!)
+      await this.waitsForIt(time)
     }
   }
 
   private async makes(action: string, input: JsonObject, how: StepHow = {}): Promise<Judged> {
     if (how.unnamed === undefined) this.guard(action, input)
-    const call = this.callOf(action, input)
-    const made: Made = { action, name: nameIn(input, this.mark), at: null, input, output: null, isDone: false, attemptId: call.attemptId!, key: call.key, memory: null }
+    // what the system says in the middle is the only way to find a thing whose answer never comes, so it stands in the journal before the next request goes
+    const call = this.callOf(action, input, undefined, async (known) => {
+      made.memory = known
+      await this.keep()
+    })
+    const made: Made = { action, name: nameIn(input, this.mark), at: null, input, output: null, isDone: false, asked: this.now().toISOString(), attemptId: call.attemptId!, key: call.key, memory: null, files: this.filesOf(input) }
     // nobody can lose what stands here
     this.made.push(made)
     await this.keep()
-    const judged = await this.changes(action, input, how, call, made)
+    const judged = await this.changes(action, input, how, call)
     if (judged.end === 'done') {
-      Object.assign(made, { output: judged.output as Json, isDone: true, at: addressIn(judged.output) })
+      Object.assign(made, { output: judged.output as Json, isDone: true, at: addressIn(judged.output), files: undefined })
       this.countMade++
       this.owns(judged.output, input)
-      if (this.backOf(made)?.length === 0) this.made.pop()
+      if (isNothing(this.backOf(made))) this.made.pop()
     } else if (judged.end !== 'not_known') this.made.pop()
     await this.keep()
     return judged
   }
 
-  private async changes(action: string, input: JsonObject, { has }: StepHow = {}, call = this.callOf(action, input), made?: Made): Promise<Judged> {
+  private async changes(action: string, input: JsonObject, { has }: StepHow = {}, call = this.callOf(action, input)): Promise<Judged> {
     const description = this.actionOf(action)
     if (description.shows) {
       const shown = await this.patiently(() => this.doors.shows(call))
@@ -389,10 +440,6 @@ export class Check {
     }
     const outcome = await this.patiently(async () => {
       const outcome = await this.doors.write(call)
-      if (made && call.memory?.known) {
-        made.memory = call.memory.known
-        await this.keep()
-      }
       return outcome.kind === 'not_known' ? this.settled(action, call, outcome) : outcome
     })
     if (outcome.kind !== 'done') return this.judge(outcome, action)
@@ -419,11 +466,15 @@ export class Check {
   }
 
   private async lookedFor(call: Order, lateMs: number): Promise<Seen> {
-    const began = this.now().getTime()
+    const began = this.clock()
     for (let time = 0; ; time++) {
-      const found = await this.doors.look(call)
-      if (found.kind === 'found' || this.now().getTime() - began >= lateMs) return found
-      await this.waits(PAUSES_MS[Math.min(time, PAUSES_MS.length - 1)]!)
+      let found: Seen | null = null
+      await this.patiently(async () => {
+        found = await this.doors.look(call)
+        return found.kind === 'not_known' ? { ...found, kind: 'refused', message: '' } : { kind: 'done', output: null }
+      })
+      if (found!.kind === 'found' || this.clock() - began >= lateMs) return found!
+      await this.waitsForIt(time)
     }
   }
   private lateOf(action: string): number {
@@ -433,9 +484,9 @@ export class Check {
   /** After a lost answer, only our mark says that it was done. So it is looked for each time. */
   private async foundAgain(description: ActionDescription, call: Order): Promise<Difference[]> {
     const late = description.look?.late === undefined ? 0 : lengthOf(description.look.late)
-    const [heard, began] = [this.heard, this.now().getTime()]
+    const [heard, began] = [this.heard, this.clock()]
     const found = await this.lookedFor(call, Math.max(late * MOST_LATE, LEAST_LATE_MS))
-    const took = this.now().getTime() - began
+    const took = this.asked - began
     // how often it was asked says nothing
     this.heard = [...heard, ...this.heard.slice(heard.length).slice(-1)]
     if (found.kind !== 'found' || found.times !== 1) return [{ what: 'not_found_again', line: null, at: null, ours: '', theirs: found.kind === 'found' ? `${found.times} times` : '' }]
@@ -464,7 +515,7 @@ export class Check {
   private async tells(name: string, chosen: JsonObject, finds: JsonLike | null, { within }: Pick<StepHow, 'within'> = {}): Promise<Judged> {
     const start = this.options.app.starts![name]!
     const patience = Math.max(within === undefined ? 0 : lengthOf(within), start.ask.behind === undefined ? 0 : lengthOf(start.ask.behind), start.ask.whole_minutes ? 60_000 : 0)
-    const began = this.now().getTime()
+    const began = this.clock()
     for (let time = 0; ; time++) {
       // the clock of the system may be some minutes behind ours
       const answer = await this.patiently(() => this.doors.happened({ ...this.startCall(name, chosen, this.began - 5 * 60_000), remembered: this.remembered.get(name) ?? null }))
@@ -472,11 +523,11 @@ export class Check {
       const { entries } = answer.output as { entries: Json[] }
       if (finds === null) return { ...good(entries[0] ?? null), ...(entries.length === 0 && { isOnlyAsked: true as const }) }
       const found = entries.find((one) => unlike(one, finds) === null)
-      const took = this.now().getTime() - began
+      const took = this.asked - began
       if (found === undefined && entries.length > 0) this.options.tell?.({ kind: 'no', name, words: `It tells ${entries.length} other entries.` })
       if (found !== undefined) return { ...good(found), ...(took > Math.max(patience, 5_000) && { state: 'differs' as const, differences: [{ what: 'late' as const, line: null, at: null, ours: secondsOf(patience), theirs: secondsOf(took) }] }) }
       if (took >= Math.max(patience * MOST_LATE, LEAST_LATE_MS)) return { ...good(undefined), state: 'differs', differences: [{ what: 'not_told', line: null, at: null, ours: '', theirs: '' }] }
-      await this.waits(PAUSES_MS[Math.min(time, PAUSES_MS.length - 1)]!)
+      await this.waitsForIt(time)
     }
   }
 
@@ -533,16 +584,16 @@ export class Check {
 
   // ---- one call
 
-  private callOf(action: string, input: JsonObject, limit?: number): Order {
+  private callOf(action: string, input: JsonObject, limit?: number, keeps?: (known: JsonObject) => Promise<void>): Order {
     const { changes, repeat, output } = this.actionOf(action)
     const attemptId = changes ? attemptOf(this.options.number * 10_000 + ++this.count, this.now()) : null
-    return this.callWith(action, input, { attemptId, key: repeat === 'key' ? `check-${this.options.number}/${this.count}` : null, known: null, ...(!changes && output.type === 'array' && { limit: limit ?? MOST_ENTRIES }) })
+    return this.callWith(action, input, { attemptId, key: repeat === 'key' ? `check-${this.options.number}/${this.series}/${this.count}` : null, known: null, keeps, ...(!changes && output.type === 'array' && { limit: limit ?? MOST_ENTRIES }) })
   }
-  private callWith(action: string, input: JsonObject, { attemptId, key, known, limit }: { attemptId: string | null; key: string | null; known: JsonObject | null; limit?: number }): Order {
+  private callWith(action: string, input: JsonObject, { attemptId, key, known, keeps, limit }: { attemptId: string | null; key: string | null; known: JsonObject | null; keeps?: (known: JsonObject) => Promise<void>; limit?: number }): Order {
     let kept = known
     return {
       action, version: this.actionOf(action).version, input, ...(limit !== undefined && { limit }), attemptId, key, allowed: this.allowedOf(action, input),
-      memory: attemptId === null ? null : { get known() { return kept }, write: async (value) => void (kept = value) },
+      memory: attemptId === null ? null : { get known() { return kept }, write: async (value) => { kept = value; await keeps?.(value) } },
     }
   }
   private actionOf(name: string): ActionDescription {
@@ -554,21 +605,39 @@ export class Check {
   /** Again and again while the system is away or takes no more calls, for as long as somebody has patience. */
   private async patiently(work: () => Promise<Outcome>): Promise<Outcome> {
     const { patienceMs = PATIENCE_MS } = this.options
-    const until = this.now().getTime() + patienceMs
+    // who has waited so long for nothing asks for each further thing only once, until something answers again
+    const until = this.now().getTime() + (this.isGivenUp ? 0 : patienceMs)
     for (let time = 0; ; time++) {
+      this.asked = this.clock()
       const outcome = await work()
-      if (outcome.kind === 'done') return outcome
+      if (outcome.kind === 'done') {
+        this.isGivenUp = false
+        return outcome
+      }
       const why = isBusy(outcome.code) ? 'busy' : IS_AWAY.has(outcome.code) ? 'away' : null
       if (why === null || (outcome.kind === 'not_known' && why === 'away' && this.isOpenChange(outcome))) return outcome
       const ms = WAITS_MS[Math.min(time, WAITS_MS.length - 1)]!
-      if (this.now().getTime() + ms > until) return outcome
+      if (this.now().getTime() + ms > until) {
+        this.isGivenUp = true
+        return outcome
+      }
       this.options.tell?.({ kind: 'waits', why, ms })
+      this.held += ms
       await this.waits(ms)
     }
+  }
+  private clock(): number {
+    return this.now().getTime() - this.held
   }
   /** `settled` gives back a change that nobody can say anything about. */
   private isOpenChange(outcome: Outcome): boolean {
     return (outcome as { isOpen?: true }).isOpen === true
+  }
+  /** It says yes, and does not show it yet. */
+  private async waitsForIt(time: number): Promise<void> {
+    const ms = PAUSES_MS[Math.min(time, PAUSES_MS.length - 1)]!
+    this.options.tell?.({ kind: 'waits', why: 'late', ms })
+    await this.waits(ms)
   }
   private async waits(ms: number): Promise<void> {
     await this.sleep(ms)
@@ -610,21 +679,28 @@ export class Check {
     return id
   }
 
+  private filesOf(input: JsonObject): Made['files'] {
+    const all = [...walked(input)].flatMap((one) => this.files.get(one) ?? [])
+    return all.length === 0 ? undefined : all.map(({ data, ...file }) => ({ ...file, data: data.toBase64() }))
+  }
+
   // ---- taking away
 
   private keep(): Promise<void> {
-    return this.options.journal.write(this.made)
+    return this.options.journal.write([...this.stays, ...this.made])
   }
-  private backOf({ action, output, input }: Made): readonly Act[] | null {
+  private backOf({ action, output, input }: Made): readonly Act[] | Look | null {
     const back = Object.hasOwn(this.options.round.back, action) ? this.options.round.back[action]! : null
     const acts = back?.(output, input)
     if (!back) return null
     if (!acts) return []
+    if ('look' in acts) return acts
     return (Array.isArray(acts[0]) ? acts : [acts]) as readonly Act[]
   }
   /** From the last one to the first: what was made inside of something goes before it. */
   private async tidied(): Promise<void> {
     this.isTidying = true
+    this.isGivenUp = false
     for (let made = this.made.at(-1); made; made = this.made.at(-1)) {
       if (this.options.now_or_never?.aborted) {
         for (const one of this.made.toReversed()) this.left.push({ action: one.action, name: one.name, at: one.at, isForGood: false })
@@ -635,14 +711,42 @@ export class Check {
       if (end === 'away') this.countAway++
       else if (end !== 'never') this.left.push({ action: made.action, name: made.name, at: made.at, isForGood: end === 'for_good' })
       this.made.pop()
+      if (end === 'left' || end === 'for_good') this.stays.push(made)
       await this.keep()
     }
   }
   private async isAway(made: Made): Promise<'away' | 'left' | 'for_good' | 'never'> {
+    if (made.isMaybe) {
+      const asks = this.asksFor(async (action, input) => {
+        const outcome = await this.patiently(() => this.doors.read(this.callOf(action, input as JsonObject)))
+        if (outcome.kind !== 'done') throw new Unseen()
+        return outcome.output
+      })
+      const until = Date.parse(made.asked) + BROUGHT_LATE_MS
+      try {
+        let found = await this.brought(made.action, asks)
+        for (let time = 0; found.length === 0 && this.now().getTime() < until; time++) {
+          await this.waitsForIt(time)
+          found = await this.brought(made.action, asks)
+        }
+        if (found.length === 0) return 'never'
+        this.sawBrought(made, found[0])
+        // somebody did it more than once
+        for (const more of found.slice(1)) {
+          const other = { ...made }
+          this.sawBrought(other, more)
+          this.made.unshift(other)
+        }
+      } catch (error) {
+        if (error instanceof Unseen) return 'left'
+        throw error
+      }
+    }
     if (!made.isDone) {
       const { repeat } = this.actionOf(made.action)
       const call = this.callWith(made.action, made.input, { attemptId: made.attemptId, key: made.key, known: made.memory })
-      const found = repeat === 'look' ? await this.lookedFor(call, Math.max(this.lateOf(made.action), 10_000)) : null
+      const patience = Date.parse(made.asked) + Math.max(this.lateOf(made.action), 10_000) - this.now().getTime()
+      const found = repeat === 'look' ? await this.lookedFor(call, patience) : null
       // whoever knows our key gives the same answer once more
       const again = repeat === 'key' ? await this.patiently(() => this.doors.write(call)) : null
       if (found?.kind === 'not_found') return 'never'
@@ -652,14 +756,20 @@ export class Check {
       this.countMade++
       this.owns(output, made.input)
     }
-    const acts = this.backOf(made)
-    if (acts === null) return 'for_good'
+    const back = this.backOf(made)
+    if (back === null) return 'for_good'
+    // it can be a short number here, or a part of a name, because it stands in what this very change has given
+    const given = [...walked(made.output)]
+    let acts = back as readonly Act[]
+    if ('look' in back) {
+      const more = await this.lookedAround(back, made, given)
+      if (more === null) return 'left'
+      acts = [...more, ...back.and]
+    }
     for (const [action, input] of acts) {
       if (lacks(input)) return 'left'
       this.heard = []
       this.slowest = { ms: 0 }
-      // it can be a short number here, or a part of a name, because it stands in what this very change has given
-      const given = [...walked(made.output)]
       if (![...walked(input)].some((one) => given.includes(one) || (one.length >= 3 && given.some((leaf) => leaf.includes(one))))) return 'left'
       const judged = await this.changes(action, input).catch((error: unknown) => { if (error instanceof TypeError) return null; throw error })
       // some say in their own words that it is not there: whoever deletes it a second time hears so
@@ -670,7 +780,31 @@ export class Check {
     }
     return 'away'
   }
+  /** What goes beside the thing itself. Null: nobody can say whether there is something. `given` takes the numbers of what was found. */
+  private async lookedAround({ look: [action, input], within, picks }: Look, made: Made, given: string[]): Promise<readonly Act[] | null> {
+    const numbers = leavesOf(made.output)
+    const until = Date.parse(made.asked) + lengthOf(within)
+    for (let time = 0; ; time++) {
+      const outcome = await this.patiently(() => this.doors.read(this.callOf(action, input as JsonObject)))
+      if (outcome.kind !== 'done') return null
+      // only what carries our mark or the number of the thing is ours
+      const ours = [outcome.output].flat().filter((one) => leavesOf(one).some((leaf) => leaf.includes(this.mark) || numbers.includes(leaf)))
+      const isLast = this.now().getTime() >= until
+      const acts = picks(ours, isLast)
+      if (acts.length > 0 || isLast) {
+        given.push(...walked(ours))
+        return acts
+      }
+      await this.waitsForIt(time)
+    }
+  }
 }
+
+/** Whether something is there cannot be seen now. */
+class Unseen extends Error {}
+/** So long after somebody has said that they do it now, it may still come. */
+const BROUGHT_LATE_MS = 60_000
+const isNothing = (back: readonly Act[] | Look | null): boolean => back !== null && 'length' in back && back.length === 0
 
 const KINDS: ReadonlyArray<Checked['kind']> = ['account', 'action', 'start', 'choice', 'fields', 'channel']
 const keyOf = (kind: Checked['kind'], name: string): string => `${kind} ${name}`
@@ -692,7 +826,7 @@ function* walked(value: unknown): Generator<string> {
 /** Texts and numbers that can name something. A short one such as "1" or "open" names nothing. */
 const leavesOf = (value: unknown): string[] => [...walked(value)].filter((one) => one.length >= 3 && one.length <= 500)
 
-const nameIn = (input: JsonObject, mark: string): string => {
+const nameIn = (input: unknown, mark: string): string => {
   const found = [...walked(input)].find((one) => one.includes(mark))
   return found === undefined ? mark : (found.slice(found.indexOf(mark)).split('\n', 1)[0]!).slice(0, 200)
 }

@@ -33,6 +33,7 @@
     "local:dev": "bun scripts/local-dev.ts",
     "agents:dev": "bun --no-env-file scripts/agents-dev.ts",
     "agents:clients": "bun --no-env-file scripts/agent-clients.ts",
+    "connection:prove": "bun --no-env-file scripts/connection-prove.ts",
     "connection:copies": "bun --no-env-file scripts/connection-prove/__tests__/write-copies.ts",
     "libraries:publish": "bun --no-env-file scripts/libraries-publish.ts",
     "studio:scenarios": "bun infra/studio-scenarios/run.ts",

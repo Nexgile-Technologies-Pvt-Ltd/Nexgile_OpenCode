@@ -18,6 +18,7 @@ export interface Shape {
 const MOST_ENTRIES = 200
 const MOST_DEEP = 12
 
+const IS_NUMBER = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){2,}(?:-[0-9a-f]{12})?$/i
 const kindOf = (value: unknown): ValueKind => (value === null || value === undefined ? 'empty' : Array.isArray(value) ? 'list' : typeof value === 'object' ? 'object' : typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'yes_no' : 'text')
 
 export function shapeOf(value: unknown, depth = 0): Shape {
@@ -28,7 +29,8 @@ export function shapeOf(value: unknown, depth = 0): Shape {
     const entries = (value as unknown[]).slice(0, MOST_ENTRIES).map((one) => shapeOf(one, depth + 1))
     if (entries.length > 0) shape.entries = entries.reduce(joined)
   }
-  if (kind === 'object') shape.fields = Object.fromEntries(Object.entries(value as object).map(([name, one]) => [name, { shape: shapeOf(one, depth + 1), isAlways: true }]))
+  // a number of ours that the system says again, as the name of a field, says nothing about its form
+  if (kind === 'object') shape.fields = Object.fromEntries(Object.entries(value as object).filter(([name]) => !IS_NUMBER.test(name)).map(([name, one]) => [name, { shape: shapeOf(one, depth + 1), isAlways: true }]))
   return shape
 }
 
@@ -104,7 +106,7 @@ export interface CompareHow {
 export function apart(copy: Shape, value: unknown, { ownNames = [], ownFields }: CompareHow = {}): Apart[] {
   const found = new Map<string, Apart>()
   /** An id, a field that a company has added, or words: it is there in the copy alone. */
-  const isOwn = (name: string): boolean => /[^\w.@$:-]|\d{3}|__[cr]$|^[0-9a-f]{8}-/.test(name) || ownFields?.test(name) === true
+  const isOwn = (name: string): boolean => /[^\w.@$:-]|\d{3}|__[cr]$/.test(name) || IS_NUMBER.test(name) || ownFields?.test(name) === true
   let words: ReadonlySet<string> | undefined
   /** A name that a program has given the field, and no word of a person: somebody can be the name of a field, as in `{ "Kim Kunde": … }`. */
   const isPlainName = (name: string): boolean => /^[@$_A-Za-z][A-Za-z_.@:-]{0,79}$/.test(name) && wordsOf(name).every((word) => (words ??= new Set([...WORDS, ...wordsIn(copy)])).has(word))

@@ -25,6 +25,8 @@ export interface AppSummary {
   short: Words
   words: SearchWords
   triedWith: AppDescription['tried_with']
+  /** When a real account was tried, and what nobody has seen work there. */
+  tried?: NonNullable<AppDescription['tried']>
   /** How somebody can sign in. `person`: each person with an account of their own. `area`: one account for all, by consent, key or as a program. */
   signIn: Array<'person' | 'area'>
   actions: ActionSummary[]
@@ -32,7 +34,7 @@ export interface AppSummary {
 }
 
 export const summaryOf = (app: AppDescription): AppSummary => ({
-  id: app.id, name: app.name, group: app.group, short: app.short, words: app.words, triedWith: app.tried_with,
+  id: app.id, name: app.name, group: app.group, short: app.short, words: app.words, triedWith: app.tried_with, ...(app.tried && { tried: app.tried }),
   signIn: [...(app.sign_in.consent ? (['person'] as const) : []), 'area'],
   actions: Object.entries(app.actions).map(([id, { title, words, about, changes }]) => ({ id, title, words, ...(about && { about }), changes })),
   starts: Object.entries(app.starts ?? {}).map(([id, { title, words, about }]) => ({ id, title, words, ...(about && { about }) })),

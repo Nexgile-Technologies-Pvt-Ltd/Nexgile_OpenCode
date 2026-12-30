@@ -10,7 +10,7 @@ export type Outcome =
   | { kind: 'done'; output: Json; files?: ReadonlyArray<{ bytes: Uint8Array }> }
   | { kind: 'refused' | 'not_sent' | 'not_known'; code: string; message: string }
 /** `times` above 1: the system did it more than once. */
-export type Seen = { kind: 'found'; times: number; output: Json } | { kind: 'not_found' } | { kind: 'not_known' }
+export type Seen = { kind: 'found'; times: number; output: Json } | { kind: 'not_found' } | { kind: 'not_known'; code: string }
 /** Whose account it is. */
 export type Account = { ok: true; name: string; id: string } | { ok: false; code: string; message: string }
 /** One answer of the system, and to which request of the description. */

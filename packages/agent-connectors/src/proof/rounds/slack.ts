@@ -14,7 +14,11 @@ export const slack: Round = {
     'send-message': ({ message, channel }) => ['remove-message', { channel, message }],
     'answer-in-thread': ({ message, channel }) => ['remove-message', { channel, message }],
     'message-person': ({ message, channel }) => ['remove-message', { channel, message }],
-    'put-file': ({ file }) => ['remove-file', { file }],
+    // whoever deletes a file leaves the message in which it stood
+    'put-file': ({ file }, { channel }) => ({
+      look: ['read-messages', { channel }], within: '1m', and: [['remove-file', { file }]],
+      picks: (all: any[]) => all.filter((one) => one.files?.some((one: any) => one.file === file)).map(({ message }) => ['remove-message', { channel, message }]),
+    }),
   },
   tidies: {
     // https://docs.slack.dev/reference/methods/chat.delete
@@ -22,7 +26,7 @@ export const slack: Round = {
     // https://docs.slack.dev/reference/methods/files.delete
     'remove-file': { right: ['files:write'], input: { type: 'object', properties: { file: { type: 'string', maxLength: 21 } }, required: ['file'] }, request: { method: 'POST', path: '/files.delete', body: { file: '${input.file}' } } },
   },
-  async run({ given, read, make, change, refused, name, file }) {
+  async run({ given, read, make, refused, name, file }) {
     const channel = given('channel')
     const { person } = await read('find-person', { mail: given('mail') })
     const { message } = await make('send-message', { channel, text: name('a message & more <b>'), call: [person] })
@@ -32,9 +36,7 @@ export const slack: Round = {
     await make('message-person', { person, text: name('for you') })
     await read('find-messages', { words: name('a message') }, { within: '5m', has: has('message', message) })
     const { file: put } = await make('put-file', { channel, file: file('Nexgile check.txt', TEXT, name('a file')), title: name('a file'), text: name('a file') })
-    const all = await read('read-messages', { channel }, { within: '1m', has: (all: any[]) => all.some((one) => one.files?.some((one: any) => one.file === put)) })
-    // the file goes with `back`, and the message in which it stands goes here
-    await change('remove-message', { channel, message: all.find((one: any) => one.files?.some((one: any) => one.file === put)).message })
+    await read('read-messages', { channel }, { within: '1m', has: (all: any[]) => all.some((one) => one.files?.some((one: any) => one.file === put)) })
     await refused('read-messages', { channel: 'C0NOWHERE99' }, 'not_found')
   },
 }

@@ -2,6 +2,7 @@ import type { Round } from '../round.ts'
 import { always, has, neededFields } from './help.ts'
 
 export const hubspot: Round = {
+  finds: { 'make-ticket': async ({ read, mark }) => (await read('find-tickets', { words: mark })).filter(({ subject }: any) => subject === mark).map(({ ticket }: any) => ({ ticket })) },
   back: {
     'make-contact': ({ contact }) => ['delete-contact', { contact }],
     'make-company': ({ company }) => ['delete-company', { company }],
@@ -14,7 +15,7 @@ export const hubspot: Round = {
     'write-note-on-ticket': ({ note }) => ['delete-note', { note }],
   },
   async run(here) {
-    const { read, make, change, start, fields, pick, part, person, brought, name, mail, at, mark } = here
+    const { read, make, change, start, fields, pick, part, person, name, mail, at, mark } = here
     const [contacts, companies, deals, tickets] = [await fields('contacts'), await fields('companies'), await fields('deals'), await fields('tickets')]
     const colleagues = await read('find-colleagues', {})
     const { stage: dealStage, pipeline: deals1 } = pick(await read('list-deal-stages', {}), (one: any) => !one.isClosed, 'a stage of a deal')
@@ -52,8 +53,7 @@ export const hubspot: Round = {
 
     await part(async () => {
       const words = { en: `Write a mail with the subject "${mark}" to your help desk address in HubSpot.`, de: `Schreiben Sie eine Mail mit dem Betreff „${mark}“ an die Adresse Ihres Helpdesks in HubSpot.` }
-      const of = await person({ words }, async () => (await read('find-tickets', { words: mark })).find((one: any) => one.subject === mark)?.ticket)
-      await brought('make-ticket', { ticket: of })
+      const { ticket: of } = await person('make-ticket', { words })
       await read('read-conversation', { ticket: of }, { has: (all: unknown[]) => all.length > 0 })
       await change('answer-customer', { ticket: of, text: name('an answer'), user: pick(colleagues, (one: any) => one.user !== null, 'a colleague').user })
     })

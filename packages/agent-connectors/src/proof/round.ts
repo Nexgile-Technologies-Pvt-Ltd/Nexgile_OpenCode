@@ -14,6 +14,19 @@ import type { Why } from './results.ts'
 export type Input = Readonly<Record<string, any>>
 /** An action of the system, or one of `tidies`, and its input. */
 export type Act = readonly [action: string, input: Input]
+/**
+ * What an action has made in more than one place, and it named only one of them: a mail to itself comes in too, a file stands in a message. Our mark or the
+ * number that the action gave stands in it.
+ */
+export interface Look {
+  look: Act
+  /** Within which time after the change it is there. It is asked again and again until then. */
+  within: string
+  /** What goes for what it has found. Nothing: it is not there yet. `isLast`: the time is over, so what is not there never came. */
+  picks(seen: any, isLast: boolean): readonly Act[]
+  /** What goes after it. */
+  and: readonly Act[]
+}
 
 export interface StepHow {
   /**
@@ -76,15 +89,11 @@ export interface Here {
   /** What the start tells about what this round has done. `finds`: the entry that has to be there. Null: nobody can bring it about here, so it is only asked. */
   start(name: string, chosen: Input, finds: JsonLike | null, how?: Pick<StepHow, 'within'>): Promise<any>
   /**
-   * Somebody has to do something over there that no program can: book a date, write to the bot. `is`: what has come of it, asked again and again until it is there.
-   * Missing when nobody sits there, or they go on without it.
+   * Somebody has to do something over there that no program can: book a date, write to the bot. Gives what has come of it, which `finds` of the round looks for
+   * under this name again and again. It is ours to take away. Where `back` does not know the name, nobody can, and the report names it.
+   * `is`: when it is as the round needs it. Missing when nobody sits there, or they go on without it.
    */
-  person<T>(does: PersonDoes, is: () => Promise<T | null | undefined>): Promise<any>
-  /**
-   * What a person has made at our word is ours to take away too. `action`: the one that makes such a thing, or another name that `back` knows. Where `back` does
-   * not know it, nobody can take it away, and the report names it.
-   */
-  brought(action: string, output: any): Promise<void>
+  person(name: string, does: PersonDoes, is?: (found: any) => boolean): Promise<any>
   /** Steps that belong together. When an answer is so odd that they cannot go on, only they end. */
   part(steps: () => Promise<void>): Promise<void>
   /** What there is to choose from. */
@@ -100,6 +109,11 @@ export interface Here {
   wait(seconds: number): Promise<void>
 }
 
+export interface Asks extends Pick<Here, 'read' | 'mark' | 'at'> {
+  /** What was looked at and is not ours. It is the same set each time, so nothing is asked twice. */
+  seen: Set<string>
+}
+
 export interface Ask {
   title: Words
   example: string
@@ -112,7 +126,14 @@ export interface Round {
   /** What nobody can find out without a person, such as the channel in which the check may write. */
   asks?: Readonly<Record<string, Ask>>
   /** How something that an action has made is taken away again: from what the action gave, and from its input. Null: there is nothing to take away. */
-  back: Readonly<Record<string, (made: any, input: any) => Act | readonly Act[] | null>>
+  back: Readonly<Record<string, (made: any, input: any) => Act | readonly Act[] | Look | null>>
+  /** Actions that make something which nobody can take away again. The check does them only when it is told that it may. Every other one that makes something stands in `back`. */
+  lasts?: readonly string[]
+  /**
+   * What a person makes at the word of the check, by the name of the action that makes such a thing, or another one: all that carry our mark, with what `back`
+   * takes. The check can end before it has seen them, so whoever takes things away looks for them too.
+   */
+  finds?: Readonly<Record<string, (asks: Asks) => Promise<readonly any[]>>>
   /** Requests that take something away and that no package can use, because the catalogue does not offer them. */
   tidies?: Readonly<Record<string, Pick<ActionDescription, 'right' | 'request' | 'input'> & Partial<ActionDescription>>>
   /** Where a company gives the fields their names itself, and how those begin that it adds beside the others. See `apart`. */

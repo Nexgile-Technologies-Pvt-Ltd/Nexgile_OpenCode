@@ -9,6 +9,9 @@ import { COPIES } from './copies.ts'
 /** What a test does with an answer of the copy before the check hears it. `asked`: `DELETE /api/v1/tasks/7`. */
 export type Alters = (asked: string, answer: Response, sent: RequestInit | undefined) => Response | Promise<Response>
 
+/** What a test does around a request: `go` lets the copy have it. */
+export type Around = (go: () => Promise<Response>) => Promise<Response>
+
 export const START = new Date('2027-03-31T09:00:00Z')
 
 export async function copyWorld() {
@@ -34,7 +37,7 @@ export async function copyWorld() {
       }
       return recorder.record
     },
-    async check(one: string, { recorder = new Recorder(), alters = (_, answer) => answer, ...more }: Partial<CheckOptions> & { recorder?: Recorder; alters?: Alters } = {}) {
+    async check(one: string, { recorder = new Recorder(), alters = (_, answer) => answer, around = (go) => go(), ...more }: Partial<CheckOptions> & { recorder?: Recorder; alters?: Alters; around?: Around } = {}) {
       const { system = one, fields = {}, sign_in = 'key', given = {}, person, before, finds, token } = COPIES[one]!
       await before?.(apps)
       const secret = (await token?.(apps)) ?? COPIES[one]!.secret
@@ -47,7 +50,7 @@ export async function copyWorld() {
           // time goes by with each request, as it does everywhere
           fetch: async (url, init) => {
             world.later(250)
-            return alters(`${init?.method ?? 'GET'} ${new URL(String(url)).pathname.replace(/^\/[^/]+/, '')}`, await fetch(url, init), init)
+            return alters(`${init?.method ?? 'GET'} ${new URL(String(url)).pathname.replace(/^\/[^/]+/, '')}`, await around(() => fetch(url, init)), init)
           },
         }),
         ...(person && { person: async (does) => (await person(apps, does), true) }),

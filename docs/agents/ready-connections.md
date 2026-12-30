@@ -233,7 +233,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 Which actions a connection allows stands in the settings file, so the page shows it and does not change it.
 
-"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`.
+"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" says when somebody [checked it with one](check-a-connection.md), and names what was not seen to work there.
 
 ## Try it
 
@@ -325,7 +325,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 
    Only `refusals` needs lines of its own, in `__tests__/made-up/refusals.ts`: for each entry the answer from the vendor's documents and what it means. Write them from the documents, and not from your description. A test that takes the meaning from the description agrees with a mistake in it, and an agent then tells people to ask for a right that would not help.
 
-5. Write `tried_with: made_up_service`. Only somebody who has seen it work with a real account writes `real_account`. The pages say which of the two it is.
+5. Write `tried_with: made_up_service`, and [its round](check-a-connection.md#for-developers) for the check with a real account. Nobody writes `real_account` by hand: [`bun run connection:prove <system>`](check-a-connection.md) does it, with the day in `tried`, after it has seen everything work. The pages say which of the two it is.
 
 ## The description
 

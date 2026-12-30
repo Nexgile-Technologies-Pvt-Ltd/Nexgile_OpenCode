@@ -48750,6 +48750,7 @@
   "studio.ready.needed": "(needed)",
   "studio.ready.none": "Nothing in the catalogue does that. For a system of your own, take in its description on the page Rules, or add a connection of another kind.",
   "studio.ready.notLoaded": "What the system can do could not be loaded. Is the network there?",
+  "studio.ready.notSeen": "{{system}} was tried with a real account on {{day}}, but nobody has seen this work there yet. Test it before the first release.",
   "studio.ready.notTried": "{{system}} was tried with a made-up service so far, not with a real account. Test it before the first release.",
   "studio.ready.open": "Ready connections",
   "studio.ready.own.about": "{{system}} can have fields that only your company has. A connected Runtime says which ones there are: their names, their kinds and their choices, and nothing out of a record.",

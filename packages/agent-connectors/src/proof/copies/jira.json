@@ -26,8 +26,6 @@
   "PUT /issue/{issue}": {"204":null}
 },
 "ends": {
-  "HELP/Incident": ["done"],
-  "PAY/Story": ["done"],
   "add-file": ["done"],
   "change-issue": ["done"],
   "comment-written": ["done"],
@@ -43,6 +41,7 @@
   "label": ["done"],
   "make-issue": ["done"],
   "move-issue": ["done"],
+  "one of its own": ["done"],
   "priority": ["done"],
   "project": ["done"],
   "read-comments": ["done"],

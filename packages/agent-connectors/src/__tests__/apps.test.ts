@@ -189,10 +189,11 @@ test('the list of systems says it when a system was tried with a real account, a
   app.name = 'Zebra | Sign'
   app.id = 'zebra'
   app.tried_with = 'real_account'
+  app.tried = { on: '2027-01-04' }
   const [first] = Object.keys(app.actions)
   app.actions = { [first!]: app.actions[first!]! }
   app.starts = {}
-  expect(systemsTable([app]).split('\n').at(-1)).toBe(`| Zebra \\| Sign | ${app.actions[first!]!.changes ? '0 | 1' : '1 | 0'} | 0 | A real account |`)
+  expect(systemsTable([app]).split('\n').at(-1)).toBe(`| Zebra \\| Sign | ${app.actions[first!]!.changes ? '0 | 1' : '1 | 0'} | 0 | A real account, 4 January 2027 |`)
 })
 
 test('the table of rights says what a program needs, what only a person can have, and which field asks for more', () => {

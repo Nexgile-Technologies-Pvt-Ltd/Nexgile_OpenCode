@@ -54,12 +54,6 @@
   "POST @site /services/Soap/u/69.0": {"200":{"result":{"|":"","[]":[{"bodyResults":{"|":"","[]":[{"mergedBody":"text","success":"text"}],"{}":{"mergedBody":"text","success":"text"}},"success":"text"}],"{}":{"accountId":"text","contactId":"text","leadId":"text","opportunityId":"text","relatedPersonAccountId":"empty","success":"text"}}}}
 },
 "ends": {
-  "Account": ["done"],
-  "Case": ["done"],
-  "Contact": ["done"],
-  "Lead": ["done"],
-  "Machine__c": ["done"],
-  "Opportunity": ["done"],
   "add-file": ["done"],
   "add-line-item": ["done"],
   "add-to-campaign": ["done"],
@@ -137,6 +131,7 @@
   "make-opportunity": ["done"],
   "make-record": ["done"],
   "make-task": ["done"],
+  "one of its own": ["done"],
   "opportunity-changed": ["done"],
   "opportunity-made": ["done"],
   "put-note-back": ["done"],

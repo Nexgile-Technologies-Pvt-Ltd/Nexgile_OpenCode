@@ -4,21 +4,21 @@ import { always, has } from './help.ts'
 /** Only a customer orders, so a person does it in a shop for tests. Orders stay in a shop: Shopify deletes none that was paid. */
 export const shopify: Round = {
   back: {},
-  async run({ read, change, start, choices, pick, part, person, brought, name, mark }) {
+  finds: {
+    order: async ({ read, mark }) => (await read('find-orders', {}, { limit: 50 })).filter((one: any) => one.note?.includes(mark)),
+    product: async ({ read, mark }) => (await read('find-products', { words: mark })).filter((one: any) => one.title.includes(mark)),
+  },
+  async run({ read, change, start, choices, pick, part, person, name, mark }) {
     await choices('location')
     await read('find-locations', {})
     const products = await read('find-products', {})
     await read('read-stock', { variant: pick(products, always, 'a product').variant })
-    const known = new Set<string>()
     const order = async (which: string) => {
       const words = {
         en: `Order something in your shop for tests, with "${mark}" as the note of the order, and pay with a card for tests. (${which})`,
         de: `Bestellen Sie etwas in Ihrem Testshop, mit „${mark}“ als Notiz der Bestellung, und bezahlen Sie mit einer Testkarte. (${which})`,
       }
-      const found = await person({ words, link: 'https://help.shopify.com/en/manual/checkout-settings/test-orders' }, async () => ((await read('find-orders', {}, { limit: 50 })) as any[]).find((one) => one.note?.includes(mark) && !known.has(one.order)))
-      known.add(found.order)
-      await brought('order', found)
-      return found.order
+      return (await person('order', { words, link: 'https://help.shopify.com/en/manual/checkout-settings/test-orders' })).order
     }
 
     const one = await order('1/2')
@@ -40,9 +40,7 @@ export const shopify: Round = {
     })
     await part(async () => {
       const words = { en: `Make a product with the name "${mark}" in your shop for tests, and switch on that its stock is counted.`, de: `Legen Sie in Ihrem Testshop ein Produkt mit dem Namen „${mark}“ an und schalten Sie ein, dass sein Bestand gezählt wird.` }
-      const product = await person({ words, link: 'https://admin.shopify.com/' }, async () => ((await read('find-products', { words: mark })) as any[]).find((each) => each.isCounted && each.title.includes(mark)))
-      const { variant } = product
-      await brought('product', product)
+      const { variant } = await person('product', { words, link: 'https://admin.shopify.com/' }, ({ isCounted }) => isCounted)
       const { location } = pick(await read('read-stock', { variant }), always, 'a place with a stock')
       await change('change-stock', { variant, location, by: 1, reason: 'correction' })
       await change('change-stock', { variant, location, by: -1, reason: 'correction' })

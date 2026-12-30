@@ -1,11 +1,22 @@
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { Round } from '../round.ts'
+import type { Look, Round } from '../round.ts'
 import { excelRound } from './excel.ts'
 import { filesRound, GUEST, MAILBOX } from './files.ts'
 import { always, has } from './help.ts'
 
 const TEXT_FIELD: DataSchema = { type: 'string', maxLength: 500 }
 const MAIL: ObjectData = { type: 'object', properties: { mail: TEXT_FIELD, mailbox: { type: 'string', format: 'email' } }, required: ['mail'] }
+/** A mail to itself lies in two places: where it was sent from, and where it came in. The answer to it quotes it, so it is told by how it begins. */
+const bothOf = ({ mail }: { mail: string }, { mailbox, text }: { mailbox?: string; text: string }): Look => {
+  const bin = (one: string) => [mailbox ? 'bin-mail-of' : 'bin-mail', { mail: one, mailbox }] as const
+  return {
+    look: ['find-mails', { subject: /Nexgile check \d+/.exec(text)![0], mailbox }], within: '2m', and: [bin(mail)],
+    picks(all: any[], isLast) {
+      const others = all.filter((one) => one.mail !== mail && !one.isDraft && one.about.startsWith(text))
+      return others.length > 0 || isLast ? others.map((one) => bin(one.mail)) : []
+    },
+  }
+}
 const LINE = '^[^\\n]{1,200}$'
 
 /** The mails go to the account itself, and into its bin at the end. A message in Teams stays: the connection may write one, and take none away. */
@@ -18,14 +29,16 @@ export const microsoft365: Round = {
     team: { title: { en: 'The number of the team to which the plan belongs', de: 'Die Nummer des Teams, zu dem der Plan gehört' }, example: '02bd9fd6-8f93-4758-87c3-1fb73740a315', pattern: '^[0-9a-f-]{36}$', isForProgram: true },
     channel: { title: { en: 'The link of a channel in Teams. The check writes one message there, and it stays', de: 'Der Link eines Kanals in Teams. Die Prüfung schreibt dort eine Nachricht, und sie bleibt stehen' }, example: 'https://teams.microsoft.com/l/channel/…', pattern: '^https://\\S+$' },
   },
+  // a connection may write a message in Teams, and take none away
+  lasts: ['post-in-channel', 'write-in-chat'],
   back: {
     'make-folder': ({ file, library }) => ['delete-file', { file, library }],
     'put-file': ({ file, library }) => ['delete-file', { file, library }],
     'make-workbook': ({ file, library }) => ['delete-file', { file, library }],
     'copy-workbook': ({ file, library }) => ['delete-file', { file, library }],
     'draft-mail': ({ draft }, { mailbox }) => ['delete-draft', { draft, mailbox }],
-    'send-mail': ({ mail }, { mailbox }) => [mailbox ? 'bin-mail-of' : 'bin-mail', { mail, mailbox }],
-    'answer-mail': ({ mail }, { mailbox }) => [mailbox ? 'bin-mail-of' : 'bin-mail', { mail, mailbox }],
+    'send-mail': bothOf,
+    'answer-mail': bothOf,
     'make-event': ({ event }, { mailbox }) => ['cancel-event', { event, mailbox }],
     'make-list-item': ({ item }, { list }) => ['delete-list-item', { list, item }],
     'make-plan-task': ({ task }) => ['delete-plan-task', { task }],
@@ -40,7 +53,6 @@ export const microsoft365: Round = {
     const { read, make, change, start, refused, part, pick, ours, skip, given, isProgram, account, name, mark, at, day } = here
     const who = isProgram ? { mailbox: given('mailbox') } : {}
     const me = isProgram ? given('mailbox') : account.name
-    const bin = isProgram ? 'bin-mail-of' : 'bin-mail'
 
     await read('find-people', { words: String(given('colleague')).split('@')[0]! })
     const { draft } = await make('draft-mail', { to: [me], subject: name('a draft'), text: 'A check.', ...who })
@@ -59,8 +71,7 @@ export const microsoft365: Round = {
       await change('return-mail', { mail: came, folder, ...who })
       const answer = await make('answer-mail', { mail: came, to: [me], text: name('an answer'), ...who })
       await read('read-conversation', { conversation, ...who }, { within: '1m', has: has('mail', answer.mail) })
-      const all = await read('find-mails', { subject: mark, folder: 'inbox', ...who }, { within: '1m', has: (all: any[]) => all.length === 2 })
-      for (const one of all) await change(bin, { mail: ours(one, 'mail'), ...who })
+      await read('find-mails', { subject: mark, folder: 'inbox', ...who }, { within: '1m', has: (all: any[]) => all.length === 2 })
     })
 
     const { event } = await make('make-event', { title: name('an event'), from: at(1_440), until: at(1_500), where: 'Room 1', text: 'A check.', isMeeting: true, ...who })

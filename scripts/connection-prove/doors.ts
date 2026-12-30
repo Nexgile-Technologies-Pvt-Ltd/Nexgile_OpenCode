@@ -13,20 +13,19 @@ import type { Fetch } from '../../packages/agent-runtime/src/http/index.ts'
 export interface ConnectorDoorsOptions {
   /** With its settings and its secret, as somebody has given them. Null: it is not there any more. */
   connectionOf(): Promise<HttpConnection | null>
-  /** The mailbox of a service account. */
-  forPerson?: string | null
   fetch?: Fetch
   now?: () => Date
 }
 
 const AREA = 'check'
-const CONNECTION = 'account'
 const CALL_MS = 60_000
 const CHANGE_MS = 120_000
 const PIECE = 65_536
 
-export const connectorDoors = ({ connectionOf, forPerson = null, fetch = globalThis.fetch, now = () => new Date() }: ConnectorDoorsOptions): DoorsOf => ({ app, files, hears, took }) => {
+export const connectorDoors = ({ connectionOf, fetch = globalThis.fetch, now = () => new Date() }: ConnectorDoorsOptions): DoorsOf => ({ app, files, hears, took }) => {
   let allowed: JsonObject = {}
+  // what goes wrong names the connection, and here it is the system
+  const connection = app.name
   const connector = createAppConnector({
     apps: { [app.id]: app }, now, hears,
     connectionOf: async () => {
@@ -46,29 +45,30 @@ export const connectorDoors = ({ connectionOf, forPerson = null, fetch = globalT
   const callOf = ({ action, version, input, limit, attemptId, key, memory, agreed, allowed: values }: Order): ToolCall => {
     allowed = { [action]: values }
     return {
-      areaId: AREA, connection: CONNECTION, operation: { app: app.id, action, version, ...(limit !== undefined && { limit }) }, input, outputSchema: null, forPerson, attemptId, key, expectVersion: null,
+      areaId: AREA, connection, operation: { app: app.id, action, version, ...(limit !== undefined && { limit }) }, input, outputSchema: null, forPerson: null, attemptId, key, expectVersion: null,
       timeoutMs: attemptId === null ? CALL_MS : CHANGE_MS, files: sentFiles(files), ...(memory && { memory }), ...(agreed !== undefined && { agreed: agreed as ToolCall['agreed'] & {} }),
     }
   }
   return {
-    account: () => connector.account(AREA, CONNECTION, forPerson),
+    account: () => connector.account(AREA, connection, null),
     read: async (order) => outcomeOf(await connector.read(callOf(order))),
     write: async (order) => outcomeOf(await connector.write(callOf(order))),
     shows: async (order) => outcomeOf((await connector.shows!(callOf(order)))!),
     look: async (order) => {
       const found = await connector.findWrite!(callOf(order))
-      return found?.kind === 'found' ? { kind: 'found', times: found.times, output: found.output } : { kind: found?.kind === 'not_found' ? 'not_found' : 'not_known' }
+      if (found?.kind === 'found') return { kind: 'found', times: found.times, output: found.output }
+      return found?.kind === 'not_known' ? { kind: 'not_known', code: found.code } : { kind: found === null ? 'not_known' : 'not_found', code: 'no_mark' }
     },
     happened: async (order) => {
-      const asked = await connector.happened({ areaId: AREA, connection: CONNECTION, app: app.id, ...order } as Parameters<typeof connector.happened>[0])
+      const asked = await connector.happened({ areaId: AREA, connection, app: app.id, ...order } as Parameters<typeof connector.happened>[0])
       if (!asked.ok) return { kind: 'refused', code: asked.code, message: asked.message }
       const output: JsonObject = { entries: asked.entries.map(({ output }) => output) }
       if (asked.remember) output.remember = asked.remember
       return { kind: 'done', output }
     },
-    choices: async (of, within) => foundOf(await connector.choices(AREA, CONNECTION, forPerson, { of, within })),
-    kinds: async () => foundOf(await connector.kinds(AREA, CONNECTION, forPerson)),
-    fields: async (kind) => foundOf(await connector.fields(AREA, CONNECTION, forPerson, kind)),
+    choices: async (of, within) => foundOf(await connector.choices(AREA, connection, null, { of, within })),
+    kinds: async () => foundOf(await connector.kinds(AREA, connection, null)),
+    fields: async (kind) => foundOf(await connector.fields(AREA, connection, null, kind)),
   }
 }
 

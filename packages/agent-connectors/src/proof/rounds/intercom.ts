@@ -8,9 +8,10 @@ export const intercom: Round = {
     'make-customer': ({ customer }) => ['delete-customer', { customer }],
     'make-company': ({ company }) => ['delete-company', { company }],
   },
+  finds: { conversation: async ({ read, mark }) => (await read('find-conversations', { words: mark })).map(({ conversation }: any) => ({ conversation })) },
   ownNames: ['custom_attributes', 'ticket_attributes'],
   async run(here) {
-    const { read, make, change, start, fields, person, brought, pick, part, name, mail, mark } = here
+    const { read, make, change, start, fields, person, pick, part, name, mail, mark } = here
     await fields('kinds')
     const colleagues = await read('list-colleagues', {})
     const { colleague } = pick(colleagues, always, 'a colleague')
@@ -48,8 +49,7 @@ export const intercom: Round = {
     })
 
     const words = { en: `Write "${mark}" to your company as a visitor, in the messenger of Intercom.`, de: `Schreiben Sie Ihrer Firma als Besucher „${mark}“, im Messenger von Intercom.` }
-    const conversation = await person({ words }, async () => (await read('find-conversations', { words: mark }))[0]?.conversation)
-    await brought('conversation', { conversation })
+    const { conversation } = await person('conversation', { words })
     await read('read-conversation', { conversation })
     await change('write-note', { conversation, text: name('a note'), colleague })
     await change('answer-customer', { conversation, text: name('an answer'), colleague })
