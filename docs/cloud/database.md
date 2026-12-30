@@ -2128,6 +2128,10 @@ The base tables:
 - `0571_org_studio_parts.sql` (RDY-1, [the new parts of an organisation](../agents/new-parts.md#new-parts-of-an-organisation)) adds
   `org_studio_parts` on the tenant convention: which new parts of Studio the Owners and Admins turned on or off, when and why, and which ones they
   ask Nexgile to open. Every instance reads the choices with the rules of the flags. Expand only: a new table.
+- `0572_studio_hosted.sql` (RDY-6, [a Runtime hosted by Nexgile](../agents/hosted-runtime.md)) adds, on the tenant convention, `studio_hosted`: a Runtime for
+  real work that Nexgile runs for the organisation, from the order to the proof of its end, with its secrets and the key of its door encrypted with the
+  organisation's key; `studio_hosted_addresses`: what it may reach; `studio_hosted_domains`: its own name, with the certificate; and
+  `studio_hosted_challenges`: what an authority of certificates asks for, for ten minutes. `studio_hosted_open(region)` says how many there are in a region. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -1813,6 +1813,18 @@
   "studio_class_measurements": {
     "optional": true
   },
+  "studio_hosted": {
+    "optional": true
+  },
+  "studio_hosted_addresses": {
+    "optional": true
+  },
+  "studio_hosted_challenges": {
+    "optional": true
+  },
+  "studio_hosted_domains": {
+    "optional": true
+  },
   "studio_improve_decisions": {
     "optional": true
   },

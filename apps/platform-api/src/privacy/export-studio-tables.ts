@@ -184,6 +184,28 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_trials where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
+  // RDY-6: without its keys, its secrets and the settings, in which somebody can have written one, and without what is in the Runtime, of which an Owner takes an export there
+  studio_hosted: {
+    columns: ['id', 'org_id', 'region', 'state', 'size', 'ordered_by', 'created_at', 'ready_at', 'key_kind', 'key_provider', 'key_at', 'runtime_id', 'runtime_version', 'problem', 'leave_asked_at', 'leave_asked_by', 'export_at', 'export_bytes', 'export_files', 'export_sha256', 'delete_at', 'ended_at', 'ended_why', 'ended_by', 'proof'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted')<Row>`
+      select id, org_id, region, state, size, ordered_by, created_at, ready_at, key_kind, key_provider, key_at, runtime_id, runtime_version, problem, leave_asked_at, leave_asked_by, export_at, export_bytes::float8 as export_bytes, export_files,
+        export_sha256, delete_at, ended_at, ended_why, ended_by, proof
+      from studio_hosted where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_hosted_addresses: {
+    columns: ['org_id', 'hosted_id', 'address', 'note', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_addresses')<Row>`
+      select org_id, hosted_id, address, note, added_by, added_at from studio_hosted_addresses where org_id = ${tx.orgId}
+        and (${id(after, 'hosted_id')}::uuid is null or (hosted_id, address) > (${id(after, 'hosted_id')}::uuid, ${id(after, 'address')}::text))
+      order by hosted_id, address limit ${limit}`,
+  },
+  studio_hosted_domains: {
+    columns: ['org_id', 'hosted_id', 'name', 'state', 'created_at', 'proven_at', 'problem', 'valid_from', 'valid_until'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_domains')<Row>`
+      select org_id, hosted_id, name, state, created_at, proven_at, problem, valid_from, valid_until from studio_hosted_domains
+      where org_id = ${tx.orgId} and (${id(after, 'hosted_id')}::uuid is null or hosted_id > ${id(after, 'hosted_id')}::uuid) order by hosted_id limit ${limit}`,
+  },
   // what somebody typed in and what came back are gone after 30 days, and are not in it
   studio_runtime_orders: {
     columns: ['id', 'org_id', 'runtime_id', 'kind', 'area', 'project_id', 'project_version', 'state', 'failed', 'created_by', 'token_id', 'created_at', 'taken_at', 'ended_at'],

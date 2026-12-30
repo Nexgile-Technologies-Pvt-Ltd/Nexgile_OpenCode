@@ -30,11 +30,15 @@ export async function oneRuntime(tx: OrgTx, id: string): Promise<RuntimeRow> {
 /** The Runtime of a trial (HST-1) is for the whole organisation, and changes with the trial alone. */
 export const ofTrial = () => new ApiError('conflict', 'This is the Runtime of your trial. It begins and ends with the trial.', { details: { reason: 'trial' } })
 
+/** That of a Runtime for real work that Nexgile runs (RDY-6) changes with it alone, too. */
+export const ofHosted = () => new ApiError('conflict', 'This is the Runtime that Nexgile runs for you. It begins and ends on its own page.', { details: { reason: 'hosted' } })
+
 /** To change it. */
 async function hold(tx: OrgTx, id: string): Promise<RuntimeRow> {
   const row = await lockRuntime(tx, id)
   if (!row) throw missing()
   if (row.isTrial) throw ofTrial()
+  if (row.isHosted) throw ofHosted()
   return row
 }
 

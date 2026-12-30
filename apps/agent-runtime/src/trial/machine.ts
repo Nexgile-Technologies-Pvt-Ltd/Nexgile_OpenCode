@@ -11,6 +11,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { JWK } from 'jose'
 import { z } from 'zod'
+import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
 import { startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
@@ -230,6 +231,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
 
 /** Runs until it is told to stop, or something of it ends; the answer is the exit code. */
 export async function runMachine(env: Record<string, string | undefined>, beside: SystemsBeside, log: Log, told: AbortSignal, onPort: (port: number) => void = () => {}): Promise<number> {
+  askThisMachineDirectly()
   const machine = await startMachine(await readMachine(env, beside), log)
   onPort(machine.port)
   const over = new Promise<null>((resolve) => (told.aborted ? resolve(null) : told.addEventListener('abort', () => resolve(null), { once: true })))

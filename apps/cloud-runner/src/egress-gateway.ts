@@ -294,6 +294,11 @@ if (import.meta.main) {
     logEvent('egress.stopping', { signal, workspaceId: config.workspaceId, ...gateway.proxy.stats() })
     void gateway.close().then(() => operator?.shutdown()).finally(() => process.exit(0))
   }
+  // RDY-6: started as a program of this computer, it ends with whoever started it, however that ended
+  if (process.env.NEXGILE_EGRESS_ENDS_WITH_INPUT === '1') {
+    process.stdin.once('close', () => stop('input'))
+    process.stdin.resume()
+  }
   process.on('SIGTERM', () => stop('SIGTERM'))
   process.on('SIGINT', () => stop('SIGINT'))
 }

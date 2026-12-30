@@ -12,8 +12,10 @@ import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { SQL } from 'bun'
 import { z } from 'zod'
+import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
 import { startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { SettingsError, type Settings } from '../settings.ts'
@@ -117,6 +119,8 @@ const STOP_MS = 15_000
 const SIGN_IN_MS = 10_000
 /** A sign-in service that did not answer is asked again after this time. */
 const ASK_AGAIN_MS = 30_000
+/** The longest time between two tries to begin while a service of ours does not answer. */
+const WAIT_MS = 15_000
 const ADMIN = 'hosted_admin'
 
 const passwordsOf = (seed: string): Passwords => {
@@ -134,6 +138,14 @@ function freePort(): number {
 
 const problemsOf = (err: unknown): Problem[] =>
   err instanceof SettingsError ? err.problems.slice(0, 50).map(({ field, message }) => ({ field: field.slice(0, 300), message: message.slice(0, 1_000) })) : [{ field: '', message: 'The Runtime did not start with these settings. Its log says why.' }]
+
+/** Whether the Runtime works with it: not while it is paused, and not before anybody can sign in. */
+const runs = (spec: Spec): boolean => spec.signIn !== null && !spec.isPaused
+
+const fieldsOf = (err: unknown): string => (err instanceof SettingsError ? err.problems.map(({ field }) => field).join(', ') : '')
+
+/** The database and the bucket are ours, not what somebody wrote in the settings: when one does not answer, no change is refused for it, and it is tried again. */
+const isAway = (err: unknown): boolean => err instanceof SettingsError && err.problems.length > 0 && err.problems.every(({ field }) => /^(?:database|objects)(?:\.|$)/.test(field))
 
 /** Whether two specs make the same Runtime: a new code for Studio alone starts nothing. */
 const runtimeOf = ({ generation: _, studio: { code: __, ...studio }, ...rest }: Spec): string => JSON.stringify({ ...rest, studio })
@@ -174,12 +186,25 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     log.info('hosted_database')
   }
 
-  /** The Runtime with this spec. Null: it shall not run, or nobody can sign in yet. */
+  /** The Runtime with this spec. */
   const run = async (spec: Spec): Promise<typeof now> => {
     const { settings, env } = read(spec)
-    if (spec.signIn === null || spec.isPaused) return { spec, settings, env, program: null }
+    if (!runs(spec)) return { spec, settings, env, program: null }
     const all = { ...process.env, ...env }
     return { spec, settings, env, program: await startProgram(settings, { log, env: all, signal: ending.signal, stopMs: STOP_MS, ...of.program }) }
+  }
+
+  /** Until our own services answer, or somebody wants something else. */
+  const started = async (spec: Spec, isWanted: () => boolean): Promise<typeof now> => {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await run(spec)
+      } catch (err) {
+        if (!isAway(err) || !isWanted() || ending.signal.aborted) throw err
+        log.warn('hosted_waits', { generation: spec.generation, tries, ...errorWords(err), fields: fieldsOf(err) })
+        await sleep(Math.min(1_000 * 2 ** tries, WAIT_MS), undefined, { signal: ending.signal }).catch(() => {})
+      }
+    }
   }
 
   const connect = async ({ spec, settings, env }: NonNullable<typeof now>): Promise<void> => {
@@ -197,20 +222,28 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
       throw err
     })
     const before = now
-    if (before && runtimeOf(before.spec) === runtimeOf(spec)) now = { ...before, spec }
+    if (before && runtimeOf(before.spec) === runtimeOf(spec) && (before.program !== null) === runs(spec)) now = { ...before, spec }
     else {
       // read first: what is wrong in it stops nothing
       read(spec)
+      const isWanted = (): boolean => latest === spec.generation
+      // another bucket than the one that worked is a change like any other, and can be refused
+      const isSamePlace = !before || JSON.stringify(before.spec.bucket) === JSON.stringify(spec.bucket)
       await before?.program?.stop()
       try {
-        now = await run(spec)
+        now = await started(spec, () => isSamePlace && isWanted())
       } catch (err) {
-        // the one of before did work
-        if (before && !ending.signal.aborted) now = await run(before.spec).catch((worse: unknown) => {
-          log.error('hosted_not_back', errorWords(worse))
-          broken.resolve('the Runtime did not start again')
-          return { ...before, program: null }
-        })
+        if (before && !ending.signal.aborted) {
+          // the one of before did work. Nobody needs it when the next change is there already
+          const last = (now = { ...before, program: null })
+          if (isWanted()) now = await started(before.spec, isWanted).catch((worse: unknown) => {
+            if (isWanted()) {
+              log.error('hosted_not_back', errorWords(worse))
+              broken.resolve('the Runtime did not start again')
+            }
+            return last
+          })
+        }
         throw err
       }
       log.info('hosted_changed', { generation: spec.generation, runs: now!.program !== null })
@@ -237,7 +270,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
         if (generation < latest || ending.signal.aborted) return
         const work = change(spec.data).catch((err: unknown) => {
           if (ending.signal.aborted) return
-          log.error('hosted_not_changed', { generation, ...errorWords(err), ...(err instanceof SettingsError && { fields: err.problems.map(({ field }) => field).join(', ') }) })
+          log.error('hosted_not_changed', { generation, ...errorWords(err), ...(err instanceof SettingsError && { fields: fieldsOf(err) }) })
           refused = { generation, problems: problemsOf(err) }
         })
         changing = work
@@ -356,6 +389,7 @@ async function writeFileOf(folder: string, name: string, bytes: AsyncIterable<Ui
 
 /** Runs until it is told to stop, or something of it ends; the answer is the exit code. */
 export async function runMachine(env: Record<string, string | undefined>, log: Log, told: AbortSignal, onPort: (port: number) => void = () => {}): Promise<number> {
+  askThisMachineDirectly()
   const machine = await startMachine(await readMachine(env), log)
   onPort(machine.port)
   const over = new Promise<null>((resolve) => (told.aborted ? resolve(null) : told.addEventListener('abort', () => resolve(null), { once: true })))

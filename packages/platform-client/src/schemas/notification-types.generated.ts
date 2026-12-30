@@ -181,6 +181,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('studio.unit.no_administrator', 'agents', true, true, false),
   entry('studio.part.opened', 'agents', true, true, false),
   entry('studio.trial.ends', 'agents', true, true, false),
+  entry('studio.hosted.needs_you', 'agents', true, true, false),
+  entry('studio.hosted.export_ready', 'agents', true, true, false),
   entry('studio.given.decided', 'agents', true, true, false),
   entry('studio.given.ended', 'agents', true, true, false),
   entry('studio.given.answered', 'agents', true, true, false),

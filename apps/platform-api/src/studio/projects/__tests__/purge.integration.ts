@@ -154,6 +154,9 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`update studio_releases r set before_id = b.before from (select id, lag(id) over (order by state, id) as before from studio_releases where project_id = ${id}) b where r.id = b.id`
   const trial = Bun.randomUUIDv7()
   await s`insert into studio_trials (id, org_id, label, state, place, created_at, ends_at, limit_usd, state_at, ended_at, ended_why, proof) values (${trial}, ${org}, ${id.replaceAll('-', '').slice(-20)}, 'ended', 'x', ${at}, ${at}::timestamptz + interval '1 day', 1, ${at}, ${at}, 'asked', '{}')`
+  await s`
+    insert into studio_hosted (id, org_id, label, region, state, size, image, created_at, key_at, settings, state_at, ended_at, ended_why, proof)
+    values (${Bun.randomUUIDv7()}, ${org}, ${id.replaceAll('-', '').slice(-20)}, 'eu', 'ended', 'small', 'x', ${at}, ${at}, 'areas: {}', ${at}, ${at}, 'asked', '{}')`
   await s`insert into studio_trial_releases (org_id, trial_id, release_id, project_id, asked_at, state, problem, plan) select ${org}, ${trial}, id, ${id}, ${at}, 'failed', 'away', '{}' from studio_releases where project_id = ${id} limit 1`
   await s`insert into studio_release_files (org_id, release_id, archive) select ${org}, id, 'x' from studio_releases where project_id = ${id} and state = 'taken_back' limit ${n('studio_release_files')}`
   return id
@@ -376,7 +379,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_decision_tables', 'studio_given_projects', 'studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
+    expect(left).toEqual(['studio_decision_tables', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

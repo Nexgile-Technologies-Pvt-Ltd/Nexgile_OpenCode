@@ -45,6 +45,8 @@ export interface RuntimeRow extends InUnit {
   isLent: boolean
   /** The one of the organisation's trial (HST-1), which begins and ends with it. */
   isTrial: boolean
+  /** One for real work that Nexgile runs (RDY-6). */
+  isHosted: boolean
 }
 
 export function stateOf(r: Pick<RuntimeRow, 'publicKey' | 'takenBackAt' | 'lastSeenAt' | 'pairedAt'>, now: number): StudioRuntimeState {
@@ -84,6 +86,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
       pins: area.isTest && (r.link ?? 0) >= LINK_OF_PINS, texts: area.isTest && looksAtTexts(r),
     })) ?? [],
     ...(r.isTrial && { isTrial: true as const }),
+    ...(r.isHosted && { isHosted: true as const }),
     ...unitOfThing(r),
   }
 }
@@ -97,7 +100,8 @@ export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
 const runtimesWith = (tx: OrgTx) => tx.fragment`
   r.id, r.name, r.created_at as "createdAt", r.created_by as "createdBy", u.display_name as "createdByName", r.code_expires_at as "codeExpiresAt", r.public_key as "publicKey",
   r.paired_at as "pairedAt", r.taken_back_at as "takenBackAt", r.version, r.link, r.last_seen_at as "lastSeenAt", r.said, r.clock_behind_ms::float8 as "clockBehindMs", r.clock_wrong_at as "clockWrongAt", false as "isLent",
-  exists (select 1 from studio_trials t where t.org_id = r.org_id and t.runtime_id = r.id) as "isTrial", ${unitColumns(tx)}
+  exists (select 1 from studio_trials t where t.org_id = r.org_id and t.runtime_id = r.id) as "isTrial",
+  exists (select 1 from studio_hosted h where h.org_id = r.org_id and h.runtime_id = r.id) as "isHosted", ${unitColumns(tx)}
   from studio_runtimes r left join users u on u.id = r.created_by ${unitJoin(tx, tx.fragment`r.unit_id`)}`
 
 export function listRuntimes(tx: OrgTx): Promise<RuntimeRow[]> {
@@ -114,7 +118,7 @@ export async function findRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | n
 export async function testRuntime(tx: OrgTx): Promise<RuntimeRow | null> {
   const [row] = await tx.named('studio.runtimes.ours')<RuntimeRow>`
     select id, name, created_at as "createdAt", null as "createdBy", null as "createdByName", null as "codeExpiresAt", public_key as "publicKey", paired_at as "pairedAt", taken_back_at as "takenBackAt",
-      version, link, last_seen_at as "lastSeenAt", said, clock_behind_ms::float8 as "clockBehindMs", clock_wrong_at as "clockWrongAt", true as "isLent", false as "isTrial", null as "unitId", null as "unitName", null as "unitMay" from public.studio_test_runtime()`
+      version, link, last_seen_at as "lastSeenAt", said, clock_behind_ms::float8 as "clockBehindMs", clock_wrong_at as "clockWrongAt", true as "isLent", false as "isTrial", false as "isHosted", null as "unitId", null as "unitName", null as "unitMay" from public.studio_test_runtime()`
   return row ?? null
 }
 

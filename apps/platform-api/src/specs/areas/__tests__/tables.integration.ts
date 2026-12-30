@@ -173,6 +173,7 @@ const AS_OWNER: Record<string, string> = {
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',
   // Studio, which has no parts
   studio_trials_open: 'how many trials there are in the whole installation: a number',
+  studio_hosted_open: 'how many hosted Runtimes there are in a region of the installation: a number',
   studio_test_runtime: 'the one Runtime of ours, the same row for every organisation: it names no project, document or person',
 }
 

@@ -379,7 +379,8 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
   const sockets = new Set<Duplex>();
   const limits = options.limits ?? {};
   const now = limits.now ?? Date.now;
-  const lookup = options.lookup ?? ((host: string) => dnsLookup(host, { all: true, verbatim: true }));
+  // RFC 6761, 6.3: a name below `localhost` is this machine, and nobody asks a server for it. Whether that address is allowed is another question
+  const lookup = options.lookup ?? (async (host: string) => (host.endsWith('.localhost') ? [{ address: '127.0.0.1', family: 4 }] : dnsLookup(host, { all: true, verbatim: true })));
   const recent: number[] = [];
   const totals: EgressStats = { open: 0, bytesUp: 0, bytesDown: 0 };
   const tunnels = new Map<() => void, { host: string; port: number }>();

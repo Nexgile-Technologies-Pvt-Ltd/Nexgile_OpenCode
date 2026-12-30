@@ -120,6 +120,8 @@ export const StudioRuntime = z.strictObject({
   areas: z.array(StudioRuntimeArea).max(200),
   /** It is the one of the trial (`StudioTrial`), which ends with it: it keeps its name and its key, and nobody removes it here. */
   isTrial: z.literal(true).optional(),
+  /** One for real work that Nexgile runs (RDY-6). */
+  isHosted: z.literal(true).optional(),
   unit: StudioUnitOfThing.optional(),
 })
 export type StudioRuntime = z.infer<typeof StudioRuntime>

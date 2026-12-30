@@ -51,7 +51,7 @@ const machines = trialMachinesFor(config, config.trials!, createLogger({ env: 't
 
 describe('a machine of a trial on Fly.io', () => {
   const secret = JSON.stringify({ door: 'd'.repeat(40), models: 'm'.repeat(40), code: 'made-up-code' })
-  const machine = { orgId: Bun.randomUUIDv7(), trialId: Bun.randomUUIDv7(), machineId: Bun.randomUUIDv7(), secret, env: machineEnv({ config: config.trials!, nexgileEnv: 'test', studioAddress: STUDIO }, { label: 'a'.repeat(20) }) }
+  const machine = { orgId: Bun.randomUUIDv7(), spaceId: Bun.randomUUIDv7(), machineId: Bun.randomUUIDv7(), secret, env: machineEnv({ config: config.trials!, nexgileEnv: 'test', studioAddress: STUDIO }, { label: 'a'.repeat(20) }) }
   const ref = machines.refOf(machine.machineId)
 
   test('it is made with its volume and its gateway, and starts the program of the image as the user of the image', async () => {
@@ -94,16 +94,16 @@ describe('a machine of a trial on Fly.io', () => {
   })
 
   test('at the end nothing of it is left there', async () => {
-    expect((await machines.list()).map(({ trialId }) => trialId)).toEqual([machine.trialId])
+    expect((await machines.list()).map(({ spaceId }) => spaceId)).toEqual([machine.spaceId])
     await machines.stop(ref, 1)
     await machines.remove(ref)
-    await machines.removeSpace(machine.trialId)
+    await machines.removeSpace(machine.spaceId)
     expect(await machines.list()).toEqual([])
     expect([...fly.machines.values()].filter(({ state }) => state !== 'destroyed')).toEqual([])
     expect([...fly.volumes.values()].filter(({ state }) => state !== 'destroyed')).toEqual([])
     // once more is not wrong
     await machines.remove(ref)
-    expect(await machines.removeSpace(machine.trialId)).toBe(0)
+    expect(await machines.removeSpace(machine.spaceId)).toBe(0)
     for (const one of ['d'.repeat(40), 'made-up-key-of-the-models']) expect(lines.join('\n')).not.toContain(one)
   })
 })

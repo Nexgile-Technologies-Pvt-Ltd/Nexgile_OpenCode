@@ -84,6 +84,63 @@ test('it waits for its spec, then for a sign-in, and then the first administrato
   }
 }, 90_000)
 
+/** A bucket that takes everything, at a port that can be shut. */
+function bucket() {
+  const files = new Map<string, Uint8Array<ArrayBuffer>>()
+  let server: ReturnType<typeof Bun.serve> | null = null
+  const probe = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
+  const port = probe.port!
+  void probe.stop(true)
+  return {
+    of: { endpoint: `http://127.0.0.1:${port}`, region: 'eu', name: 'files', accessKeyId: 'a', secretAccessKey: 'b' },
+    open: () =>
+      (server = Bun.serve({
+        port, hostname: '127.0.0.1',
+        async fetch(request) {
+          const { pathname } = new URL(request.url)
+          if (request.method === 'PUT') files.set(pathname, new Uint8Array(await request.arrayBuffer()))
+          if (request.method === 'DELETE') files.delete(pathname)
+          const file = files.get(pathname)
+          if (request.method === 'GET' || request.method === 'HEAD') return file ? new Response(file) : new Response('<Error><Code>NoSuchKey</Code></Error>', { status: 404 })
+          return new Response(null, { status: request.method === 'DELETE' ? 204 : 200, headers: { etag: '"1"' } })
+        },
+      })),
+    shut: () => server?.stop(true),
+  }
+}
+/** Until this holds. */
+const until = async (holds: () => boolean | Promise<boolean>) => {
+  while (!(await holds())) await Bun.sleep(50)
+}
+
+test('a bucket of ours that does not answer refuses no change: the machine waits for it, and begins by itself', async () => {
+  const files = bucket()
+  const machine = await start()
+  await put(machine, specOf(service.issuer, { bucket: files.of }))
+  await until(() => lines.some((line) => line.includes('hosted_waits')))
+  expect(await stateOf(machine)).toMatchObject({ generation: 0, answers: false, refused: null })
+  files.open()
+  await machine.settled()
+  expect(await stateOf(machine)).toMatchObject({ generation: 1, answers: true, refused: null })
+
+  // a change while it is away again: it holds as soon as the bucket is back, and one that is really wrong is refused with its own reason
+  await files.shut()
+  lines = []
+  const settings = OWN_PART.replace('chat, files', 'files')
+  await put(machine, specOf(service.issuer, { generation: 2, bucket: files.of, settings }))
+  await until(() => lines.some((line) => line.includes('hosted_waits')))
+  // somebody changes it once more: nobody waits for the one of before
+  await put(machine, specOf(service.issuer, { generation: 3, bucket: files.of, settings: OWN_PART }))
+  await until(() => lines.some((line) => line.includes('"generation":3')))
+  expect(await stateOf(machine)).toMatchObject({ answers: false })
+  files.open()
+  await machine.settled()
+  expect(await stateOf(machine)).toMatchObject({ generation: 3, answers: true })
+  expect((await go(machine.port, '/health/ready')).status).toBe(200)
+  await machine.stop()
+  await files.shut()
+}, 90_000)
+
 test('nobody comes in without the key of the door, also not to a page of the Runtime', async () => {
   const machine = await start()
   await put(machine, specOf(service.issuer))

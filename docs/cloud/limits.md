@@ -1795,6 +1795,24 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.groups.remove` (DELETE /api/v1/orgs/:orgId/studio/groups/:groupId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.groups.update` (PATCH /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
+| `studio.hosted.allow` (POST /api/v1/orgs/:orgId/studio/hosted/addresses) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.disallow` (POST /api/v1/orgs/:orgId/studio/hosted/addresses/remove) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.end` (POST /api/v1/orgs/:orgId/studio/hosted/end) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.export` (GET /api/v1/orgs/:orgId/studio/hosted/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.exportKeys` (GET /api/v1/orgs/:orgId/studio/hosted/export/keys) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.get` (GET /api/v1/orgs/:orgId/studio/hosted) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.leave` (POST /api/v1/orgs/:orgId/studio/hosted/leave) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.lookAtDomain` (POST /api/v1/orgs/:orgId/studio/hosted/domain/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.order` (POST /api/v1/orgs/:orgId/studio/hosted) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.renewKey` (POST /api/v1/orgs/:orgId/studio/hosted/key/renew) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.resize` (POST /api/v1/orgs/:orgId/studio/hosted/size) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.setDomain` (PUT /api/v1/orgs/:orgId/studio/hosted/domain) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.setKey` (PUT /api/v1/orgs/:orgId/studio/hosted/key) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.setSettings` (PUT /api/v1/orgs/:orgId/studio/hosted/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.setSignIn` (PUT /api/v1/orgs/:orgId/studio/hosted/sign-in) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.settings` (GET /api/v1/orgs/:orgId/studio/hosted/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.stay` (POST /api/v1/orgs/:orgId/studio/hosted/stay) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.useDomain` (POST /api/v1/orgs/:orgId/studio/hosted/domain/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.improve.allow` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/improve/decisions/:decisionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-5 |
 | `studio.improve.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/improve/changes/:changeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-5 |
 | `studio.improve.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/improve/looks) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-5 |
@@ -3353,3 +3371,13 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Calls of a model | trial | 600 | 1 min | 429 `rate_limit_error` with `Retry-After` | HST-1 |
 | One call of a model | request | 32 MiB | — | 413 `request_too_large` | HST-1 |
 | Requests to the addresses of trials | address | 1,200 | 1 min | 429 with `Retry-After` | HST-1 |
+| Hosted Runtimes at once (`STUDIO_HOSTED_<REGION>_MOST`) | region | 100 | — | 422 `limit_reached` (`details.limit`: `studio_hosted`) | RDY-6 |
+| Hosted Runtimes that did not end | organisation | 1 | — | 409 `conflict` (`details.reason`: `is_there`) | RDY-6 |
+| Addresses that a hosted Runtime may reach | Runtime | 200 | — | 422 `limit_reached` (`details.limit`: `studio_hosted_addresses`) | RDY-6 |
+| Secrets of its settings, and the characters of one | Runtime | 100 and 10,000 | — | 422 `limit_reached` (`details.limit`: `studio_hosted_secrets`); 400 `validation_failed` | RDY-6 |
+| Characters of its settings | Runtime | 200,000 | — | 400 `validation_failed` | RDY-6 |
+| Keys with which it encrypted something | Runtime | 20 | — | 422 `limit_reached` (`details.limit`: `studio_hosted_keys`) | RDY-6 |
+| How old a sign-in may be for what an Owner alone does | session | 15 min | — | 401 `reauth_required` | RDY-6 |
+| Days until everything is deleted after somebody left | Runtime | 30 | — | it is deleted with its export; an Owner can end it earlier, or let it go on | RDY-6 |
+| How long a request waits while its Runtime gets another machine | request | 1 min | — | 503 with `Retry-After`; a person sees a page that says why | RDY-6 |
+| Requests to addresses of hosted Runtimes that nobody has | address | 120 | 1 min | 429 with `Retry-After` | RDY-6 |

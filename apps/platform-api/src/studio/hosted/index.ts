@@ -7,14 +7,14 @@ import { caFileReader } from '../../modules/runners/tls-ca-file.ts'
 import type { Calls } from './call.ts'
 import { type DoorMeta, type DoorOf, TrialDoor } from './door.ts'
 import { MadeUpMachines } from './made-up.ts'
-import { machinesOf, type TrialMachines } from './machines.ts'
+import { type HostedMachines, machinesOf } from './machines.ts'
 import { answerForModel, TRIAL_MODELS_PATH } from './models.ts'
 import { TRIALS_FLAG } from './service.ts'
 import type { TrialsConfig } from './settings.ts'
 import type { TrialEnv } from './steps.ts'
 
 /** The place where they run. */
-export function trialMachinesFor(config: PlatformConfig, trials: TrialsConfig, logger: Logger): TrialMachines {
+export function trialMachinesFor(config: PlatformConfig, trials: TrialsConfig, logger: Logger): HostedMachines {
   if (trials.provider === 'made-up' || !trials.runners) return new MadeUpMachines({ database: trials.database!, logger })
   // what the end deletes has no copy anywhere
   const fly = trials.runners.fly && { ...trials.runners.fly, withoutCopies: true as const }
@@ -39,7 +39,7 @@ export function trialFront(deps: AppDeps, { trials } = deps.config, more: Pick<D
   return (request, meta) => door.answer(request, meta) ?? (new URL(request.url).pathname.startsWith(`${TRIAL_MODELS_PATH}/`) ? answerForModel({ deps, trials, isOn }, request, meta) : null)
 }
 
-export function trialEnv(deps: Pick<AppDeps, 'auditSink' | 'config' | 'db' | 'flags' | 'keys' | 'logger' | 'notifier' | 'now'>, trials: TrialsConfig, machines: TrialMachines, calls = trialCalls(trials)): TrialEnv {
+export function trialEnv(deps: Pick<AppDeps, 'auditSink' | 'config' | 'db' | 'flags' | 'keys' | 'logger' | 'notifier' | 'now'>, trials: TrialsConfig, machines: HostedMachines, calls = trialCalls(trials)): TrialEnv {
   return {
     db: deps.db, config: trials, machines, calls, studioAddress: deps.config.publicOrigin, nexgileEnv: deps.config.env, audit: deps.auditSink, notifier: deps.notifier, logger: deps.logger, now: deps.now,
     isOn: isOnWith(deps),

@@ -30,6 +30,7 @@ import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
+import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -313,6 +314,8 @@ export interface PlatformConfig {
   hostedModel: HostedModelConfig | null
   /** Runtimes for trials that Nexgile runs (HST-1, STUDIO_TRIALS_*). Null: there are none, and nothing about them is shown. */
   trials: TrialsConfig | null
+  /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
+  hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
   givenCheckers: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
@@ -3090,6 +3093,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   if (givenCheckers.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push('STUDIO_GIVEN_CHECKERS: has something that is not an email address')
   // the machines of the trials have settings of their own, which are read as those of the workspaces are
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
+  const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const gitHosts = parseGitHosts(e, problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
@@ -3231,6 +3235,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     billing,
     hostedModel,
     trials,
+    hosted,
     givenCheckers,
     gitHosts,
     sso,
@@ -3427,6 +3432,12 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     trials_provider: config.trials?.provider ?? null,
     trials_address: config.trials?.address.host ?? null,
     trials_most: config.trials?.most ?? null,
+    // RDY-6: never a key of a region, or a login
+    hosted_for: config.hosted?.for ?? null,
+    hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],
+    hosted_doors: config.hosted?.doors ?? [],
+    hosted_certificates: config.hosted?.certificates?.directory ?? null,
+    hosted_own_keys: config.hosted?.ownKeys?.providers ?? [],
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,

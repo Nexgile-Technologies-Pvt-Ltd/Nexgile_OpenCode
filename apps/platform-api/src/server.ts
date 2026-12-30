@@ -22,6 +22,7 @@ import { edgeAllows } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
 import { trialFront } from './studio/hosted/index.ts'
+import { hostedFront } from './studio/hosted/real/index.ts'
 
 export interface UpgradeMeta {
   requestId: string
@@ -172,6 +173,7 @@ function finishUpgradeAnswer(res: Response, config: PlatformConfig, req: Request
 export function startServers({ deps, publicApp, internalApp, webSockets = defaultWebSocketRoutes }: StartServersOptions): RunningServers {
   const { config, logger, lifecycle } = deps
   const forTrials = trialFront(deps)
+  const forHosted = hostedFront(deps)
   let inFlight = 0
   const sockets = new Set<ServerWebSocket<WebSocketData>>()
 
@@ -244,6 +246,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     }
   }
 
+  // RDY-6: the own names of customers, each with its certificate
+  forHosted?.ownNames?.start()
   const publicServer = Bun.serve<WebSocketData>({
     hostname: config.host,
     port: config.port,
@@ -257,8 +261,12 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         if (!edgeAllows(req, config.edgeSecrets)) return refuseOutsideEdge(req, server)
         const allowSilence = (seconds: number) => server.timeout(req, seconds)
         // HST-1: the addresses of the trials have nothing of the platform below them
-        const forTrial = forTrials?.(req, { requestId: resolveRequestId(req.headers.get('x-request-id')), clientIp: resolveClientIp(server.requestIP(req)?.address, req.headers.get('x-forwarded-for'), config.trustProxyHops), allowSilence })
-        if (forTrial) return finish(await forTrial)
+        if (forTrials || forHosted) {
+          const meta = { requestId: resolveRequestId(req.headers.get('x-request-id')), clientIp: resolveClientIp(server.requestIP(req)?.address, req.headers.get('x-forwarded-for'), config.trustProxyHops), allowSilence }
+          // RDY-6: and those of the Runtimes for real work, with the lists for their gateways
+          const forOther = forTrials?.(req, meta) ?? forHosted?.answer(req, meta)
+          if (forOther) return finish(await forOther)
+        }
         const route = webSockets.match(new URL(req.url))
         if (route) return await handleUpgrade(route, req, server)
         return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence }))
@@ -327,6 +335,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     openSockets: () => sockets.size,
     stopAccepting() {
       void publicServer.stop(false)
+      void forHosted?.ownNames?.stop(false)
       void internalServer?.stop(false)
     },
     async waitForIdle(deadlineMs) {
@@ -342,6 +351,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         }
       }
       void publicServer.stop(true)
+      void forHosted?.ownNames?.stop(true)
       void internalServer?.stop(true)
     },
   }
