@@ -6,16 +6,18 @@ import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const AREA = 'finance'
+/** An area with the reports of use, and with settings that change on a page. */
+const WITH_REPORTS = 'crown'
 const unique = (word: string): string => `${word}-${crypto.randomUUID().slice(0, 6)}`
 const picture = async (page: Page, name: string): Promise<void> => {
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/studio-${name}.png`, fullPage: true })
 }
 const everywhere = (areas: string[], role = 'administrator'): Record<string, string[]> => Object.fromEntries(areas.map((area) => [area, [role]]))
-async function openAs(browser: Browser, bench: Bench, name: string, roles: Record<string, string[]>, options: BrowserContextOptions = {}): Promise<{ page: Page; context: BrowserContext }> {
+async function openAs(browser: Browser, bench: Bench, name: string, roles: Record<string, string[]>, { area = AREA, ...options }: BrowserContextOptions & { area?: string } = {}): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', ...options })
   await bench.signInAs(context, name, roles)
   const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/${AREA}/studio`)
+  await page.goto(`${bench.address}/areas/${area}/studio`)
   return { page, context }
 }
 const part = (page: Page, name: string): Locator => page.getByRole('main').getByRole('region', { name, exact: true })
@@ -260,4 +262,66 @@ test('without an answer the page finds out by itself what holds, and a page of o
   await expectAccessible(alone)
   await fits(alone)
   await ofAlone.close()
+})
+
+test('an administrator of the area says what Studio gets to know of the use, a second one agrees, and less needs nobody else', async ({ browser, bench }) => {
+  const [code, area] = ['CDEF-GHJK-MNPQ-RSTV', WITH_REPORTS]
+  const { areas } = await bench.tell('studio', { keys: [unique('use')] })
+  const { page: olivia, context: ofOlivia } = await openAs(browser, bench, 'Olivia', everywhere(areas), { area })
+  await settled(olivia)
+  const use = (page: Page): Locator => part(page, 'What Studio gets to know of the use')
+  // without a Studio nobody gets to know anything
+  await expect(use(olivia)).toHaveCount(0)
+  await bench.tell('studio', { code })
+  await olivia.getByLabel('Code from Studio').fill(code)
+  await olivia.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(use(olivia)).toContainText('Only how many runs there were')
+  await expectAccessible(olivia)
+  await picture(olivia, 'use-no')
+  // of an area without the reports there is nothing to tell
+  await olivia.goto(`${bench.address}/areas/${AREA}/studio`)
+  await expect(part(olivia, 'Connection')).toContainText('Connected with Acme GmbH')
+  await expect(use(olivia)).toHaveCount(0)
+  await olivia.goto(`${bench.address}/areas/${area}/studio`)
+
+  await use(olivia).getByRole('button', { name: 'Change what Studio gets to know of the use' }).click()
+  const dialog = olivia.getByRole('dialog')
+  await expect(dialog.getByRole('radio')).toHaveCount(3)
+  await expect(dialog.getByRole('radio', { name: /^Only how many runs there were/ })).toBeChecked()
+  await dialog.getByLabel('Reason, for the record').fill('The board asks for it')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('alert').filter({ hasText: /./ })).toHaveText('This is what holds now. Choose another one.')
+  await dialog.getByRole('radio', { name: /^All numbers, and for whom they were/ }).check()
+  await expect(dialog.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0)
+  await expect(dialog).toContainText('Ask your works council first where you have one.')
+  await expectAccessible(olivia)
+  await picture(olivia, 'use-change')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(use(olivia)).toContainText('To the changes')
+  // nothing more leaves before the second person has agreed
+  await expect(use(olivia)).toContainText('Only how many runs there were')
+
+  const { page: adam, context: ofAdam } = await openAs(browser, bench, 'Adam', { [area]: ['administrator'] }, { area, colorScheme: 'dark', viewport: { width: 390, height: 800 } })
+  await fits(adam)
+  await use(adam).getByRole('link', { name: 'To the changes' }).click()
+  const request = adam.getByRole('main').getByRole('listitem').filter({ hasText: 'What Studio gets to know of the use' }).first()
+  await expect(request).toContainText('The board asks for it')
+  await request.getByRole('button', { name: 'Agree', exact: true }).click()
+  await adam.getByRole('dialog').getByRole('button', { name: 'Agree now' }).click()
+  await expect(use(olivia)).toContainText('All numbers, and for whom they were', { timeout: 20_000 })
+
+  // less holds at once
+  await adam.goto(`${bench.address}/areas/${area}/studio`)
+  await use(adam).getByRole('button', { name: 'Change what Studio gets to know of the use' }).click()
+  await adam.getByRole('dialog').getByRole('radio', { name: /^Only how many runs there were/ }).check()
+  await adam.getByRole('dialog').getByLabel('Reason, for the record').fill('Not any more')
+  await adam.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(use(adam)).toContainText('Only how many runs there were')
+  await heard(adam, 'It is changed, and holds within five seconds.')
+
+  // whoever may not see the settings of the area does not see it
+  const { page: oscar, context: ofOscar } = await openAs(browser, bench, 'Oscar', { [area]: ['operator'] }, { area })
+  await expect(part(oscar, 'Connection')).toContainText('Connected with Acme GmbH')
+  await expect(use(oscar).getByRole('button')).toHaveCount(0)
+  await Promise.all([ofOlivia.close(), ofAdam.close(), ofOscar.close()])
 })

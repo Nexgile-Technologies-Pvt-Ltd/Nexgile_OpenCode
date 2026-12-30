@@ -11,6 +11,8 @@
  *                                                    says 404
  * POST /api/v1/studio-link/proofs                    what the record of each area held on a day that proves a rule of a ready set for a
  *                                                    standard (GRD-1); an older Studio says 404
+ * POST /api/v1/studio-link/use                       the use of agents on whole days, of areas that let Studio know it (SEE-4); an older
+ *                                                    Studio says 404
  * POST /api/v1/studio-link/cases                     a test out of a real case, with made-up data in it, to which two people of the Runtime
  *                                                    have agreed (QUA-3); an older Studio says 404
  * POST /api/v1/studio-link/tests                     somebody of the Runtime wants the tests of a package again, because the models of an area
@@ -34,9 +36,9 @@
  * with the signature of a key that it trusts. The same holds for the designs of emails (`mailDesigns`), and which of them an area uses is said there. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
- * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents`, `StudioLinkNow` and `StudioLinkProofDays`: its version, whether it is
+ * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents`, `StudioLinkNow`, `StudioLinkUse` and `StudioLinkProofDays`: its version, whether it is
  * ready, the ids of its areas, packages and agents, times and counts. No input and no output has a place in them, and its administrator can keep each of
- * the numbers back (`STUDIO_LINK_NUMBERS`). The name of who changed a setting stands in them where an administrator of the area has said so. Two messages hold more: the result of an
+ * the numbers back (`STUDIO_LINK_NUMBERS`). The name of who changed a setting, and of the people who use agents, stands in them where an administrator of the area has said so (`tellsWhoChanged`, `tellsUse`). Two messages hold more: the result of an
  * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase`, a test that two people of the Runtime have looked
  * through. Studio cannot ask for one: there is no order for it. `StudioLinkTestsWanted` names a package, and nothing of a case.
  *
@@ -69,6 +71,7 @@ export * from './pins.ts'
 export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
+export * from './use.ts'
 
 /** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). */
 export const STUDIO_LINK_VERSION = 14

@@ -279,6 +279,8 @@ describe("prefix registry", () => {
       "studio.changes.word.*": "apps/web/src/studio/changes/values.ts",
       "studio.canvas.computer.signIn.*": "apps/web/src/studio/canvas/facts.ts",
       "studio.canvas.what.write.*": "apps/web/src/studio/canvas/facts.ts",
+      "studio.use.file.*": "apps/platform-api/src/studio/all-runtimes/use-file.ts",
+      "studio.use.payer.*": "apps/platform-api/src/studio/all-runtimes/use-file.ts",
       "studio.allRuntimes.csv.*": "apps/platform-api/src/studio/all-runtimes/csv.ts",
       "studio.allRuntimes.per.*": "apps/platform-api/src/studio/all-runtimes/csv.ts",
       "studio.allRuntimes.why.*": "apps/platform-api/src/studio/all-runtimes/csv.ts",

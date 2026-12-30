@@ -836,7 +836,7 @@ describe('the registry', () => {
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.given_projects'))).toEqual(STUDIO_ROUTE_IDS.filter((id) => /^studio\.giv(en|ing)\./.test(id)))
     for (const id of STUDIO_ROUTE_IDS.filter((id) => /^studio\.giv(en|ing)\./.test(id))) expect([...routes.get(id)!].sort()).toEqual(['studio.enabled', 'studio.gaps.lib', 'studio.given_projects'])
     // OBS-5: the page over all Runtimes too
-    expect([...routes.keys()].filter((id) => id.startsWith('studio.allRuntimes.')).sort()).toEqual(['studio.allRuntimes.csv', 'studio.allRuntimes.get'])
+    expect([...routes.keys()].filter((id) => id.startsWith('studio.allRuntimes.')).sort()).toEqual(['studio.allRuntimes.csv', 'studio.allRuntimes.get', 'studio.allRuntimes.use', 'studio.allRuntimes.useFile'])
     for (const id of routes.keys()) if (id.startsWith('studio.allRuntimes.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.obs'])
     // ORG-1, ORG-3 and ORG-4: who sees a project, the units and what is locked in a project are behind a switch of their own; whatever a project shows is not
     const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups|locks|units)\./.test(id))

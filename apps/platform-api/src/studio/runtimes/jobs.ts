@@ -41,6 +41,7 @@ export async function watchRuntimes(db: Db, now: number): Promise<{ ended: numbe
       const [oldest, oldestProof] = [STUDIO_RUNTIME_LIMITS.numberDays, STUDIO_RUNTIME_LIMITS.proofDays].map((days) => new Date(now - days * DAY_MS).toISOString().slice(0, 10))
       await tx.named('studio.runtimes.old_numbers')`delete from studio_runtime_numbers where day < ${oldest!}::date`
       await tx.named('studio.runtimes.old_agent_numbers')`delete from studio_runtime_agent_numbers where day < ${oldest!}::date`
+      await tx.named('studio.runtimes.old_use')`delete from studio_runtime_use where day < ${oldest!}::date`
       await tx.named('studio.runtimes.old_proof_days')`delete from studio_proof_days where day < ${oldestProof!}::date`
       // of a limit of a month nothing counts any more after so long, whether the Runtime was removed or only never came back (BLD-10)
       await tx.named('studio.runtimes.old_shares')`delete from studio_limit_shares where told_at < ${new Date(now - SHARE_DAYS * DAY_MS)}`

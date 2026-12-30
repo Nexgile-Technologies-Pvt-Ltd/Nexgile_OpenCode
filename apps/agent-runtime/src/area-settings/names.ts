@@ -27,6 +27,7 @@ export const SETTINGS_OF_PAGES = {
   runQuestions: 'one',
   schedules: 'many',
   secrets: 'many',
+  tellsUse: 'one',
   tellsWhoChanged: 'one',
   testsFromCases: 'one',
   usage: 'one',

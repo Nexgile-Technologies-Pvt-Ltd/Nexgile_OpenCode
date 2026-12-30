@@ -1429,6 +1429,7 @@ audit rows until retention or OPS-07 removes them.
 | `studio.registry.settings_changed` | `studio_registry` | `ownersNeeded` |  | An Owner or Admin decided whether a release for the real work needs somebody who answers for each of its agents. |
 | `studio.registry.exported` | `studio_registry` | `agents` |  | A person saved the list of agents as a file. `agents`: how many are in it. |
 | `studio.all_runtimes.exported` | `studio_all_runtimes` | `days`, `lines` |  | A person saved the numbers of all Runtimes that they may see as a file. `days`: of how many days, `lines`: of how many areas. |
+| `studio.use.exported` | `studio_all_runtimes` | `from`, `to`, `by`, `then`, `as`, `lines` |  | A person or a program saved a report of the use over all Runtimes as a file. `by` and `then`: what its lines are about, such as `agent`, or `person` for what single people have used. `lines`: how many there are. |
 | `studio.assistant.answered` | `studio_project` | `chatId`, `messageId`, `status`, `errorCode`, `costUsd`, `rounds`, `questions`, `durationMs` |  | An answer of Studio's assistant ended: done, failed or stopped, with what it cost, how often it proposed files and how many questions it asked. Nothing of the project changes by it: what the person accepts is a version of its own (`studio.version.saved`). |
 | `studio.assistant.chat_deleted` | `studio_project` | `chatId`, `messages` |  | A person deleted a chat of theirs with Studio's assistant, together with the draft in it. It is gone for good a day later. |
 <!-- catalogue:end -->

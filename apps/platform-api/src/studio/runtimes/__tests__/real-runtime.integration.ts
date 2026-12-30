@@ -19,7 +19,7 @@ import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
 import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
 import { compareChange } from '@nexgile/agent-spec/improve'
-import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -1465,3 +1465,119 @@ test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning
   settings = before
   writeFileSync(settingsFile, settings)
 }, 400_000)
+
+test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as the Runtime itself, names people only when two administrators have said so, forgets them again, and no word of the work left (SEE-4)', async () => {
+  const before = settings
+  settings = settings.replace(/features: \[[^\]]*\]/, 'features: [settings, signs, usage]')
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  await withinADay()
+  model.refuses = null
+  model.script = () => ({ says: { text: 'We take care of all refunds.' } })
+  await pass(MINUTE)
+  const { id, code, shown } = await makeRuntime('Nordstern IV')
+  let there = await startRuntime()
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears of the areas', async () => (await shown()).areas.length >= 2)
+  const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
+  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor', 'administrator'] }, week)
+  const adele = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator', 'operator'] }, week)
+  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
+    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
+    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
+    return answer.body
+  }
+
+  // ── both of them have an agent answer letters
+  const editor = await r.fresh(c.members.A.editor)
+  await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }], [], editor)
+  const { digest } = await release('6.0.0')
+  await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
+  const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
+  await ask(adele, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
+  await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+  arrived.length = 0
+  let letters = 0
+  const write = async (who: TestCaller) => {
+    const { runId } = await ask(who, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${++letters}`, letter: `Hans Kundenname fragt zum ${letters}. Mal` } })
+    await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
+  }
+  for (const who of [olga, olga, adele]) await write(who)
+
+  // ── nobody has allowed anything: Studio has the runs and the cost, and says that it does not know more
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)
+  const use = async (query: string) => {
+    const { status, body } = await w.call(c.members.A.owner, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/all-runtimes/use?from=${day}&to=${day}&beside=nothing&${query}`)
+    expect([query, status, body.code]).toEqual([query, 200, undefined])
+    return StudioUseReport.parse(body)
+  }
+  const mine = async () => (await use('by=runtime')).lines.find(({ key }) => key.by === 'runtime' && key.id === id)?.sums
+  await pass(6 * MINUTE)
+  await untilShown('the runs of today are told', async () => (await mine())?.allRuns === 3)
+  expect(await mine()).toMatchObject({ runs: 3, talks: null, people: null, worked: null, tokensIn: null })
+  expect((await use('by=runtime')).tellsLess).toContainEqual({ runtime: { id, name: 'Nordstern IV' }, area: 'finance', tells: 'no', keepsBack: [] })
+  expect(arrived.filter(({ path }) => path.endsWith('/use'))).toEqual([])
+
+  // ── one administrator asks for it, the other one agrees, and the days before come too. In between the program is killed
+  const setTo = async (who: TestCaller, value: string, reason: string) => {
+    const { settings: all } = await ask(who, 'GET', '/settings')
+    return ask(who, 'PUT', '/settings/tellsUse', { value, reason, replaces: all.find(({ name }: { name: string }) => name === 'tellsUse').change?.number ?? null })
+  }
+  expect(await setTo(olga, 'people', 'Der Vorstand fragt danach')).toMatchObject({ state: 'waits' })
+  await pass(6 * MINUTE)
+  await Bun.sleep(3_000)
+  expect(arrived.filter(({ path }) => path.endsWith('/use'))).toEqual([])
+  const [proposal] = (await ask(adele, 'GET', '/settings/proposals')).proposals
+  await ask(adele, 'POST', `/settings/proposals/${proposal.id}/approve`, { digest: proposal.digest })
+  await there.stop('SIGKILL')
+  await pass(2 * MINUTE)
+  there = await startRuntime()
+  await pass(6 * MINUTE)
+  await untilShown('the use is told', async () => (await mine())?.people === 2, 60_000)
+
+  /** The file for programs of both: the same names of columns, and the same numbers. */
+  const table = (text: string) => {
+    const [heads, ...rows] = text.trim().split('\r\n').map((row) => row.split(','))
+    return rows.map((row) => Object.fromEntries(heads!.map((head, at) => [head, row[at]])))
+  }
+  const NUMBERS = ['runs', 'model_calls', 'model_calls_without_price', 'tokens_in', 'tokens_cached', 'tokens_out', 'cost_usd', 'people', 'all_runs', 'conversations', 'runs_failed', 'runs_waited', 'middle_ms', 'average_ms', 'p95_ms', 'first_word_ms']
+  const same = async () => {
+    for (const by of ['package', 'agent', 'workflow', 'release', 'model', 'person', 'cost_centre', 'day']) {
+      const theirs = await fetch(`${there.program.url}/api/v1/areas/finance/usage/report?from=${day}&to=${day}&by=${by}&format=csv`, { headers: olga.headers })
+      const here = await w.fetch(`http://localhost:8080/api/v1/orgs/${c.orgA.id}/studio/all-runtimes/use/file?from=${day}&to=${day}&beside=nothing&by=runtime&then=${by}`, { headers: { cookie: c.members.A.owner.cookie } })
+      expect([by, theirs.status, here.status]).toEqual([by, 200, 200])
+      const numbers = (rows: Array<Record<string, string | undefined>>) => rows.map((row) => NUMBERS.map((name) => (row[name] === '' ? '' : String(Number(row[name]))))).map((row) => row.join(' ')).toSorted()
+      expect([by, numbers(table(await here.text()).filter(({ runtime }) => runtime === 'Nordstern IV'))]).toEqual([by, numbers(table(await theirs.text()))])
+    }
+  }
+  await same()
+  const named = (await use('by=person')).lines.flatMap(({ key, sums }) => (key.by === 'person' && key.kind === 'person' ? [[key.name, sums.runs]] : []))
+  expect(named).toEqual(expect.arrayContaining([['Olga Personenname', 2], ['Adele Personenname', 1]]))
+
+  // ── Studio is away, and hears afterwards what happened
+  await closeStudio()
+  await write(adele)
+  await pass(6 * MINUTE)
+  openStudio()
+  await pass(6 * MINUTE)
+  await untilShown('the run without Studio is told', async () => (await mine())?.allRuns === 4 && (await mine())?.worked?.runs === 4, 60_000)
+  await same()
+
+  // ── one administrator alone takes the names back, and Studio has none of them any more, also of the days before
+  expect(await setTo(adele, 'numbers', 'Es reicht')).toMatchObject({ state: 'changed' })
+  await pass(6 * MINUTE)
+  await untilShown('the names are gone', async () => (await mine())?.people === null && (await mine())?.talks === 0, 60_000)
+  expect((await mine())!.allRuns).toBe(4)
+  const [{ rows }] = await w.t.admin<Array<{ rows: number }>>`select count(*)::int as rows from studio_runtime_use where runtime_id = ${id} and (who_kind is not null or who_name is not null or who_email is not null)`
+  expect(rows).toBe(0)
+
+  // ── what left: names of people where they were allowed, and nothing of the work
+  const [told, others] = [arrived.filter(({ path }) => path.endsWith('/use')), arrived.filter(({ path }) => !path.endsWith('/use'))].map((some) => some.map(({ text }) => text).join('\n')) as [string, string]
+  expect(told).toContain('Olga Personenname')
+  for (const word of ['Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, others.includes(word)]).toEqual([word, false])
+  for (const word of ['Hans', 'Kundenname', 'Brief-', 'take care of all refunds', 'Vorstand', 'Es reicht', 'Finanzbuchhaltung']) expect([word, (told + others).includes(word)]).toEqual([word, false])
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
+  settings = before
+  writeFileSync(settingsFile, settings)
+})

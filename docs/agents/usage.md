@@ -176,6 +176,11 @@ areas:
 
 Two routes are for the page: `usage.planned` says which reports there are, when each goes out next and what became of the last one, and `usage.send_planned` sends one now, also one that nobody has saved yet. An email then goes to whoever presses alone, and a program gets it with `isTest`.
 
+## All Runtimes together
+
+Studio has the same report over all connected Runtimes of an organisation: [Reports for any days](all-runtimes.md#reports-for-any-days). It holds what the administrators
+of each area let Studio know, and without them only runs, failed runs, cost and scores.
+
 ## When one package calls another one
 
 What a run uses in a flow or an agent of [another package](other-packages.md) stands in the line of the package that was called, and once in the total. The report by package shows it at both all the same:

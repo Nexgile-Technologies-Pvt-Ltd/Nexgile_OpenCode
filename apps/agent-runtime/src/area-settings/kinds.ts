@@ -7,6 +7,7 @@ import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/bud
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, withAtLeast, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, factsOf, isSameReserve, type ModelChoice, modelChoice, type ModelFacts, modelFacts, type ModelSettings, MOST_FACTS, partOfRole, SAME_RESERVE, withFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
+import { TELLS_USE, type TellsUse } from '@nexgile/agent-spec/studio-link'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { lotsOf, type Quality, QUALITY_ID, type QualityRounds, qualitySchema, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
@@ -36,9 +37,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'qualityRounds' | 'runQuestions' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -267,6 +268,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
     }),
     schedules: schedulesKind({ areas }, aroundSchedules),
     secrets: secretsKind({ areas, folder }, clock, uses, around),
+    // new numbers leave the network then, and with `people` the names of colleagues: two administrators agree, and what the file says is the most that a page can allow
+    tellsUse: oneKind<TellsUse>({
+      isThere: (id) => byId.get(id)?.features.includes('usage') ?? false,
+      console: { how: 'stricter', than: 'written', join: (file, own) => TELLS_USE[Math.min(TELLS_USE.indexOf(file), TELLS_USE.indexOf(own))]! },
+      looser: (from, to) => (TELLS_USE.indexOf(to) > TELLS_USE.indexOf(from) ? [{ path: [], message: to === 'people' ? 'lets Studio know what each person has used' : 'lets Studio know how much agents are used, how fast they are and what they cost' }] : []),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('tellsUse'),
+      isInFile: isInFile('tellsUse'),
+      read: (_id, value) => readValue(AREA_VALUES.tellsUse, value),
+      write: (value) => value,
+    }),
     // the name of a colleague leaves the network then: two administrators agree, and a file that says no is meant for good
     tellsWhoChanged: oneKind<boolean>({
       console: { how: 'stricter', than: 'written', join: (file, own) => file && own },

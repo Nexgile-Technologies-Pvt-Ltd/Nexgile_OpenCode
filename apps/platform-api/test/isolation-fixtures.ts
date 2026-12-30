@@ -5735,6 +5735,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studioLink.numbers': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
   },
+  'studioLink.use': {
+    exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/all-runtimes/__tests__/use.integration.ts)',
+  },
   'studioLink.now': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/all-runtimes/__tests__/all-runtimes.integration.ts)',
   },
@@ -8253,6 +8256,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // OBS-5: all Runtimes with their areas
   'studio.allRuntimes.get': studioAllRuntimesFixture(),
   'studio.allRuntimes.csv': studioAllRuntimesFixture(),
+  'studio.allRuntimes.use': studioAllRuntimesFixture(),
+  'studio.allRuntimes.useFile': studioAllRuntimesFixture(),
   // LIB-1: who answers for them, their folders and tags, and those of other platforms
   'studio.registry.list': studioRegistryFixture(),
   'studio.registry.csv': studioRegistryFixture(),

@@ -618,6 +618,7 @@ describe('bun run db:migrate', () => {
       'studio_runtime_nonces',
       'studio_runtime_numbers',
       'studio_runtime_orders',
+      'studio_runtime_use',
       'studio_runtimes',
       'studio_signing_keys',
       'studio_skill_addresses',

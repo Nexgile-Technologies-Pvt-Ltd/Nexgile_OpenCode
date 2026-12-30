@@ -8,7 +8,7 @@ import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improv
 import { readDesignFile } from '@nexgile/agent-spec/mail-designs'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { digestOfDesigns, STUDIO_LINK_LIMITS, type StudioLinkMailDesign, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, STUDIO_LINK_LIMITS, StudioLinkUse, type StudioLinkUseDay, type StudioLinkMailDesign, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -64,6 +64,10 @@ export class MadeUpStudio {
   readonly proofDays = new Map<string, StudioLinkProofDay>()
   /** False: it is older than that message. */
   knowsProofs = true
+  /** The use of a day in an area (SEE-4), by day and area: the last ones hold. */
+  readonly useDays = new Map<string, StudioLinkUseDay>()
+  /** False: it is older than that message. */
+  knowsUse = true
   /** A budget of a unit counts what the models cost in every Runtime. */
   countsCost = false
   /** False: it is older than the message about agents. */
@@ -260,6 +264,13 @@ export class MadeUpStudio {
     if (path === `${LINK}/proofs`) {
       if (!this.knowsProofs) return refuse(404, 'not_found')
       for (const line of (JSON.parse(body) as StudioLinkProofDays).days) this.proofDays.set(`${line.day} ${line.area}`, line)
+      return new Response(null, { status: 204 })
+    }
+    if (path === `${LINK}/use`) {
+      if (!this.knowsUse) return refuse(404, 'not_found')
+      const said = StudioLinkUse.safeParse(JSON.parse(body))
+      if (!said.success) return refuse(400, 'validation_failed')
+      for (const day of said.data.days) this.useDays.set(`${day.day} ${day.area}`, day)
       return new Response(null, { status: 204 })
     }
     if (path === `${LINK}/cases` && this.saysToCases !== 'older') {

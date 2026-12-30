@@ -409,12 +409,24 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // OBS-5: what waits in each area, and its budget
   studio_runtime_areas: {
-    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'facts', 'told_at', 'known_since'],
+    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'facts', 'tells_use', 'told_at', 'known_since'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_areas')<Row>`
       select org_id, runtime_id, area, waiting, waiting_since, budget_per, to_char(budget_from, 'YYYY-MM-DD') as budget_from, to_char(budget_to, 'YYYY-MM-DD') as budget_to,
-        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, facts, told_at, known_since
+        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, facts, tells_use, told_at, known_since
       from studio_runtime_areas where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text)) order by runtime_id, area limit ${limit}`,
+  },
+  // SEE-4: what was used in each area on each day, with the people of the areas that name them
+  studio_runtime_use: {
+    columns: ['org_id', 'runtime_id', 'area', 'day', 'line', 'of', 'name', 'package', 'cost_centre', 'who_kind', 'who_key', 'who_name', 'who_email', 'runs', 'all_runs', 'talks', 'failed', 'waited', 'worked_ms', 'worked_steps', 'worked_times',
+      'first_ms', 'first_steps', 'first_times', 'saved_minutes', 'cost_usd', 'calls', 'calls_without_price', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'judged', 'score_sum', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_use')<Row>`
+      select org_id, runtime_id, area, to_char(day, 'YYYY-MM-DD') as day, line, of, name, package, cost_centre, who_kind, who_key, who_name, who_email, runs, all_runs, talks, failed, waited, worked_ms, to_jsonb(worked_steps) as worked_steps, to_jsonb(worked_times) as worked_times,
+        first_ms, to_jsonb(first_steps) as first_steps, to_jsonb(first_times) as first_times, trim_scale(saved_minutes)::text as saved_minutes, trim_scale(cost_usd)::text as cost_usd, calls, calls_without_price, tokens_in, tokens_cached, tokens_out, tokens_thinking,
+        judged, trim_scale(score_sum)::text as score_sum, told_at
+      from studio_runtime_use where org_id = ${tx.orgId}
+        and (${id(after, 'runtime_id')}::uuid is null
+          or (runtime_id, area, day, line) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'day')}::date, ${id(after, 'line')}::int)) order by runtime_id, area, day, line limit ${limit}`,
   },
   // GRD-1: what proved the rules of a standard on each day
   studio_proof_days: {

@@ -16,6 +16,7 @@ as before, and tells its numbers when the line is back.
 | the kinds of what operators have to repair there, with a count | "try this draft once in the test area" |
 | the ids of its areas, and of the packages that are active in each | "run the tests of this draft in the test area" |
 | for each day, area and package: runs that started, how runs ended, what the models cost, how many runs a judge scored and the sum of the scores | "nobody waits for this try any more" |
+| for each day of the calendar of an area [whose people let Studio know the use](all-runtimes.md#what-a-runtime-tells-for-it): the runs, errors, talks, costs and times by agent, workflow, release, model and cost centre; and by person only where two administrators of the area agreed to it | |
 | for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost | |
 | for each area: how many runs wait for a person and since when, and what is left of its budget | |
 | which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
@@ -34,10 +35,11 @@ as before, and tells its numbers when the line is back.
 Studio says the same on its page **Runtimes**, under **Everything that a Runtime sends here**. A test holds that list against the messages, field by field.
 
 **No input, no output and no name** of the real work is in it: no text of a run, no person, no title of an area, no error message. The
-messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused. There are two exceptions, and both are the choice of an area.
+messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused. There are three exceptions, and each is the choice of an area.
 A test that somebody made of a case says what happened, without the data of a person, and nothing sends it but the yes of two people. An
 area [switches that off](case-tests.md#switch-it-off). And the name of the colleague who changed a setting last goes with the numbers of the settings, only
-where the area says [`tellsWhoChanged`](area-settings.md#which-settings).
+where the area says [`tellsWhoChanged`](area-settings.md#which-settings). For whom agents worked goes to Studio only where two administrators of the area have
+said so with [`tellsUse: people`](all-runtimes.md#what-a-runtime-tells-for-it), or its settings file does.
 
 **With which keys the organisation signs** comes with the list of the releases: name, public key, and since when another one signs. That Studio says so does not make a key count. [Two people of the Runtime](#the-page-studio) decide it, or its settings file.
 

@@ -125,7 +125,7 @@ import { studioDecisionTableHandlers } from './studio/decision-tables/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioPartHandlers } from './studio/parts/routes.ts'
 import { studioTourHandlers } from './studio/tours/routes.ts'
-import { studioAllRuntimesHandlers } from './studio/all-runtimes/routes.ts'
+import { studioAllRuntimesHandlers, studioUseHandlers } from './studio/all-runtimes/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
@@ -275,6 +275,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioPartHandlers(deps),
       ...studioTourHandlers(),
       ...studioAllRuntimesHandlers(deps),
+      ...studioUseHandlers(deps),
       ...studioAgentHandlers(deps),
       ...studioProgressHandlers(deps),
       ...studioGitHandlers(deps),

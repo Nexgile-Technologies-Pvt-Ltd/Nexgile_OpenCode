@@ -1819,6 +1819,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.agents.list` (GET /api/v1/orgs/:orgId/studio/agents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | #1770 |
 | `studio.allRuntimes.csv` (GET /api/v1/orgs/:orgId/studio/all-runtimes/csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
 | `studio.allRuntimes.get` (GET /api/v1/orgs/:orgId/studio/all-runtimes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
+| `studio.allRuntimes.use` (GET /api/v1/orgs/:orgId/studio/all-runtimes/use) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
+| `studio.allRuntimes.useFile` (GET /api/v1/orgs/:orgId/studio/all-runtimes/use/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
 | `studio.answers.done` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/answers/not-right/:markId/done) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
 | `studio.answers.mark` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
 | `studio.answers.notRight` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/answers/not-right) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
@@ -2217,6 +2219,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.proofs` (POST /api/v1/studio-link/proofs) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.release` (GET /api/v1/studio-link/releases/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.tests` (POST /api/v1/studio-link/tests) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.use` (POST /api/v1/studio-link/use) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.summary` (GET /api/v1/orgs/:orgId/usage/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -2515,6 +2518,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.progress` | request | 9 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.proofs` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.tests` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.use` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.azure_boards` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
 | A request body of `webhooks.azure_devops` | request | 5 MiB | — | 413 `payload_too_large` | PLT-05 |

@@ -2741,6 +2741,32 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, carries, button: () => card.getByRole('button', { name: 'Take this version' }), shows: says(page, `Version ${number} holds in every area now.`), count: async () => ((await rules()).version?.number ?? 0) - (version ?? 0) }
     },
   },
+  'what Studio gets to know of the use': {
+    route: 'settings.set',
+    hears: /^It waits for another administrator\. Nothing has changed yet\./,
+    async open(bench, context) {
+      // an area with the reports of use, where nothing of it leaves the network yet
+      const area = 'guinea'
+      const { page, code } = await atStudio(bench, context)
+      const headers = { origin: new URL(bench.address).origin }
+      const from = `${bench.address}/api/v1/areas/${area}`
+      const waiting = async (): Promise<{ id: string; name: string }[]> => (await (await context.request.get(`${from}/settings/proposals`)).json()).proposals
+      for (const { id } of await waiting()) await context.request.post(`${from}/settings/proposals/${id}/refuse`, { headers, data: { reason: 'For a test' } })
+      const connected = await context.request.post(`${from}/studio/connection`, { headers, data: { code: await code() } })
+      if (!connected.ok()) throw new Error(await connected.text())
+      await page.goto(`${bench.address}/areas/${area}/studio`)
+      await settled(page)
+      const card = main(page).getByRole('region', { name: 'What Studio gets to know of the use' })
+      const form = await inDialog(page, card.getByRole('button', { name: 'Change what Studio gets to know of the use' }), 'Reason, for the record', 'Save')
+      await dialog(page).getByRole('radio', { name: /^All numbers, and nobody by name/ }).check()
+      return {
+        page,
+        ...form,
+        shows: () => expect(card).toContainText('A change of it waits for another administrator.'),
+        count: async () => (await waiting()).filter(({ name }) => name === 'tellsUse').length,
+      }
+    },
+  },
   'the rules of Studio come in': {
     route: 'organization_rules.choose',
     hears: /^New versions from Studio come in from now on\./,

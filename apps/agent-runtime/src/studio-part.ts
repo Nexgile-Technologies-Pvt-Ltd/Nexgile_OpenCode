@@ -77,6 +77,7 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
     agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
     budgetOf: (area) => budgetOfArea(budgets, clock, area),
     limits: () => budgets.limitsNow(),
+    useOf: (area) => (hasFeature(settings, area, 'usage') ? { tells: areaSettings.of(area, 'tellsUse'), saves: areaSettings.of(area, 'usage').saves } : { tells: 'no', saves: [] }),
     keepsBack: settings.studio.keepsBack,
     console: settings.studio.tellsConsole ? `${settings.address.origin}${settings.address.path}` : null,
     async onTakenBack(digests) {

@@ -1566,6 +1566,9 @@
   "studio_runtime_areas": {
     "optional": true
   },
+  "studio_runtime_use": {
+    "optional": true
+  },
   "studio_proof_days": {
     "optional": true
   },

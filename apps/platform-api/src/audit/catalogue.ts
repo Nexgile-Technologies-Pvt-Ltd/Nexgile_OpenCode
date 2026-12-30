@@ -238,6 +238,7 @@ import {
   SSO_GROUP_ROLES,
   STUDIO_GIVEN_LICENCES,
   STUDIO_GIVEN_REPORTS,
+  STUDIO_USE_BY,
   USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -8293,6 +8294,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ days: Count, lines: Count }),
     description: 'A person saved the numbers of all Runtimes that they may see as a file. `days`: of how many days, `lines`: of how many areas.',
     sample: { days: 7, lines: 14 },
+  },
+  // SEE-4: which days and what the lines are about, and never a name or a number of the file
+  'studio.use.exported': {
+    targetType: 'studio_all_runtimes',
+    details: z.strictObject({ from: z.iso.date(), to: z.iso.date(), by: z.enum(STUDIO_USE_BY), then: z.enum(STUDIO_USE_BY).nullable(), as: z.enum(['csv', 'xlsx']), lines: Count }),
+    description: 'A person or a program saved a report of the use over all Runtimes as a file. `by` and `then`: what its lines are about, such as `agent`, or `person` for what single people have used. `lines`: how many there are.',
+    sample: { from: '2026-11-01', to: '2026-11-30', by: 'cost_centre', then: 'agent', as: 'csv', lines: 214 },
   },
   // STU-3: ids, counts and cost, and never a word of the chat or of a file
   'studio.assistant.answered': {

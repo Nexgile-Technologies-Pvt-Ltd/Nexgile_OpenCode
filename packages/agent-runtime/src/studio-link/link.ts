@@ -16,6 +16,7 @@ import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
 import { type AreaProofs, type FactsNow, type SetsHeld, typesAsked } from './proofs.ts'
+import { type UseOfArea, UseTeller } from './use.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
 export type StudioSaying =
@@ -55,6 +56,8 @@ export interface StudioLinkOptions {
   budgetOf?(area: string): Promise<StudioLinkAreaBudget | null>
   /** Where the limits of units stand that Studio divides between Runtimes. Left out: this program holds none, and Studio hears so. */
   limits?(): Promise<StudioLinkLimitNow[]>
+  /** What an area lets Studio know of the use of its agents, as the settings say it now (SEE-4). Left out: no area tells anything of it. */
+  useOf?(area: string): UseOfArea
   /** The numbers that the settings keep back from Studio. */
   keepsBack?: readonly StudioLinkNumber[]
   /** The address of the Console. Null: the settings do not let Studio know it. */
@@ -139,6 +142,8 @@ export class StudioLink {
   constructor(private readonly options: StudioLinkOptions) {
     this.keptBack = new Set(options.keepsBack)
     this.keptOfDays = STUDIO_LINK_DAY_NUMBERS.filter((number) => this.keptBack.has(number))
+    const { store, areas, useOf } = options
+    this.use = useOf ? new UseTeller({ store, areas: areas.slice(0, L.areas).map(({ id }) => id), useOf: (area) => useOf(area), keepsBack: this.keptBack }) : null
   }
 
   /** `teller`: of several programs, the one that counts also tells, so that no older number comes after a newer one. */
@@ -569,6 +574,7 @@ export class StudioLink {
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
+        ...(this.use && { use: this.use.tells(id) }),
         ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
     }
@@ -757,6 +763,21 @@ export class StudioLink {
     })
   }
 
+  /** Tells how much agents were used, of the areas that let Studio know it. A Studio that is older than this message is asked again after an hour. */
+  async tellUse(): Promise<void> {
+    const now = this.options.clock.now().getTime()
+    const link = this.use && Math.abs(now - this.useUnknownAt) >= SAY_AGAIN_MS ? await this.open() : null
+    if (!this.use || !link || link.row.refused !== null) return
+    try {
+      await this.use.tell(link.client, link.row.publicKey, this.over.signal)
+    } catch (err) {
+      if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
+      this.useUnknownAt = now
+    }
+  }
+  private readonly use: UseTeller | null
+  private useUnknownAt = Number.NEGATIVE_INFINITY
+
   private async tellAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
     const { clock, onError } = this.options
     const { signal } = this.over
@@ -770,6 +791,7 @@ export class StudioLink {
           await this.tellDays()
           await this.tellProofs()
           await this.tellAgents()
+          await this.tellUse()
         } else wait = LOOK_MS
       } catch (err) {
         if (signal.aborted) return

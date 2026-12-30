@@ -201,6 +201,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.progress.list': { says: 'How far each project is on its way to a Runtime.' },
   'studio.allRuntimes.get': { says: 'All Runtimes and their areas: how much works, fails, waits and costs, and who answers for it.' },
   'studio.allRuntimes.csv': { says: 'The same lines as a table for a spreadsheet.' },
+  'studio.allRuntimes.use': { says: 'A report of the use for any days, over all Runtimes: runs, conversations, tokens, cost, times, errors and scores, by Runtime, area, unit, agent, model, day and more. By person only for an Owner or an Admin.' },
+  'studio.allRuntimes.useFile': { says: 'The same report as a table: with commas and names that never change for a program, or for a spreadsheet.' },
   'studio.registry.list': { says: 'The library of all agents, also those of other platforms, with filters.' },
   'studio.registry.csv': { says: 'The same list as a table for a spreadsheet.' },
   'studio.registry.agent': { says: 'One agent: who answers for it, where it works, its versions, its tests and its cost.' },
