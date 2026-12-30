@@ -56,6 +56,6 @@ export const mayFindNothing = ({ call, output }: Pick<Read, 'call' | 'output'>):
 /**
  * What the documents of a read are for, or null when it reads no documents. A fact out of a document explains, like the document itself, and so
  * does a text of an MCP server: nobody has approved it.
- * A page of the web explains, too, and so does what people have written on a server of repositories.
+ * A page of the web explains, too.
  */
-export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call || 'ask_facts' in read.call || 'resource' in read.call || 'page' in read.call || 'browse' in read.call || 'git' in read.call ? 'explain' : null)
+export const useOf = (read: Pick<Read, 'call' | 'use'>): DocumentUse | null => ('search' in read.call ? (read.use ?? 'explain') : 'facts' in read.call || 'ask_facts' in read.call || 'resource' in read.call || 'page' in read.call || 'browse' in read.call ? 'explain' : null)

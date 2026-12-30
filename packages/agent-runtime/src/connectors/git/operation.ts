@@ -12,8 +12,9 @@ export function gitReadOf(operation: JsonObject): GitReading {
   if (!result.success) throw new TypeError(`The operation is no read of a Git server: ${result.error.issues[0]!.message}`)
   return { git: result.data.git, limit: result.data.limit ?? 1 }
 }
-export function gitActionOf(operation: JsonObject): GitDoing {
-  const result = GitActionCallSchema.safeParse(operation)
+/** With the call, the gateway says how the key of the action is sent, and a Git server takes none. */
+export function gitActionOf({ key_sent_as: _none, ...call }: JsonObject): GitDoing {
+  const result = GitActionCallSchema.safeParse(call)
   if (!result.success) throw new TypeError(`The operation is no action at a Git server: ${result.error.issues[0]!.message}`)
   return { git: result.data.git, isNewBranch: result.data.new_branch === true }
 }
