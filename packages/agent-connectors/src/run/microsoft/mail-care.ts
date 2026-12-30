@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { addressesIn, type Asks, got, instant, jsonIn, sent, textsIn, timeIn } from '../asking.ts'
+import { addressesIn, type Asks, each, got, instant, jsonIn, sent, textsIn, timeIn } from '../asking.ts'
 import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
@@ -116,9 +116,12 @@ const within = async (parts: Asks, box: Box, folder: string): Promise<Folder[]> 
   (await listed<Folder>(parts, `${box.path}/mailFolders/{folder}/childFolders`, 1_000, { values: { ...box.values, folder }, query: { $select: 'id,displayName,parentFolderId,childFolderCount,totalItemCount' } })).all
 /** Refused by Outlook as well, with the same words: https://learn.microsoft.com/en-us/graph/errors */
 const taken = (name: string): BadInput => new BadInput(`There is a folder "${name}" in this place already.`)
+/** Not every mailbox has them: https://learn.microsoft.com/en-us/graph/api/resources/mailfolder */
+const MORE_OF_OUTLOOK = ['conversationhistory', 'clutter', 'scheduled', 'syncissues']
 /** The folders of Outlook itself stay where they are, and with the name that they have. */
 async function isOwn(parts: Asks, box: Box, folder: Folder): Promise<void> {
-  const names = await Promise.all(OF_OUTLOOK.map((name) => folderAt(parts, box, name, [404])))
+  // one mailbox answers four questions at once: https://learn.microsoft.com/en-us/graph/throttling-limits#limits-per-mailbox
+  const names = await each([...OF_OUTLOOK, ...MORE_OF_OUTLOOK], (name) => folderAt(parts, box, name, [404]), 4)
   if (names.some((one) => one?.id === folder.id)) throw new BadInput(`"${folder.displayName}" is a folder of Outlook itself. It stays as it is.`)
 }
 async function ownFolder(parts: FunctionParts, box: Box): Promise<Folder> {

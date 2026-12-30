@@ -16,11 +16,15 @@ import { BadCommand, isRecord, mediaType, onlyFields, PEOPLE, personOf, textIn, 
 import { DEV_ENTRA, entraId, FILE_HOSTS, GRAPH } from './entra.ts'
 import { DOCS, GraphError, OWNERS, ownerOf, type Area, type GraphBase, type GraphCall, type Owner, type Route } from './graph.ts'
 import type { MailArea } from './mail.ts'
+import { LEVELS, SiteRights, type Place, type SiteWithRights } from './site-rights.ts'
 import type { Subscriptions } from './subscriptions.ts'
 
 type By = { person: Person | null }
 interface Permission { id: string; roles: ('read' | 'write' | 'owner')[]; person: Person | null; address: string | null; link: { type: string; scope: string; url: string } | null }
-interface Version { id: string; at: string; by: By; size: number }
+/** `comment`: what somebody has written when they checked it in. A draft is a version that only those see who may write. */
+interface Version { id: string; at: string; by: By; size: number; bytes: Uint8Array; comment: string; isDraft: boolean }
+/** https://learn.microsoft.com/en-us/graph/api/resources/retentionlabel: a label with which nobody changes or deletes a file. */
+interface Label { name: string; takesChanges: boolean; canBeDeleted: boolean }
 export interface Item {
   id: string
   drive: Drive
@@ -44,19 +48,41 @@ export interface Item {
   /** The number of the change that made it as it is. */
   change: number
   gone: boolean
+  /** The number of its entry in the list that is behind the library. */
+  entry: number
+  /** Somebody has checked it out, and this is how it was before. */
+  out: { by: By; bytes: Uint8Array; modified: string; modifiedBy: By } | null
+  label: Label | null
 }
-export interface Drive { id: string; name: string; owner: Owner | null; site: Site | null; root: Item; items: Item[]; full: boolean }
-export interface Site {
+export interface Drive {
   id: string
-  key: string
   name: string
-  /** Who may write, and who may only read. */
-  members: string[]
-  visitors: string[]
-  drives: Drive[]
-  /** What a site gave the app that has `Sites.Selected`. */
-  app: 'read' | 'write' | null
+  owner: Owner | null
+  site: Site | null
+  root: Item
+  items: Item[]
+  full: boolean
+  /** The settings of a library: a file is changed only by whoever has checked it out, a new version is a draft first, and a column without which nothing is checked in. */
+  rules: { wantsCheckOut: boolean; keepsDrafts: boolean; needs: string | null }
 }
+/** Something in the bin of a site. https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebinitem-resource */
+export interface Thrown { id: string; name: string; title: string; folder: string; type: number; size: number; at: string; by: Person | null; /** Puts it back, or says why it cannot. */ back(): string | null }
+const GAVE = ['read', 'write', 'manage', 'fullcontrol'] as const
+export type Gave = (typeof GAVE)[number]
+/** `key`: "finance", and "finance/audit" for a site below it. */
+export interface Site extends SiteWithRights {
+  id: string
+  about: string
+  created: string
+  createdBy: Person | null
+  drives: Drive[]
+  /** What a site gave the app that has `Sites.Selected`: https://learn.microsoft.com/en-us/graph/permissions-selected-overview#roles */
+  app: Gave | null
+  above: Site | null
+  /** The bin of a site is the one of the first site. */
+  bin: Thrown[]
+}
+export type SiteNeed = 'read' | 'write' | 'manage'
 export interface FilesArea extends Area {
   /** The place of a call: an item to which it may do this. */
   item(c: GraphCall, need: 'read' | 'write'): Item
@@ -66,7 +92,26 @@ export interface FilesArea extends Area {
   put(input: Input, bytes: Uint8Array): Record<string, unknown>
   /** Writes a file anew. */
   write(item: Item, bytes: Uint8Array, by: By): void
-  site(c: GraphCall, need: 'read' | 'write'): Site
+  /** `of`: what in the site it is about, when that can have rights of its own. */
+  site(c: GraphCall, need: SiteNeed, of?: (site: Site) => Place | null): Site
+  drives(): readonly Drive[]
+  rights: SiteRights
+  placeOf(what: Site | Item): Place
+  /** The number of the list that is behind a library. */
+  listOf(drive: Drive): string
+  /** "/sites/finance/Shared Documents/Invoices/4711.pdf", as SharePoint itself names it. */
+  pathOf(item: Item): string
+  /** Makes a site below another one. */
+  below(above: Site, leaf: string, name: string, about: string, person: Person | null): Site
+  forget(site: Site): void
+  bringBack(site: Site, its: readonly Drive[]): void
+  throwAway(site: Site, what: Omit<Thrown, 'id' | 'at'>): string
+  /** What stands beside a file in its library was changed: that is a new version of the item. */
+  changed(item: Item, person: Person | null): void
+  /** Whether what this item is about comes to this person at all: a file that was never checked in is there only for whoever has it. */
+  inFolder(folder: Item, person: Person | null): Item[]
+  shown(item: Item, short?: boolean): Record<string, unknown>
+  siteShown(site: Site): Record<string, unknown>
   sites(): readonly Site[]
   /** Where the files of a channel lie: a folder with its name in the library of the site of its team. A new team has a site of its own. */
   folderFor(team: { groupId: string; name: string }, channel: string, members: readonly string[]): Record<string, unknown>
@@ -99,14 +144,18 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   let open = { anonymous: false, outside: false }
   let searchAfter = 0
   const indexed = new Map<Item, number>()
+  /** So often somebody has to ask before a copy is there. */
+  let copyTakes = 1
+  let copyBreaks = false
+  const rights = new SiteRights()
   const nowText = () => around.now().toISOString().replace(/\.\d+Z$/, 'Z')
   const letters = (bytes: Uint8Array) => [...bytes].map(b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[b % 32]).join('')
   const newId = () => `01${letters(randomBytes(32))}`
 
   function driveOf(id: string, name: string, owner: Owner | null, site: Site | null): Drive {
-    const drive = { id, name, owner, site, items: [], full: false } as unknown as Drive
+    const drive = { id, name, owner, site, items: [], full: false, rules: { wantsCheckOut: false, keepsDrafts: false, needs: null } } as unknown as Drive
     const by = { person: owner?.person ?? null }
-    drive.root = { id: `01${letters(createHash('sha256').update(id).digest())}`, drive, name: 'root', parent: null, bytes: null, type: '', description: null, version: 1, created: '2026-01-01T00:00:00Z', createdBy: by, modified: '2026-01-01T00:00:00Z', modifiedBy: by, permissions: [], locked: false, virus: false, versions: [], change: 0, gone: false }
+    drive.root = { id: `01${letters(createHash('sha256').update(id).digest())}`, drive, name: 'root', parent: null, bytes: null, type: '', description: null, version: 1, created: '2026-01-01T00:00:00Z', createdBy: by, modified: '2026-01-01T00:00:00Z', modifiedBy: by, permissions: [], locked: false, virus: false, versions: [], change: 0, gone: false, entry: 0, out: null, label: null }
     drive.items.push(drive.root)
     drives.push(drive)
     return drive
@@ -118,14 +167,25 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     open = { anonymous: false, outside: false }
     searchAfter = 0
     indexed.clear()
+    copyTakes = 1
+    copyBreaks = false
+    rights.reset()
     for (const owner of OWNERS) if (owner.kind === 'person' && !owner.person!.outside) driveOf(`b!${uuidOf(`drive/${owner.id}`)}`, 'OneDrive', owner, null)
     sites = SITES.map(([key, name, members, visitors]) => {
-      const site: Site = { id: `${FILE_HOSTS[1]},${uuidOf(`site/${key}`)},${uuidOf(`web/${key}`)}`, key, name, members: [...members], visitors: [...visitors], drives: [], app: null }
-      site.drives = [driveOf(`b!${uuidOf(`drive/site/${key}`)}`, 'Documents', null, site)]
-      return site
+      return siteWith(key, name, [members[0]!], members, visitors)
     })
     const finance = sites[0]!
     finance.drives.push(driveOf(`b!${uuidOf('drive/site/finance/contracts')}`, 'Contracts', null, finance))
+  }
+
+  function siteWith(key: string, name: string, owners: readonly string[], members: readonly string[], visitors: readonly string[], above: Site | null = null, more: Partial<Site> = {}): Site {
+    const first = above ? above.id.split(',')[1]! : uuidOf(`site/${key}`)
+    const site: Site = {
+      id: `${FILE_HOSTS[1]},${first},${uuidOf(`web/${key}`)}`, key, name, about: '', created: '2026-01-01T00:00:00Z', createdBy: personOf('olivia'), owners: [...owners], members: members.filter(one => !owners.includes(one)), visitors: [...visitors],
+      met: new Set(), levels: [...LEVELS], above, drives: [], app: null, bin: [], ...more,
+    }
+    site.drives = [driveOf(`b!${uuidOf(`drive/site/${key}`)}`, 'Documents', null, site)]
+    return site
   }
 
   // ── Who may what ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -134,8 +194,19 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   const OF_OWN = { read: ['Files.Read', 'Files.ReadWrite', ...OF_ALL.read], write: ['Files.ReadWrite', ...OF_ALL.write] }
   const PERSON = { read: [...OF_OWN.read, 'Sites.Selected'], write: [...OF_OWN.write, 'Sites.Selected'] }
   const APP = { read: [...OF_ALL.read, 'Sites.Selected'], write: [...OF_ALL.write, 'Sites.Selected'] }
-  const inSite = (site: Site, person: Person, need: 'read' | 'write') => site.members.includes(person.key) || (need === 'read' && site.visitors.includes(person.key))
-  const siteGave = (site: Site | null, need: 'read' | 'write') => site?.app === 'write' || (need === 'read' && site?.app === 'read')
+  const listOf = (drive: Drive) => uuidOf(`list/library/${drive.id}`)
+  const isItem = (what: Site | Item): what is Item => 'drive' in what
+  function placeOf(what: Site | Item): Place {
+    if (!isItem(what)) return { key: `site/${what.key}`, above: what.above && placeOf(what.above), site: what }
+    const site = what.drive.site!
+    if (what.parent === null) return { key: `list/${listOf(what.drive)}`, above: placeOf(site), site }
+    return { key: `entry/${listOf(what.drive)}/${what.entry}`, above: placeOf(what.parent), site }
+  }
+  const inSite = (site: Site, person: Person, need: SiteNeed, place: Place = placeOf(site)) => rights.may(place, person.key, need)
+  const siteGave = (site: Site | null, need: SiteNeed): boolean => {
+    const top = site?.above ?? site
+    return top?.app != null && GAVE.indexOf(top.app) >= GAVE.indexOf(need)
+  }
   function shared(item: Item, person: Person, need: 'read' | 'write'): boolean {
     for (let at: Item | null = item; at; at = at.parent) if (at.permissions.some(p => p.person?.key === person.key && (need === 'read' || p.roles.includes('write')))) return true
     return false
@@ -143,22 +214,25 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   function may(c: GraphCall, drive: Drive, item: Item | null, need: 'read' | 'write'): boolean {
     if (!c.person) return OF_ALL[need].some(p => c.permissions.includes(p)) || (c.permissions.includes('Sites.Selected') && siteGave(drive.site, need))
     if (drive.owner?.person?.key === c.person.key) return OF_OWN[need].some(p => c.permissions.includes(p))
-    if (drive.site && c.permissions.includes('Sites.Selected') && siteGave(drive.site, need) && inSite(drive.site, c.person, need)) return true
+    if (drive.site && c.permissions.includes('Sites.Selected') && siteGave(drive.site, need) && inSite(drive.site, c.person, need, placeOf(item ?? drive.root))) return true
     if (!OF_ALL[need].some(p => c.permissions.includes(p))) return false
-    return (drive.site !== null && inSite(drive.site, c.person, need)) || (item !== null && shared(item, c.person, need))
+    return (drive.site !== null && inSite(drive.site, c.person, need, placeOf(item ?? drive.root))) || (item !== null && shared(item, c.person, need))
   }
 
   // ── Where a call goes ─────────────────────────────────────────────────────────────────────────────────────────────
 
   function siteOf(text: string): Site | undefined {
     const asked = text.toLowerCase().replace(/\/$/, '')
-    return sites.find(s => s.id.toLowerCase() === asked || asked === `${FILE_HOSTS[1]}:/sites/${s.key}` || asked === s.id.split(',')[1])
+    return sites.find(s => s.id.toLowerCase() === asked || asked === `${FILE_HOSTS[1]}:/sites/${s.key}`.toLowerCase() || (s.above === null && asked === s.id.split(',')[1]))
   }
-  function site(c: GraphCall, need: 'read' | 'write'): Site {
+  const OF_SITES: Record<SiteNeed, readonly string[]> = {
+    read: ['Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'], write: ['Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'], manage: ['Sites.Manage.All', 'Sites.FullControl.All'],
+  }
+  function site(c: GraphCall, need: SiteNeed, of: (site: Site) => Place | null = () => null): Site {
     const found = c.at.place === undefined ? siteOf(c.at.site!) : siteOf(`${c.at.site}:/${c.at.place}`)
     if (!found) throw missing()
     const given = c.permissions.includes('Sites.Selected') && siteGave(found, need)
-    const may = c.person ? (given || ['Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'].some(p => c.permissions.includes(p))) && inSite(found, c.person, need) : given || OF_ALL[need].some(p => c.permissions.includes(p))
+    const may = c.person ? (given || OF_SITES[need].some(p => c.permissions.includes(p))) && inSite(found, c.person, need, of(found) ?? placeOf(found)) : given || OF_SITES[need].some(p => c.permissions.includes(p)) || (need !== 'manage' && OF_ALL[need].some(p => c.permissions.includes(p)))
     if (!may) throw refused()
     return found
   }
@@ -201,9 +275,10 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     const { item: found, folder, drive } = locate(c)
     // Who may not see a place does not hear whether something is there
     if (!may(c, drive, found ?? folder, need)) throw refused()
-    if (!found) throw missing()
+    if (!found || !isThereFor(found, c.person)) throw missing()
     return found
   }
+  const isThereFor = (i: Item, person: Person | null) => i.versions.length > 0 || i.out === null || i.out.by.person?.key === person?.key
   const DRIVES = ['~/drive', '/drives/{drive}', '/sites/{site}/drive', '/sites/{site}/drives/{drive}', '/sites/{site}:/{*place}:/drive']
   function itemRoutes(route: Route): Route[] {
     const [method, rest] = route.on.split(' ') as [string, string]
@@ -214,9 +289,9 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
 
   const who = (by: By): Record<string, unknown> => (by.person ? { user: { email: by.person.email, id: entraId(by.person), displayName: by.person.name } } : { application: { id: DEV_ENTRA.connections.clientId, displayName: 'Nexgile' }, user: { displayName: 'SharePoint App' } })
   const pathOf = (i: Item): string => (i.parent ? `${pathOf(i.parent)}/${encodeURIComponent(i.name)}` : '')
-  const placeOf = (drive: Drive) => (drive.site ? `/sites/${drive.site.key}/${drive.name === 'Documents' ? 'Shared%20Documents' : encodeURIComponent(drive.name)}` : `/personal/${drive.owner!.mail.replace(/[@.]/g, '_')}/Documents`)
+  const place_ = (drive: Drive) => (drive.site ? `/sites/${drive.site.key}/${drive.name === 'Documents' ? 'Shared%20Documents' : drive.name === 'Site Assets' ? 'SiteAssets' : encodeURIComponent(drive.name)}` : `/personal/${drive.owner!.mail.replace(/[@.]/g, '_')}/Documents`)
   const siteOfDrive = (drive: Drive) => (drive.site ? `/sites/${drive.site.key}` : `/personal/${drive.owner!.mail.replace(/[@.]/g, '_')}`)
-  const webUrl = (i: Item) => `https://${i.drive.site ? FILE_HOSTS[1] : FILE_HOSTS[0]}${placeOf(i.drive)}${pathOf(i)}`
+  const webUrl = (i: Item) => `https://${i.drive.site ? FILE_HOSTS[1] : FILE_HOSTS[0]}${place_(i.drive)}${pathOf(i)}`
   const etag = (i: Item) => `"{${uuidOf(i.id).toUpperCase()}},${i.version}"`
   const sizeOf = (i: Item): number => (i.bytes ? i.bytes.byteLength : inFolder(i).reduce((sum, inner) => sum + sizeOf(inner), 0))
   const hosted = (i: Item) => () => (i.gone || !i.bytes ? null : { name: i.name, type: i.type, bytes: i.bytes })
@@ -235,13 +310,28 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
       ...(i.permissions.length > 0 ? { shared: { scope: i.permissions.some(p => p.link?.scope === 'anonymous') ? 'anonymous' : i.permissions.some(p => p.link?.scope === 'organization') ? 'organization' : 'users' } } : {}),
     }
   }
+  /** What Graph gives only when `$select` names it. */
+  function askedFor(c: GraphCall, i: Item): Record<string, unknown> {
+    const names = (c.query.get('$select') ?? '').split(',').map(name => name.trim())
+    const last = i.versions.at(-1)
+    const { site: its } = i.drive
+    return {
+      ...(names.includes('publication') && i.bytes ? { publication: { level: i.out ? 'checkout' : last?.isDraft ? 'draft' : 'published', versionId: last?.id ?? '0.1', ...(i.out ? { checkedOutBy: who(i.out.by) } : {}) } } : {}),
+      ...(names.includes('sharepointIds') && its ? { sharepointIds: idsOf(i) } : {}),
+      ...(names.includes('image') && i.type.startsWith('image/') ? { image: { width: 640, height: 480 } } : {}),
+    }
+  }
+  const idsOf = (i: Item): Record<string, string> => ({
+    listId: listOf(i.drive), ...(i.parent ? { listItemId: String(i.entry), listItemUniqueId: uuidOf(i.id) } : {}), siteId: i.drive.site!.id.split(',')[1]!, siteUrl: `https://${FILE_HOSTS[1]}/sites/${i.drive.site!.key}`, tenantId: DEV_ENTRA.tenantId,
+    webId: i.drive.site!.id.split(',')[2]!,
+  })
   const permissionShown = (p: Permission) => ({
     id: p.id, roles: p.roles, hasPassword: false,
     ...(p.link ? { shareId: `u!${Buffer.from(p.link.url).toString('base64url')}`, link: { type: p.link.type, scope: p.link.scope, webUrl: p.link.url, preventsDownload: false } } : {}),
     ...(p.person ? { grantedToV2: { user: { id: entraId(p.person), displayName: p.person.name, email: p.person.email } }, grantedTo: { user: { id: entraId(p.person), displayName: p.person.name, email: p.person.email } } } : p.address ? { invitation: { email: p.address, signInRequired: true } } : {}),
   })
   const driveShown = (drive: Drive) => ({ '@odata.context': `${GRAPH}/v1.0/$metadata#drives/$entity`, id: drive.id, driveType: drive.site ? 'documentLibrary' : 'business', name: drive.name, createdDateTime: '2026-01-01T00:00:00Z', lastModifiedDateTime: drive.root.modified, webUrl: webUrl(drive.root), owner: drive.owner ? { user: { id: drive.owner.id, displayName: drive.owner.name, email: drive.owner.mail } } : { group: { displayName: drive.site!.name, email: `${drive.site!.key}@${DEV_ENTRA.domain}` } }, quota: { total: 1_099_511_627_776, used: sizeOf(drive.root), remaining: drive.full ? 0 : 1_099_511_627_776 - sizeOf(drive.root), deleted: 0, state: drive.full ? 'exceeded' : 'normal' } })
-  const siteShown = (s: Site) => ({ id: s.id, name: s.key, displayName: s.name, description: '', isPersonalSite: false, createdDateTime: '2026-01-01T00:00:00Z', lastModifiedDateTime: '2026-01-01T00:00:00Z', webUrl: `https://${FILE_HOSTS[1]}/sites/${s.key}`, siteCollection: { hostname: FILE_HOSTS[1] }, root: {} })
+  const siteShown = (s: Site) => ({ id: s.id, name: s.key.split('/').at(-1), displayName: s.name, description: s.about, isPersonalSite: false, createdDateTime: s.created, lastModifiedDateTime: s.created, webUrl: `https://${FILE_HOSTS[1]}/sites/${s.key}`, siteCollection: { hostname: FILE_HOSTS[1] }, root: {} })
 
   // ── What happens ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -256,8 +346,21 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     if (drive.owner) subscriptions.changed({ what: 'drive', owner: drive.owner, before: { part: drive.id, item: {} }, after: { part: drive.id, item: {} }, id: drive.root.id, resource: `users/${drive.owner.id}/drive/root` })
     else subscriptions.changed({ what: 'library', owner: ownerOf('olivia')!, before: { part: drive.id, item: {} }, after: { part: drive.id, item: {} }, id: drive.root.id, resource: `drives/${drive.id}/root` })
   }
-  function kept(i: Item): void {
-    if (i.bytes) i.versions.push({ id: `${i.versions.length + 1}.0`, at: i.modified, by: i.modifiedBy, size: i.bytes.byteLength })
+  /** A new version: "1.0", "2.0", and between them "1.1" and "1.2" where a library keeps drafts. */
+  function kept(i: Item, comment = '', isDraft = i.drive.rules.keepsDrafts): void {
+    if (!i.bytes || i.out) return
+    const [major = 0, minor = 0] = i.versions.at(-1)?.id.split('.').map(Number) ?? []
+    i.versions.push({ id: isDraft ? `${major}.${minor + 1}` : `${major + 1}.0`, at: i.modified, by: i.modifiedBy, size: i.bytes.byteLength, bytes: i.bytes, comment, isDraft })
+  }
+  const isBy = (one: By, other: By) => one.person?.key === other.person?.key
+  /** Whether somebody may change it at this moment. */
+  function free(i: Item, by: By, what: 'change' | 'delete' = 'change'): void {
+    if (i.locked || (i.out && !isBy(i.out.by, by))) throw files(423, 'resourceLocked', 'The resource you are attempting to access is locked.')
+    if (i.label && !(what === 'change' ? i.label.takesChanges : i.label.canBeDeleted)) throw files(423, 'resourceLocked', `The item has the retention label "${i.label.name}" and cannot be changed or deleted.`)
+  }
+  /** "You must first check out this document before making changes" */
+  function mustBeOut(i: Item): void {
+    if (i.bytes && i.drive.rules.wantsCheckOut && !i.out) throw files(423, 'notAllowed', `The file ${i.name} is not checked out. You must first check out this document before making changes.`)
   }
   function room(drive: Drive): void {
     if (drive.full) throw files(507, 'quotaLimitReached', 'The user has reached their quota limit.')
@@ -266,14 +369,17 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     room(folder.drive)
     if (wrongName(name)) throw files(400, 'invalidRequest', 'The provided name cannot contain leading, or trailing, spaces or characters such as " * : < > ? / \\ |.')
     const at = nowText()
-    const made: Item = { id: newId(), drive: folder.drive, name, parent: folder, bytes, type: bytes ? type : '', description: null, version: 0, created: at, createdBy: by, modified: at, modifiedBy: by, permissions: [], locked: false, virus: false, versions: [], change: 0, gone: false }
+    const made: Item = { id: newId(), drive: folder.drive, name, parent: folder, bytes, type: bytes ? type : '', description: null, version: 0, created: at, createdBy: by, modified: at, modifiedBy: by, permissions: [], locked: false, virus: false, versions: [], change: 0, gone: false, entry: folder.drive.items.length, out: null, label: null }
     folder.drive.items.push(made)
     touched(made, by)
+    // whoever puts a file into such a library has it checked out, and nobody else sees it before it is checked in
+    if (bytes && folder.drive.rules.wantsCheckOut) made.out = { by, bytes, modified: at, modifiedBy: by }
     kept(made)
     return made
   }
   function write(i: Item, bytes: Uint8Array, by: By): void {
-    if (i.locked) throw files(423, 'resourceLocked', 'The resource you are attempting to access is locked.')
+    free(i, by)
+    mustBeOut(i)
     if (bytes.byteLength > (i.bytes?.byteLength ?? 0)) room(i.drive)
     i.bytes = bytes
     touched(i, by)
@@ -309,10 +415,51 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     return { item: add(into, name, bytes, by, typeOf(name) === 'application/octet-stream' && type !== '' ? type : undefined), made: true }
   }
   function remove(i: Item, by: By): void {
-    if (i.locked) throw files(423, 'resourceLocked', 'The resource you are attempting to access is locked.')
-    for (const inner of inFolder(i)) remove(inner, by)
-    i.gone = true
-    touched(i, by)
+    const all = [i, ...below_(i)]
+    for (const one of all) free(one, by, 'delete')
+    for (const one of all) {
+      one.gone = true
+      touched(one, by)
+    }
+    const { drive, parent } = i
+    if (!drive.site) return
+    throwAway(drive.site, {
+      name: i.name, title: i.name, folder: serverPath(parent!).slice(1), type: i.bytes ? 1 : 5, size: i.bytes?.byteLength ?? 0, by: by.person,
+      back() {
+        if (parent!.gone) return 'The folder in which it was does not exist any more.'
+        if (named(parent!, i.name)) return `A file or folder with the name ${i.name} already exists.`
+        for (const one of all) {
+          one.gone = false
+          touched(one, one.modifiedBy)
+        }
+        return null
+      },
+    })
+  }
+  const below_ = (i: Item): Item[] => inFolder(i).flatMap(inner => [inner, ...below_(inner)])
+  const serverPath = (i: Item): string => decodeURIComponent(`${place_(i.drive)}${pathOf(i)}`)
+  const topOf = (s: Site): Site => (s.above ? topOf(s.above) : s)
+  function throwAway(from: Site, what: Omit<Thrown, 'id' | 'at'>): string {
+    const id = randomUUID()
+    topOf(from).bin.unshift({ ...what, id, at: nowText() })
+    return id
+  }
+  /** A folder comes along with everything in it. A copy has no versions and no rights of the original. */
+  function copied(i: Item, folder: Item, name: string, by: By): Item {
+    const made = add(folder, name, i.bytes, by, i.type)
+    for (const inner of inFolder(i)) if (inner !== made) copied(inner, made, inner.name, by)
+    return made
+  }
+  const linkOf = (i: Item, version: Version): string => base.files.download(siteOfDrive(i.drive), () => ({ name: i.name, type: i.type, bytes: version.bytes }))
+  const versionIn = (i: Item, c: GraphCall): Version => {
+    const found = i.versions.find(one => one.id === c.at.version)
+    if (!found) throw missing()
+    return found
+  }
+  const file = (c: GraphCall): Item => {
+    const i = item(c, 'write')
+    if (!i.bytes) throw files(400, 'invalidRequest', 'Only a file can be checked out.')
+    return i
   }
   const conflictIn = (value: unknown, usual: string) => {
     const text = String(value ?? usual).toLowerCase()
@@ -371,14 +518,30 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
 
   return {
     speaks: 'files',
-    item, itemRoutes, write, site, who, pay,
+    item, itemRoutes, write, site, who, pay, rights, placeOf, listOf, throwAway, shown, siteShown,
+    pathOf: serverPath,
+    changed: (item, person) => touched(item, { person }),
     sites: () => sites,
+    drives: () => drives,
+    inFolder: (folder, person) => inFolder(folder).filter(one => isThereFor(one, person)),
+    below(above, leaf, name, about, person) {
+      const made = siteWith(`${above.key}/${leaf}`, name, [], [], [], above, { about, created: nowText(), createdBy: person })
+      sites.push(made)
+      return made
+    },
+    forget(site) {
+      sites = sites.filter(s => s !== site)
+      drives = drives.filter(d => d.site !== site)
+    },
+    bringBack(site, its) {
+      sites.push(site)
+      drives.push(...its)
+    },
     folderFor(team, channel, members) {
       const key = `team-${team.groupId.slice(0, 8)}`
       let found = sites.find(s => s.name === team.name || s.key === key)
       if (!found) {
-        found = { id: `${FILE_HOSTS[1]},${uuidOf(`site/${key}`)},${uuidOf(`web/${key}`)}`, key, name: team.name, members: [...members], visitors: [], drives: [], app: null }
-        found.drives = [driveOf(`b!${uuidOf(`drive/site/${key}`)}`, 'Documents', null, found)]
+        found = siteWith(key, team.name, members.slice(0, 1), members, [])
         sites.push(found)
       }
       const { root } = found.drives[0]!
@@ -401,11 +564,11 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         const i = item(c, 'read')
         if (c.call.headers['if-none-match'] === etag(i)) return { status: 304 }
         const children = /(^|,)\s*children/i.test(c.query.get('$expand') ?? '')
-        return base.one(c, { '@odata.context': `${GRAPH}/v1.0/$metadata#drives('${i.drive.id}')/items/$entity`, ...shown(i), ...(children ? { children: inFolder(i).map(inner => shown(inner)) } : {}), ...(/(^|,)\s*webDavUrl/i.test(c.query.get('$select') ?? '') ? { webDavUrl: webUrl(i) } : {}) })
+        return base.one(c, { '@odata.context': `${GRAPH}/v1.0/$metadata#drives('${i.drive.id}')/items/$entity`, ...shown(i), ...askedFor(c, i), ...(children ? { children: inFolder(i).map(inner => shown(inner)) } : {}), ...(/(^|,)\s*webDavUrl/i.test(c.query.get('$select') ?? '') ? { webDavUrl: webUrl(i) } : {}) })
       } }),
       ...itemRoutes({ on: 'GET /children', ...READ, run(c) {
         const i = item(c, 'read')
-        return base.list(c, inFolder(i).sort((a, b) => a.name.localeCompare(b.name)).map(inner => shown(inner)), { usual: 200, context: `drives('${i.drive.id}')/items('${i.id}')/children` })
+        return base.list(c, inFolder(i).filter(one => isThereFor(one, c.person)).sort((a, b) => a.name.localeCompare(b.name)).map(inner => shown(inner)), { usual: 200, context: `drives('${i.drive.id}')/items('${i.id}')/children` })
       } }),
       ...itemRoutes({ on: 'POST /children', ...WRITE, run(c) {
         const folder = item(c, 'write')
@@ -445,7 +608,10 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         matches(c, there)
         // The name is looked at when the last part comes, and once at the start
         if (there && conflict === 'fail') throw taken()
-        if (there?.locked) throw files(423, 'resourceLocked', 'The resource you are attempting to access is locked.')
+        if (there) {
+          free(there, byOf(c))
+          mustBeOut(there)
+        }
         const session = base.files.upload(siteOfDrive(drive), (bytes) => {
           try {
             const { item: i, made } = place({ ...c, call: { ...c.call, headers: {} } }, bytes, conflict, byOf(c))
@@ -461,7 +627,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         const i = item(c, 'write')
         if (!i.parent) throw files(400, 'invalidRequest', 'The root of a drive cannot be changed.')
         matches(c, i)
-        if (i.locked) throw files(423, 'resourceLocked', 'The resource you are attempting to access is locked.')
+        free(i, byOf(c))
         const reference = isRecord(c.body.parentReference) ? c.body.parentReference : null
         let folder = i.parent
         if (reference?.id !== undefined) {
@@ -503,7 +669,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         if (Number.isNaN(from) || (token !== null && from < forgotten)) throw new GraphError(410, 'resyncRequired', 'Resync required. Replace any local items with the server\'s version (including deletes).', {}, { location: base.address(c.path) })
         const changed = root.drive.items.filter(i => i.change > from && (token !== null || !i.gone)).sort((a, b) => a.change - b.change)
         const items = token === null ? [root.drive.root, ...changed.filter(i => i.parent)] : changed
-        const page = items.slice(0, Math.min(200, c.call.pageSize ?? Infinity))
+        const page = items.slice(0, Math.min(Number(c.query.get('$top') ?? 200), c.call.pageSize ?? Infinity))
         const more = page.length < items.length
         return { status: 200, body: { '@odata.context': `${GRAPH}/v1.0/$metadata#Collection(driveItem)`, value: page.map(i => shown(i)), [more ? '@odata.nextLink' : '@odata.deltaLink']: link({ token: String(more ? page.at(-1)!.change : counter) }) } }
       } }),
@@ -511,7 +677,95 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
       ...itemRoutes({ on: 'GET /versions', ...READ, run(c) {
         const i = item(c, 'read')
         if (!i.bytes) throw files(400, 'invalidRequest', 'The request is malformed or incorrect.')
-        return base.list(c, i.versions.toReversed().map(one => ({ id: one.id, lastModifiedBy: who(one.by), lastModifiedDateTime: one.at, size: one.size })), { usual: 200, context: 'Collection(driveItemVersion)' })
+        return base.list(c, i.versions.toReversed().map((one, at) => ({
+          id: one.id, lastModifiedBy: who(one.by), lastModifiedDateTime: one.at, size: one.size, publication: { level: one.isDraft ? 'draft' : 'published', versionId: one.id }, ...(at > 0 ? { '@microsoft.graph.downloadUrl': linkOf(i, one) } : {}),
+        })), { usual: 200, context: 'Collection(driveItemVersion)' })
+      } }),
+      // https://learn.microsoft.com/en-us/graph/api/driveitemversion-get-contents
+      ...itemRoutes({ on: 'GET /versions/{version}/content', ...READ, run(c) {
+        const i = item(c, 'read')
+        const found = versionIn(i, c)
+        if (found === i.versions.at(-1)) throw files(400, 'invalidRequest', 'You cannot get the content of the current version.')
+        return { status: 302, headers: { location: linkOf(i, found) } }
+      } }),
+      // https://learn.microsoft.com/en-us/graph/api/driveitemversion-restore
+      ...itemRoutes({ on: 'POST /versions/{version}/restoreVersion', ...WRITE, run(c) {
+        const i = item(c, 'write')
+        const found = versionIn(i, c)
+        if (found === i.versions.at(-1)) throw files(400, 'invalidRequest', 'This is the current version already.')
+        write(i, found.bytes, byOf(c))
+        return { status: 204 }
+      } }),
+      // https://learn.microsoft.com/en-us/graph/api/listitem-list-versions
+      ...itemRoutes({ on: 'GET /listItem/versions', person: OF_ALL.read, app: OF_ALL.read, run(c) {
+        const i = item(c, 'read')
+        const asked = /fields/i.test(c.query.get('$expand') ?? '')
+        return base.list(c, i.versions.toReversed().map(one => ({ id: one.id, lastModifiedBy: who(one.by), lastModifiedDateTime: one.at, published: { level: one.isDraft ? 'draft' : 'published', versionId: one.id }, ...(asked ? { fields: { _CheckinComment: one.comment } } : {}) })), { usual: 200, done: ['$expand'] })
+      } }),
+      // https://learn.microsoft.com/en-us/graph/api/driveitem-checkout, driveitem-checkin and driveitem-discardcheckout
+      ...itemRoutes({ on: 'POST /checkout', ...WRITE, run(c) {
+        const i = file(c)
+        if (i.out) throw files(423, 'resourceLocked', 'The file is checked out already.')
+        free(i, byOf(c))
+        i.out = { by: byOf(c), bytes: i.bytes!, modified: i.modified, modifiedBy: i.modifiedBy }
+        return { status: 204 }
+      } }),
+      ...itemRoutes({ on: 'POST /checkin', ...WRITE, run(c) {
+        const i = file(c)
+        if (!i.out) throw files(400, 'invalidRequest', 'The file is not checked out.')
+        free(i, byOf(c))
+        const { comment = '', checkInAs } = c.body
+        if (typeof comment !== 'string' || comment.length > 1023) throw files(400, 'invalidRequest', "'comment' has at most 1,023 characters.")
+        if (checkInAs !== undefined && checkInAs !== 'published' && checkInAs !== 'unspecified') throw files(400, 'invalidRequest', "'checkInAs' is published or unspecified.")
+        if (i.drive.rules.needs !== null) throw files(400, 'invalidRequest', `You must fill out all required properties before checking in this document: ${i.drive.rules.needs}.`)
+        i.out = null
+        touched(i, byOf(c))
+        kept(i, comment, i.drive.rules.keepsDrafts && checkInAs !== 'published')
+        return { status: 204 }
+      } }),
+      ...itemRoutes({ on: 'POST /discardCheckout', ...WRITE, run(c) {
+        const i = file(c)
+        if (!i.out) throw files(400, 'invalidRequest', 'The file is not checked out.')
+        free(i, byOf(c))
+        const { bytes, modified, modifiedBy } = i.out
+        i.out = null
+        touched(i, byOf(c))
+        Object.assign(i, { bytes, modified, modifiedBy })
+        return { status: 204 }
+      } }),
+      // https://learn.microsoft.com/en-us/graph/api/driveitem-getretentionlabel
+      ...itemRoutes({ on: 'GET /retentionLabel', ...READ, run(c) {
+        const { label } = item(c, 'read')
+        return { status: 200, body: { '@odata.context': `${GRAPH}/v1.0/$metadata#itemRetentionLabel`, ...(label ? { name: label.name, retentionSettings: { behaviorDuringRetentionPeriod: 'retainAsRecord', isDeleteAllowed: label.canBeDeleted, isContentUpdateAllowed: label.takesChanges, isRecordLocked: true, isMetadataUpdateAllowed: false, isLabelUpdateAllowed: false } } : {}) } }
+      } }),
+      // https://learn.microsoft.com/en-us/graph/api/driveitem-copy: what goes wrong is said where the progress stands
+      ...itemRoutes({ on: 'POST /copy', ...WRITE, run(c) {
+        const i = item(c, 'read')
+        if (!i.parent) throw files(400, 'invalidRequest', 'The root of a drive cannot be copied.')
+        const reference = isRecord(c.body.parentReference) ? c.body.parentReference : {}
+        const drive = reference.driveId === undefined ? i.drive : drives.find(d => d.id === reference.driveId)
+        const folder = drive?.items.find(one => one.id === reference.id && !one.gone && !one.bytes)
+        if (!drive || !folder) throw missing()
+        if (!may(c, drive, folder, 'write')) throw refused()
+        const name = c.body.name === undefined ? i.name : String(c.body.name)
+        if (wrongName(name)) throw files(400, 'invalidRequest', 'The provided name cannot contain leading, or trailing, spaces or characters such as " * : < > ? / \\ |.')
+        const conflict = conflictIn(c.query.get('@microsoft.graph.conflictBehavior'), 'fail')
+        let made: Item | null = null
+        let looks = 0
+        const id = randomUUID()
+        const by = byOf(c)
+        const progress = (): Answer => {
+          looks++
+          const status = (more: Record<string, unknown>): Answer => ({ status: 202, body: { id, createdDateTime: '0001-01-01T00:00:00Z', lastActionDateTime: '0001-01-01T00:00:00Z', ...more } })
+          if (made) return { ...status({ percentageComplete: 100, percentComplete: 100, resourceId: made.id, status: 'completed' }), status: 200 }
+          if (copyBreaks) return { ...status({ status: 'failed', error: { code: 'generalException', message: 'An error occurred while copying the item.' } }), status: 200 }
+          if (looks < copyTakes) return status({ percentageComplete: Math.round((looks / copyTakes) * 100), status: 'inProgress' })
+          if (named(folder, name) && conflict === 'fail') return { ...status({ status: 'failed', error: { code: 'nameAlreadyExists', message: 'Name already exists' } }), status: 200 }
+          made = copied(i, folder, named(folder, name) ? another(folder, name) : name, by)
+          return progress()
+        }
+        if (copyTakes <= 1) progress()
+        return { status: 202, headers: { location: base.files.monitor(siteOfDrive(i.drive), progress) } }
       } }),
       ...itemRoutes({ on: 'GET /permissions', ...READ, run: c => base.list(c, item(c, 'read').permissions.map(permissionShown), { context: 'permissions' }) }),
       ...itemRoutes({ on: 'DELETE /permissions/{permission}', ...WRITE, run(c) {
@@ -567,7 +821,12 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         return base.list(c, sites.filter(s => (text === '*' || `${s.name} ${s.key}`.toLowerCase().includes(text)) && (!c.person || inSite(s, c.person, 'read'))).map(siteShown), { context: 'sites', done: ['$search'] })
       } },
       ...['/sites/{site}', '/sites/{site}:/{*place}', '/sites/{site}:/{*place}:'].map((on): Route => ({ on: `GET ${on}`, ...SITE, run: c => base.one(c, siteShown(site(c, 'read'))) })),
-      ...['/sites/{site}/drives', '/sites/{site}:/{*place}:/drives'].map((on): Route => ({ on: `GET ${on}`, ...SITE, run: c => base.list(c, site(c, 'read').drives.map(driveShown), { context: 'drives' }) })),
+      ...['/sites/{site}/drives', '/sites/{site}:/{*place}:/drives'].map((on): Route => ({ on: `GET ${on}`, ...SITE, run: c => base.list(c, site(c, 'read').drives.filter(d => d.name !== 'Site Assets').map(driveShown), { context: 'drives' }) })),
+      // https://learn.microsoft.com/en-us/graph/api/site-list-subsites
+      ...['/sites/{site}/sites', '/sites/{site}:/{*place}:/sites'].map((on): Route => ({ on: `GET ${on}`, ...SITE, run(c) {
+        const above = site(c, 'read')
+        return base.list(c, sites.filter(s => s.above === above && (!c.person || inSite(s, c.person, 'read'))).map(siteShown), { context: 'sites' })
+      } })),
     ],
     commands: {
       file: {
@@ -579,21 +838,63 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
           return where
         },
       },
+      check_out: {
+        takes: '`{ in, path, by: "adam", on?: false, comment?: "…" }` a person checks a file out: nobody else can change it. on: false checks it in again with a comment',
+        run(input) {
+          onlyFields(input, 'in', 'path', 'by', 'on', 'comment')
+          const i = itemNamed(input)
+          const by = { person: personOf(input.by) }
+          if (input.on !== false) {
+            i.out = { by, bytes: i.bytes!, modified: i.modified, modifiedBy: i.modifiedBy }
+            return { out: by.person.key }
+          }
+          i.out = null
+          touched(i, by)
+          kept(i, textIn(input, 'comment', ''))
+          return { version: i.versions.at(-1)!.id }
+        },
+      },
+      label: {
+        takes: '`{ in, path, name: "Contract, 10 years" \\| null, changes?: true, delete?: true }` the company keeps the file with a retention label: a change and a deletion get 423, or only one of them',
+        run(input) {
+          onlyFields(input, 'in', 'path', 'name', 'changes', 'delete')
+          const i = itemNamed(input)
+          i.label = input.name === null ? null : { name: textIn(input, 'name'), takesChanges: input.changes === true, canBeDeleted: input.delete === true }
+          return { label: i.label?.name ?? null }
+        },
+      },
+      library: {
+        takes: '`{ in: "Finance/Contracts", wants_check_out?, keeps_drafts?, needs?: "Cost center" \\| null, new?: true }` the settings of a library: a file is changed only after a check-out, new versions are drafts, a column without which nothing is checked in; `new` makes the library',
+        run(input) {
+          onlyFields(input, 'in', 'wants_check_out', 'keeps_drafts', 'needs', 'new')
+          if (input.new === true) {
+            const [asked, name] = textIn(input, 'in').split('/')
+            const found = sites.find(s => s.name === asked)
+            if (!found || !name) throw new BadCommand('in is a site and the name of the new library, such as "Finance/Reports"')
+            found.drives.push(driveOf(`b!${uuidOf(`drive/site/${found.key}/${name}`)}`, name, null, found))
+          }
+          const { rules, id } = driveNamed(input)
+          if (typeof input.wants_check_out === 'boolean') rules.wantsCheckOut = input.wants_check_out
+          if (typeof input.keeps_drafts === 'boolean') rules.keepsDrafts = input.keeps_drafts
+          if (input.needs !== undefined) rules.needs = input.needs === null ? null : textIn(input, 'needs')
+          return { id, ...rules }
+        },
+      },
       open: {
         takes: '`{ in, path, on?: false }` somebody has the file open and it is locked: a change gets 423. on: false closes it',
         run(input) {
           onlyFields(input, 'in', 'path', 'on')
-          let at: Item | undefined = driveNamed(input).root
-          for (const name of textIn(input, 'path').split('/')) at = at && named(at, name)
-          if (!at) throw new BadCommand('there is no such file')
+          const at = itemNamed(input)
           at.locked = input.on !== false
           return { locked: at.locked }
         },
       },
       sharepoint: {
-        takes: '`{ full?: "mia" \\| "Finance", links_for_anyone?, people_from_outside?, search_after?: 30, forget_changes?: true }` a drive without room (507), what the administrator allows for sharing, after how many seconds a new file is found by a search, and tokens of `delta` that are too old (410)',
+        takes: '`{ full?: "mia" \\| "Finance", links_for_anyone?, people_from_outside?, search_after?: 30, forget_changes?: true, copy_takes?: 3, copy_breaks?: true }` a drive without room (507), what the administrator allows for sharing, after how many seconds a new file is found by a search, tokens of `delta` that are too old (410), after how many looks a copy is there, and one that goes wrong',
         run(input) {
-          onlyFields(input, 'full', 'links_for_anyone', 'people_from_outside', 'search_after', 'forget_changes')
+          onlyFields(input, 'full', 'links_for_anyone', 'people_from_outside', 'search_after', 'forget_changes', 'copy_takes', 'copy_breaks')
+          if (typeof input.copy_takes === 'number') copyTakes = input.copy_takes
+          if (typeof input.copy_breaks === 'boolean') copyBreaks = input.copy_breaks
           if (input.full !== undefined) driveNamed({ in: input.full }).full = true
           if (typeof input.links_for_anyone === 'boolean') open.anonymous = input.links_for_anyone
           if (typeof input.people_from_outside === 'boolean') open.outside = input.people_from_outside
@@ -603,28 +904,41 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         },
       },
       site: {
-        takes: '`{ site: "Finance", app?: "read" \\| "write" \\| null, members?: ["mia"], visitors?: ["victor"] }` what a site gives an app with `Sites.Selected`, and who is in it',
+        takes: '`{ site: "Finance", app?: "read" \\| "write" \\| "manage" \\| "fullcontrol" \\| null, owners?: ["olivia"], members?: ["mia"], visitors?: ["victor"] }` what a site gives an app with `Sites.Selected`, and who is in it',
         run(input) {
-          onlyFields(input, 'site', 'app', 'members', 'visitors')
+          onlyFields(input, 'site', 'app', 'owners', 'members', 'visitors')
           const found = sites.find(s => s.name === input.site || s.key === input.site)
           if (!found) throw new BadCommand(`there is no site ${JSON.stringify(input.site)}: there is ${sites.map(s => s.name).join(', ')}`)
           if (input.app !== undefined) {
-            if (![null, 'read', 'write'].includes(input.app as null)) throw new BadCommand('app is read, write or null')
+            if (input.app !== null && !GAVE.includes(input.app as Gave)) throw new BadCommand(`app is ${GAVE.join(', ')} or null`)
             found.app = input.app as Site['app']
           }
-          if (Array.isArray(input.members)) found.members = input.members.map(p => personOf(p).key)
+          if (Array.isArray(input.owners)) found.owners = input.owners.map(p => personOf(p).key)
+          if (Array.isArray(input.members)) {
+            const all = input.members.map(p => personOf(p).key)
+            // who is not named any more is not in it either, also when they looked after it
+            if (input.owners === undefined) found.owners = found.owners.filter(p => all.includes(p))
+            found.members = all.filter(p => !found.owners.includes(p))
+          }
           if (Array.isArray(input.visitors)) found.visitors = input.visitors.map(p => personOf(p).key)
-          return { id: found.id, app: found.app, members: found.members, visitors: found.visitors }
+          return { id: found.id, app: found.app, owners: found.owners, members: found.members, visitors: found.visitors }
         },
       },
     },
     state: () => ({
-      drives: Object.fromEntries(drives.filter(d => d.items.some(i => i.parent && !i.gone)).map(d => [d.owner?.person?.key ?? (d.name === 'Documents' ? d.site!.name : `${d.site!.name}/${d.name}`), { id: d.id, items: d.items.filter(i => i.parent && !i.gone).map(i => ({ id: i.id, path: decodeURIComponent(pathOf(i)).slice(1), size: i.bytes?.byteLength ?? null, version: i.version, by: i.modifiedBy.person?.key ?? 'app', ...(i.bytes ? { sha256: createHash('sha256').update(i.bytes).digest('hex') } : {}), locked: i.locked, shared: i.permissions.map(p => ({ with: p.person?.key ?? p.address ?? p.link?.scope, roles: p.roles })) })) }])),
-      sites: sites.map(s => ({ name: s.name, id: s.id, members: s.members, visitors: s.visitors, app: s.app })),
+      drives: Object.fromEntries(drives.filter(d => d.items.some(i => i.parent && !i.gone)).map(d => [d.owner?.person?.key ?? (d.name === 'Documents' ? d.site!.name : `${d.site!.name}/${d.name}`), { id: d.id, items: d.items.filter(i => i.parent && !i.gone).map(i => ({ id: i.id, path: decodeURIComponent(pathOf(i)).slice(1), size: i.bytes?.byteLength ?? null, version: i.version, by: i.modifiedBy.person?.key ?? 'app', ...(i.bytes ? { sha256: createHash('sha256').update(i.bytes).digest('hex') } : {}), locked: i.locked, ...(i.out ? { out: i.out.by.person?.key ?? 'app' } : {}), versions: i.versions.map(one => one.id), shared: i.permissions.map(p => ({ with: p.person?.key ?? p.address ?? p.link?.scope, roles: p.roles })) })) }])),
+      sites: sites.map(s => ({ name: s.name, id: s.id, path: `/sites/${s.key}`, owners: s.owners, members: s.members, visitors: s.visitors, app: s.app })),
+      thrown_away: sites.flatMap(s => s.bin.map(one => ({ site: s.name, id: one.id, name: one.name, by: one.by?.key ?? 'app' }))),
     }),
     reset,
   }
 
+  function itemNamed(input: Input): Item {
+    let at: Item | undefined = driveNamed(input).root
+    for (const name of textIn(input, 'path').split('/')) at = at && named(at, name)
+    if (!at) throw new BadCommand('there is no such file')
+    return at
+  }
   function driveNamed(input: Input): Drive {
     const [asked, library] = textIn(input, 'in').split('/') as [string, string | undefined]
     const found = sites.find(s => s.name.toLowerCase() === asked.toLowerCase())
@@ -653,7 +967,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   }
 }
 
-export const FILES_FOLLOWS = [`${DOCS}/api/resources/driveitem`, `${DOCS}/api/driveitem-put-content`, `${DOCS}/api/driveitem-createuploadsession`, `${DOCS}/api/driveitem-invite`, `${DOCS}/api/driveitem-createlink`, `${DOCS}/api/driveitem-delta`, `${DOCS}/api/driveitem-list-versions`, `${DOCS}/permissions-selected-overview`, 'https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online']
+export const FILES_FOLLOWS = [`${DOCS}/api/resources/driveitem`, `${DOCS}/api/driveitem-put-content`, `${DOCS}/api/driveitem-createuploadsession`, `${DOCS}/api/driveitem-invite`, `${DOCS}/api/driveitem-createlink`, `${DOCS}/api/driveitem-delta`, `${DOCS}/api/driveitem-list-versions`, `${DOCS}/api/driveitemversion-restore`, `${DOCS}/api/driveitem-checkout`, `${DOCS}/api/driveitem-checkin`, `${DOCS}/api/driveitem-copy`, `${DOCS}/api/driveitem-getretentionlabel`, `${DOCS}/api/site-list-subsites`, `${DOCS}/permissions-selected-overview`, 'https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online']
 export const FILES_REFUSALS: readonly Refusal[] = [
   { what: 'A file of more than 250 MB in one call', answer: '413', document: 'https://learn.microsoft.com/en-us/graph/api/driveitem-put-content' },
   { what: 'A site that did not say yes to an app with `Sites.Selected`, in its own name or for a person who is in the site; a search with that right', answer: '403 accessDenied', document: `${DOCS}/permissions-selected-overview` },
@@ -661,6 +975,11 @@ export const FILES_REFUSALS: readonly Refusal[] = [
   { what: 'A name that is there already', answer: '409 nameAlreadyExists, or another name with `rename`', document: `${DOCS}/api/driveitem-createuploadsession` },
   { what: 'A change with an old ETag', answer: '412 resourceModified', document: `${DOCS}/api/driveitem-update` },
   { what: 'A file that somebody has open and locked', answer: '423 resourceLocked', document: `${DOCS}/errors` },
+  { what: 'A file that somebody else has checked out, or one with a retention label that keeps it', answer: '423 resourceLocked', document: `${DOCS}/errors` },
+  { what: 'Checking in a file that nobody has checked out', answer: '400 invalidRequest', document: `${DOCS}/api/driveitem-checkin` },
+  { what: 'A file in a library that asks for a check-out, without one', answer: '423 notAllowed, in the words of SharePoint', document: 'https://support.microsoft.com/en-us/office/set-up-a-library-to-require-check-out-of-files-0c73792b-f727-4e19-a1f9-3173899e695b' },
+  { what: 'A copy where something with this name lies', answer: '202, and "failed" with nameAlreadyExists where the progress stands', document: `${DOCS}/api/driveitem-copy#example-3-copy-fails-due-to-a-name-conflict-in-the-destination-folder` },
+  { what: 'The content of the version of now, by its number', answer: '400 invalidRequest', document: `${DOCS}/api/driveitemversion-get-contents` },
   { what: 'A drive without room', answer: '507 quotaLimitReached', document: `${DOCS}/errors` },
   { what: 'A link for anyone, or somebody from outside, when the administrator does not allow it', answer: '403 accessDenied', document: `${DOCS}/api/driveitem-createlink` },
   { what: 'A token of `delta` that is too old', answer: '410 resyncRequired', document: `${DOCS}/api/driveitem-delta` },

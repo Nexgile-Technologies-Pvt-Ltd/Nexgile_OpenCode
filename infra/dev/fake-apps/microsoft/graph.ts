@@ -259,7 +259,7 @@ function searchOf(text: string): (person: ReturnType<typeof personShown>) => boo
 
 const personShown = (o: Owner) => {
   const [given, ...rest] = o.name.split(' ')
-  return { id: o.id, displayName: o.name, givenName: o.kind === 'person' ? given : null, surname: o.kind === 'person' ? rest.join(' ') : null, mail: o.mail, userPrincipalName: o.person ? principalOf(o.person) : o.mail, jobTitle: null, officeLocation: null, mobilePhone: null, businessPhones: [], preferredLanguage: 'en-US' }
+  return { id: o.id, displayName: o.name, givenName: o.kind === 'person' ? given : null, surname: o.kind === 'person' ? rest.join(' ') : null, mail: o.mail, userPrincipalName: o.person ? principalOf(o.person) : o.mail, jobTitle: null, officeLocation: null, mobilePhone: null, businessPhones: [], preferredLanguage: 'en-US', proxyAddresses: [`SMTP:${o.mail}`] }
 }
 /** The people of the company: https://learn.microsoft.com/en-us/graph/api/user-get */
 export function createPeople(base: GraphBase): Area {

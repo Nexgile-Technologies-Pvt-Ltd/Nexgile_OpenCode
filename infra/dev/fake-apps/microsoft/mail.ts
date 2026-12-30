@@ -67,7 +67,15 @@ export interface Mail {
   more: Record<string, unknown>
 }
 interface Folder { id: string; displayName: string; known: string | null; parent: string }
-interface Box { folders: Folder[]; mails: Mail[]; full: boolean }
+interface Box {
+  folders: Folder[]
+  mails: Mail[]
+  full: boolean
+  /** What has happened in which folder, the newest last, for whoever asks with a token of `delta`. */
+  changes: { folder: string; mail: Mail; id: string }[]
+}
+/** What a token of `delta` stands for. `left`: what the next page gives. */
+interface Look { owner: Owner; folder: string; at: number; left: { mail: Mail; id: string; gone: boolean }[]; since: string | null; select: string | null }
 
 export interface MailArea extends Area {
   /** A mail arrives, as from the calendar. */
@@ -81,6 +89,8 @@ const DIRECT = 3 * MB
 /** "By default, this message size limit is 35 MB" */
 const LARGEST_MAIL = 35 * MB
 const LARGEST_CALL = 4 * MB
+/** Folders of Outlook that a mailbox has only sometimes. Here none has them. */
+const NOT_THERE = ['clutter', 'conflicts', 'conversationhistory', 'localfailures', 'scheduled', 'searchfolders', 'serverfailures', 'syncissues']
 const KNOWN: readonly (readonly [string, string])[] = [['inbox', 'Inbox'], ['drafts', 'Drafts'], ['sentitems', 'Sent Items'], ['deleteditems', 'Deleted Items'], ['archive', 'Archive'], ['junkemail', 'Junk Email'], ['outbox', 'Outbox']]
 /** The addresses that belong to the company. Another one is outside. */
 const DOMAINS = [DEV_ENTRA.domain, 'acme.test', 'globex.test']
@@ -102,6 +112,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   const { around } = base
   const boxes = new Map<Owner, Box>()
   /** What went to somebody outside of the company. */
+  const looks = new Map<string, Look>()
   let outside: { at: string; from: string; to: string[]; subject: string; text: string; message_id: string; files: string[] }[] = []
   const nowText = () => around.now().toISOString().replace(/\.\d+Z$/, 'Z')
 
@@ -109,12 +120,18 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     let box = boxes.get(owner)
     if (!box) {
       const root = `AAMkFO${hashed(`${owner.id}/root`)}=`
-      box = { folders: KNOWN.map(([known, displayName]) => ({ id: `AAMkFO${hashed(`${owner.id}/${known}`)}=`, displayName, known, parent: root })), mails: [], full: false }
+      box = { folders: KNOWN.map(([known, displayName]) => ({ id: `AAMkFO${hashed(`${owner.id}/${known}`)}=`, displayName, known, parent: root })), mails: [], full: false, changes: [] }
       boxes.set(owner, box)
     }
     return box
   }
-  const folderOf = (owner: Owner, name: string): Folder | undefined => boxOf(owner).folders.find(f => f.id === name || f.known === name.toLowerCase())
+  const folderOf = (owner: Owner, name: string): Folder | undefined => {
+    const { folders } = boxOf(owner)
+    const root = `AAMkFO${hashed(`${owner.id}/root`)}=`
+    // the one in which all others lie, which people do not see
+    if (name === root || name.toLowerCase() === 'msgfolderroot') return { id: root, displayName: 'Top of Information Store', known: 'msgfolderroot', parent: `AAMkFO${hashed(`${owner.id}/store`)}=` }
+    return folders.find(f => f.id === name || f.known === name.toLowerCase())
+  }
   const known = (owner: Owner, name: string) => folderOf(owner, name)!
   const addressOf = (owner: Owner): Address => ({ name: owner.name, address: owner.mail })
 
@@ -312,6 +329,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   const moment = (mail: Mail): Moment => ({ part: mail.folder, item: { ...shown(mail), singleValueExtendedProperties: mail.marks } })
   const tell = (owner: Owner, mail: Mail, before: Moment | null, after: Moment | null) => {
     const id = String((after ?? before)!.item.id)
+    for (const folder of new Set([before?.part, after?.part])) if (typeof folder === 'string') boxOf(owner).changes.push({ folder, mail, id })
     subscriptions.changed({ what: 'message', owner, before, after, id, immutable: mail.immutable, resource: `Users/${owner.id}/Messages/{id}` })
   }
   function put(owner: Owner, mail: Mail): Mail {
@@ -504,6 +522,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   }
   const folderIn = (c: GraphCall, name = c.at.folder!): Folder => {
     const folder = folderOf(c.owner, name)
+    if (!folder && NOT_THERE.includes(name.toLowerCase())) throw outlook(404, 'ErrorFolderNotFound', 'The specified folder could not be found in the store.')
     if (!folder) throw /^AA/.test(name) ? notFound() : outlook(400, 'ErrorInvalidIdMalformed', 'Id is malformed.')
     return folder
   }
@@ -521,6 +540,68 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     const folder = { id: `AAMkFO${randomBytes(32).toString('base64url')}=`, displayName, known: null, parent }
     folders.push(folder)
     return { status: 201, body: shownFolder(c.owner, folder) }
+  }
+  const isTaken = (owner: Owner, parent: string, name: string, but: Folder) => boxOf(owner).folders.some(f => f !== but && f.parent === parent && f.displayName.toLowerCase() === name.toLowerCase())
+  const taken = () => outlook(409, 'ErrorFolderExists', 'A folder with the specified name already exists.')
+  /** https://learn.microsoft.com/en-us/graph/api/mailfolder-update */
+  function renamed(c: GraphCall): Answer {
+    const folder = folderIn(c)
+    const { displayName } = c.body
+    if (typeof displayName !== 'string' || displayName === '') throw outlook(400, 'ErrorInvalidRequest', "'displayName' is required.")
+    if (folder.known !== null) throw outlook(400, 'ErrorInvalidRequest', 'The name of a folder of Outlook itself cannot be changed.')
+    if (isTaken(c.owner, folder.parent, displayName, folder)) throw taken()
+    folder.displayName = displayName
+    return { status: 200, body: shownFolder(c.owner, folder) }
+  }
+  /** https://learn.microsoft.com/en-us/graph/api/mailfolder-move: everything in it comes along, and it keeps its id. */
+  function movedFolder(c: GraphCall): Answer {
+    const folder = folderIn(c)
+    const to = typeof c.body.destinationId === 'string' ? folderOf(c.owner, c.body.destinationId) : undefined
+    if (!to) throw outlook(404, 'ErrorItemNotFound', 'The specified folder could not be found in the store.')
+    if (folder.known !== null) throw outlook(403, 'ErrorMoveDistinguishedFolder', 'Distinguished folders cannot be moved.')
+    for (let at: Folder | undefined = to; at; at = boxOf(c.owner).folders.find(f => f.id === at!.parent)) if (at === folder) throw outlook(400, 'ErrorMoveCopyFailed', 'A folder cannot be moved into itself.')
+    if (isTaken(c.owner, to.id, folder.displayName, folder)) throw taken()
+    folder.parent = to.id
+    return { status: 201, body: shownFolder(c.owner, folder) }
+  }
+
+  /** https://learn.microsoft.com/en-us/graph/api/message-delta and https://learn.microsoft.com/en-us/graph/delta-query-messages */
+  function changesIn(c: GraphCall): Answer {
+    const folder = folderIn(c)
+    const box = boxOf(c.owner)
+    const token = c.query.get('$skiptoken') ?? c.query.get('$deltatoken')
+    let look: Look
+    if (token === null) {
+      const filter = c.query.get('$filter')
+      const since = filter === null ? null : /^\s*receivedDateTime ge (\S+)\s*$/.exec(filter)?.[1]
+      // "The only supported $filter expressions are $filter=receivedDateTime+ge+{value} or $filter=receivedDateTime+gt+{value}"
+      if (since === undefined || c.query.get('$search') !== null) throw outlook(400, 'ErrorInvalidUrlQueryFilter', 'The query filter contains one or more invalid nodes.')
+      const mails = box.mails.filter(m => m.folder === folder.id && (since === null || Date.parse(m.received) >= Date.parse(since))).sort((a, b) => Date.parse(b.received) - Date.parse(a.received))
+      look = { owner: c.owner, folder: folder.id, at: box.changes.length, left: mails.map(mail => ({ mail, id: mail.id, gone: false })), since, select: c.query.get('$select') }
+    } else {
+      const found = looks.get(token)
+      if (!found || found.owner !== c.owner || found.folder !== folder.id) throw outlook(410, 'SyncStateNotFound', 'The sync state generation is not found; the sync token is too old or invalid.')
+      look = found
+      if (c.query.get('$deltatoken') !== null) {
+        const since = look.since === null ? 0 : Date.parse(look.since)
+        const left = new Map(box.changes.slice(look.at).filter(one => one.folder === folder.id && Date.parse(one.mail.received) >= since).map(({ mail, id }) => [mail, { mail, id, gone: mail.folder !== folder.id || !box.mails.includes(mail) }]))
+        look = { ...look, at: box.changes.length, left: [...left.values()] }
+      }
+    }
+    const asked = Number(preferences(c.call.headers.prefer)['odata.maxpagesize'] ?? 10)
+    const size = Math.min(asked, c.call.pageSize ?? Infinity)
+    const isEnd = look.left.length <= size
+    const next = randomBytes(24).toString('base64url')
+    looks.set(next, { ...look, left: look.left.slice(size) })
+    const { immutable } = how(c)
+    return {
+      status: 200, headers: applied(c),
+      body: {
+        '@odata.context': `${GRAPH}/v1.0/$metadata#Collection(message)`,
+        value: look.left.slice(0, size).map(({ mail, id, gone }) => (gone ? { '@removed': { reason: 'deleted' }, id: immutable ? mail.immutable : id } : withMore({ ...c, query: new URLSearchParams(look.select === null ? {} : { $select: look.select }) }, mail))),
+        [isEnd ? '@odata.deltaLink' : '@odata.nextLink']: `${base.address(c.path)}?${new URLSearchParams({ [isEnd ? '$deltatoken' : '$skiptoken']: next })}`,
+      },
+    }
   }
   const attachmentsIn = (c: GraphCall): Attachment => {
     const found = mailIn(c).attachments.find(a => a.id === c.at.attachment)
@@ -592,6 +673,9 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
       { on: 'GET ~/mailFolders/{folder}/childFolders', ...READ, run: c => foldersBelow(c, folderIn(c).id) },
       { on: 'POST ~/mailFolders/{folder}/childFolders', ...WRITE, run: c => newFolder(c, folderIn(c).id) },
       { on: 'GET ~/mailFolders/{folder}', ...READ, run: c => base.one(c, shownFolder(c.owner, folderIn(c))) },
+      { on: 'PATCH ~/mailFolders/{folder}', ...WRITE, run: renamed },
+      { on: 'POST ~/mailFolders/{folder}/move', ...WRITE, run: movedFolder },
+      { on: 'GET ~/mailFolders/{folder}/messages/delta', ...READ, run: changesIn },
       { on: 'GET ~/messages', ...READ, run: c => list(c, null) },
       { on: 'GET ~/mailFolders/{folder}/messages', ...READ, run: c => list(c, folderIn(c)) },
       ...both({ on: 'GET ~/messages/{message}', ...READ, run: c => one(c, mailIn(c)) }),
@@ -650,6 +734,18 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
           if (!folder) throw outlook(404, 'ErrorItemNotFound', 'The specified folder could not be found in the store.')
           move(c.owner, mail, folder)
           return one(c, mail, 201)
+        },
+      }),
+      // https://learn.microsoft.com/en-us/graph/api/message-copy: the number that it had on its way stays
+      ...both({
+        on: 'POST ~/messages/{message}/copy',
+        ...WRITE,
+        run(c) {
+          const mail = mailIn(c)
+          const folder = typeof c.body.destinationId === 'string' ? folderOf(c.owner, c.body.destinationId) : undefined
+          if (!folder) throw outlook(404, 'ErrorItemNotFound', 'The specified folder could not be found in the store.')
+          room(c.owner)
+          return one(c, put(c.owner, { ...structuredClone(mail), id: newId(), immutable: `AAkALg${randomBytes(48).toString('base64url')}=`, version: 1, folder: folder.id, modified: nowText() }), 201)
         },
       }),
       ...both({
@@ -749,9 +845,10 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
         },
       },
       mailbox: {
-        takes: '`{ mailbox, full?: true, empty?: true }` a mailbox is full (507 ErrorQuotaExceeded) or has room again, or everything in it is gone',
+        takes: '`{ mailbox, full?: true, empty?: true, forget_changes?: true }` a mailbox is full (507 ErrorQuotaExceeded) or has room again, or everything in it is gone; the tokens of `delta` of all mailboxes are too old (410)',
         run(input) {
-          onlyFields(input, 'mailbox', 'full', 'empty')
+          onlyFields(input, 'mailbox', 'full', 'empty', 'forget_changes')
+          if (input.forget_changes !== undefined) looks.clear()
           const box = boxOf(ownerIn(input.mailbox))
           if (input.full !== undefined) box.full = input.full === true
           if (input.empty === true) box.mails = []
@@ -784,6 +881,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     }),
     reset() {
       boxes.clear()
+      looks.clear()
       outside = []
     },
   }
@@ -838,7 +936,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   }
 }
 
-export const MAIL_FOLLOWS = [`${DOCS}/api/resources/message`, `${DOCS}/search-query-parameter`, `${DOCS}/outlook-large-attachments`, `${DOCS}/outlook-immutable-id`, `${DOCS}/outlook-send-mail-from-other-user`, `${DOCS}/api/subscription-post-subscriptions`, `${DOCS}/change-notifications-delivery-webhooks`, `${DOCS}/outlook-change-notifications-overview`]
+export const MAIL_FOLLOWS = [`${DOCS}/api/resources/message`, `${DOCS}/api/message-copy`, `${DOCS}/api/message-delta`, `${DOCS}/delta-query-messages`, `${DOCS}/api/mailfolder-update`, `${DOCS}/api/mailfolder-move`, `${DOCS}/search-query-parameter`, `${DOCS}/outlook-large-attachments`, `${DOCS}/outlook-immutable-id`, `${DOCS}/outlook-send-mail-from-other-user`, `${DOCS}/api/subscription-post-subscriptions`, `${DOCS}/change-notifications-delivery-webhooks`, `${DOCS}/outlook-change-notifications-overview`]
 export const MAIL_REFUSALS: readonly Refusal[] = [
   { what: 'A shared mailbox that is not open to the person, or without a permission with `.Shared`', answer: '403 ErrorAccessDenied', document: `${DOCS}/outlook-share-messages-folders` },
   { what: 'The body of a mail for an app with Mail.ReadBasic', answer: 'the body is left out; 403 ErrorAccessDenied for a search or a file', document: `${DOCS}/permissions-reference` },
@@ -851,6 +949,8 @@ export const MAIL_REFUSALS: readonly Refusal[] = [
   { what: 'Sending for somebody else without the right', answer: '403 ErrorSendAsDenied', document: `${DOCS}/outlook-send-mail-from-other-user` },
   { what: 'A mail that was moved, by its old id', answer: '404 ErrorItemNotFound', document: `${DOCS}/outlook-immutable-id` },
   { what: 'An own header that does not begin with `x-`, or one that is added later', answer: '400 InvalidInternetMessageHeader', document: `${DOCS}/api/resources/message` },
+  { what: 'A folder with a name that is there already, or a folder of Outlook itself that somebody moves', answer: '409 ErrorFolderExists, 403 ErrorMoveDistinguishedFolder', document: `${DOCS}/errors` },
+  { what: 'A token of `delta` that is too old, or a filter with it that is no time', answer: '410 SyncStateNotFound, 400', document: `${DOCS}/api/message-delta` },
   { what: 'A mailbox that is full', answer: '507 ErrorQuotaExceeded', document: `${DOCS}/errors` },
   { what: 'More than 10,000 calls in ten minutes for one mailbox', answer: '429 TooManyRequests with Retry-After', document: `${DOCS}/throttling-limits#limits-per-mailbox` },
   { what: 'A subscription whose address does not give the token back, lasts too long, or is there already', answer: '400 ValidationError, 409', document: `${DOCS}/change-notifications-delivery-webhooks` },
