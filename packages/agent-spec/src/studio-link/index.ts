@@ -53,7 +53,7 @@ import { TablesWork } from './tables.ts'
 import { LockedAnswer, LockedText, TextKey } from './texts.ts'
 import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
-export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
+export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from '../file-places/index.ts'
 export * from './fields.ts'
 export * from './numbers.ts'
 export * from './rules.ts'

@@ -6,7 +6,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { checkedWorkflow } from '../../interpreter/index.ts'
 import { TRY_LIMITS } from '@nexgile/agent-spec/studio-link'
-import { ALONE_STEP, aloneId, aloneStepId, asTried, draftDigest } from '../draft.ts'
+import { ALONE_STEP, aloneCallId, aloneId, aloneStepId, asTried, draftDigest } from '../draft.ts'
 import { printed, shown } from '../steps.ts'
 
 const FOLDER = join(import.meta.dir, '../../../examples/refund')
@@ -49,8 +49,26 @@ test('each step with code can be started alone, also one that stands in a branch
   expect(record!.steps).toMatchObject([{ id: 'record', language: 'javascript' }])
   for (const step of [late!.steps[0]!, record!.steps[0]!]) for (const left of ['retry', 'on_failure']) expect(step).not.toHaveProperty(left)
   for (const { id } of [late!, record!]) expect(() => checkedWorkflow(tried, id)).not.toThrow()
-  // and nothing else of the package
-  expect(Object.keys(tried.workflows).filter((id) => !Object.hasOwn(pkg.workflows, id)).sort()).toEqual(['step:late-delivery:days-late', 'step:late-delivery:record'])
+  // and nothing else of the workflow
+  expect(Object.keys(tried.workflows).filter((id) => id.startsWith('step:')).sort()).toEqual(['step:late-delivery:days-late', 'step:late-delivery:record'])
+})
+
+test('each read and each action can be started alone, with all that its file takes, and nothing else of the package can', () => {
+  const pkg = refund()
+  const tried = asTried(pkg)
+  const read = tried.workflows[aloneCallId('read', 'get-invoice')]!
+  expect(read.input).toEqual(pkg.reads['get-invoice']!.input)
+  expect(read.steps).toMatchObject([{ id: 'read', kind: 'read', read: 'get-invoice' }])
+  const action = tried.workflows[aloneCallId('action', 'book-refund')]!
+  expect(action.input).toEqual(pkg.actions['book-refund']!.input)
+  // whoever tries it wants to see the refusal, so nothing goes on after it
+  expect(action.steps).toMatchObject([{ id: 'action', kind: 'action', action: 'book-refund', on_failure: 'stop' }])
+  expect(action.output).toEqual({ answer: '${steps.action.output}' })
+  for (const { id } of [read, action]) expect(() => checkedWorkflow(tried, id)).not.toThrow()
+  const added = [
+    ...Object.keys(pkg.agents).map(aloneId), ...Object.keys(pkg.reads).map((id) => aloneCallId('read', id)), ...Object.keys(pkg.actions).map((id) => aloneCallId('action', id)),
+  ]
+  expect(Object.keys(tried.workflows).filter((id) => !Object.hasOwn(pkg.workflows, id) && !id.startsWith('step:')).sort()).toEqual(added.sort())
 })
 
 test('of what a program printed the beginning is told, of its errors the end, each with its whole size', () => {

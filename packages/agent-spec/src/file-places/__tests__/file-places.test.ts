@@ -1,7 +1,7 @@
 /** The files of a value on their way between Studio and a Runtime (FIL-1). */
 import { describe, expect, test } from 'bun:test'
 import type { Json, ObjectData } from '../../schema/index.ts'
-import { putFilesIn, takeFilesOut } from '../files.ts'
+import { putFilesIn, takeFilesOut } from '../index.ts'
 
 const FILE = { type: 'string', format: 'file' } as const
 const SHAPE: ObjectData = {

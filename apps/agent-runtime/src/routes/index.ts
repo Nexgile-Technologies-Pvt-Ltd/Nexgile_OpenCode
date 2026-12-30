@@ -16,6 +16,7 @@ import { channelSettingRoutes } from './channel-settings.ts'
 import { channelRoutes } from './channels.ts'
 import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
+import { connectionTryRoutes } from './connection-tries.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -85,6 +86,7 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...connectionTryRoutes,
   ...mcpServerRoutes,
   ...otherAgentRoutes,
   ...askedRoutes,

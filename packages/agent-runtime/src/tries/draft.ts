@@ -9,8 +9,9 @@ import { sha256 } from '../store/index.ts'
 export const draftDigest = (packageDigest: string): string => sha256(`draft ${packageDigest}`)
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
-/** Each field of the input of the workflow, under its own name. */
-const given = (input: ObjectData): Record<string, string> => Object.fromEntries(Object.keys(input.properties).map((field) => [field, `\${input.${field}}`]))
+/** Each field of the input of the workflow, under its own name. The person of an action is written in by the Runtime, and nobody gives them. */
+const given = (input: ObjectData): Record<string, string> =>
+  Object.fromEntries(Object.entries(input.properties).flatMap(([field, one]) => ('from_person' in one ? [] : [[field, `\${input.${field}}`]])))
 
 /** The workflow that has one step, this agent: a try of an agent alone. No id of a package has a colon. */
 export const aloneId = (agentId: string): string => `agent:${agentId}`
@@ -18,10 +19,17 @@ export const aloneId = (agentId: string): string => `agent:${agentId}`
 export const ALONE_STEP = 'agent'
 /** The workflow that has one step of another workflow: a try of a step with code. Its step has the name that it has there. */
 export const aloneStepId = (workflow: string, step: string): string => `step:${workflow}:${step}`
+/** The workflow that has one step, this read or this action. Its step has the word for which of both it is. */
+export const aloneCallId = (kind: 'read' | 'action', id: string): string => `${kind}:${id}`
+/**
+ * An action that a person tries alone. They look at what came back, and nothing goes on with it, so the word of the system is enough. The check
+ * that a package has for its action looks at its own business, and says nothing about a try with made-up values.
+ */
+export const isAloneAction = (workflow: string): boolean => workflow.startsWith('action:')
 
 /**
  * Somebody tries a draft before its owners approve what is in it, so what nobody has approved yet counts as approved. What is outdated, and
- * what does not hold today, stays so. And each agent and each step with code can be started alone.
+ * what does not hold today, stays so. And each agent, each step with code, each read and each action can be started alone.
  */
 export function asTried(pkg: AgentPackage): AgentPackage {
   const approved = <T extends { state: string }>(entries: Record<string, T>): Record<string, T> =>
@@ -39,9 +47,11 @@ export function asTried(pkg: AgentPackage): AgentPackage {
     })
     return found
   })
+  const call = (kind: 'read' | 'action', { id, title, input }: { id: string; title: string; input: ObjectData }) => alone(aloneCallId(kind, id), title, input, { id: kind, title, ...(kind === 'read' ? { kind, read: id } : { kind, action: id }), with: given(input), on_failure: 'stop' } as Step)
+  const calls = [...Object.values(pkg.reads).map((one) => call('read', one)), ...Object.values(pkg.actions).map((one) => call('action', one))]
   return {
     ...pkg,
     objects: approved(pkg.objects), links: approved(pkg.links), numbers: approved(pkg.numbers), reads: approved(pkg.reads), rules: approved(pkg.rules), actions: approved(pkg.actions),
-    workflows: { ...pkg.workflows, ...Object.fromEntries([...agents, ...scripts]) },
+    workflows: { ...pkg.workflows, ...Object.fromEntries([...agents, ...scripts, ...calls]) },
   }
 }

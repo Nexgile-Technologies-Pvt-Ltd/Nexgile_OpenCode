@@ -304,9 +304,12 @@ export const connectionRoutes = [
       unused: z.array(Kept.extend({ name: z.string() })),
       /** Of the area: the times on its pages are in it. */
       timeZone: z.string(),
+      /** The area is for tests: an action of a ready connection that is for tests can be tried on its page (`connections.tries.start`). */
+      isForTests: z.boolean(),
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
+      const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
       const isOn = hasFeature(runtime.settings, area, 'connections')
       const [standing, states, indexes, packages, identities, bases] = isOn
         ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>()])
@@ -324,7 +327,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests }
     },
   }),
   route({

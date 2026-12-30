@@ -19,7 +19,7 @@ import { ID_PATTERN } from '../schema/text.ts'
 import type { Json } from '../schema/values.ts'
 import { ownWorkflowOf, type Step, walkSteps, type Workflow } from '../schema/workflows.ts'
 import { outputOfStep } from '../step-shapes/index.ts'
-import { takeFilesOut } from './files.ts'
+import { takeFilesOut } from '../file-places/index.ts'
 
 export const PIN_LIMITS = {
   /** Of one try. */

@@ -51,6 +51,8 @@ export interface Asking {
   accounts: Accounts
   /** For the try of a draft: a connection that is not for tests is not called. */
   onlyForTests: boolean
+  /** A person tries this action by itself and looks at what comes back: what its system says is enough (`tries/draft.ts`). */
+  isAlone?: boolean
   /** `RunFacts.passOn` */
   passOn?: ToolCall['passOn'] | null
   /** For the checks of what the system gives back. */
@@ -254,7 +256,8 @@ export class Systems {
   }
 
   /** `ToolConnector.leavesNoTrace` */
-  private async leavesNoTrace({ scope: { areaId }, accounts }: Asking, { connection, operation }: PreparedAction): Promise<boolean> {
+  private async leavesNoTrace({ scope: { areaId }, accounts, isAlone }: Asking, { connection, operation }: PreparedAction): Promise<boolean> {
+    if (isAlone) return true
     const account = accounts.get(connection.name)
     return account !== undefined && (await this.parts.connectors.of(areaId, account))?.leavesNoTrace?.(operation) === true
   }

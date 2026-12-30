@@ -1043,6 +1043,99 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** Tries one action of a ready connection, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try. */
+  'connections.tries.start': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      id: string
+      action: string
+      input: Record<string, unknown>
+      files?: Array<{
+        path: Array<string | number>
+        name: string
+        text?: string
+      }>
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** How a try of an action stands, and what came back. Five minutes after nobody has asked this any more, a try that still waits is ended. */
+  'connections.tries.look': {
+    params: {
+      area: string
+      connection: string
+      try: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      state: "works" | "waits" | "done" | "failed" | "stopped"
+      output: {
+        cut: string
+        bytes: number
+      } | {
+        value: unknown
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      asks: {
+        id: string
+        title: string
+        input: {
+          cut: string
+          bytes: number
+        } | {
+          value: unknown
+        }
+        shows: {
+          as: {
+            name: string
+            handle: string | null
+          } | null
+          parts: Array<{
+            to: string | null
+            title: string | null
+            text: string | null
+            files: Array<string>
+          }>
+          others: Array<string>
+          people: number | null
+          records: number | null
+          leftOut: Array<{
+            name: string
+            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+          }>
+          facts: Array<{
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            value: string
+          }>
+        } | null
+      } | null
+      startedAt: string
+      endedAt: string | null
+    }
+  }
+  /** Says yes or no to what a try asks before it goes to the system. In real work a person whom the package names is asked. */
+  'connections.tries.answer': {
+    params: {
+      area: string
+      connection: string
+      try: string
+    }
+    query: undefined
+    body: {
+      ask: string
+      answer: "yes" | "no"
+    }
+    answer: Record<string, never>
+  }
   /** The connections of the area to MCP servers, and the well-known servers that it can add. */
   'mcp_servers.list': {
     params: {
@@ -21065,6 +21158,9 @@ connections.put_secret PUT ~/connections/{connection}/secret administrator
 connections.remove_secret DELETE ~/connections/{connection}/secret administrator
 connections.set_secret_end PUT ~/connections/{connection}/secret/end administrator
 connections.end_old_secret DELETE ~/connections/{connection}/secret/old administrator
+connections.tries.start POST ~/connections/{connection}/tries builder,operator,administrator
+connections.tries.look GET ~/connections/{connection}/tries/{try} builder,operator,administrator
+connections.tries.answer POST ~/connections/{connection}/tries/{try}/answer builder,operator,administrator
 mcp_servers.list GET ~/mcp-servers builder,operator,auditor,administrator
 mcp_servers.look POST ~/mcp-servers/look administrator
 mcp_servers.look_again POST ~/mcp-servers/{connection}/look builder,administrator
