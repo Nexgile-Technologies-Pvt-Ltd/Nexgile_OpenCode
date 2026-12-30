@@ -1,0 +1,7 @@
+# One change in many repositories at once, on a server that has no pull requests. Each of them ends with a result of its own.
+format: nexgile.agents/v1
+name: many-repositories
+version: "1.0.0"
+title: The same change in many repositories
+description: Makes one small change in every repository of a list, runs the tests of each, and pushes a branch for it after a yes. One that fails holds up no other one.
+owner: role:platform-team

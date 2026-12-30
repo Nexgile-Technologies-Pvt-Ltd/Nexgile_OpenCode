@@ -10,7 +10,7 @@ import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -134,8 +134,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // it asks the facts out of the documents of a knowledge base (docs/agents/knowledge-facts.md)
   knowledge_facts: ({ reads }) => Object.values(reads).some(({ call }) => 'ask_facts' in call),
-  // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
-  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
+  // a ready connection, a server of Git repositories, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
+  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app' || kind === 'git') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
   // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
   flows: (pkg) => usesOthers(pkg),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
@@ -144,6 +144,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
   // its agents work on a computer of their own (docs/agents/computer.md)
   computers: (pkg) => usesComputers(pkg),
+  // TOL-5: no area can turn this on until the Runtime itself puts repositories onto a workbench
+  repositories: (pkg) => benchesOf(pkg).some(({ repositories }) => repositories !== undefined),
   // its agents work with a shell and files on one (docs/agents/workbench.md)
   workbench: (pkg) => usesWorkbenches(pkg),
   // nobody could look at what they keep, or put it right
@@ -176,12 +178,12 @@ function usesComputers({ workflows }: Pick<AgentPackage, 'workflows'>): boolean 
   for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'computer'))
   return found
 }
-function usesWorkbenches({ agents, workflows }: Pick<AgentPackage, 'agents' | 'workflows'>): boolean {
-  if (Object.values(agents).some(({ workbench }) => workbench !== undefined)) return true
-  let found = false
-  for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'workbench'))
+function benchesOf({ agents, workflows }: Pick<AgentPackage, 'agents' | 'workflows'>): Workbench[] {
+  const found = Object.values(agents).flatMap(({ workbench }) => workbench ?? [])
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (step.kind === 'workbench' && found.push(step.workbench)))
   return found
 }
+const usesWorkbenches = (pkg: Pick<AgentPackage, 'agents' | 'workflows'>): boolean => benchesOf(pkg).length > 0
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 
 /** Whether this read asks the index of the documents (docs/agents/search.md). */

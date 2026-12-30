@@ -170,5 +170,7 @@ export function partsOfKind(kind: string, settings: Readonly<Record<string, unkn
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
   // the key of the search, and the passwords of the sites where an agent signs in. A site has a dot in its name, so none is called like the key
   if (kind === 'web') return [...(settings.search === undefined ? [] : [need('key')]), ...sitesWithSignIn(settings).map((name) => ({ name, isRequired: true, isLong: false }))]
+  // an access token when the settings say nothing. An app of GitHub signs with the private key that GitHub has made for it
+  if (kind === 'git') return typeof settings.sign_in === 'object' && settings.sign_in !== null && 'app' in settings.sign_in ? [need('key', true)] : partsFor({ sign_in: settings.sign_in ?? 'token' })
   return partsFor(settings)
 }

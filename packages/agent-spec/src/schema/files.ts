@@ -34,7 +34,7 @@ export const ManifestSchema = z
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>
 
-export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge', 'web', 'sftp', 'tables'] as const
+export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge', 'web', 'sftp', 'git', 'tables'] as const
 /** Those that hold documents. A test has these itself, in `start` or in the package, and they are searched as in real work. */
 export const DOCUMENT_KINDS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint', 'web'])
 /** Those that lead to what the package itself has: no address, no account, and nothing to set up in an area. */

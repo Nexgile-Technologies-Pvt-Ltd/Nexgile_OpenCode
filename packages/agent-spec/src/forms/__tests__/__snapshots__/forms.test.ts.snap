@@ -16,6 +16,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "put",
     "make_folder",
     "remove_file",
+    "git",
   ],
   "actions call.answer": [
     "json",
@@ -90,6 +91,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "agents input.properties.order.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents input.properties.repositories.items": [
     "string",
     "integer",
     "boolean",
@@ -316,6 +324,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "action",
     "files_in",
     "fetch",
+    "git",
   ],
   "reads call.answer": [
     "json",
@@ -730,6 +739,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "workflows input.properties.order.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "workflows input.properties.repositories.items": [
     "string",
     "integer",
     "boolean",

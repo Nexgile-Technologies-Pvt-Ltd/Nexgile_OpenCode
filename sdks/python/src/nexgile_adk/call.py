@@ -20,6 +20,7 @@ kind of the connection    call
 ``tables``                :func:`nexgile_adk.ask_tables`, for a read that answers questions
 ``knowledge``             ``call.search`` or ``call.ask_facts``, for a read
 ``web``                   ``call.search``, ``call.page`` or ``call.browse``, for a read
+``git``                   ``call.git_read`` for a read, ``call.git`` for an action
 ``worker``                ``call.function``
 ``app``                   ``call.app``, with an action of the catalogue of ready connections
 ========================  ================================================================
@@ -36,7 +37,7 @@ from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, ma
 
 __all__ = [
     "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
-    "ask_facts", "browse", "create", "facts", "fetch", "files", "fits", "function", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
+    "ask_facts", "browse", "create", "facts", "fetch", "files", "fits", "function", "git", "git_read", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -527,6 +528,27 @@ def put(
 def make_folder(folder: str | Callable[[Requested], Value]) -> ActionCall:
     """A folder below the one that the settings of the connection name. When it is there already, that is fine too."""
     return ActionCall(written(make_folder=value_with(folder, Requested())))
+
+
+def git_read(what: Literal["pull_requests", "branch", "comments", "checks", "issue"], *, limit: int | None = None) -> ReadCall:
+    """Something of a Git repository: ``call.git_read("pull_requests", limit=20)``.
+
+    The ``pull_requests`` that are open for a branch, one ``branch`` with its last commit, the ``comments`` of a pull request, the ``checks`` of a
+    commit, or an ``issue``. ``limit`` is the most entries, for one that gives a list. What the call needs has fixed names in the input:
+    ``repository``, ``branch``, ``commit``, ``pull_request``, ``issue``.
+    """
+    return ReadCall(written(git=what, limit=limit))
+
+
+def git(what: Literal["push", "open_pull_request", "answer_review"], *, new_branch: bool = False) -> ActionCall:
+    """Something that is done in a Git repository: ``call.git("open_pull_request")``.
+
+    ``open_pull_request`` pushes the branch of the agent and opens a pull request for it. ``push`` sends more commits to one that is open, and with
+    ``new_branch=True`` also a branch without one, for a server that has none. ``answer_review`` writes a comment there. Nothing merges, and
+    nothing is pushed with force. On a workbench the Runtime fills in the branch, the commit and what has changed, and the agent writes only the
+    title and the text.
+    """
+    return ActionCall(written(git=what, new_branch=True if new_branch else None))
 
 
 def remove_file(file: str | Callable[[Requested], Value], *, of: Record | None = None) -> ActionCall:

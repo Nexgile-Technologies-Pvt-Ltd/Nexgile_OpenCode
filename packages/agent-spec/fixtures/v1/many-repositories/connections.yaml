@@ -1,0 +1,2 @@
+connections:
+  code: { kind: git, title: The Git server of the company, access: itself }

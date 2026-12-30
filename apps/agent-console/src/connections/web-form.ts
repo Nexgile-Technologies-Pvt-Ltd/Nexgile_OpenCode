@@ -3,14 +3,14 @@ import { type Draft, type Form, isShown, linesOf, YES } from '../http-services/f
 
 /** What stays here when the settings say nothing about it, as the Runtime has it. */
 export const USUALLY_HIDDEN: readonly string[] = ['card', 'iban', 'us_ssn', 'email', 'secret']
-export const hiddenOf = ({ more }: Draft): readonly string[] => (more?.hide as string[] | undefined) ?? USUALLY_HIDDEN
+export const hiddenOf = ({ more }: Draft, usual: readonly string[] = USUALLY_HIDDEN): readonly string[] => (more?.hide as string[] | undefined) ?? usual
 
 /** The same draft with one of them hidden or told. What is usual anyway is not written down. */
-export function hiding(draft: Draft, kind: string, isHidden: boolean): Draft {
-  const others = hiddenOf(draft).filter((one) => one !== kind)
+export function hiding(draft: Draft, kind: string, isHidden: boolean, usual: readonly string[] = USUALLY_HIDDEN): Draft {
+  const others = hiddenOf(draft, usual).filter((one) => one !== kind)
   const hide = isHidden ? [...others, kind] : others
   const { hide: _, ...rest } = draft.more ?? {}
-  const isUsual = hide.length === USUALLY_HIDDEN.length && USUALLY_HIDDEN.every((one) => hide.includes(one))
+  const isUsual = hide.length === usual.length && usual.every((one) => hide.includes(one))
   return { ...draft, more: isUsual ? rest : { ...rest, hide } }
 }
 
