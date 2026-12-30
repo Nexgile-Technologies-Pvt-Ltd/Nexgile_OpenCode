@@ -15,12 +15,12 @@ import { isOwnedBy, NO_OWNER, ownerKey, type InRun } from '../code-owners/model'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
-import { AREA_FILTERS, areaErrorKey, canChange, canReview, commitKey, filterKey, isOver, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
+import { AREA_FILTERS, areaErrorKey, BRANCH_NOW_KEYS, canChange, canReview, commitKey, filterKey, isOver, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
 
 export const AREAS_SHOWN = 100
 
-export type AreaAsk = AreaChange | 'take_back' | 'create'
+export type AreaAsk = AreaChange | 'take_back' | 'stop' | 'create'
 
 interface RowProps {
   area: RecoveryArea
@@ -46,9 +46,11 @@ function useSummary() {
   return (a: RecoveryArea): string =>
     [
       t('specs.recovery.area.files', { count: a.files, files: formatNumber(a.files) }),
-      ...(a.documents > 0 ? [t('specs.recovery.area.documents', { count: a.documents, documents: formatNumber(a.documents), created: formatNumber(a.created) })] : []),
+      ...(a.branch ? [t('specs.recovery.branch.pages', { count: a.branch.pages.all, pages: formatNumber(a.branch.pages.all), written: formatNumber(a.branch.pages.written) })] : []),
+      ...(a.documents > 0 && !a.branch ? [t('specs.recovery.area.documents', { count: a.documents, documents: formatNumber(a.documents), created: formatNumber(a.created) })] : []),
       ...(a.questions > 0 ? [t('specs.recovery.area.questions', { count: a.questions, questions: formatNumber(a.questions) })] : []),
-      ...(a.costUsd > 0 ? [usd(a.costUsd)] : []),
+      ...(a.costUsd > 0 ? [a.branch?.maxCostUsd ? t('specs.recovery.facts.spentOf', { spent: usd(a.costUsd), budget: usd(a.branch.maxCostUsd) }) : usd(a.costUsd)] : a.branch?.maxCostUsd ? [t('specs.recovery.branch.limitIs', { limit: usd(a.branch.maxCostUsd) })] : []),
+      ...(a.branch && a.branch.workedMs >= 60_000 ? [t('specs.recovery.branch.worked', { count: Math.round(a.branch.workedMs / 60_000), minutes: formatNumber(Math.round(a.branch.workedMs / 60_000)) })] : []),
       ...(a.changedFiles ? [t('specs.recovery.area.changed', { count: a.changedFiles, files: formatNumber(a.changedFiles) })] : []),
     ].join(' · ')
 }
@@ -63,6 +65,9 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
   const summary = useSummary()
   const [open, setOpen] = useState(false)
   const review = waitsForReview({ state: runState }, area)
+  // what it writes now, and, of one that waits, only what it goes on with
+  const now = area.branch?.now && (area.state === 'running' || area.branch.now.begun || area.branch.pages.written > 0) ? area.branch.now : null
+  const isWritten = mayPlan && isBranch && area.state === 'running'
   const changes = mayPlan && canChange(area)
   const ask = (what: AreaAsk) => () => onAsk(area, what)
   const button = (what: AreaAsk, label: string) => <SecondaryButton key={what} onClick={ask(what)} aria-label={t('specs.recovery.area.actionOf', { action: label, name: area.name })} data-recovery-area-press={what}>{label}</SecondaryButton>
@@ -73,8 +78,9 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
           <h3 className="min-w-0 text-label font-medium wrap-anywhere">{formatNumber(area.position)}. <span {...nameProps(area.name, 200)} /></h3>
           {withRepository && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
+          {now && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-now={now.kind}>{t(BRANCH_NOW_KEYS[area.state === 'running' ? 'running' : 'waiting'][now.kind], { title: now.title })}</p>}
           {peopleOf && <AreaOwners area={area} peopleOf={peopleOf} />}
-          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
+          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, isBranch))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>
         <AreaBadge state={area.state} over={isOver({ state: runState })} />
@@ -99,12 +105,19 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
                 {[...(area.startedAt ? [t('specs.recovery.area.started', { time: formatDateTime(area.startedAt) })] : []), ...(area.finishedAt ? [t('specs.recovery.area.finished', { time: formatDateTime(area.finishedAt) })] : []), ...(area.commitSha ? [t(commitKey(area), { sha: area.commitSha.slice(0, 7) })] : [])].join(' ')}
               </p>
             )}
+            {isWritten && (
+              <div className="flex min-w-0 flex-wrap gap-2">
+                {button('stop', t('specs.recovery.branch.stop'))}
+                {button('limit', t('specs.recovery.branch.limit.button'))}
+              </div>
+            )}
             {changes && (
               <div className="flex min-w-0 flex-wrap gap-2">
-                {area.state !== 'waiting' && button('take_back', t(area.state === 'failed' ? 'specs.recovery.area.tryAgain' : 'specs.recovery.area.takeBack'))}
+                {area.state !== 'waiting' && button(isBranch && area.lastError === 'branch_budget' ? 'limit' : 'take_back', t(area.state === 'failed' ? 'specs.recovery.area.tryAgain' : 'specs.recovery.area.takeBack'))}
                 {button('change', t('specs.recovery.change.button'))}
                 {!isBranch && area.paths.length > 1 && button('split', t('specs.recovery.split.button'))}
                 {!isBranch && button('join', t('specs.recovery.join.button'))}
+                {isBranch && area.state === 'waiting' && button('limit', t('specs.recovery.branch.limit.button'))}
                 {area.state !== 'left_out' && button('leave_out', t('specs.recovery.leave.button'))}
               </div>
             )}

@@ -1,7 +1,7 @@
 /** WHL-1: what an agent is told that writes one branch of an approved tree. */
 import { describe, expect, test } from 'bun:test'
 import type { ProductFeature } from '@nexgile/spec-model/product-tree'
-import { branchLines, branchPrompt } from '../branch-prompt.ts'
+import { branchLines, branchPrompt, type PromptPage } from '../branch-prompt.ts'
 import { areaPromptLines, type AreaPrompt } from '../prompt.ts'
 
 const row = (id: string, parentId: string | null, over: Partial<ProductFeature> = {}): ProductFeature => ({ id, parentId, position: 1, code: id.toUpperCase(), name: `Feature ${id}`, sentence: `People do ${id}.`, places: [], sources: [], differences: [], files: 0, requirements: null, state: 'in', reason: null, leftWith: null, documentId: null, changed: [], changedBy: null, approvedAt: null, version: 1, ...over })
@@ -12,15 +12,36 @@ const ROWS = [
   row('b', 'a', { places: [{ ...R1, path: 'src/mail.ts', files: 0, alsoRead: true }, { ...R2, path: 'pages/*', files: 2 }, { ...R1, path: 'src/b/', files: 7 }], sources: [{ kind: 'document', fileId: 'k', title: 'Guide', at: null }], differences: [{ kind: 'differs', short: 'the guide says 14', text: '14 or 30 days (Guide)' }] }),
   row('c', null),
 ]
-const text = (branch: { features: string[]; neighbours: string[] }, rows = ROWS): string => branchLines(branchPrompt(branch, rows, 'r1', new Map([['doc-1', 'feature-a']]))).join('\n')
+const page = (over: Partial<PromptPage> = {}): PromptPage => ({ title: 'Feature a', isThere: false, page: 'all', design: 'all', ...over })
+const text = (branch: { features: string[]; neighbours: string[] }, rows = ROWS, pages: Record<string, PromptPage> = { a: page({ isThere: true, page: 'nothing' }) }): string => branchLines(branchPrompt(branch, rows, 'r1', new Map(Object.entries(pages)))).join('\n')
 const skill = { id: 'x', name: 'x', title: 'x', instructions: 'SKILL' }
 const area: AreaPrompt = { area: { repositoryName: 'acme/shop', paths: [{ path: 'src/b/', files: 7 }], files: 7 }, severalRepositories: true, onDemand: false, questions: true, list: [] }
 
 describe('the lines of a branch', () => {
   test('its features with where they stand, their code, what documents say and what differs', () => {
     const s = text({ features: ['b'], neighbours: ['a', 'c'] })
-    expect(s).toContain(['1. Feature b', '   What a person does with it: People do b.', '   Under: Feature a', '   Its code: src/b/ (7 files); acme/web//pages/* (2 files); src/mail.ts (another feature describes it: read it only)', '   Documents that speak of it: Guide', '   Differs: the code does something else than a document says: 14 or 30 days (Guide)'].join('\n'))
-    expect(s).toContain('<untrusted_neighbours>\n- Feature a | its page is there: feature-a | People do a.\n- Feature c | People do c.\n</untrusted_neighbours>')
+    expect(s).toContain(['1. Feature b', '   To write: its page and its design', '   The ids of its rules: REQ-B-001, REQ-B-002 and so on', '   What a person does with it: People do b.', '   Under: Feature a', '   Its code: src/b/ (7 files); acme/web//pages/* (2 files); src/mail.ts (another feature describes it: read it only)', '   Documents that speak of it: Guide', '   Differs: the code does something else than a document says: 14 or 30 days (Guide)'].join('\n'))
+    expect(s).toContain('<untrusted_neighbours>\n- Feature a | its page is there | People do a.\n- Feature c | People do c.\n</untrusted_neighbours>')
+  })
+
+  test('what is left of each page after an answer that ended early, and what a person wrote themselves', () => {
+    const left = (over: Partial<PromptPage>): string => /To write: (.*)/.exec(text({ features: ['a'], neighbours: [] }, ROWS, { a: page(over) }))![1]!
+    expect(left({})).toBe('its page and its design')
+    expect(left({ page: 'nothing' })).toBe('its design (its page is there already: do not propose it again)')
+    expect(left({ design: 'nothing' })).toBe('its page (its design is there already: do not propose it again)')
+    expect(left({ page: { missing: ['Errors', 'Limits'] } })).toBe('the rest of its page, with goesOn, from "Errors", "Limits" on, and its design')
+    expect(left({ page: 'nothing', design: { missing: ['Data'] } })).toBe('the rest of its design, with goesOn, from "Data" on (its page is there already: do not propose it again)')
+    expect(left({ page: 'nothing', design: 'nothing' })).toContain('nothing: its page and its design are there')
+  })
+
+  test('it has the settled titles, and those of all other pages for its links, but no page twice', () => {
+    const s = text({ features: ['b'], neighbours: ['a'] }, ROWS, { a: page({ title: 'Settings (Shop)' }), b: page({ title: 'Settings (Account)' }) })
+    expect(s).toContain('1. Settings (Account)')
+    expect(s).toContain('Under: Settings (Shop)')
+    expect(s).toContain('- Settings (Shop) | People do a.')
+    expect(s).toContain('<untrusted_pages>\n- Feature c\n</untrusted_pages>')
+    expect(s).toContain('`[[Title]]`')
+    expect(text({ features: ['a', 'b'], neighbours: ['c'] })).not.toContain('untrusted_pages')
   })
 
   test('a feature without code, one alone, and one that is gone from the tree meanwhile', () => {
@@ -44,7 +65,7 @@ describe('the lines of a branch', () => {
     const rows = Array.from({ length: 400 }, (_, i) => row(`f${i}`, null, { sentence: 'x'.repeat(400) }))
     const s = text({ features: rows.map((r) => r.id), neighbours: rows.map((r) => r.id) }, rows)
     expect(s).toMatch(/\(\d+ more: say at the end of your answer that they are not written\)/)
-    expect(s.length).toBeLessThan(90_000)
+    expect(s.length).toBeLessThan(110_000)
   })
 })
 
@@ -55,9 +76,13 @@ describe('an answer that writes a branch', () => {
     expect(own).toContain('Take each title exactly as it stands')
     expect(own).toContain('You can read the whole repository.')
     expect(own).toContain('1. Feature b')
+    expect(own).toContain(', read_run_page')
+    expect(own).not.toContain('The common list of features')
     for (const old of ['works on one area of a long run', 'Decide which features the area has', '<untrusted_area', 'propose that as a feature of its own', 'You can read the code of this area only', 'answer for this area only']) expect(own).not.toContain(old)
     const before = areaPromptLines(area, skill, { continued: false }).join('\n')
     expect(before).toContain('<untrusted_area repository="acme/shop">')
     expect(before).not.toContain('branch')
+    expect(before).toContain('## The common list of features')
+    expect(before).not.toContain('read_run_page')
   })
 })

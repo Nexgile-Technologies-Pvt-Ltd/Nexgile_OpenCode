@@ -85,21 +85,24 @@ export interface TimedArea {
  * two workers, or of the longest repository when that is more. When what is left costs more than the organisation's long
  * runs may cost in a day, the run waits for the next day, and for as many as it needs.
  *
+ * `atOnce`: of a run with a tree (WHL-3), how many branches write at the same time, also in one repository.
+ *
  * `money`: what the areas that are left will cost (as a range), what the limit of a day leaves today, and what a whole day has.
  */
-export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; money: { lowUsd: number; highUsd: number; todayUsd: number; dayUsd: number; limitUsd: number } }): RecoveryTimeLeft | null {
+export function timeLeftOf(o: { now: number; areas: readonly TimedArea[]; atOnce?: number; money: { lowUsd: number; highUsd: number; todayUsd: number; dayUsd: number; limitUsd: number } }): RecoveryTimeLeft | null {
   const { areas, money, now } = o
   const left = areas.filter((a) => a.state === 'waiting' || a.state === 'running')
   const ended = areas.filter((a) => (a.state === 'done' || a.state === 'failed') && a.files > 0 && a.workedMs > 0)
   if (left.length === 0 || ended.length < MEASURED_FROM || areas.filter((a) => a.state === 'done').length < MEASURED_FROM) return null
   const { rate, low, high } = measured(ended.map((a) => ({ files: a.files, took: a.workedMs })), left.length)
-  const chains = new Map<string | null, number>()
-  for (const a of left) {
+  const chains = new Map<string | number | null, number>()
+  for (const [i, a] of left.entries()) {
+    const chain = o.atOnce === undefined ? a.repositoryId : i
     const whole = a.files * rate
     const ms = a.state === 'running' ? Math.max(whole * RUNNING_LEAST, whole - a.workedMs) : whole
-    chains.set(a.repositoryId, (chains.get(a.repositoryId) ?? 0) + ms)
+    chains.set(chain, (chains.get(chain) ?? 0) + ms)
   }
-  const middle = Math.max([...chains.values()].reduce((n, ms) => n + ms, 0) / RECOVERY_LIMITS.areasAtOnce, ...chains.values())
+  const middle = Math.max([...chains.values()].reduce((n, ms) => n + ms, 0) / (o.atOnce ?? RECOVERY_LIMITS.areasAtOnce), ...chains.values())
   const untilTomorrow = DAY_MS - (now % DAY_MS)
   const withNights = (ms: number, usd: number) => {
     const more = usd - money.todayUsd

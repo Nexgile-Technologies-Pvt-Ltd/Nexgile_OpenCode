@@ -14,7 +14,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { askPath, recoveryPath, takeOverPath } from '../paths'
-import { flagWords, groupsOf, madePath, pageKey, typeWords, waits, type PagesOf } from './model'
+import { flagWords, groupsOf, madePath, mayReadPage, pageKey, typeWords, waits, type PagesOf } from './model'
 import { useKeptWords, wordsOf } from './kept-words'
 import { PageFacts, SaidLine, WhoMay, type PagePlace } from './parts'
 import type { Pages } from './use-pages'
@@ -47,7 +47,7 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowP
   const key = pageKey(page)
   const isBusy = pages.busy.has(key)
   const problem = pages.problems.get(key) ?? null
-  const canRead = page.of === null && page.chatId !== null
+  const canRead = mayReadPage(page)
   const read = canRead ? takeOverPath(place.orgSlug, place.projectKey, of, page) : madePath(place.orgSlug, place.projectKey, page)
   const canTake = mayTake && waits(page)
   return (

@@ -57,6 +57,9 @@ export const isSamePage = (a: PageRef, b: PageRef): boolean => a.messageId === b
 /** Whether somebody can take it over now. */
 export const waits = (page: Pick<PageToTake, 'state'>): boolean => page.state === 'waits' || page.state === 'text_waits'
 
+/** Whether what it says can be read before it is a page of the project: of an own chat, or (WHL-3) of a run with a tree, which everybody reads. */
+export const mayReadPage = (page: Pick<PageToTake, 'of' | 'chatId' | 'mayRead'>): boolean => page.mayRead === true || (page.of === null && page.chatId !== null)
+
 export interface PageGroups {
   /** They wait, and somebody should look at them first. */
   flagged: PageToTake[]

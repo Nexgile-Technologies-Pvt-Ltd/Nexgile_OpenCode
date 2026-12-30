@@ -4,15 +4,17 @@
  * GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages[?messageId=]                                 specs.pagesToTake.ofChat   specs.project.view
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages                    specs.pagesToTake.ofRun    specs.project.view
  * GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/pages/:proposalId              specs.pagesToTake.get      specs.project.view
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages/:messageId/:proposalId  specs.pagesToTake.getOfRun  specs.project.view
  *
  * The first two list the pages of an answer, of a chat or of a long run, those with a flag first; the third is one of them as it will be
- * when it is taken over, with what it rests on. **Take over** is `specs.agentChats.apply` (with `text` when somebody changed it); a page
+ * when it is taken over, with what it rests on, and the fourth the same of a page of a run. **Take over** is `specs.agentChats.apply` (with `text` when somebody changed it); a page
  * that was made before with its text as suggestions gets it with `specs.suggestions.decide`. Nothing here writes anything.
  *
  * A chat is read by its person only: for everybody else, and in another organisation, it is 404. A page of a run whose answer is somebody
- * else's is in the list by its title, without what it says (`state` `not_yours`).
+ * else's is in the list by its title, without what it says (`state` `not_yours`). WHL-3: the pages of a run that made a tree are the run's:
+ * everybody who may read the run reads them (`mayRead`), but for those whose agent got words of a file that this person may not open.
  *
- * Switch `specs.full_depth`: while off all three answer 403 `feature_disabled`, and **Create** works as before.
+ * Switch `specs.full_depth`: while off all four answer 403 `feature_disabled`, and **Create** works as before.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -72,6 +74,8 @@ export const PageToTake = z.strictObject({
   /** The feature or the folder that it goes under; null: the top. */
   under: z.string().max(1_000).nullable(),
   state: z.enum(PAGE_TO_TAKE_STATES),
+  /** WHL-3: of a page that is `not_yours`: it belongs to a run, and the reader may read it whole. Absent: no. */
+  mayRead: z.boolean().optional(),
   /** Whose answer it is in, when that is somebody else. */
   of: z.strictObject({ id: Id, name: z.string() }).nullable(),
   /** Where it is, once it was made. */
@@ -156,6 +160,14 @@ export const SPECS_PAGES_TO_TAKE_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/pages/:proposalId',
     params: ChatParams.extend({ messageId: Id, proposalId: z.string().regex(/^p[0-9]{1,2}$/) }),
+    response: PageToTakeText,
+    ...session,
+  }),
+  'specs.pagesToTake.getOfRun': defineRoute({
+    id: 'specs.pagesToTake.getOfRun',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages/:messageId/:proposalId',
+    params: z.strictObject({ orgId: Id, projectId: Id, runId: Id, messageId: Id, proposalId: z.string().regex(/^p[0-9]{1,2}$/) }),
     response: PageToTakeText,
     ...session,
   }),

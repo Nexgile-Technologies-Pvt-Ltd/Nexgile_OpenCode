@@ -324,7 +324,7 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
 
 // ---- an area ----
 
-export type AreaChange = 'change' | 'leave_out' | 'split' | 'join'
+export type AreaChange = 'change' | 'leave_out' | 'split' | 'join' | 'limit'
 interface AreaDialogProps extends DialogProps {
   params: RunParams
   area: RecoveryArea
@@ -498,7 +498,44 @@ function Join({ client, params, area, areas, onClose, onStale, onSaved, versionO
   )
 }
 
-const AREA_DIALOGS = { change: ChangeArea, leave_out: LeaveOut, split: Split, join: Join } as const satisfies Record<AreaChange, unknown>
+/** WHL-3: what one branch of the tree may cost. One that ended because its limit was spent goes on with the new one. */
+function Limit({ client, params, area, onClose, onStale, onSaved, versionOf }: AreaFormProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [typed, setTyped] = useState(area.branch?.maxCostUsd ? String(area.branch.maxCostUsd) : '')
+  const [touched, setTouched] = useState(false)
+  const amount = typed.trim() === '' ? null : amountOf(typed)
+  const isWrong = typed.trim() !== '' && (amount === null || amount < RECOVERY_LIMITS.branchMinUsd || amount > RECOVERY_LIMITS.budgetMaxUsd)
+  const fault = isWrong ? t('specs.recovery.branch.limit.wrong', { min: usd(RECOVERY_LIMITS.branchMinUsd), max: usd(RECOVERY_LIMITS.budgetMaxUsd) }) : amount !== null && amount <= area.costUsd ? t('specs.recovery.branch.limit.belowSpent', { spent: usd(area.costUsd) }) : null
+  const shown = touched ? fault : null
+  const ended = area.state === 'failed' || area.state === 'left_out'
+  return (
+    <SettingsDialog
+      name="recovery-limit"
+      title={t('specs.recovery.branch.limit.title', { name: area.name })}
+      description={<p>{t('specs.recovery.branch.limit.text')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (fault) return void document.getElementById(id)?.focus()
+        void send(async () => {
+          await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), maxCostUsd: amount, ...(ended ? { leftOut: false } : {}) } })
+          onSaved()
+        })
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t(ended ? 'specs.recovery.branch.limit.saveAndGoOn' : 'specs.recovery.branch.limit.save')} />}
+    >
+      <Field id={id} label={t('specs.recovery.branch.limit.label')} hint={t('specs.recovery.branch.limit.hint', { spent: usd(area.costUsd) })} fault={shown}>
+        <AmountInput id={id} value={typed} busy={busy} fault={shown} hint onChange={setTyped} />
+      </Field>
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+const AREA_DIALOGS = { change: ChangeArea, leave_out: LeaveOut, split: Split, join: Join, limit: Limit } as const satisfies Record<AreaChange, unknown>
 
 /** The page behind the dialog goes on being read, so what a person decides is about the areas as they were when it opened. */
 export function AreaDialog({ change, ...props }: AreaDialogProps & { change: AreaChange }) {

@@ -1871,6 +1871,28 @@ function recoveryTreeFixture(make: (p: { projectId: string; runId: string; featu
   }
 }
 
+/** WHL-3: a page that a run with a tree wrote in A's project, which everybody there may read. */
+function recoveryPageFixture(): IsolationFixture {
+  const fixture = pageToTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, messageId: r.messageId, proposalId: 'p2' } }))
+  return {
+    setup: async (ctx) => {
+      const made = await fixture.setup!(ctx)
+      const params = made.input.params as { orgId: string; projectId: string; messageId: string; proposalId: string }
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const run = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, params.projectId, { budgetUsd: 7 }), { userId: owner })
+      const [featureId, areaId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const sql = ctx.world.t.admin
+      await sql`update recovery_runs set tree_version = 1, state = 'running', started_at = now() where id = ${run.id}`
+      await sql`insert into recovery_areas (id, org_id, run_id, position, name, files, state, branch) values (${areaId}, ${ctx.orgA.id}, ${run.id}, 1, 'A secret branch', 0, 'done', ${{ features: [featureId], neighbours: [], others: 0 }})`
+      await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, created_at)
+        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${run.id}, ${areaId}, 'feature', 'a-secret-page', 'A secret page', ${'a'.repeat(64)}, ${params.messageId}, 'p2', now())`
+      const input = { params: { ...params, runId: run.id } }
+      return { input, ids: [...made.ids, run.id, areaId, 'A secret branch', 'A secret page'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SOU-1: what the run read of A's files, and what these promise that no code does. */
 function recoverySourcesFixture(): IsolationFixture {
   const fixture = recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } }))
@@ -6110,6 +6132,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
   'specs.pagesToTake.ofRun': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.pagesToTake.getOfRun': recoveryPageFixture(),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.sources': recoverySourcesFixture(),
   'specs.recovery.areas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),

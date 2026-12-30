@@ -736,6 +736,20 @@ Output: `noted`, `known` (stood there already), `inCode` and `onPaper` (how many
 - `secret_found`: the sentence holds something that looks like a credential.
 - `forbidden`: any other answer.
 
+### `read_run_page`
+
+Read (WHL-3), the project agent's only, in the answers of a long recovery run that write a branch of its tree
+([recovery-runs.md](recovery-runs.md#links-between-the-pages)): a page of the product that is not the branch's own, before it links to it.
+
+Input: `page`, its title as it stands in the instructions of the answer, or its name, and `cursor`. Output: `title`, `kind` (`feature` or
+`system_design`), `state`, `text` (at most 50,000 characters a call), `total` and `next`. `state` is `project` for a page of the project, `draft`
+for one that another answer of the run wrote and that waits for a person, and `coming` for one that is not written yet (`text` is null then): the
+answer names it with `[[Title]]` all the same, and the link is right once it is there. The files that the answer behind a draft had read count
+as read by this one too ([restricted-sources.md](restricted-sources.md)).
+
+- `not_found`: no page of the product has this title or name.
+- `forbidden`: any other answer.
+
 ### `read_learning_places`
 
 Read (LRN-4), the project agent's only, in a run of the automation **Improve our skills**
@@ -3040,6 +3054,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   transcript with who said it and at which second.
 - **2026-12 (LRN-4):** `read_learning_places`, `note_learning_patterns` and `propose_improvement`, tools of the project agent alone, in the runs of the
   automation **Improve our skills**: where people corrected the agents, and proposals for better skills.
+- **2026-12 (WHL-3):** `read_run_page`, a read tool of the project agent alone, in the answers of a long recovery run that write a branch of its
+  tree. `propose_document` gives a page of such an answer the name, the title and the parent that the tree has for it, and makes a link of each
+  `[[Title]]` in its text.
 - **2026-12 (WHL-1):** the `state` of `longRun` in the answer of `get_code_coverage` can be `reading`: agents read the whole product and make one tree of
   its features, before anything is written ([recovery-runs.md](recovery-runs.md#how-the-tree-is-made)).
 - **2026-12 (SOU-1):** `note_only_on_paper`, a write tool of the project agent alone, in the answers of a long recovery run that reads what

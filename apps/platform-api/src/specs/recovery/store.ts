@@ -76,6 +76,8 @@ export interface AreaRow {
   reason: string | null
   commitSha: string | null
   costUsd: number
+  /** WHL-3: what the whole branch may cost, when a person said so. */
+  maxCostUsd: number | null
   tries: number
   lastError: string | null
   documents: number
@@ -175,7 +177,7 @@ export async function readRepositories(tx: OrgTx, runId: string): Promise<Recove
 }
 
 const AREA = (tx: OrgTx) => tx.fragment`
-  id, position, repository_id as "repositoryId", repository_name as "repositoryName", name, paths, files, state, reason, commit_sha as "commitSha", cost_usd::float8 as "costUsd", tries,
+  id, position, repository_id as "repositoryId", repository_name as "repositoryName", name, paths, files, state, reason, commit_sha as "commitSha", cost_usd::float8 as "costUsd", max_cost_usd::float8 as "maxCostUsd", tries,
   last_error as "lastError", documents, questions, changed_files as "changedFiles", words, started_at as "startedAt", finished_at as "finishedAt", version, branch`
 
 /** Areas in the order of the run, from the position after `after`. */
@@ -226,7 +228,7 @@ export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId
 export async function writeArea(tx: OrgTx, area: AreaRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.area_update')`
     update recovery_areas set name = ${area.name}, paths = (${{ v: area.paths }}::jsonb) -> 'v', files = ${area.files}, state = ${area.state}, reason = ${area.reason}, commit_sha = ${area.commitSha},
-      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, words = ${textArray(area.words)}::text[], started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
+      cost_usd = ${area.costUsd}, max_cost_usd = ${area.maxCostUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, words = ${textArray(area.words)}::text[], started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
       version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${area.id}`
 }

@@ -157,7 +157,26 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   running_limit: 'specs.recovery.failed.runningLimit',
   canceled: 'specs.recovery.failed.canceled',
 }
-export const areaErrorKey = (code: string): string => (Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other')
+/** WHL-3: the same of a branch of a tree, which nobody divides and which goes on where it stopped. */
+const BRANCH_ERROR_KEYS: Readonly<Record<string, string>> = {
+  cost_limit: 'specs.recovery.branch.failed.costLimit',
+  context_full: 'specs.recovery.branch.failed.contextFull',
+  canceled: 'specs.recovery.branch.failed.canceled',
+  branch_budget: 'specs.recovery.branch.failed.limit',
+}
+export function areaErrorKey(code: string, isBranch = false): string {
+  if (isBranch && Object.hasOwn(BRANCH_ERROR_KEYS, code)) return BRANCH_ERROR_KEYS[code]!
+  return Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other'
+}
+
+/** WHL-3: what a branch writes now, or writes next. */
+export const BRANCH_NOW_KEYS = {
+  running: { feature: 'specs.recovery.branch.now.page', system_design: 'specs.recovery.branch.now.design' },
+  waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design' },
+} as const
+
+/** WHL-3: why fewer branches write at the same time than could. */
+export const FEWER_KEYS = { plan: 'specs.recovery.atOnce.plan', organisation: 'specs.recovery.atOnce.organisation' } as const
 
 /** The area whose agent stopped last for no reason of its own: what the provider of the AI connection said then may be why. */
 export const lastStopped = (areas: readonly RecoveryArea[]): RecoveryArea | null =>
@@ -361,9 +380,10 @@ const REFUSAL_KEYS = {
   recovery_area_too_large: 'specs.recovery.errors.tooLarge',
   recovery_no_rules: 'specs.recovery.errors.noRules',
   recovery_tree: 'specs.recovery.errors.tree',
+  recovery_branch_budget: 'specs.recovery.errors.branchBudget',
 } as const satisfies Record<RecoveryRefusal, string>
 /** Refusals about what the person sees; every other one means that somebody else was faster. */
-const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree'])
+const NOT_STALE: ReadonlySet<string> = new Set(['recovery_branch_budget', 'recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree'])
 
 /** Why a document could not be created, and so the ones after it. */
 export function createProblem(error: unknown): SpecsProblem {

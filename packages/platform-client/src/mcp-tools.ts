@@ -961,6 +961,14 @@ const LearnedSentence = z
   .refine(oneLine, { message: 'must be one line' })
   .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const SkillNameInput = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'must be the name of a skill, such as write-requirements')
+const ReadRunPageInput = z.strictObject({
+  page: z.string().trim().min(1).max(600).describe('The title of the page, exactly as it stands in your instructions, or its name'),
+  cursor: z
+    .string()
+    .regex(/^\d{1,9}$/, { message: 'is not a cursor from read_run_page' })
+    .optional()
+    .describe('next of the previous call'),
+})
 const ReadLearningPlacesInput = z.strictObject({ from: z.number().int().min(1).max(10_000).optional().describe('The number of the first place to read; 1 when left out') })
 const NoteLearningPatternsInput = z
   .strictObject({
@@ -4357,6 +4365,17 @@ const NoteForNextRunOutput = z.strictObject({ changes: z.number().int(), kept: z
 /** `known`: another answer of the run noted them already. `onPaper`: how many the run has now. */
 const NoteOnlyOnPaperOutput = z.strictObject({ noted: z.number().int(), known: z.number().int(), inCode: z.number().int(), onPaper: z.number().int(), flagged: z.number().int().optional() })
 
+const ReadRunPageOutput = z.strictObject({
+  title: z.string(),
+  kind: z.enum(['feature', 'system_design']),
+  /** `project`: the project has it. `draft`: a branch of the run wrote it, and it waits for a person. `coming`: a branch will write it. */
+  state: z.enum(['project', 'draft', 'coming']),
+  /** At most 50,000 characters a call; null: it is not written yet. */
+  text: z.string().max(SPECS_MCP_LIMITS.knowledgePageChars).nullable(),
+  total: z.number().int().min(0),
+  /** More text follows: call again with `cursor` = `next`. */
+  next: z.string().max(9).nullable(),
+})
 const ReadLearningPlacesOutput = z.strictObject({ from: z.number().int(), to: z.number().int(), total: z.number().int(), next: z.number().int().nullable() })
 /** `no` is null for a pattern that was not kept, since too little speaks for it. */
 const NoteLearningPatternsOutput = z.strictObject({
@@ -6394,7 +6413,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * `propose_test_links` (which rule a test case checks, for a person to accept), LRN-3 the chat's own client's `note_for_next_run`
  * (what the next run of an automation has to know, in a run of it and in that run's chat alone), SHL-3 the chat's `read_what_waits`
  * (the list "Waits for you" of the person's home, one thing at a time, to go through it with them), SOU-1 `note_only_on_paper`
- * (what people promised and no code does, for the answers of a long recovery run alone), KNW-5 the chat's `propose_drawing`
+ * (what people promised and no code does, for the answers of a long recovery run alone), WHL-3 `read_run_page` (a page that another
+ * branch of such a run wrote, for the answers that write a branch of its tree), KNW-5 the chat's `propose_drawing`
  * and `read_drawing` (clickable designs of requirements and slides, each a page of its own), PGE-7 the chat's `propose_summary` (one
  * page for people who decide, each statement with its source).
  */
@@ -7489,6 +7509,15 @@ export const SPECS_MCP_TOOLS = {
       'For an answer of a long recovery run: what a knowledge file or a copied ticket promises and no code does, each with its words, for the list "Only on paper" of the run; or which of the promises in your list the code does after all: all of a call is noted or nothing. And `flags` for the pages of the run: those that hold are kept, and the others are named with the reason.',
     input: NoteOnlyOnPaperInput,
     output: NoteOnlyOnPaperOutput,
+  }),
+  read_run_page: tool({
+    access: 'read',
+    agentOnly: true,
+    title: 'Read a page of the run',
+    description:
+      'For an answer that writes a branch of a long recovery run: a page of the product that is not its own, by its title, before it links to it: one that the project has, or the draft of another branch. It says when the page is not written yet.',
+    input: ReadRunPageInput,
+    output: ReadRunPageOutput,
   }),
   read_learning_places: tool({
     access: 'read',
