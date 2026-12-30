@@ -218,13 +218,15 @@ describe("channels of the code of a project's releases (RPO-10)", () => {
   })
 })
 
-describe('the channel of the history of lines (DBR-3.2)', () => {
-  test('it is remote-eligible, and the cloud table serves it on the runner to platform services only', () => {
-    const channel = RPC_CHANNELS.codeHistory.LINES
-    expect(channel).toBe('codeHistory:lines')
-    expect(isRemoteEligible(channel)).toBe(true)
-    expect(isLocalOnly(channel)).toBe(false)
-    expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+describe('the channels of the history of lines (DBR-3.2) and of what was merged (PAS-1)', () => {
+  test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
+    const { LINES, MERGED } = RPC_CHANNELS.codeHistory
+    expect([LINES, MERGED]).toEqual(['codeHistory:lines', 'codeHistory:merged'])
+    for (const channel of [LINES, MERGED]) {
+      expect(isRemoteEligible(channel)).toBe(true)
+      expect(isLocalOnly(channel)).toBe(false)
+      expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+    }
   })
 })
 

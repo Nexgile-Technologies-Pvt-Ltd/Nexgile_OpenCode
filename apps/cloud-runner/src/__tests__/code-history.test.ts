@@ -186,4 +186,18 @@ describe('codeHistory:lines, for platform-api', () => {
     expect(await ask('acme-dev/shop', commit)).toEqual({ state: 'none', code: 'off' })
     expect(held).toEqual([])
   })
+
+  it('PAS-1: tells what was merged into the default branch, with the runner\'s own Git settings; off and unknown as above', async () => {
+    const merged = (repository: string) => {
+      const reading = { idAt: () => undefined, openAndWait: async () => open(), release: () => {} } as unknown as CodeHistoryReading
+      return runnerCodeHistorySource({ roots: () => roots, gitTransportArgs: () => ['-c', 'protocol.allow=never'], reading })
+        .merged({ repository, repositoryId: 'r1', session: JOB, cursor: null, until: null, since: null, most: 10 }, workspace)
+    }
+    const { commit } = connect('acme-dev/shop')
+    expect(await merged('Acme-Dev/Shop')).toMatchObject({ state: 'answered', head: commit, next: null, works: [{ commit, message: 'Limit of acme-dev/shop' }] })
+    open = () => { throw new UnknownReadingRepository() }
+    expect(await merged('acme-dev/none')).toBeNull()
+    setDisabledFeatures([CODE_HISTORY_FEATURE])
+    expect(await merged('acme-dev/shop')).toEqual({ state: 'none', code: 'off' })
+  })
 })
