@@ -10,17 +10,20 @@
  * - A Viewer and a guest see the panel without the buttons; a guest the page they were given alone. Another organisation gets nothing.
  * - Without the switch, and on a design, a product page and a work item, there is no such line. When the cases cannot be read the page works without it.
  * - The Approve dialog names what is open and leads there.
+ * - A suggestion counts once it is accepted; a criterion that is moved keeps its case. A slow or broken answer and a sign-in that ends lose nothing.
  * - No requirement, one, sixty; 390 and 320 px, light and dark, axe.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { manyRequirements, PAYMENT, putCasedPage, RETRY } from './support/cased-page.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { overflow } from './support/measure.ts'
-import { caretAtEndOf, editorContent, openDocument, p95, seedDocument } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
+import { caretAtEndOf, editorContent, openDocument, p95, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type GuardedTeam, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -56,6 +59,8 @@ const showRequirement = (page: Page, anchor: string) =>
     if (await inList.isVisible()) await inList.click({ timeout: 2_000 })
     await expect(panel(page)).toHaveAttribute('data-depth-of', anchor, { timeout: 2_000 })
   }).toPass({ timeout: 15_000 })
+
+const pendingItems = (page: Page) => page.locator('[data-suggestions-panel] [data-suggestions-pending] > li')
 
 async function office(team: SpecsTeam, key = 'SHOP') {
   await turn(team, true)
@@ -475,4 +480,104 @@ test('no requirement yet, one, and sixty; on a phone the panel is a sheet, light
     await expect(one(page, 'limits').locator('[data-case-form]')).toHaveCount(0)
     await expect(panel(page)).toBeVisible()
   }
+})
+
+test('a suggestion counts once it is accepted, and not when it is rejected; a criterion that is moved takes its case along', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { project, documentId } = await office(team)
+  await addProjectMember(team, project.id, EDITOR, 'commenter')
+  const commenter = team.people[EDITOR]!.page
+  for (const one of [page, commenter]) {
+    await one.setViewportSize({ width: 1440, height: 900 })
+    await open(one, team, 'SHOP')
+    await says(one, { open: 6, criteria: 10 })
+  }
+  const items = pendingItems(page)
+  const answersAlone = 'IF the payment service does not answer within 10 seconds, THEN THE shop SHALL wait and ask again after 1, 5 and 15 minutes.'
+  await openPanel(page, 'suggestions')
+  for (const [answer, counts] of [['reject', { open: 6, criteria: 10 }], ['accept', { open: 8, criteria: 9 }]] as const) {
+    await selectText(commenter, answersAlone)
+    await commenter.keyboard.press('Delete')
+    await expect(items).toHaveCount(1, { timeout: 15_000 })
+    // it is only suggested: nothing is counted yet, for nobody
+    for (const one of [page, commenter]) await says(one, { open: 6, criteria: 10 })
+    await items.first().locator(`[data-suggestion-${answer}]`).click()
+    await expect(items).toHaveCount(0, { timeout: 15_000 })
+    for (const one of [page, commenter]) await says(one, counts, 2_000)
+  }
+
+  // a criterion that is cut and pasted to the end of its list still answers its case, there; the ones that stayed keep their numbers
+  await mark(page, 'counts').click()
+  await caretAtEndOf(page, 'WHERE the customer has no right')
+  await showRequirement(page, RETRY)
+  await expect(one(page, 'no_right').locator('[data-case-criterion]')).toHaveText(['003.5'])
+  await selectText(page, 'WHERE the customer has no right to see this order, THE shop SHALL answer as if it did not exist.')
+  await page.keyboard.press('ControlOrMeta+x')
+  await page.keyboard.press('Backspace')
+  await caretAtEndOf(page, 'WHEN two tabs pay the same order')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ControlOrMeta+v')
+  await untilStored(team, documentId, (text) => /only one payment\.\n[\d.]+ WHERE the customer has no right/.test(text), 'the criterion stands at the end of its list')
+  await expect(one(page, 'no_right')).toHaveAttribute('data-case-state', 'answered', { timeout: 15_000 })
+  await expect(one(page, 'two_at_once').locator('[data-case-criterion]')).toHaveText(['003.6'])
+  await says(page, { open: 8, criteria: 9 })
+  await one(page, 'no_right').locator('[data-case-criterion]').click()
+  await expect.poll(() => page.evaluate(() => getSelection()?.anchorNode?.parentElement?.closest('li')?.textContent ?? '')).toContain('WHERE the customer has no right')
+})
+
+test('a slow answer, a broken one and a sign-in that ends: it says so, and what was typed is still there', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { project, documentId } = await office(team)
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const { page, consoleGuard } = team.people[EDITOR]!
+  consoleGuard.allow(/Failed to load resource|WebSocket connection|status of (401|500)/)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, team, 'SHOP', undefined, '?depth=open')
+  const row = one(page, 'taken_back')
+  const input = row.locator('[data-case-form] input')
+  const route = '**/spec-documents/*/cases/*'
+  await row.locator('[data-case-name]').click()
+  await row.locator('[data-case-not-needed]').click()
+  await input.fill('Nobody takes a payment back')
+
+  // it fails: one sentence, and the same press again once the server is back
+  await page.route(route, (at) => at.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } }))
+  await row.locator('[data-case-send]').click()
+  await expect(row.locator('[data-case-problem]')).toHaveText(words('problem.failed'))
+  await expect(input).toHaveValue('Nobody takes a payment back')
+  await page.unroute(route)
+  await page.route(route, (at) => at.abort('connectionreset'))
+  await row.locator('[data-case-send]').click()
+  await expect(row.locator('[data-case-problem]')).toHaveText(words('problem.failed'))
+  await page.unroute(route)
+
+  // the sign-in ends: after the next one the words are in the field again
+  await page.context().clearCookies()
+  await row.locator('[data-case-send]').click()
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe('/sign-in')
+  await signInAs(page, EDITOR, `${featurePath(team, 'SHOP')}?depth=open`)
+  await expect(panel(page).locator('[data-case]')).toHaveCount(6, { timeout: 30_000 })
+  await row.locator('[data-case-name]').click()
+  await row.locator('[data-case-not-needed]').click()
+  await expect(input).toHaveValue('Nobody takes a payment back')
+
+  // it takes five seconds: the form says that it is under way, and a second press sends nothing
+  let sent = 0
+  await page.route(route, async (at) => {
+    sent++
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    await at.continue()
+  })
+  await row.locator('[data-case-send]').click()
+  await expect(row.locator('[data-case-form]')).toHaveAttribute('aria-busy', 'true')
+  await row.locator('[data-case-send]').click({ force: true })
+  await input.press('Enter')
+  await expect(input).toHaveValue('Nobody takes a payment back')
+  await says(page, { open: 5 }, 12_000)
+  expect(sent).toBe(1)
+  await page.unroute(route)
+  const states = await clientOf(team).call('specs.caseStates.get', { params: { orgId: team.orgId, documentId } })
+  expect(states.requirements[0]!.cases.find((c) => c.caseId === 'taken_back')).toMatchObject({ state: 'not_needed', reason: 'Nobody takes a payment back' })
 })
