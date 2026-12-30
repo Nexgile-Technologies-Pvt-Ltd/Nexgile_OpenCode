@@ -356,7 +356,10 @@ export class BudgetDesk implements CallRoom {
     const answer = await this.options.store.inArea(areaId, async (tx): Promise<MayCall> => {
       // a call that is recorded in between goes from the ones under way to what was used: so it may count twice for a moment, and never not at all
       const own = asked.filter(({ budget }) => !isShared(budget))
-      const [, turnsOfOwn, standings] = await Promise.all([holdBudgetTurns(tx), countBudgetTurns(tx, own.map(({ id, subject }) => keyOf(id, subject)), { runId, callKey }, now), this.standingsOf(tx, budgets, own, now, { usedAlone: true })])
+      // its place is written down together with the questions, because most calls go, and each word more with the database takes time. Nobody sees it before the end
+      const usd = most.usd ?? plain((most.tokens * Math.max(...Object.values(this.options.dearestOf(areaId)).map(Number))) / 1_000_000)
+      const turn = { runId, callKey, budgets: names, most: { usd, tokens: most.tokens }, at: now, until: new Date(now.getTime() + lastsMs) }
+      const [, , turnsOfOwn, standings] = await Promise.all([holdBudgetTurns(tx), addBudgetTurn(tx, turn), countBudgetTurns(tx, own.map(({ id, subject }) => keyOf(id, subject)), { runId, callKey }, now), this.standingsOf(tx, budgets, own, now, { usedAlone: true })])
       const turns = new Map(own.map(({ id, subject }, index) => [keyOf(id, subject), turnsOfOwn[index]!]))
       if (own.length < asked.length) {
         const those = await this.sharesOf(tx, budgets, asked.filter(({ budget }) => isShared(budget)), now, { usedAlone: true, but: { runId, callKey } })
@@ -379,6 +382,7 @@ export class BudgetDesk implements CallRoom {
       // a step that has begun is not cut
       const no = refuses && !(await hasAskedBefore(tx, runId, step)) ? refuses : full.find((one) => one.budget.atEnd !== 'refuse' || grows(one))
       if (no) {
+        await endBudgetTurn(tx, { runId, callKey })
         const stop: BudgetStop = { ...(await this.stopOf(tx, budgets, no, standings.get(keyOf(no.id, no.subject))!, now)), isCall: true }
         // its turn comes soon, whenever the budget has room again
         const isTurn = no.budget.atEnd === 'slow'
@@ -389,11 +393,7 @@ export class BudgetDesk implements CallRoom {
         await addBudgetRest(tx, { runId, step: place, firstRun: payer.firstRun, ...waitsFor(stop), since: now, until: new Date(until.getTime() + LOOK_AGAIN_MS) })
         return { kind: 'waits', until, message: sentenceOf(stop, { timeZone, does: 'waits' }) }
       }
-      const usd = most.usd ?? plain((most.tokens * Math.max(...Object.values(this.options.dearestOf(areaId)).map(Number))) / 1_000_000)
-      await Promise.all([
-        addBudgetTurn(tx, { runId, callKey, budgets: names, most: { usd, tokens: most.tokens }, at: now, until: new Date(now.getTime() + lastsMs) }),
-        ...(hasWaited ? [endBudgetRest(tx, { runId, step: place })] : []),
-      ])
+      if (hasWaited) await endBudgetRest(tx, { runId, step: place })
       return { kind: 'goes', isCounted: true }
     }, 'budgets.ask_call')
     return answer

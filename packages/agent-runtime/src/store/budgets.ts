@@ -286,23 +286,32 @@ function fineOf(since: Date | undefined): { since: Date | null; minutes: Date | 
 /** Of a run `r` that waits for a budget in the middle, nothing is set aside meanwhile. */
 const rests = (tx: AreaTx, now: Date): SqlFragment => partOf(tx)`exists (select 1 from budget_rests w where w.area_id = r.area_id and (w.first_run = r.run_id or w.run_id = r.run_id) and w.until > ${now})`
 
-export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now: Date, { usedAlone = false, areas }: { /** Before a call of a model: what is set aside for whole runs says nothing there, so nobody looks for it. */ usedAlone?: boolean; areas?: readonly string[] } = {}): Promise<BudgetNumbers[]> {
-  if (asked.length === 0) return []
-  return all(await sqlOf(tx)<BudgetNumbers>`
-    select b.id, b.subject, trim_scale(u.used)::text as used, trim_scale(u.guessed)::text as guessed, trim_scale(h.held)::text as held, h.working, trim_scale(x.more)::text as more,
-      coalesce((select true from budget_runs w where not ${usedAlone} and ${areaIs(tx, partOf(tx)`w.area_id`, areas)} and w.waits_budget = b.id and w.waits_subject = b.subject limit 1), false) as "hasLine"
-    from jsonb_to_recordset(${JSON.stringify(asked.map((one, place) => ({ ...one, ...fineOf(one.since), place })))}::text::jsonb) as b (id text, kind text, subject text, without jsonb, those jsonb, what text, "from" date, "to" date, "window" text, since timestamptz, minutes timestamptz, hours timestamptz, place int)
-      cross join lateral (select coalesce(sum(used), 0) as used, coalesce(sum(guessed), 0) as guessed from (
-        select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.without is null and b.those is null and d.subject = b.subject`, areas)}
-        union all select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.without is not null and not b.without ? d.subject`, areas)}
-        union all select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`b.those is not null and b.those ? d.subject`, areas)}
-        union all ${calledToo(tx, areas)}
-      ) one) u
-      cross join lateral (select coalesce(sum(${left(tx)}), 0) as held, count(*)::int as working from budget_runs r where not ${usedAlone} and ${areaIs(tx, partOf(tx)`r.area_id`, areas)} and r.working > 0 and (r.until is null or r.until > ${now}) and not ${rests(tx, now)}
+/** What is set aside for the runs at work of the budget `b`, and how many these are. */
+const heldOf = (tx: AreaTx, now: Date, areas: Areas): SqlFragment => partOf(tx)`
+      cross join lateral (select coalesce(sum(${left(tx)}), 0) as held, count(*)::int as working from budget_runs r where ${areaIs(tx, partOf(tx)`r.area_id`, areas)} and r.working > 0 and (r.until is null or r.until > ${now}) and not ${rests(tx, now)}
         and case b.kind when 'area' then r.callers = '{}' when 'person' then r.callers = '{}' and r.person_id = b.subject when 'key' then r.callers = '{}' and r.access_key = b.subject
           when 'agent' then r.package = split_part(b.subject, '/', 1) and r.agents ? split_part(b.subject, '/', 2)
           -- what another package calls is a part of what it may use itself
-          else ${isOf(tx, partOf(tx)`r.package`)} and not exists (select 1 from unnest(r.callers) one where ${isOf(tx, partOf(tx)`one`)}) end) h
+          else ${isOf(tx, partOf(tx)`r.package`)} and not exists (select 1 from unnest(r.callers) one where ${isOf(tx, partOf(tx)`one`)}) end) h`
+
+export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now: Date, { usedAlone = false, areas }: { /** Before a call of a model: what is set aside for whole runs says nothing there, so nobody looks for it. */ usedAlone?: boolean; areas?: readonly string[] } = {}): Promise<BudgetNumbers[]> {
+  if (asked.length === 0) return []
+  // it is read before each call of a model, where every part of it takes time: only those stand in it that one of these budgets needs
+  const uses = [
+    ...(asked.some(({ without, those }) => !without && !those) ? [partOf(tx)`b.without is null and b.those is null and d.subject = b.subject`] : []),
+    ...(asked.some(({ without }) => without) ? [partOf(tx)`b.without is not null and not b.without ? d.subject`] : []),
+    ...(asked.some(({ those }) => those) ? [partOf(tx)`b.those is not null and b.those ? d.subject`] : []),
+  ].map((which) => partOf(tx)`select ${counted(tx)} from ${usesOf(tx, partOf(tx)`b.kind`, which, areas)}`)
+  if (asked.some(({ kind }) => kind === 'package')) uses.push(calledToo(tx, areas))
+  return all(await sqlOf(tx)<BudgetNumbers>`
+    select b.id, b.subject, trim_scale(u.used)::text as used, trim_scale(u.guessed)::text as guessed, trim_scale(x.more)::text as more, ${usedAlone
+      ? partOf(tx)`'0' as held, 0 as working, false as "hasLine"`
+      : partOf(tx)`trim_scale(h.held)::text as held, h.working, coalesce((select true from budget_runs w where ${areaIs(tx, partOf(tx)`w.area_id`, areas)} and w.waits_budget = b.id and w.waits_subject = b.subject limit 1), false) as "hasLine"`}
+    from jsonb_to_recordset(${JSON.stringify(asked.map((one, place) => ({ ...one, ...fineOf(one.since), place })))}::text::jsonb) as b (id text, kind text, subject text, without jsonb, those jsonb, what text, "from" date, "to" date, "window" text, since timestamptz, minutes timestamptz, hours timestamptz, place int)
+      cross join lateral (select coalesce(sum(used), 0) as used, coalesce(sum(guessed), 0) as guessed from (
+        ${uses.reduce((all, one) => partOf(tx)`${all} union all ${one}`)}
+      ) one) u
+      ${usedAlone ? partOf(tx)`` : heldOf(tx, now, areas)}
       cross join lateral (select coalesce(sum(e.amount), 0) as more from budget_extras e where e.area_id = ${tx.area} and e.budget = b.id and e."window" = b."window" and e.what = b.what and e.subject in ('', b.subject) and (e.ends_at is null or e.ends_at > ${now})) x
     order by b.place`)
 }
