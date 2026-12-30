@@ -41,6 +41,8 @@ describe('an account number that proves itself', () => {
       // a letter in the bank of a British one can be meant
       '?GB33 8UKB 2020 1555 5555 55', // one sign is too many, and nothing says which one, or another digit is wrong beside it, or a letter of the account can be meant
       '?DE002 1203 0000 0000 2020 51', '?DE0O2 1203 0000 0000 2020 57', '?DE0O2 1203 0000 0000 2020 5', '?DE0O02 1203 0000 0000 2020 51', '?GB33 BUKB 2020 1555 55S55 55',
+      // two places could have been read twice, and leaving out the wrong one can hide a wrong digit, or make another number of a right one
+      '?DE02Z1203O0000000902051', '?PL61I0O9010140000071219812874', '?NL1I ABNA 0100 5700 O59', '?DE0O2 1203 000O 0000 2020 51',
       '?XX02 1203 0000 0000 2020 51', '?DE02', '?DES6 is a colour', 'constructor ?toString',
     ]) expect(after(line), line).toBe(line)
   })
@@ -50,6 +52,21 @@ describe('an account number that proves itself', () => {
     for (let place = 2; place < right.length; place++) {
       for (const digit of '0123456789') {
         if (digit !== right[place]) expect(after(`?${right.slice(0, place)}${digit}${right.slice(place + 1)}`)).toStartWith('?')
+      }
+    }
+  })
+
+  test('one digit that is read as another one is found, also where another sign was read as two and a third one as a letter', () => {
+    const LETTER: Readonly<Record<string, string>> = { 0: 'O', 1: 'I', 2: 'Z', 5: 'S', 8: 'B' }
+    for (const right of ['DE02120300000000202051', 'AT611904300234573201']) {
+      const places = [...right].flatMap((digit, at) => (at > 1 && LETTER[digit] ? [at] : []))
+      for (const twice of places) for (const letter of places) for (let wrong = 2; wrong < right.length; wrong++) {
+        if (new Set([twice, letter, wrong]).size < 3) continue
+        for (const digit of '0123456789') {
+          if (digit === right[wrong]) continue
+          const read = [...right].map((sign, at) => (at === wrong ? digit : at === twice ? sign + LETTER[sign]! : at === letter ? LETTER[sign]! : sign)).join('')
+          expect(after(`?${read}`), read).toBe(`?${read}`)
+        }
       }
     }
   })

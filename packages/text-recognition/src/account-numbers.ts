@@ -43,6 +43,7 @@ function asRead(words: readonly PageWord[], length: number, onlyDigits: boolean,
   }))
 }
 
+const textOf = (words: readonly PageWord[]): string => words.map((word) => word.text).join('')
 const digitOf = (sign: string | undefined): string | undefined => (sign === undefined ? undefined : (DIGIT_OF[sign] ?? sign))
 /** Where a letter stands beside another sign for the same digit: one zero of the paper has become "0O". */
 const readTwice = (text: string): number[] => [...text].flatMap((sign, at) => (at > 1 && Object.hasOwn(DIGIT_OF, sign) && [text[at + 1], at > 2 ? text[at - 1] : undefined].some((next) => digitOf(next) === digitOf(sign)) ? [at] : []))
@@ -61,12 +62,14 @@ export function provenAccounts(cell: readonly PageWord[]): PageWord[] {
       let size = 0
       while (to < words.length && size < wanted) size += words[to++]!.text.length
       const said = words.slice(from, to)
-      const text = said.map((word) => word.text).join('')
+      const text = textOf(said)
       // a full stop or a comma after it is no part of it
       const spare = size - (/[.,;]$/.test(text) ? 1 : 0) - length
-      const ways = spare === 0 ? [-1] : spare === 1 ? readTwice(text).filter((at) => at < 4 || onlyDigits) : []
-      const read = ways.map((at) => asRead(said, length, onlyDigits, at)).find((one) => fits(one.map((word) => word.text).join('').slice(0, length)))
-      return read ? [read] : []
+      const ways = spare === 0 ? [-1] : spare === 1 ? readTwice(text) : []
+      const read = ways.map((at) => asRead(said, length, onlyDigits, at))
+      // with two places to choose from, the wrong one can make up for a wrong digit elsewhere, and the number would fit: a person looks at it
+      const isOne = new Set(read.map(textOf)).size === 1 && (ways[0]! < 4 || onlyDigits)
+      return isOne && fits(textOf(read[0]!).slice(0, length)) ? [read[0]!] : []
     })[0]
     if (!found || found.every(({ isSure }) => isSure)) continue
     const proven = found.filter(({ text }) => text !== '').map((word) => ({ ...word, isSure: true }))
