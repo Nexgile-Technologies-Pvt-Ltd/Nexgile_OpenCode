@@ -299,13 +299,13 @@ describe("the customer's own address", () => {
   })
 
   test('two people change it at the same moment: the second one hears of it', async () => {
-    await ready()
+    const id = await ready()
     const answers = await Promise.all([set({ email: 'one@acme.test' }), set({ email: 'two@acme.test' }, world.all.c.members.A.owner)])
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
     expect(answers.find(({ status }) => status === 409)!.body.error.details.reason).toBe('changed')
     for (const url of ['ftp://acme.test/x', 'http://acme.test/x', 'https://name:word@acme.test/x', 'nothing']) expect((await set({ url })).status).toBe(400)
     expect((await set({ email: 'x@acme.test' }, world.all.c.members.A.editor)).status).toBe(403)
-    const written = await world.all.w.t.admin`select details from audit_events where action = 'studio.hosted.told_changed' and org_id = ${world.all.c.orgA.id}`
+    const written = await world.all.w.t.admin`select details from audit_events where action = 'studio.hosted.told_changed' and target_id = ${id}`
     expect(written.map(({ details }) => details)).toEqual([{ byMail: true, byAddress: false, signsAnew: false }])
   })
 })
