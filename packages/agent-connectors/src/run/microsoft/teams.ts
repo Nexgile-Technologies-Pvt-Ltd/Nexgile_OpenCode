@@ -32,6 +32,7 @@ interface Team {
 interface ChannelThere { id: string; displayName: string; description?: string | null; membershipType?: string; webUrl?: string | null; createdDateTime?: string | null; tenantId?: string | null; '@odata.id'?: string }
 interface Member { id: string; roles?: string[]; displayName?: string | null; userId?: string | null; email?: string | null; tenantId?: string | null }
 
+const CHANNEL = '/teams/{team}/channels/{channel}'
 const wordsIn = ({ words }: JsonObject): string[] => (isText(words) ? words.trim().toLowerCase().split(/\s+/) : [])
 const hasAll = (words: readonly string[], ...texts: ReadonlyArray<string | null | undefined>): boolean => words.every((word) => texts.some((text) => text?.toLowerCase().includes(word)))
 const same = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
@@ -89,7 +90,7 @@ function roomIn({ team, channel, chat }: JsonObject): Room {
   if (isText(team)) return { path: '/teams/{team}', values: { team: teamIn(team) }, what: 'team', named: { team: teamIn(team) } }
   if (isText(chat)) return { path: '/chats/{chat}', values: { chat: chatIn(chat) }, what: 'chat', named: { chat: chatIn(chat) } }
   const found = channelIn(channel)
-  return { path: '/teams/{team}/channels/{channel}', values: { ...found }, what: 'channel', named: { channel: numberOf(found) } }
+  return { path: CHANNEL, values: { ...found }, what: 'channel', named: { channel: numberOf(found) } }
 }
 const membersOf = async (parts: Asks, { path, values, what }: Room): Promise<Member[]> => (await listed<Member>(parts, `${path}/members`, Infinity, { values, ...(what === 'chat' ? { page: null } : { page: 999, isSome: true }) })).all
 const roleOf = (room: Room, { roles = [] }: Member): string => (roles.includes('guest') ? 'guest' : room.what !== 'chat' && roles.includes('owner') ? 'owner' : 'member')
@@ -301,7 +302,7 @@ const makeChannel: AppFunction = async (parts) => {
   return made
 }
 const channelAt = async (parts: Asks, channel: Channel): Promise<ChannelThere> => {
-  const { value } = await parts.ask({ method: 'GET', path: '/teams/{team}/channels/{channel}' }, { ...channel })
+  const { value } = await parts.ask({ method: 'GET', path: CHANNEL }, { ...channel }, { spaced: oneASecond(CHANNEL, channel.channel) })
   if (!isText((value as unknown as ChannelThere | undefined)?.id)) throw new TypeError('This is no channel.')
   return value as unknown as ChannelThere
 }
@@ -313,7 +314,7 @@ async function changedChannel(parts: FunctionParts, wanted: JsonObject, before: 
   if (!isSame(now, wanted)) {
     if (before !== null && !isSame(now, before)) throw new ChangedThere('Somebody has changed this channel in the meantime, so nothing was changed.')
     if (parts.known === null) await parts.writeDown({ before: now }, 'before')
-    await sent(parts, 'PATCH', '/teams/{team}/channels/{channel}', { values: { ...channel }, body: { ...(wanted.name !== undefined && { displayName: wanted.name }), ...(wanted.about !== undefined && { description: wanted.about }) }, how: { mayRepeat: true } })
+    await sent(parts, 'PATCH', CHANNEL, { values: { ...channel }, body: { ...(wanted.name !== undefined && { displayName: wanted.name }), ...(wanted.about !== undefined && { description: wanted.about }) }, how: { mayRepeat: true } })
   } else if (parts.known === null) parts.note('It is like this already, so nothing was changed.')
   return { channel: numberOf(channel), before: first, now: wanted }
 }
@@ -326,11 +327,11 @@ const putChannelBack: AppFunction = async (parts) => ({ channel: (await changedC
 
 const deleteChannel: AppFunction = async (parts) => {
   const channel = channelIn(parts.input.channel)
-  const { status, value } = await parts.ask({ method: 'GET', path: '/teams/{team}/channels/{channel}' }, { ...channel }, { takes: parts.known === null ? [] : [404] })
+  const { status, value } = await parts.ask({ method: 'GET', path: CHANNEL }, { ...channel }, { spaced: oneASecond(CHANNEL, channel.channel), takes: parts.known === null ? [] : [404] })
   if (status === 404) return { channel: numberOf(channel), name: String(parts.known!.name) }
   const { displayName: name } = value as unknown as ChannelThere
   if (parts.known === null) await parts.writeDown({ name })
-  await parts.ask({ method: 'DELETE', path: '/teams/{team}/channels/{channel}' }, { ...channel }, { mayRepeat: true, takes: [404] })
+  await parts.ask({ method: 'DELETE', path: CHANNEL }, { ...channel }, { mayRepeat: true, takes: [404] })
   return { channel: numberOf(channel), name }
 }
 const showChannel: Show = async (parts: ShowParts): Promise<ShownBefore> => {
@@ -358,7 +359,7 @@ const makeChat: AppFunction = async (parts) => {
   const all = new Set([me, ...people.map(({ id }) => id)])
   if (parts.known !== null) {
     const begun = Date.parse(String(parts.known.begunAt))
-    const { all: found } = await listed<ChatThere>(parts, '/me/chats', 1, { query: { $expand: 'members' }, page: 50, isSome: true, spaced: oneASecond('my chats'), stop: (pages) => pages >= 4 }, (page) => page.filter((one) =>
+    const { all: found } = await listed<ChatThere>(parts, '/me/chats', 1, { query: { $expand: 'members' }, page: 50, isSome: true, spaced: oneASecond('/me/chats', 'me'), stop: (pages) => pages >= 4 }, (page) => page.filter((one) =>
       one.chatType === 'group' && (one.topic || null) === name && Date.parse(one.createdDateTime ?? '') >= begun - SKEW && one.members?.length === all.size && one.members.every(({ userId }) => isText(userId) && all.has(userId))))
     if (found.length > 0) return { chat: found[0]!.id, name, people: mails }
   } else await parts.writeDown({ begunAt: instant(parts.now().getTime()) })

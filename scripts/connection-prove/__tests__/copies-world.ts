@@ -3,6 +3,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { Check, type CheckOptions, type CopyRecord, type Made, Recorder } from '@nexgile/agent-connectors/proof'
 import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
 import { type FakeApps, startFakeApps } from '../../../infra/dev/fake-apps.ts'
+import { appByTestClock } from '../../../packages/agent-runtime/src/testing/by-test-clock.ts'
 import { connectorDoors } from '../doors.ts'
 import { COPIES } from './copies.ts'
 
@@ -46,8 +47,8 @@ export async function copyWorld() {
       const check = new Check({
         app: APPS[system]!, round: await ROUNDS[system]!(), copy: null, number: 4711, may: { changes: true, lasts: true }, given: { ...given, ...(await finds?.(apps)) }, now: () => time, sleep: async (ms) => world.later(ms),
         doors: connectorDoors({
-          connectionOf: async () => ({ settings: { app: system, sign_in, made_up: apps.url, per_second: 1_000, ...(Object.keys(fields).length > 0 && { fields }) }, secret }), now: () => time,
-          // time goes by with each request, as it does everywhere
+          connectionOf: async () => ({ settings: { app: system, sign_in, made_up: apps.url, per_second: 1_000, ...(Object.keys(fields).length > 0 && { fields }) }, secret }), now: () => time, code: appByTestClock(system, world),
+          // time goes by with each request, as it does everywhere, and a pause that a function makes moves the clock as well
           fetch: async (url, init) => {
             world.later(250)
             return alters(`${init?.method ?? 'GET'} ${new URL(String(url)).pathname.replace(/^\/[^/]+/, '')}`, await around(() => fetch(url, init)), init)

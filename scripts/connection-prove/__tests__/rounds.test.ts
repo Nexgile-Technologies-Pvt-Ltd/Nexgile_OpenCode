@@ -9,8 +9,8 @@ import { copyWorld } from './copies-world.ts'
 
 /** What the check cannot take away, because nobody can. The report names it. */
 const STAYS: Readonly<Record<string, readonly string[]>> = {
-  // a connection may write a message in Teams, and take none away
-  'microsoft-365': ['post-in-channel', 'post-in-channel', 'write-in-chat'],
+  // only an administrator of Microsoft 365 deletes a chat or a team
+  'microsoft-365': ['make-chat', 'make-team'],
   // a person has made them at the word of the check
   intercom: ['conversation'], shopify: ['order', 'order', 'product'], stripe: ['payment', 'payment'],
 }
@@ -19,7 +19,7 @@ const ONLY_ASKED: Readonly<Record<string, readonly string[]>> = {
   'sap-s4hana': ['purchase-order-changed'], github: ['workflow-run-failed'], 'github-server': ['workflow-run-failed'], dynamics: ['mail-came'], salesforce: ['mail-came'], stripe: ['refund-failed', 'dispute-opened'],
 }
 /** Microsoft lets a program neither open a workbook nor write in Teams: https://learn.microsoft.com/en-us/graph/api/resources/excel */
-const ONLY_A_PERSON = /cell|sheet|table|chart|row|column|calculate|named-ranges|notes-in-workbook|to-do|channel|chat/
+const ONLY_A_PERSON = /cell|sheet|table|chart|row|column|calculate|named-ranges|notes-in-workbook|to-do|channel|chat|team|message|member|meeting|answers$|thread|reaction/
 /** The bot of Slack may not search. */
 const NOT_FOR: Readonly<Record<string, (name: string) => boolean>> = { slack: (name) => name === 'find-messages', 'microsoft-365-program': (name) => ONLY_A_PERSON.test(name) }
 

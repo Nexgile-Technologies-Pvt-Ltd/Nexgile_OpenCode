@@ -12,7 +12,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import { type Asks, got, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
 import { isText, squeezed } from '../common.ts'
-import { wholeOf } from '../files.ts'
+import { base64Of, wholeOf } from '../files.ts'
 import { listed, sentInParts, timeOf } from './common.ts'
 
 export interface Who { id?: string | null; displayName?: string; email?: string }
@@ -236,7 +236,7 @@ const readFile: AppFunction = async (parts) => {
   return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes }) }
 }
 /** https://learn.microsoft.com/en-us/graph/api/shares-get#encoding-sharing-urls */
-const sharedAt = (address: string): string => `u!${Buffer.from(address, 'utf8').toString('base64url')}`
+const sharedAt = (address: string): string => `u!${base64Of(new TextEncoder().encode(address)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`
 /** By its path or number in the OneDrive or a library, or by its address, as a message gives it. */
 const readFileAnywhere: AppFunction = async (parts) => {
   const { file, library, address } = parts.input

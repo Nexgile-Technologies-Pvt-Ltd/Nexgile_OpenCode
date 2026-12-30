@@ -52,7 +52,7 @@ async function calledIn(parts: Pick<FunctionParts, 'ask'>, call: Json | undefine
   }
   if (call === 'chat') throw new BadInput('In a channel, "call" is "channel" or "team".')
   const path = call === 'team' ? '/teams/{team}' : '/teams/{team}/channels/{channel}'
-  const { value } = await parts.ask({ method: 'GET', path, query: { $select: 'id,displayName' } }, { ...channel! })
+  const { value } = await parts.ask({ method: 'GET', path, query: { $select: 'id,displayName' } }, { ...channel! }, call === 'team' ? {} : { spaced: oneASecond(path, channel!.channel) })
   const { displayName } = value as { displayName?: string }
   if (!isText(displayName)) throw new TypeError('Teams did not say what this is called.')
   return { id: call === 'team' ? channel!.team : channel!.channel, name: displayName, kind: call }
@@ -175,7 +175,7 @@ const wordsOf = ({ body, attachments, mentions }: Pick<Message, 'body' | 'attach
 async function ownSince(parts: FunctionParts, goes: Goes, body: JsonObject, begunAt: number): Promise<Message | null> {
   const [me, words, subject] = [await parts.me(), wordsOf(body as unknown as Message), body.subject ?? null]
   const files = ((body.attachments ?? []) as unknown as TeamsAttachment[]).filter(({ contentType }) => contentType === 'reference').map(({ id }) => id)
-  const spaced = oneASecond(`messages of ${goes.chat ?? goes.channel!.channel}`)
+  const spaced = oneASecond(pathOf(goes), goes.chat ?? goes.channel!.channel)
   for (let link: string | undefined, page = 0; page < 5; page++) {
     const answer = await parts.ask({ method: 'GET', path: link === undefined ? pathOf(goes) : '/', ...(link === undefined && { query: { $top: 50 } }) }, valuesOf(goes), { ...(link !== undefined && { link }), spaced, asFile: 50 * 1024 * 1024 }).catch((error: unknown) => {
       const isClosed = ['not_allowed', 'not_found'].includes(refusalIn(error) ?? '')

@@ -25,7 +25,7 @@ It signs in, says whose account it is, tries each action that reads, each action
 | The settings of the connection, such as the subdomain | The same fields as in the [settings of an area](connections.md) |
 | The key or the secret | It is not shown while you type or paste it. It stays in the memory of the program: no file, no log, no report and no list of programs has it, and it is not taken as an argument, because the history of the shell would keep it |
 | Where it may work, such as a channel, a project or a repository | Only for systems where a place cannot be made by an action. Enter alone leaves out what needs the place, and the report says so |
-| Whether it may make what nobody can take away | A few things stay for good, such as a message in Teams or a booking link in Calendly. With "no" they are not made |
+| Whether it may make what nobody can take away | A few things stay for good, such as a chat of several people in Teams or a booking link in Calendly. With "no" they are not made |
 | To do something over there yourself | Book a date, order in the test shop, write as a customer. The check says what to write, waits up to ten minutes, and goes on without it when you answer "n" |
 
 **Sign-in in the browser.** Enter `http://localhost:4177/signed-in` as a redirect address of your program at the vendor. The command shows the address of the page, and goes on by itself after you have agreed. A vendor that takes only `https` addresses, or a browser on another computer: name one with `--redirect https://…`, and paste the address of the page that does not open into the terminal.

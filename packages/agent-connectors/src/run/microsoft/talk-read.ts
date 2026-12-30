@@ -43,6 +43,7 @@ export const ANSWERS = 200
 /** So many pages take half a minute. */
 const MOST_PAGES = 20
 const IN_CHANNEL = '/teams/{team}/channels/{channel}/messages'
+const ANSWERS_OF = `${IN_CHANNEL}/{first}/replies`
 
 const at = (text: string | null | undefined): number => (isText(text) ? Date.parse(text) : Number.NaN)
 export const writtenAt = ({ createdDateTime }: Message): number => at(createdDateTime)
@@ -96,7 +97,7 @@ export interface Look { most: number; withAnswers: boolean; pages?: number }
  * The answers are asked for also when nobody wants them: a new one brings an old talk to the front.
  */
 export async function talksIn(parts: Pick<FunctionParts, 'ask' | 'wait' | 'now'>, channel: Channel, { since, until }: Times, { most, withAnswers, pages: mostPages = MOST_PAGES }: Look): Promise<{ talks: Message[][]; goesOnAt: number | null; isCut: boolean }> {
-  const spaced = oneASecond(`messages of ${channel.channel}`)
+  const spaced = oneASecond(IN_CHANNEL, channel.channel)
   const [from, to] = [since ?? -Infinity, until ?? Infinity]
   const isNew = (one: Message) => writtenAt(one) >= from || at(one.lastEditedDateTime) >= from
   const talks: Message[][] = []
@@ -111,7 +112,7 @@ export async function talksIn(parts: Pick<FunctionParts, 'ask' | 'wait' | 'now'>
       if (moved >= to || !isMessage(first)) continue
       const link = first['replies@odata.nextLink']
       const isLonger = withAnswers && isText(link) && given.every((one) => changedAt(one) >= from)
-      const older = isLonger ? await olderAnswers(parts, link, from, room + 1 - given.length, spaced) : []
+      const older = isLonger ? await olderAnswers(parts, link, from, room + 1 - given.length, oneASecond(ANSWERS_OF, channel.channel)) : []
       const answers = withAnswers ? [...given, ...older.filter(isMessage)].filter(isNew).sort((a, b) => writtenAt(a) - writtenAt(b)) : []
       // a reaction moves a talk too, and says nothing new
       if (answers.length === 0 && since !== null && !isNew(first)) continue
@@ -150,7 +151,7 @@ const readChannel: AppFunction = async (parts) => {
 async function newestOf(parts: FunctionParts, path: string, values: JsonObject, query: Record<string, string>, { since, until }: Times, isBy: (one: Message) => number): Promise<{ messages: Message[]; older: boolean }> {
   const found: Message[] = []
   let isOver = false
-  const { more } = await listed<Message>(parts, path, Infinity, { values, query, page: TALKS, isSome: true, asFile: MOST_PAGE, spaced: oneASecond(`messages of ${String(values.chat ?? values.channel)}`), stop: (pages) => isOver || pages >= MOST_PAGES }, (page) => {
+  const { more } = await listed<Message>(parts, path, Infinity, { values, query, page: TALKS, isSome: true, asFile: MOST_PAGE, spaced: oneASecond(path, String(values.chat ?? values.channel)), stop: (pages) => isOver || pages >= MOST_PAGES }, (page) => {
     found.push(...page.filter((one) => isMessage(one) && writtenAt(one) >= (since ?? -Infinity) && writtenAt(one) < (until ?? Infinity)))
     found.sort((a, b) => writtenAt(b) - writtenAt(a))
     const reached = Math.min(...page.map(isBy))
@@ -166,7 +167,7 @@ const readAnswers: AppFunction = async (parts) => {
   const first = beginningIn(input.message, channel.channel, 'message')
   if (first === null) throw new BadInput('"message" is needed: the one that begins the talk.')
   // the answers come by their last change, so one that was changed later stands before newer ones
-  const { messages, older } = await newestOf(parts, `${IN_CHANNEL}/{first}/replies`, { ...channel, first }, {}, timesIn(input), changedAt)
+  const { messages, older } = await newestOf(parts, ANSWERS_OF, { ...channel, first }, {}, timesIn(input), changedAt)
   if (older) goOn(parts, 'There are older ones.', messages.length > 0 ? writtenAt(messages[0]!) : timesIn(input).until ?? parts.now().getTime())
   return { messages: messages.map((one) => shownMessage(one, null)), more: older }
 }
@@ -181,7 +182,7 @@ const readChat: AppFunction = async (parts) => {
 
 /** The message as it stands there now. */
 export async function messageAt(parts: Pick<FunctionParts, 'ask'>, place: MessagePlace): Promise<Message> {
-  const { value } = await parts.ask({ method: 'GET', path: place.path }, place.values)
+  const { value } = await parts.ask({ method: 'GET', path: place.path }, place.values, { spaced: oneASecond(place.path, place.chat ?? place.channel!.channel) })
   const one = value as unknown as Message
   if (!isText(one?.id)) throw new TypeError('This is no message.')
   return one
@@ -196,13 +197,13 @@ const readMessage: AppFunction = async (parts) => {
 /** Teams does not say of what kind a picture is, so its first bytes do. */
 const PICTURES = { png: /^\x89PNG/, jpg: /^\xff\xd8\xff/, gif: /^GIF8/, webp: /^RIFF.{4}WEBP/s, bmp: /^BM.{12}/s } as const
 function pictureIn(bytes: Uint8Array): keyof typeof PICTURES | null {
-  const begin = Buffer.from(bytes.subarray(0, 16)).toString('latin1')
+  const begin = String.fromCharCode(...bytes.subarray(0, 16))
   return (Object.keys(PICTURES) as (keyof typeof PICTURES)[]).find((kind) => PICTURES[kind].test(begin)) ?? null
 }
 /** A picture that lies at Teams itself. Files lie in SharePoint and OneDrive, and "read-file" reads them. */
 const readPicture: AppFunction = async (parts) => {
   const place = messageIn(parts.input)
-  const { file } = await parts.ask({ method: 'GET', path: `${place.path}/hostedContents/{picture}/$value` }, { ...place.values, picture: parts.input.picture! }, { asFile: 25 * 1024 * 1024 })
+  const { file } = await parts.ask({ method: 'GET', path: `${place.path}/hostedContents/{picture}/$value` }, { ...place.values, picture: parts.input.picture! }, { asFile: 25 * 1024 * 1024, spaced: oneASecond(`${place.path}/hostedContents`, place.chat ?? place.channel!.channel) })
   const kind = pictureIn(file!.bytes)
   // the same address also gives the lines of code that somebody has put into a message
   if (kind === null) throw new BadInput('What lies there is no picture.')

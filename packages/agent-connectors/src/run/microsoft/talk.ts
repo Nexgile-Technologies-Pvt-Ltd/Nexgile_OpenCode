@@ -37,7 +37,7 @@ const findChannels: AppFunction = async (parts) => {
 const CHATS: Readonly<Record<string, string>> = { oneOnOne: 'two', group: 'group', meeting: 'meeting' }
 const findChats: AppFunction = async (parts) => {
   const words = isText(parts.input.words) ? parts.input.words.trim().toLowerCase().split(/\s+/) : []
-  const { all } = await listed<Chat>(parts, '/me/chats', parts.limit + 1, { query: { $expand: 'members' }, page: 50, isSome: true, spaced: oneASecond('my chats') }, (page) =>
+  const { all } = await listed<Chat>(parts, '/me/chats', parts.limit + 1, { query: { $expand: 'members' }, page: 50, isSome: true, spaced: oneASecond('/me/chats', 'me') }, (page) =>
     page.filter(({ topic, members = [] }) => words.every((word) => [topic, ...members.flatMap(({ displayName, email }) => [displayName, email])].some((one) => one?.toLowerCase().includes(word)))))
   return {
     chats: all.map(({ id, topic, chatType, members = [], lastUpdatedDateTime: at, webUrl }) => ({

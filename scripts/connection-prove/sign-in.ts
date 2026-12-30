@@ -15,6 +15,7 @@ import type { JsonObject } from '../../packages/agent-runtime/src/contracts/inde
 import type { Fetch } from '../../packages/agent-runtime/src/http/index.ts'
 import { CannotSignIn } from './cannot-sign-in.ts'
 import { comeBack } from './come-back.ts'
+import { alsoNamed } from './doors.ts'
 import type { Terminal } from './terminal.ts'
 
 /** The ways as somebody writes them behind `--with`. The bot of a channel signs in with a key like any other. */
@@ -64,7 +65,7 @@ export async function signIn(wishes: SignInWishes): Promise<SignedIn> {
   const there = forServer(app, fields)
   const mailbox = way === 'service_account' || mailboxesOf(app, way) === 'needed' ? await asked(terminal, wishes.mailbox?.title.en ?? 'The address of the mailbox in which it may work', wishes.mailbox?.example ?? 'service-desk@example.com', /^[^\s@,]+@[^\s@,]+$/) : null
   const settingsOf = (sign: unknown): JsonObject => {
-    const settings = { app: app.id, sign_in: sign, ...(Object.keys(fields).length > 0 && { fields }), ...(madeUp !== undefined && { made_up: madeUp, per_second: 200 }) } as JsonObject
+    const settings = { app: app.id, sign_in: sign, ...alsoNamed(app), ...(Object.keys(fields).length > 0 && { fields }), ...(madeUp !== undefined && { made_up: madeUp, per_second: 200 }) } as JsonObject
     const problem = appSettingsProblem(settings)
     if (problem !== null) throw new CannotSignIn(problem)
     return settings

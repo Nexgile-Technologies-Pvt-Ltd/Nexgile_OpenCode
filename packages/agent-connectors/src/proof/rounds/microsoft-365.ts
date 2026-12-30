@@ -3,6 +3,7 @@ import type { Look, Round } from '../round.ts'
 import { excelRound } from './excel.ts'
 import { filesRound, GUEST, MAILBOX } from './files.ts'
 import { always, has } from './help.ts'
+import { TEAMS_ACTIONS, TEAMS_ASKS, TEAMS_BACK, TEAMS_LAST, teamsRound } from './teams.ts'
 
 const TEXT_FIELD: DataSchema = { type: 'string', maxLength: 500 }
 const MAIL: ObjectData = { type: 'object', properties: { mail: TEXT_FIELD, mailbox: { type: 'string', format: 'email' } }, required: ['mail'] }
@@ -19,7 +20,7 @@ const bothOf = ({ mail }: { mail: string }, { mailbox, text }: { mailbox?: strin
 }
 const LINE = '^[^\\n]{1,200}$'
 
-/** The mails go to the account itself, and into its bin at the end. A message in Teams stays: the connection may write one, and take none away. */
+/** The mails go to the account itself, and into its bin at the end. */
 export const microsoft365: Round = {
   asks: {
     colleague: GUEST, mailbox: MAILBOX,
@@ -27,11 +28,11 @@ export const microsoft365: Round = {
     list: { title: { en: 'The name of a list on this site', de: 'Der Name einer Liste auf dieser Website' }, example: 'Test', pattern: LINE },
     plan: { title: { en: 'The name of a plan in Planner in which the check may make a task', de: 'Der Name eines Plans in Planner, in dem die Prüfung eine Aufgabe anlegen darf' }, example: 'Test', pattern: LINE },
     team: { title: { en: 'The number of the team to which the plan belongs', de: 'Die Nummer des Teams, zu dem der Plan gehört' }, example: '02bd9fd6-8f93-4758-87c3-1fb73740a315', pattern: '^[0-9a-f-]{36}$', isForProgram: true },
-    channel: { title: { en: 'The link of a channel in Teams. The check writes one message there, and it stays', de: 'Der Link eines Kanals in Teams. Die Prüfung schreibt dort eine Nachricht, und sie bleibt stehen' }, example: 'https://teams.microsoft.com/l/channel/…', pattern: '^https://\\S+$' },
+    ...TEAMS_ASKS,
   },
-  // a connection may write a message in Teams, and take none away
-  lasts: ['post-in-channel', 'write-in-chat'],
+  lasts: TEAMS_LAST,
   back: {
+    ...TEAMS_BACK,
     'make-folder': ({ file, library }) => ['delete-file', { file, library }],
     'put-file': ({ file, library }) => ['delete-file', { file, library }],
     'make-workbook': ({ file, library }) => ['delete-file', { file, library }],
@@ -108,17 +109,11 @@ export const microsoft365: Round = {
       await change('change-plan-task', { task, state: 'in_progress', tickPoints: [pick(points, always, 'a point of the task').point] })
       await read('find-plan-tasks', { plan, words: name('a task') }, { within: '1m', has: has('task', task) })
     })
-    if (isProgram) return skip(['find-to-dos', 'make-to-do', 'change-to-do', 'delete-to-do', 'find-channels', 'find-chats', 'post-in-channel', 'write-in-chat'], 'person_needed')
+    if (isProgram) return skip(['find-to-dos', 'make-to-do', 'change-to-do', 'delete-to-do', ...TEAMS_ACTIONS], 'person_needed')
     const { todo } = await make('make-to-do', { title: name('a to-do'), dueOn: day(5) })
     await change('change-to-do', { todo, isDone: true })
     await read('find-to-dos', { isDone: true }, { has: has('todo', todo) })
 
-    await part(async () => {
-      const { channel } = pick(await read('find-channels', {}), (one: any) => one.link !== null && String(given('channel')).startsWith(one.link.split('?')[0]), 'this channel')
-      const { message } = await make('post-in-channel', { channel, subject: name('a message'), text: name('a message & more <b>') })
-      await make('post-in-channel', { channel, answerTo: message, text: name('an answer') })
-    })
-    await read('find-chats', {})
-    await make('write-in-chat', { person: given('colleague'), text: name('a message') })
+    await teamsRound(here)
   },
 }

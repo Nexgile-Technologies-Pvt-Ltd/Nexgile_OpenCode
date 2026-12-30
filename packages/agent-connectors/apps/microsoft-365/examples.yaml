@@ -12930,7 +12930,7 @@ actions:
       kept:
         "picture-1805702700000.png":
           type: image/png
-          text: "�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0006\u0000\u0000\u0000\u001f\u0015ĉ\u0000\u0000\u0000\rIDATx�cd��P\u000f\u0000\u0003�\u0001�Z4}k\u0000\u0000\u0000\u0000IEND�B`�"
+          text: base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
   find-messages:
     - input: {words: "4711"}
       request: {method: POST, path: /search/query, body: {requests: [{entityTypes: [chatMessage], query: {queryString: "\"4711\""}, from: 0, size: 25}]}}

@@ -84,5 +84,8 @@ export function messageIn({ channel: inChannel, chat: inChat, message, answerTo 
 /** `https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/build-and-test/deep-link-teams`: Graph gives none for a message of a chat. */
 export const linkInChat = (chat: string, message: string): string => `https://teams.microsoft.com/l/message/${chat}/${message}?context=${encodeURIComponent('{"contextType":"chat"}')}`
 
-/** Graph takes one request a second for the messages of one channel or chat: https://learn.microsoft.com/en-us/graph/throttling-limits#microsoft-teams-service-limits */
-export const oneASecond = (of: string): NonNullable<AskHow['spaced']> => ({ of, ms: 1_100 })
+/**
+ * Graph takes one request a second for one channel or chat, and each kind of request counts for itself: https://learn.microsoft.com/en-us/graph/throttling-limits#microsoft-teams-service-limits
+ * `path`: the kind, with the names of its parts: one message and all of them are the same kind. `of`: the number of the channel or the chat.
+ */
+export const oneASecond = (path: string, of: string): NonNullable<AskHow['spaced']> => ({ of: `${path.replaceAll(/\/\{\w+\}/g, '')} ${of}`, ms: 1_100 })

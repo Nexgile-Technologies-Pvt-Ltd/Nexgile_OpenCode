@@ -44,11 +44,19 @@ async function officeBefore(apps: FakeApps): Promise<void> {
   await apps.do('microsoft', 'site', { site: 'Finance', app: 'write', members: ['mia'] })
   await apps.do('microsoft', 'app', { agreed_for_everybody: Object.keys(OFFICE_RIGHTS).filter((right) => OFFICE_RIGHTS[right]!.by_administrator) })
 }
+/** One white point. */
+const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
 async function officeFinds(apps: FakeApps): Promise<Record<string, string>> {
   const [{ group }] = (apps.state('microsoft') as { plans: Array<{ group: string }> }).plans as [{ group: string }]
-  const token = await graphOf(() => apps).asPerson('mia', 'Channel.ReadBasic.All')
-  const { body } = await graphOf(() => apps).call(token, 'GET', `/teams/${group}/channels`)
-  return { team: group, channel: body.value[0].webUrl }
+  const graph = graphOf(() => apps)
+  const token = await graph.asPerson('mia', 'Channel.ReadBasic.All', 'ChannelMessage.Read.All', 'OnlineMeetings.ReadWrite')
+  const { body } = await graph.call(token, 'GET', `/teams/${group}/channels`)
+  // what stood there before the check came: a picture in a message, and a meeting in which somebody has spoken
+  const { ids } = await apps.do('microsoft', 'talks', { in: 'Finance/General', messages: [{ person: 'eddie', html: '<p>The desk <img src="picture:0" alt="image"></p>', pictures: [{ data: PICTURE, type: 'image/png' }] }] }) as { ids: string[] }
+  const { body: picture } = await graph.call(token, 'GET', `/teams/${group}/channels/${encodeURIComponent(body.value[0].id)}/messages/${ids[0]}`)
+  const { body: meeting } = await graph.call(token, 'POST', '/me/onlineMeetings', { subject: 'Month end', startDateTime: '2027-03-30T09:00:00Z', endDateTime: '2027-03-30T09:30:00Z' })
+  await apps.do('microsoft', 'transcript', { meeting: meeting.id, says: [{ who: 'eddie', text: 'The invoices are booked.' }] })
+  return { team: group, channel: body.value[0].webUrl, picture: picture.webUrl, meeting: meeting.joinWebUrl }
 }
 
 /** What the check asks them to write. */

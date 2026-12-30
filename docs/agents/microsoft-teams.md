@@ -33,7 +33,8 @@ When the account is not in a private channel or in a chat, the action says that 
 - **Texts** are Markdown without the marks of Teams, with tables, lists and quotes. The name of a person stands where somebody was named, and `mentions` says who it was. A card gives its texts, and a sticker its description. A message that somebody has deleted says so and has no text.
 - **Files** come with their address for `read-file`. They lie in SharePoint or in the OneDrive of whoever sent them.
 - **`since` and `until`** say from when to when, with a zone: `2027-03-29T00:00:00+02:00`. An old talk with a new answer is among them, with the message that begins it.
-- **When there is more** than the read may give, it gives the newest messages and the note says from where to read on. Two hundred messages take at most six questions, because Microsoft wants no more than one a second for a channel.
+- **When there is more** than the read may give, it gives the newest messages and the note says from where to read on. Two hundred messages take four questions, and all runs that read one channel at the same time wait for each other, because Microsoft wants no more than one a second.
+- **For an agent** give the read a `limit`, and in `gives` only the fields that it needs, such as `[message, writtenBy, writtenAt, text, link]`. An agent hears 40,000 characters of one answer, and of a longer one the middle is left out. With seventy messages at a time nothing is, and it reads on by itself.
 - **`link`** opens the message in Teams. Let an agent that sums up a channel put it beside each thing that it says, so that a person can look.
 
 ## Write
