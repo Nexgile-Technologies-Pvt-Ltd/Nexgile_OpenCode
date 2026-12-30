@@ -514,8 +514,10 @@ test('QAL-2: a new item is for a feature that the product has and for one of its
   await feature('returns', 'Returns', [])
 
   const page = team.people[EDITOR]!.page
-  await openShown(page, team, itemsPath(team, 'CON'), page.locator('main [data-new-item-open]').first())
-  await page.locator('main [data-new-item-open]').first().focus()
+  // The project has no item yet: the button in the bar goes away once the server says so, and this one stays
+  const write = page.getByRole('button', { name: en('specs.help.empty.work.write'), exact: true })
+  await openShown(page, team, itemsPath(team, 'CON'), write)
+  await write.focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-new-item-title]')).toBeFocused()
   await page.keyboard.type('Letters name the day')

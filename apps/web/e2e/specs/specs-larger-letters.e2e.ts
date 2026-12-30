@@ -13,6 +13,7 @@
  * Safari has no such setting: there the whole page is zoomed.
  */
 import { chromium, firefox, type Browser, type Page } from '@playwright/test'
+import { FIREFOX_LAUNCH_OPTIONS } from '../support/firefox.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { liesOver } from './support/lies-over.ts'
@@ -24,7 +25,7 @@ const SCALE = LETTERS / 16
 
 const withLetters = (name: string, px: number): Promise<Browser> =>
   name === 'firefox'
-    ? firefox.launch({ firefoxUserPrefs: { 'font.size.variable.x-western': px, 'font.size.variable.x-unicode': px } })
+    ? firefox.launch({ ...FIREFOX_LAUNCH_OPTIONS, firefoxUserPrefs: { ...FIREFOX_LAUNCH_OPTIONS.firefoxUserPrefs, 'font.size.variable.x-western': px, 'font.size.variable.x-unicode': px } })
     : chromium.launch({ args: [`--blink-settings=defaultFontSize=${px},defaultFixedFontSize=${px}`] })
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
