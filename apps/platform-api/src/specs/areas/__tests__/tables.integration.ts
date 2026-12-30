@@ -76,6 +76,7 @@ const WITHOUT: Record<string, string> = {
   studio_text_uses: 'the same',
   studio_text_shares: 'the same',
   studio_registry_notes: 'the same',
+  workspace_line: 'which work waits for a workspace or runs in one, by ids (TIM-4): the line shows the name of a project only to whoever may open it (modules/runners/line/)',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
 

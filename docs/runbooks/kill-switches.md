@@ -892,6 +892,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **The list of cases** that every requirement goes through is offered under Settings, Templates, and the agent writes by it
   ([../specs/templates.md](../specs/templates.md#the-cases)). Off, changing it, or saying that a case is not needed, is refused
   (403 `feature_disabled`), and the database goes on following the text, so nothing is missing when the switch is on again.
+- **The line for a workspace** ([../cloud/workspaces-and-runners.md](../cloud/workspaces-and-runners.md#the-line)): a question, a job or a run that finds all
+  workspaces busy waits and begins by itself. Off, a start past the limit of the plan or of the environment is refused at once, as before. What waits at that
+  moment keeps its place and still begins by itself; nothing new joins it.
 
 - **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
 - **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.

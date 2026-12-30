@@ -42,7 +42,7 @@ export async function stopRestingAgent(tx: OrgTx, deps: RestingAgentsDeps): Prom
     limit 20
     for update skip locked`
   for (const row of rows) {
-    const [openConnections, busy] = await Promise.all([source.openConnections(row.id, tx.orgId), source.runnerBusy(row.id, tx.orgId)])
+    const [openConnections, busy] = await Promise.all([source.openConnections(row.id, tx.orgId, tx), source.runnerBusy(row.id, tx.orgId, tx)])
     const verdict = idleVerdict({
       openConnections,
       busy,
@@ -59,7 +59,7 @@ export async function stopRestingAgent(tx: OrgTx, deps: RestingAgentsDeps): Prom
   return false
 }
 
-async function askToStop(tx: OrgTx, deps: RestingAgentsDeps, workspaceId: string, why: 'room' | 'network'): Promise<void> {
+export async function askToStop(tx: OrgTx, deps: RestingAgentsDeps, workspaceId: string, why: 'room' | 'network'): Promise<void> {
   await setDesiredState(tx, workspaceId, 'stopped', 'idle')
   await deps.auditSink.record(
     { action: 'workspace.stopped', orgId: tx.orgId, actor: RECONCILER_ACTOR, target: { type: 'workspace', id: workspaceId }, outcome: 'success', details: { reason: 'idle', from_state: 'running' } },
@@ -81,7 +81,7 @@ export async function stopOldNetwork(tx: OrgTx, deps: RestingAgentsDeps, workspa
   if (ws.desiredState !== 'running') return 'stopping'
   if (ws.state !== 'running') return 'in_use'
   const source = deps.activity ?? workspaceActivitySource()
-  const [openConnections, busy] = await Promise.all([source.openConnections(ws.id, tx.orgId), source.runnerBusy(ws.id, tx.orgId)])
+  const [openConnections, busy] = await Promise.all([source.openConnections(ws.id, tx.orgId, tx), source.runnerBusy(ws.id, tx.orgId, tx)])
   const verdict = idleVerdict({ openConnections, busy, lastActiveAt: ws.lastActiveAt, runningSince: ws.stateChangedAt, idleStopMinutes: AGENT_NETWORK_REST_MINUTES, nextWakeAt: ws.nextWakeAt, now: new Date(deps.now()) })
   if (verdict !== 'idle') return 'in_use'
   await askToStop(tx, deps, ws.id, 'network')

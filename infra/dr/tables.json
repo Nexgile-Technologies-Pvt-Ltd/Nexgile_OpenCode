@@ -1771,6 +1771,9 @@
   "workspace_keys": {
     "optional": true
   },
+  "workspace_line": {
+    "optional": true
+  },
   "workspace_repositories": {
     "optional": true
   },

@@ -301,6 +301,11 @@ export interface HttpMetrics {
   capacityMaxRunningRunners: Gauge
   /** Creates, starts and wakes refused with 503 `capacity_full` (OPS-13). */
   capacityRejected: Counter
+  /** TIM-4: requests that wait in line for a workspace, in every organisation, and how long the oldest one has waited. */
+  lineWaiting: Gauge
+  lineOldestWait: Gauge
+  /** How long each request waited until it had its workspace, by kind of work. */
+  lineWaited: Histogram
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
   /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
@@ -615,6 +620,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     capacityRunningRunners: registry.gauge('capacity_running_runners', 'Workspaces of every organisation that hold a runner (the count PLATFORM_MAX_RUNNING_RUNNERS caps), recounted every minute.'),
     capacityMaxRunningRunners: registry.gauge('capacity_max_running_runners', 'PLATFORM_MAX_RUNNING_RUNNERS: the most runners the environment runs at once.'),
     capacityRejected: registry.counter('capacity_rejected_total', 'Workspace creates, starts and wakes refused with 503 capacity_full.'),
+    lineWaiting: registry.gauge('runners_line_waiting', 'Requests of every organisation that wait in line for a workspace.'),
+    lineOldestWait: registry.gauge('runners_line_oldest_wait_seconds', 'How long the oldest request has waited in line for a workspace; 0 while nobody waits.'),
+    lineWaited: registry.histogram('runners_line_wait_seconds', 'How long a request waited until it had its workspace, by kind of work.', ['kind'], [1, 5, 15, 60, 120, 300, 600, 900, 1800, 3600, 7200]),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
     runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
     runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),

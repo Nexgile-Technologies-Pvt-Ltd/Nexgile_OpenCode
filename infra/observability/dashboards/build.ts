@@ -209,6 +209,8 @@ export const DASHBOARDS: DashboardDef[] = [
           { title: 'Running by resource class', targets: [{ expr: `max by (resource_class) (runners_running{${API}})`, legend: '{{resource_class}}' }], unit: 'short' },
           { title: 'Capacity', targets: [{ expr: `max(capacity_running_runners{${API}})`, legend: 'holding a runner' }, { expr: `max(capacity_max_running_runners{${API}})`, legend: 'most at once' }], unit: 'short' },
           { title: 'Refused for capacity', targets: [{ expr: rate('capacity_rejected_total', API), legend: '503 capacity_full' }], unit: 'ops' },
+          { title: 'Waiting in line for a workspace', targets: [{ expr: `max(runners_line_waiting{${API}})`, legend: 'requests' }], unit: 'short' },
+          { title: 'The oldest request in line has waited', targets: [{ expr: `max(runners_line_oldest_wait_seconds{${API}})`, legend: 'oldest' }], unit: 's' },
         ],
       },
       {

@@ -20,6 +20,7 @@
  * the reconciler does, so the two never wait on each other in a circle.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import { isAgentWorkspace, type WorkspaceKind } from '@nexgile/platform-client'
 import type { RunnerHeartbeat } from '@nexgile/platform-client/internal'
 import { recordActivity } from '../../audit/activity.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -86,13 +87,15 @@ export interface HeartbeatWorkspace {
   nextWakeAt: Date | null
   /** A Specs agent workspace (`kind = 'specs_agent'`): ACC-5's hosted model may reach it. */
   specsAgent?: boolean
+  /** The workspace of an agent, which rests as soon as its work is over while others wait (TIM-4). */
+  agent?: boolean
 }
 
 export async function heartbeatWorkspace(tx: OrgTx, workspaceId: string): Promise<HeartbeatWorkspace | null> {
-  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null; kind: string }>`
+  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null; kind: WorkspaceKind }>`
     select desired_state, next_wake_at, kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const r = rows[0]
-  return r ? { desiredState: r.desired_state, nextWakeAt: r.next_wake_at ? new Date(r.next_wake_at) : null, specsAgent: r.kind === 'specs_agent' } : null
+  return r ? { desiredState: r.desired_state, nextWakeAt: r.next_wake_at ? new Date(r.next_wake_at) : null, specsAgent: r.kind === 'specs_agent', agent: isAgentWorkspace(r.kind) } : null
 }
 
 /** The wake time to store for a heartbeat's `nextWakeAt`: none when absent or already passed. */
@@ -169,16 +172,13 @@ export async function storeHeartbeat(tx: OrgTx, i: StoreHeartbeatInput, activity
  * PLT-07's `runnerBusy` over the heartbeats: busy (or a client) per the active instance's last heartbeat; null when
  * there is no active instance, no heartbeat, or the last one is older than 90 s.
  */
-export function runnerBusyFrom(db: Db, now: () => number): (workspaceId: string, orgId: string) => Promise<boolean | null> {
-  return async (workspaceId, orgId) => {
-    const rows = await db.withOrg(
-      orgId,
-      (tx) => tx.named('runners.heartbeat_busy')<{ at: Date; busy: boolean; active_clients: number }>`
-        select h.at, h.busy, h.active_clients from runner_heartbeats h
-        join runner_instances i on i.org_id = h.org_id and i.id = h.runner_instance_id
-        where i.org_id = ${orgId} and i.workspace_id = ${workspaceId} and i.stopped_at is null`,
-      { name: 'runners.heartbeat_busy' },
-    )
+export function runnerBusyFrom(db: Db, now: () => number): (workspaceId: string, orgId: string, tx?: OrgTx) => Promise<boolean | null> {
+  return async (workspaceId, orgId, own) => {
+    const read = (tx: OrgTx) => tx.named('runners.heartbeat_busy')<{ at: Date; busy: boolean; active_clients: number }>`
+      select h.at, h.busy, h.active_clients from runner_heartbeats h
+      join runner_instances i on i.org_id = h.org_id and i.id = h.runner_instance_id
+      where i.org_id = ${orgId} and i.workspace_id = ${workspaceId} and i.stopped_at is null`
+    const rows = own ? await read(own) : await db.withOrg(orgId, read, { name: 'runners.heartbeat_busy' })
     const r = rows[0]
     if (!r || now() - new Date(r.at).getTime() > HEARTBEAT_STALE_MS) return null
     return r.busy || Number(r.active_clients) > 0

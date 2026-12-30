@@ -253,6 +253,14 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from repositories where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // TIM-4: what waits for a workspace or works in one; `resume` is the job that goes on with it, ids that the others name already
+  workspace_line: {
+    columns: ['id', 'org_id', 'workspace_id', 'project_id', 'kind', 'rank', 'subject', 'user_id', 'start_reason', 'actor_type', 'actor_id', 'state', 'blocked_by', 'asked_at', 'started_at', 'begun_at', 'ended_at', 'end_reason'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_workspace_line')<Row>`
+      select id, org_id, workspace_id, project_id, kind, rank, subject, user_id, start_reason, actor_type, actor_id, state, blocked_by, asked_at, started_at, begun_at, ended_at, end_reason
+      from workspace_line where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   workspace_events: {
     columns: ['id', 'org_id', 'workspace_id', 'at', 'from_state', 'to_state', 'reason', 'actor_type', 'actor_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_workspace_events')<Row>`

@@ -76,7 +76,8 @@ import type { Notifier } from '../../notifications/notify.ts'
 import { NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink } from '../../notifications/producers.ts'
 import { USAGE_RUNNER_EVENT_TYPES } from '../usage/sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
-import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
+import { disabledFeaturesFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
+import { lookAtLine } from './line/store.ts'
 import { storeWatches } from './watches.ts'
 import { AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink } from '../ai-settings/errors.ts'
 import { syncHostedDelivery, type HostedModelGate } from '../ai-settings/hosted-model.ts'
@@ -192,7 +193,7 @@ export interface RunnerControl {
   secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse>
   events(p: RunnerPrincipal, events: readonly unknown[], meta: RunnerRequestMeta): Promise<RunnerEventsResponse>
   /** PLT-07's `WorkspaceActivitySource.runnerBusy` over this database (main.ts registers it). */
-  runnerBusy(workspaceId: string, orgId: string): Promise<boolean | null>
+  runnerBusy(workspaceId: string, orgId: string, tx?: OrgTx): Promise<boolean | null>
   readonly heartbeatSeconds: number
 }
 
@@ -440,6 +441,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const ws = await heartbeatWorkspace(tx, p.workspaceId)
         if (!ws) return null
         const { diskWarning } = await storeHeartbeat(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, workspace: ws, at })
+        // TIM-4: an agent's workspace that has nothing to do makes room for whoever waits
+        if (ws.agent && !heartbeatActive(body)) await lookAtLine(tx, at)
         const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
         const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)

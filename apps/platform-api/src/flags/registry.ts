@@ -2721,7 +2721,7 @@ export const FLAGS = [
     expires: '2027-06-25',
     gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put'] },
     enforcedIn:
-      'the route gates above (DPH-3: the list of cases), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, and specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories)',
+      'the route gates above (DPH-3: the list of cases), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, and specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), and modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace)',
   },
   {
     key: 'specs.submodules',

@@ -15,15 +15,19 @@
  * `markWorkspaceActive` (store.ts) themselves, for example when a connection closes, so the idle time counts from the
  * last activity rather than from the last check that saw it.
  */
+import type { OrgTx } from '@nexgile/db'
 
 export interface WorkspaceActivitySource {
-  /** Open gateway connections to the workspace's runner, on every gateway instance (PLT-08, `gateway_connections`). */
-  openConnections(workspaceId: string, orgId: string): Promise<number>
+  /**
+   * Open gateway connections to the workspace's runner, on every gateway instance (PLT-08, `gateway_connections`). `tx`: the organisation's transaction
+   * of the caller, for one that holds a lock; it does not wait for a second connection to the database then, which others who wait for that lock may have.
+   */
+  openConnections(workspaceId: string, orgId: string, tx?: OrgTx): Promise<number>
   /**
    * Whether the runner is working (PLT-15's heartbeat, `runnerBusyFrom` in heartbeat.ts; RUN-08 decides what is
    * busy); null when unknown (no heartbeat of the active instance in the last 90 s).
    */
-  runnerBusy(workspaceId: string, orgId: string): Promise<boolean | null>
+  runnerBusy(workspaceId: string, orgId: string, tx?: OrgTx): Promise<boolean | null>
 }
 
 /** How often the idle check runs (`runner.idle_check`). */

@@ -664,6 +664,7 @@ describe('bun run db:migrate', () => {
       'workspace_access',
       'workspace_events',
       'workspace_keys',
+      'workspace_line',
       'workspace_repositories',
       'workspaces',
     ])

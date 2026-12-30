@@ -2148,6 +2148,9 @@ The base tables:
   without a list of its own follows; own cases that were deleted are kept beside it, so that one comes back with its id. `requirement_case_states`: how a requirement
   stands with a case (answered by which criteria, asked, not needed and why, missing), what an agent found and what a person said in rows of their own. It stands beside the
   text and follows it as `requirement_scope` does, also into another page of the project (`gone_sha`). Expand only: two new tables.
+- `0577_workspace_line.sql` (TIM-4, [the line](workspaces-and-runners.md#the-line)) adds `workspace_line`: one row for each request that needs a
+  workspace, from the moment it is asked for until its work is over, with its place in the order of the organisation and the job that goes on with it.
+  `runner_capacity` gets `draining`: how many workspaces should stop and still have their machine. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

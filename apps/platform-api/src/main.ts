@@ -558,7 +558,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
   deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
   // PLT-08: open gateway connections of every instance (`gateway_connections`) keep a workspace from the idle stop.
-  const removeOpenConnections = registerWorkspaceActivitySource({ openConnections: (workspaceId, orgId) => countWorkspaceConnections(db, orgId, workspaceId, new Date(deps.now())) })
+  const removeOpenConnections = registerWorkspaceActivitySource({ openConnections: (workspaceId, orgId, tx) => countWorkspaceConnections(db, orgId, workspaceId, new Date(deps.now()), tx) })
   deps.lifecycle.onShutdown('gateway.activity_source', async () => removeOpenConnections())
   deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
   // PLT-15: platform services' connections to runners end with the process.
