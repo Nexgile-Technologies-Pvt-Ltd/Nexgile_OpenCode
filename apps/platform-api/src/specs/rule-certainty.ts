@@ -352,10 +352,10 @@ export async function nameForWordsOfNow(tx: OrgTx, documentId: string, sourceId:
  * Evidence that was named before the words were kept with it (before RUL-2) is of the words the rule has when they are
  * read first. A reader of the rules calls this once for a document whose rows had no key yet.
  */
-export async function keyOldEvidence(tx: OrgTx, documentId: string): Promise<void> {
+export async function keyOldEvidence(tx: OrgTx, documentIds: readonly string[]): Promise<void> {
   await tx.named('specs.rule_certainty.key_old')`
     update requirement_sources s set wording_key = r.text_key
-    from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
+    from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray(documentIds)}::uuid[])`)}) r
     where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.wording_key is null
       and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null`
 }

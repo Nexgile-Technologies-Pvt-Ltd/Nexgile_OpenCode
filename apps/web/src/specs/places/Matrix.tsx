@@ -1,6 +1,6 @@
 /**
  * RPL-7: the matrix: the features as rows, the places as columns in their groups, and in each cell the state in a word with
- * its sign and colour. Only the rows and columns in view are in the page, so 200 features in 300 places are as quick as
+ * its sign and colour. Only the rows and columns in view are in the page, so 1,000 features in 300 places are as quick as
  * ten.
  *
  * It is a grid: one stop for the Tab key, and the arrow keys go from cell to cell, over the names of the places and features

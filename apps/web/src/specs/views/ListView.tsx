@@ -334,6 +334,7 @@ export function ListView(props: ListViewProps) {
     getItemKey: (index) => lines[index]!.id,
     overscan: 14,
     scrollMargin: page.margin,
+    initialRect: page.atFirst,
     // The line with the Tab stop, and the one where somebody writes, are drawn also when they are out of sight
     rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(lines.length) : withRow(withRow(defaultRangeExtractor(range), at), newAt)), [isPrinting, lines.length, at, newAt]),
   })

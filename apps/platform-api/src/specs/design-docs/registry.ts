@@ -67,14 +67,22 @@ export async function rebuildDocumentBlocks(tx: OrgTx, documentId: string, proje
     })
   if (same) return false
   await tx.named('specs.registry.clear')`delete from spec_design_components where org_id = ${tx.orgId} and document_id = ${documentId}`
-  if (next.length > 0) {
-    const rows = next.map((b) => ({ id: Bun.randomUUIDv7(), kind: b.kind, name: b.name, name_key: b.nameKey, position: b.position, line: b.line, details: b.details }))
-    await tx.named('specs.registry.insert')`
-      insert into spec_design_components (id, org_id, project_id, document_id, kind, name, name_key, position, line, details)
-      select r.id, ${tx.orgId}, ${projectId}, ${documentId}, r.kind, r.name, r.name_key, r.position, r.line, r.details
-      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, kind text, name text, name_key text, position int, line int, details jsonb)`
-  }
+  await insertBlocks(tx, projectId, new Map([[documentId, next]]))
   return true
+}
+
+/** BIG-1: the blocks of documents that this transaction made. */
+export async function storeBlocksOfNew(tx: OrgTx, projectId: string, documents: ReadonlyArray<{ id: string; markdown: string }>): Promise<void> {
+  await insertBlocks(tx, projectId, new Map(documents.map((d) => [d.id, registryBlocksOfMarkdown(d.markdown)])))
+}
+
+async function insertBlocks(tx: OrgTx, projectId: string, blocks: ReadonlyMap<string, ReturnType<typeof registryBlocksOfMarkdown>>): Promise<void> {
+  const rows = [...blocks].flatMap(([document, all]) => all.map((b) => ({ id: Bun.randomUUIDv7(), document, kind: b.kind, name: b.name, name_key: b.nameKey, position: b.position, line: b.line, details: b.details })))
+  if (rows.length === 0) return
+  await tx.named('specs.registry.insert')`
+    insert into spec_design_components (id, org_id, project_id, document_id, kind, name, name_key, position, line, details)
+    select r.id, ${tx.orgId}, ${projectId}, r.document, r.kind, r.name, r.name_key, r.position, r.line, r.details
+    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, document uuid, kind text, name text, name_key text, position int, line int, details jsonb)`
 }
 
 interface EntryRow {

@@ -2700,7 +2700,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Different sources of a one-page summary | page | 40, 5 for each statement | — | refused (`invalid_input`) | PGE-7 |
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
-| Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
+| Features and rules of a parity plan | plan | 60,000 | — | the rest is left out, and the plan says so | RPL-1 |
 | Plans for a switch-over | project | 20 | — | 422 `limit_reached` (`details.limit`: `cutover_plans`) | RPL-5 |
 | Steps of a plan for a switch-over | plan | 200 | — | 422 `limit_reached` (`details.limit`: `cutover_steps`) | RPL-5 |
 | Steps one step of a switch-over waits for, and conditions of a decision | step | 50 and 20 | — | 400 `validation_failed` | RPL-5 |

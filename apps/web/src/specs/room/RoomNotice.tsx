@@ -55,7 +55,7 @@ export function RoomNotice({ of, room: now, org, project, client, onChanged }: R
           <p className="text-foreground/80">{text}</p>
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap gap-2">
+      <div className="flex min-w-0 flex-wrap gap-2 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11">
         <SecondaryButton onClick={() => setOpen('mayGo')} data-room-may-go="">{t('specs.room.show')}</SecondaryButton>
         {canCreateProject(org.role) && <PrimaryButton onClick={() => setOpen('divide')} data-room-divide="">{t('specs.room.divide')}</PrimaryButton>}
       </div>

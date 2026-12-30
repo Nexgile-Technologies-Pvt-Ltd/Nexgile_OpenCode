@@ -191,6 +191,7 @@ export function FeatureTree(props: FeatureTreeProps) {
     getItemKey: (index) => rows[index]!.key,
     overscan: 14,
     scrollMargin: page.margin,
+    initialRect: page.atFirst,
     rangeExtractor: (range: Range) =>
       isPrinting ? eachRow(rows.length) : withRow(withRow(defaultRangeExtractor(range), Math.max(0, focusAt)), dragging.current === null ? null : rows.findIndex((r) => r.key === featureKey(dragging.current!))),
   })

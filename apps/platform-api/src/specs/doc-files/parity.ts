@@ -4,6 +4,7 @@
  *
  * The words of the old system's rules are in it only for someone who reads that project's documents, both when they ask
  * and when the file is made (`request.oldRules`). A file that holds them can be downloaded only while they still do.
+ * A PDF of a large plan is several volumes in a zip (BIG-1), as a PDF of many documents is.
  */
 import { join } from 'node:path'
 import type { OrgTx } from '@nexgile/db'
@@ -12,11 +13,14 @@ import { ApiError } from '../../http/errors.ts'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import type { SpecsCheck } from '../authz.ts'
-import { parityDocument } from '../parity/document.ts'
+import { parityDocument, parityVolumes, type ParityVolume } from '../parity/document.ts'
 import { allItems, itemsJson, planJson, viewerOf, type Viewer } from '../parity/reads.ts'
 import { syncPlan, type PlanRow } from '../parity/sync.ts'
 import { liveProject, textLimit, type Collected, type CollectEnv, type ParityRequest } from './collect.ts'
 import { fileWords, languageTag, type Translate } from './words.ts'
+
+/** Characters of JSON in one PDF of a plan: some 700 MB for its maker (0.27 MB for each 1,000 of them, and 230 MB for itself). */
+export const VOLUME_CHARS = 1_600_000
 
 /** The plan with its items up to date, and what the person may see of it: 404 when it is gone or not theirs to read. */
 export async function parityScope(tx: OrgTx, env: Pick<CollectEnv, 'check' | 'now'>, userId: string, projectId: string, of: ParityRequest['of']): Promise<{ plan: PlanRow; viewer: Viewer }> {
@@ -45,17 +49,13 @@ export async function collectParityFile(env: CollectEnv, orgId: string, userId: 
   )
   const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: request.timeZone })
   const numbers = new Intl.NumberFormat('en-GB')
-  const content: DocFileDocument = {
-    text: { json: parityDocument(plan, items, { t, day: (iso) => dates.format(new Date(iso)) }, (n) => numbers.format(n)) },
-    changes: null,
-    comments: [],
-    pictures: {},
-    links: {},
-    videos: [],
-  }
-  const json = JSON.stringify(content)
-  if (Buffer.byteLength(json) > DOCUMENT_FILE_LIMITS.textBytes) throw textLimit()
-  await Bun.write(join(folder, 'document-1.json'), json)
+  const whole = parityDocument(plan, items, { t, day: (iso) => dates.format(new Date(iso)) }, (n) => numbers.format(n))
+  const volumes = request.format === 'pdf' ? parityVolumes(whole, VOLUME_CHARS) : []
+  const files = (volumes.length > 1 ? volumes.map((v) => v.json) : [whole]).map((json) => {
+    const content: DocFileDocument = { text: { json }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }
+    return JSON.stringify(content)
+  })
+  if (files.reduce((n, json) => n + Buffer.byteLength(json), 0) > DOCUMENT_FILE_LIMITS.textBytes) throw textLimit()
 
   let sample = ''
   for (const i of items) {
@@ -63,11 +63,11 @@ export async function collectParityFile(env: CollectEnv, orgId: string, userId: 
     if (sample.length >= DETECT_MAX_CHARS) break
   }
   const date = dates.format(new Date(env.now()))
-  const job: DocFileJob = {
+  const jobOf = (volume: ParityVolume | null, number: number): DocFileJob => ({
     format: request.format,
     head: {
       title: plan.name,
-      subtitles: [project.name, [t('specs.parity.plan'), date].join(' · ')],
+      subtitles: [project.name, ...(volume ? [t('specs.docFiles.file.volume', { number, all: volumes.length, first: volume.first, last: volume.last })] : []), [t('specs.parity.plan'), date].join(' · ')],
       version: '',
       state: '',
       project: project.name,
@@ -79,7 +79,12 @@ export async function collectParityFile(env: CollectEnv, orgId: string, userId: 
     },
     items: [{ id: plan.id, group: null, title: plan.name, kind: 'product', revision: plan.version, line: null, file: 'document-1.json' }],
     template: null,
+  })
+  const name = `${project.key.toLowerCase()}-parity`
+  const inside = files.length > 1 ? files.map((_, i) => `volume-${i + 1}`) : null
+  for (const [i, json] of files.entries()) {
+    const own = inside ? join(folder, inside[i]!) : folder
+    await Promise.all([Bun.write(join(own, 'document-1.json'), json), Bun.write(join(own, 'job.json'), JSON.stringify(jobOf(inside ? volumes[i]! : null, i + 1)))])
   }
-  await Bun.write(join(folder, 'job.json'), JSON.stringify(job))
-  return { name: `${project.key.toLowerCase()}-parity`, documents: 1, picturesLeftOut: 0 }
+  return { name, documents: 1, picturesLeftOut: 0, ...(inside ? { volumes: inside } : {}) }
 }

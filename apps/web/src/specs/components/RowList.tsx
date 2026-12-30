@@ -198,6 +198,7 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
     getItemKey: (index) => order[index]!,
     overscan: 14,
     scrollMargin: page.margin,
+    initialRect: page.atFirst,
     // The row with the Tab stop is drawn also when it is out of sight, so that Tab finds the list
     rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), at)), [isPrinting, rows.length, at]),
   })
