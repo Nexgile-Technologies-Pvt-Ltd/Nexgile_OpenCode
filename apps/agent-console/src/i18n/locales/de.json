@@ -13735,6 +13735,7 @@
   "work.none.there": "In einem anderen Bereich können Sie {{agents}} schreiben.",
   "work.none.there.more": "In einem anderen Bereich können Sie {{agents}} und weiteren schreiben.",
   "work.paper.page.broken.more": "Sie ist beschädigt oder zu groß, oder es kommt keine Antwort. Speichern Sie die Datei, um sie anzusehen.",
+  "work.quality.problem.broken": "Fünfmal ist etwas schiefgegangen.",
   "work.runs.budget.grows": "{{budget}} ist nicht aufgebraucht, der Teil für diese Seiten aber schon. Gleich kommt mehr.",
   "work.runs.budget.share.company": "Der Teil des Budgets der Organisation, der für diese Seiten da ist,",
   "work.runs.budget.share.unit": "Der Teil des Budgets von „{{name}}“, der für diese Seiten da ist,",

@@ -13735,6 +13735,7 @@
   "work.none.there": "You can write to {{agents}} in another area.",
   "work.none.there.more": "You can write to {{agents}} and others in another area.",
   "work.paper.page.broken.more": "It is damaged or too large, or no answer comes. Save the file to look at it.",
+  "work.quality.problem.broken": "Something went wrong five times.",
   "work.runs.budget.grows": "{{budget}} is not used up, but the part of it that is there for these pages is. More comes in a moment.",
   "work.runs.budget.share.company": "The part of the organisation’s budget that is there for these pages",
   "work.runs.budget.share.unit": "The part of the budget of “{{name}}” that is there for these pages",

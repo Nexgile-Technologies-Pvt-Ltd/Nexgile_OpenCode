@@ -8,6 +8,7 @@ const HERE: Partial<Record<TextKey, TextKey>> = {
   'sending.problem.runtimeFull': 'work.sending.problem.runtimeFull',
   'sending.problem.way': 'work.sending.problem.way',
   'paper.page.broken.more': 'work.paper.page.broken.more',
+  'quality.problem.broken': 'work.quality.problem.broken',
   'runs.budget.grows': 'work.runs.budget.grows',
   'runs.budget.share.company': 'work.runs.budget.share.company',
   'runs.budget.share.unit': 'work.runs.budget.share.unit',
