@@ -15,7 +15,7 @@ const inline = (parts: readonly Inline[]): string => parts.map((part) => {
 
 function block(one: Block): string {
   switch (one.kind) {
-    case 'heading': return `<h2>${inline(one.inside)}</h2>`
+    case 'heading': return `<h${one.level}>${inline(one.inside)}</h${one.level}>`
     case 'text': return `<p>${inline(one.inside)}</p>`
     case 'quote': return `<blockquote>${inline(one.inside)}</blockquote>`
     case 'code': return `<pre><code>${escaped(one.text)}</code></pre>`

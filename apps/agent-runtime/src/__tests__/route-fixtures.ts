@@ -7,7 +7,9 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addMemoryProposal, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { TalkTexts } from '@nexgile/agent-runtime/conversations'
+import { readCaseKey } from '@nexgile/agent-runtime/record'
+import { activateRelease, addMemoryProposal, addObservation, addRunView, addSheetVersion, addSummary, addTrouble, beginRecoveries, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -314,6 +316,23 @@ async function withRead(program: Program, conversationId: string): Promise<strin
   return `${conversationId}/tools/${id}`
 }
 const ownSummary = (body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSummary(program, await conversationOf(program, caller?.id))}/summary`, ...(body === undefined ? {} : { body }) })
+
+/** What stands beside this conversation: a page, and a text of an agent. */
+async function withSheet(program: Program, conversationId: string): Promise<string> {
+  const { store, clock, settings: { encryptionKeys } } = program.runtime
+  const [at, texts] = [clock.now(), new TalkTexts(store.objects)]
+  await store.inArea('finance', async (tx) => {
+    const [first, talk] = [(await listTurns(tx, conversationId, {}))[0]!, (await getConversation(tx, conversationId))!]
+    const [place, key] = [{ areaId: 'finance', runId: first.runId }, (await readCaseKey(encryptionKeys, tx, { areaId: 'finance', caseId: talk.caseId }))!]
+    for (const content of [{ kind: 'page' as const, html: '<p>Hello</p>', refused: [] }, { kind: 'document' as const, text: 'Hello' }]) {
+      const closed = await texts.closeSheet(place, key, { title: 'Hello' }, content)
+      await addSheetVersion(tx, { conversationId, number: null, kind: content.kind, by: 'agent', basedOn: null, isForAll: false, runId: first.runId, turn: 1, requestKey: content.kind, ...closed, digest: 'd', size: 5, rests: [], at, mostSheets: 50, mostVersions: 200 })
+    }
+  })
+  return conversationId
+}
+const ownSheet = (path: string, body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSheet(program, await conversationOf(program, caller?.id))}/sheets${path}`, ...(body === undefined ? {} : { body }) })
+const sheetOfOthers = (path: string) => async (program: Program) => ({ path: `/api/v1/areas/finance/all-conversations/${await withSheet(program, await conversationOf(program))}/sheets${path}` })
 
 /** What an agent remembers about somebody, by its id. */
 async function rememberedIn({ runtime }: Program, field = 'customerId', value: string = crypto.randomUUID()): Promise<string> {
@@ -646,10 +665,19 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'conversations.again': { who: 'own', onlyFor: ['operator'], status: 200, request: ownTalk('/again') },
   'conversations.summary': { who: 'own', status: 200, request: ownSummary() },
   'conversations.correct_summary': { who: 'own', status: 200, request: ownSummary({ text: '- The invoice is INV-2', instead: 1 }) },
+  'conversations.sheets': { who: 'own', status: 200, request: ownSheet('') },
+  'conversations.sheet': { who: 'own', status: 200, request: ownSheet('/1?version=1') },
+  'conversations.sheet_shown': { who: 'own', status: 200, request: ownSheet('/1/versions/1/shown') },
+  'conversations.sheet_file': { who: 'own', status: 200, request: ownSheet('/2/versions/1/file?as=docx') },
+  'conversations.change_sheet': { who: 'own', status: 201, request: ownSheet('/2/versions', { from: 1, newest: 1, text: 'Hello again' }) },
   'conversations.export': { who: 'own', status: 200, request: ownTalk('/export?format=markdown&language=de') },
   'conversations.all': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/all-conversations?limit=2') },
   // the settings of the area name nobody who may read what others say
   'conversations.read': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/messages` }) },
+  'conversations.read_sheets': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('') },
+  'conversations.read_sheet': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('/1') },
+  'conversations.read_sheet_shown': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('/1/versions/1/shown') },
+  'conversations.read_sheet_file': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('/2/versions/1/file?as=docx') },
   'conversations.read_summary': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/summary` }) },
   'event_addresses.list': { who: EVERY_ROLE, status: 200, request: at(ADDRESSES) },
   'event_addresses.choices': { who: ['administrator'], status: 200, request: at(`${ADDRESSES}/choices`) },

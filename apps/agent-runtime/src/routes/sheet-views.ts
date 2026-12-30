@@ -1,5 +1,6 @@
 /** What a page gets of a sheet beside a conversation (TLK-1): docs/agents/sheets.md is the page. */
-import { SheetContentSchema, SHEET_KINDS } from '@nexgile/agent-spec/sheets'
+import { SheetContentSchema } from '@nexgile/agent-spec/sheet-schemas'
+import { SHEET_KINDS } from '@nexgile/agent-spec/sheets'
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
 

@@ -5,6 +5,7 @@ import { AnswerSourcesSchema } from './answer-sources.ts'
 import { type ObjectData, ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
+import { SHEET_KINDS } from './sheet-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 import { KINDS_OF_AGENT, kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
@@ -191,10 +192,6 @@ export type WriteFiles = z.infer<typeof WriteFilesSchema>
 
 /** What the model of a chat can be told of the person who writes. */
 export const CHAT_KNOWS = ['name', 'email'] as const
-
-/** What an agent can put beside a chat (docs/agents/sheets.md). */
-export const SHEET_KINDS = ['page', 'chart', 'table', 'document', 'diagram', 'picture', 'code'] as const
-export type SheetKind = (typeof SHEET_KINDS)[number]
 
 /**
  * People talk with this agent. Each message of a person is one step of the agent, with the tools, the policies, the limits and the approvals

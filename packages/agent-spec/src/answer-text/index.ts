@@ -15,7 +15,9 @@ export interface Item {
   blocks: Block[]
 }
 export type Block =
-  | { kind: 'text' | 'heading' | 'quote'; inside: Inline[] }
+  | { kind: 'text' | 'quote'; inside: Inline[] }
+  /** `level`: 1 is the largest, and 6 the smallest. */
+  | { kind: 'heading'; level: number; inside: Inline[] }
   | { kind: 'code'; text: string }
   | { kind: 'list'; items: Item[] }
   | { kind: 'table'; head: Inline[][]; rows: Inline[][][] }
@@ -70,7 +72,7 @@ export function inlineOf(text: string, depth = 0): Inline[] {
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})[^`]*$/
-const HEADING = /^ {0,3}#{1,6}[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?$/
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?$/
 const LINE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 const ITEM = /^([ \t]*)(?:[-*+•]|(\d{1,9})[.)])[ \t]+(.*)$/
 const QUOTE = /^ {0,3}>[ \t]?(.*)$/
@@ -110,7 +112,7 @@ function blocksIn(lines: readonly string[], depth: number): Block[] {
     const heading = HEADING.exec(line)
     if (heading) {
       say()
-      blocks.push({ kind: 'heading', inside: inlineOf(heading[1]!) })
+      blocks.push({ kind: 'heading', level: heading[1]!.length, inside: inlineOf(heading[2]!) })
       at++
       continue
     }

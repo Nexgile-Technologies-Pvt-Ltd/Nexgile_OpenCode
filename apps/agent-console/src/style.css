@@ -8,6 +8,7 @@
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
 @source "../../../packages/ui/src/components/figures/*.tsx";
+@source "../../../packages/ui/src/components/sheets/*.tsx";
 @source "../../../packages/ui/src/components/tour/*.tsx";
 
 @layer base {

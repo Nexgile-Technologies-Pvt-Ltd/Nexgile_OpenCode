@@ -1,20 +1,12 @@
 /** A table as a person looks at it: sorted by a column, and only the lines that fit. The page and the Runtime work with the same code, so the agent hears of the lines that are on the screen. */
-import { z } from 'zod'
+import type { z } from 'zod'
 import { add, compare, parseExact, writeExact } from '../expr/number.ts'
-import { type Cell, isAmountColumn, linesOf, SHEET_LIMITS, type SheetData } from './contents.ts'
+import { type Cell, isAmountColumn, linesOf, type SheetData } from './contents.ts'
 import { compareCells } from './data.ts'
 import { amountsOf } from './numbers.ts'
+import type { SheetViewSchema } from './schema.ts'
 
-const word = z.string().max(200)
-export const SheetViewSchema = z.strictObject({
-  /** Letters that stand anywhere in the line. */
-  search: word.optional(),
-  /** One entry for each column that has a filter. `has`: letters in it. `from`, `to`: numbers or days, both included. `is`: one of these values, and '' for an empty cell. */
-  where: z.array(z.strictObject({ column: z.string().max(SHEET_LIMITS.title), has: word.optional(), from: word.optional(), to: word.optional(), is: z.array(z.string().max(SHEET_LIMITS.cell)).min(1).max(200).optional() })).max(SHEET_LIMITS.columns).optional(),
-  sort: z.strictObject({ column: z.string().max(SHEET_LIMITS.title), down: z.boolean().optional() }).optional(),
-})
 export type SheetView = z.infer<typeof SheetViewSchema>
-
 export const isFiltered = ({ search, where }: SheetView): boolean => (search ?? '').trim() !== '' || (where ?? []).length > 0
 
 const plain = (text: string): string => text.normalize('NFKC').toLowerCase()

@@ -12,6 +12,8 @@
     "./artifacts/registry": "./src/components/artifacts/renderer-registry.ts",
     "./charts": "./src/components/charts/index.ts",
     "./figures": "./src/components/figures/index.ts",
+    "./sheets": "./src/components/sheets/index.ts",
+    "./sheets/card": "./src/components/sheets/SheetCard.tsx",
     "./artifacts/renderers/design": "./src/components/artifacts/renderers/design.tsx",
     "./artifacts/renderers/sheet": "./src/components/artifacts/renderers/sheet.tsx",
     "./artifacts/renderers/whiteboard": "./src/components/artifacts/renderers/whiteboard.tsx",
@@ -81,6 +83,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
+    "@nexgile/agent-spec": "workspace:*",
     "@nexgile/core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@tiptap/extension-table": "3.35.3",

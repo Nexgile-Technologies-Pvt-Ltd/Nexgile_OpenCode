@@ -1,8 +1,9 @@
 /** What a sheet beside a chat holds (TLK-1, docs/agents/sheets.md). A version is always whole: whoever goes back to it has all of it. */
-import { z } from 'zod'
-import { SHEET_KINDS } from '../schema/agents.ts'
+import type { z } from 'zod'
+import { SHEET_KINDS } from '../schema/sheet-kinds.ts'
+import type { CellSchema, ChartSchema, ColumnSchema, DataSchema, HandCellSchema, RefusedSchema, SheetContentSchema, SourceSchema } from './schema.ts'
 
-export { SHEET_KINDS, type SheetKind } from '../schema/agents.ts'
+export { SHEET_KINDS, type SheetKind } from '../schema/sheet-kinds.ts'
 
 export const SHEET_LIMITS = {
   /** Bytes of one version, with all that belongs to it. */
@@ -37,66 +38,13 @@ export type SheetColour = (typeof SHEET_COLOURS)[number]
 export const CHART_FORMS = ['columns', 'bars', 'line', 'area', 'pie', 'points'] as const
 export type ChartForm = (typeof CHART_FORMS)[number]
 
-const CellSchema = z.string().max(SHEET_LIMITS.cell).nullable()
 export type Cell = z.infer<typeof CellSchema>
-const ColumnSchema = z.strictObject({
-  title: z.string().min(1).max(SHEET_LIMITS.title),
-  kind: z.enum(COLUMN_KINDS),
-  /** `EUR`, `%`, `kg` */
-  unit: z.string().max(40).optional(),
-  how: z.enum(WAYS_OF_COUNTING).optional(),
-})
 export type SheetColumn = z.infer<typeof ColumnSchema>
-
-/** Where the numbers come from: what the run has read. `receipt` is the number of the observation in the record. */
-const SourceSchema = z.strictObject({ title: z.string(), place: z.string().nullable(), at: z.string(), receipt: z.string().nullable(), number: z.int().nullable() })
 export type SheetSource = z.infer<typeof SourceSchema>
-
-/** A cell that a person has changed. `row`: `keysOf` of the lines as they were read. The lines themselves stay as they were read. */
-const HandCellSchema = z.strictObject({ row: z.string(), column: z.string(), was: CellSchema, is: CellSchema })
 export type HandCell = z.infer<typeof HandCellSchema>
-
-const DataSchema = z.strictObject({
-  columns: z.array(ColumnSchema).min(1).max(SHEET_LIMITS.columns),
-  rows: z.array(z.array(CellSchema)).max(SHEET_LIMITS.rows),
-  sources: z.array(SourceSchema).max(20),
-  byHand: z.array(HandCellSchema).max(SHEET_LIMITS.byHand).optional(),
-  /** So many lines of the source are not here, because only the first ones were asked for. */
-  leftOut: z.int().min(0).optional(),
-  /** The numbers were typed out of a text by the agent, and each one was found in what it had read. */
-  isTyped: z.boolean().optional(),
-})
 export type SheetData = z.infer<typeof DataSchema>
-
-const ChartSchema = z.strictObject({
-  form: z.enum(CHART_FORMS),
-  /** The column whose values stand along the axis. Without it, the first one that is no number. */
-  along: z.string().optional(),
-  /** The columns that are drawn, by their titles. Without it, all numbers. */
-  show: z.array(z.string()).min(1).max(SHEET_LIMITS.lines).optional(),
-  isStacked: z.boolean().optional(),
-  colours: z.record(z.string(), z.enum(SHEET_COLOURS)).optional(),
-  /** Whether each place has its number written at it. */
-  withNumbers: z.boolean().optional(),
-})
 export type Chart = z.infer<typeof ChartSchema>
-
-/** Something that a page wanted and did not get: `script`, and the first letters of it. */
-const RefusedSchema = z.strictObject({ what: z.enum(['script', 'address', 'form', 'frame', 'link', 'style', 'other']), text: z.string().max(200), times: z.int().min(1) })
 export type Refused = z.infer<typeof RefusedSchema>
-
-export const SheetContentSchema = z.discriminatedUnion('kind', [
-  /** `html`: already clean. `refused`: what was taken out of it. */
-  z.strictObject({ kind: z.literal('page'), html: z.string(), refused: z.array(RefusedSchema).max(60) }),
-  z.strictObject({ kind: z.literal('chart'), data: DataSchema, chart: ChartSchema }),
-  z.strictObject({ kind: z.literal('table'), data: DataSchema }),
-  z.strictObject({ kind: z.literal('document'), text: z.string() }),
-  /** `drawn`: the picture as SVG. Null: it could not be drawn, and `problem` says why. */
-  z.strictObject({ kind: z.literal('diagram'), text: z.string().max(SHEET_LIMITS.diagram), drawn: z.string().nullable(), problem: z.string().nullable() }),
-  /** A file of the conversation. */
-  z.strictObject({ kind: z.literal('picture'), file: z.string(), name: z.string(), media: z.string(), shows: z.string().max(1_000) }),
-  z.strictObject({ kind: z.literal('code'), text: z.string(), language: z.string().max(40).nullable() }),
-])
 export type SheetContent = z.infer<typeof SheetContentSchema>
 export type ContentOf<Kind extends SheetContent['kind']> = Extract<SheetContent, { kind: Kind }>
 

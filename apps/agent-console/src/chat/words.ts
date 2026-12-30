@@ -9,6 +9,9 @@ import { type AnswerMessage, type Part, partsOf } from './talk.ts'
 /** It has a model make a picture (FIL-6), and writes nothing itself. */
 export const drawsPicture = ({ tool }: Pick<Part<'tool'>, 'tool'>): boolean => tool.kind === 'write' && tool.id === 'make-picture'
 
+/** It puts something beside the conversation (TLK-1), or looks at what stands there. */
+export const showsSheet = ({ tool }: Pick<Part<'tool'>, 'tool'>): boolean => tool.kind === 'sheet' && tool.id === 'show-sheet'
+
 /** `looked up 2 things, read 1 document`: all that the agent used for an answer, in one line. Null: nothing. */
 export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 'parts'>): string | null {
   const tools = partsOf(answer, 'tool')
@@ -18,6 +21,8 @@ export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 
   const counts = {
     read: tools.filter(({ id, tool, state }) => tool.kind === 'read' && state === 'read' && !inDocuments.has(id ?? '')).length,
     documents: new Set(cited.map(({ document }) => document!.address || document!.page)).size,
+    // a sheet that was changed twice for one answer is one sheet
+    sheets: new Set(tools.flatMap((tool) => (showsSheet(tool) && tool.state === 'read' ? [tool.sheet?.sheet ?? 0] : []))).size,
     done: tools.filter(({ tool, state }) => tool.kind === 'action' && state === 'done').length,
     code: tools.filter(({ tool, state }) => tool.kind === 'code' && state === 'read').length,
     // a long file is opened several times
@@ -25,7 +30,7 @@ export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 
     written: tools.filter((tool) => tool.tool.kind === 'write' && !drawsPicture(tool) && tool.state === 'read').length,
     drawn: tools.filter((tool) => drawsPicture(tool) && tool.state === 'read').length,
   }
-  const words = (['read', 'documents', 'files', 'code', 'written', 'drawn', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
+  const words = (['read', 'documents', 'files', 'code', 'written', 'drawn', 'sheets', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
   return words.length === 0 ? t('chat.used.steps', { count: tools.length }) : new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
 }
 
@@ -33,6 +38,8 @@ export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 
 export function toolTitle({ t }: Texts, { tool, title }: Pick<Part<'tool'>, 'tool' | 'title'>): string {
   if (tool.kind === 'code') return t('chat.tool.calculates')
   if (drawsPicture({ tool })) return t('chat.tool.draws')
+  // it has its name when it is there
+  if (tool.kind === 'sheet') return title === tool.id ? t(tool.id === 'show-sheet' ? 'chat.tool.shows' : 'chat.tool.looksAt') : t(tool.id === 'show-sheet' ? 'chat.tool.showed' : 'chat.tool.looked', { title: visible(title) })
   if (tool.kind === 'write') return tool.id === 'write-file' ? t('chat.tool.writes') : t('chat.tool.fills', { template: visible(tool.id) })
   return visible(title)
 }

@@ -1,6 +1,7 @@
 /** Filters, cells that a person has changed, and what is different between two versions (TLK-1). */
 import { describe, expect, test } from 'bun:test'
-import { type Differences, differencesOf, isSame, keysOf, linesOf, type SheetContent, SheetContentSchema, type SheetData, summaryOf, typedAmount, viewOf } from '../index.ts'
+import { type Differences, differencesOf, isSame, keysOf, linesOf, type SheetContent, type SheetData, summaryOf, typedAmount, viewOf } from '../index.ts'
+import { SheetContentSchema } from '../schema.ts'
 
 const DATA: SheetData = {
   columns: [{ title: 'Shop', kind: 'text' }, { title: 'Day', kind: 'day' }, { title: 'Amount', kind: 'number', unit: 'EUR' }],

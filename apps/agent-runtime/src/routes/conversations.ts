@@ -8,7 +8,7 @@
 import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type Follow, type MessagesPage, type MessagesView, type MessageTaken, type TalkFrame, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { listOwnMarks, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
-import { SheetViewSchema } from '@nexgile/agent-spec/sheets'
+import { SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { type Caller, noSuchArea } from '../http/caller.ts'
