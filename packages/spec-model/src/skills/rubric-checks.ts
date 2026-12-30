@@ -480,6 +480,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'suggest_from_copy',
   'read_ticket_file',
   'record_topics',
+  'record_requirement_cases',
   'propose_demands',
   'propose_demand_links',
   'propose_goal_links',

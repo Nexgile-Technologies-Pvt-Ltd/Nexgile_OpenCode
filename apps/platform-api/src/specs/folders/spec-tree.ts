@@ -8,14 +8,18 @@
  * - Counting has a transaction of its own: when it fails, the tree comes without numbers (`counted: false`).
  * - A thing that is open is counted once in a document and once in a spec, however many places it has there. What is open only on the
  *   design of a spec is counted on the design: the designs have a tree of their own.
+ * - DPH-6: with the switch `specs.full_depth`, how complete each page is stands beside it, counted like the Features page (`depth/numbers.ts`),
+ *   from facts, so no text is read for it. When that fails, the tree comes without it.
  */
 import type { Db } from '@nexgile/db'
-import type { OpenFlags, SpecTree, TreeSearch } from '@nexgile/platform-client'
+import type { OpenFlags, PageDepth, SpecTree, TreeSearch } from '@nexgile/platform-client'
 import { SPEC_TREE_LIMITS } from '@nexgile/platform-client'
 import type { DocumentParts } from '@nexgile/spec-model/document-parts'
 import { flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState } from '@nexgile/spec-model/flows'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import type { Logger } from '../../observability/logger.ts'
+import { countFresh } from '../depth/fresh.ts'
+import { pageDepths } from '../depth/numbers.ts'
 import { arrangeFeatures } from '../feature-tree.ts'
 import { pendingSuggestions } from '../pending-suggestions.ts'
 import { outlines, partsOf } from './outlines.ts'
@@ -95,6 +99,17 @@ export interface TreeReader {
   partial: boolean
   /** Null: nothing is counted for them. */
   flags: FlagReader
+  /** `specs.full_depth` is on for them: how complete each page is. */
+  depth: boolean
+}
+
+/** How complete each page is, for the reader; nothing when it could not be counted. */
+async function depthsOf(env: TreeEnv, projectId: string, reader: TreeReader): Promise<ReadonlyMap<string, PageDepth>> {
+  if (!reader.depth) return new Map()
+  return countFresh(env.db, { orgId: reader.orgId, projectId, userId: reader.userId, name: 'specs.contents.tree.depth' }, (tx) => pageDepths(tx, projectId)).catch((err: unknown) => {
+    env.logger.warn('How complete the pages of a specification are could not be counted', { event: 'specs.contents.depth_failed', project_id: projectId, err })
+    return new Map()
+  })
 }
 
 /** The tree of a project for somebody who reads its documents. */
@@ -106,13 +121,16 @@ export async function specTree(env: TreeEnv, projectId: string, reader: TreeRead
       env.logger.warn('What is open in a specification could not be counted', { event: 'specs.contents.flags_failed', project_id: projectId, err })
       return null
     })
+  const depths = await depthsOf(env, projectId, reader)
   const flags = new FlagsOf(counted?.flags ?? [], rows.documents, parts)
   const partsJson = (id: string) => {
     const of = parts.get(id)
     const suggestions = counted?.suggestions.get(id)
+    const depth = depths.get(id)
     return {
       openFlags: flags.ofDocument(id),
       ...(suggestions ? { suggestions } : {}),
+      ...(depth ? { depth } : {}),
       parts: (of?.parts ?? []).map((part, i) => {
         const openFlags = flags.ofPart(id, i)
         return { ...part, ...(openFlags ? { openFlags } : {}) }

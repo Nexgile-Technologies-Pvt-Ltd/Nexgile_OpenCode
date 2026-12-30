@@ -9,7 +9,7 @@
  *   inside comes last, in a group of its own (MAP-4).
  * - A folder's number is the sum of what stands directly in it. A feature's is its own.
  */
-import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec } from '@nexgile/platform-client'
+import type { DocumentPart, OpenFlags, PageDepth, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec } from '@nexgile/platform-client'
 import { searchWords } from '@nexgile/spec-model/document-parts'
 import { arrangeContents, contentsKey, type ContentsItem } from '@nexgile/spec-model/spec-contents'
 import { documentsApart } from '../by-name'
@@ -58,6 +58,10 @@ interface NodeBase {
   flags: OpenFlags
   /** Changes of its text that wait to be accepted or rejected; of a folder: of all documents in it. */
   suggestions?: number
+  /** DPH-6: cases without an answer on its page; of a folder: on all pages in it. */
+  openCases?: number
+  /** How complete its page is. */
+  depth?: PageDepth
   children: TreeNode[]
   /** With a filter: it is there for what is below it. */
   onTheWay?: boolean
@@ -104,6 +108,9 @@ const NOTHING: OpenFlags = { open: 0, mine: 0 }
 const sumOf = (nodes: readonly TreeNode[]): OpenFlags => nodes.reduce((sum, { flags }) => ({ open: sum.open + flags.open, mine: sum.mine + flags.mine }), NOTHING)
 
 const suggestedIn = (nodes: readonly { suggestions?: number }[]): number => nodes.reduce((sum, { suggestions = 0 }) => sum + suggestions, 0)
+const casesIn = (nodes: readonly { openCases?: number }[]): number => nodes.reduce((sum, { openCases = 0 }) => sum + openCases, 0)
+/** What a row says of its page. */
+const depthIn = ({ depth }: { depth?: PageDepth }) => (depth ? { depth, openCases: depth.open } : {})
 
 /** BIG-1: a longer tree says how many features, specs and documents it has and how many stand below each row, and its search is open from the start. */
 export const LONG_SPEC_TREE = 200
@@ -170,7 +177,7 @@ function itemNode({ orgSlug, projectKey }: TreePlace, item: TreeItem, half: Tree
   if (!document) return half === 'designs' ? null : { ...node, href: specPath(orgSlug, projectKey, spec.slug), flags: spec.openFlags, children: [], documentId: spec.id, agreed: null }
   // an API contract has its place on the page of its spec
   const href = specPath(orgSlug, projectKey, spec.slug, SPEC_DOCUMENT_KINDS.find((kind) => kind === document.kind))
-  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, suggestions: half === 'designs' ? document.suggestions : suggestedIn(spec.documents.filter((d) => d.kind !== 'design')), children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed }
+  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, suggestions: half === 'designs' ? document.suggestions : suggestedIn(spec.documents.filter((d) => d.kind !== 'design')), children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed, ...depthIn(document) }
 }
 
 function featureNodes(place: TreePlace, features: readonly TreeFeature[]): FeatureNode[] {
@@ -178,7 +185,7 @@ function featureNodes(place: TreePlace, features: readonly TreeFeature[]): Featu
   const nodesOf = (parentId: string | null): FeatureNode[] =>
     (below.get(parentId) ?? []).map((feature) => {
       const href = featurePath(place.orgSlug, place.projectKey, feature.name)
-      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, suggestions: feature.suggestions, children: [...partNodes(feature.id, href, feature), ...nodesOf(feature.id)], feature, documentId: feature.id }
+      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, suggestions: feature.suggestions, ...depthIn(feature), children: [...partNodes(feature.id, href, feature), ...nodesOf(feature.id)], feature, documentId: feature.id }
     })
   return nodesOf(null)
 }
@@ -235,6 +242,7 @@ function nodesOfHalf(place: TreePlace, tree: SpecTree, items: readonly TreeItem[
       node.children = finish(node.children)
       node.flags = sumOf(node.children)
       node.suggestions = suggestedIn(node.children)
+      node.openCases = casesIn(node.children)
       // a folder without a design has no place among the designs
       return half === 'designs' && node.children.length === 0 ? [] : [node]
     })
@@ -246,7 +254,7 @@ function nodesOfHalf(place: TreePlace, tree: SpecTree, items: readonly TreeItem[
   }
   if (tree.features.length === 0) return all
   const flags = tree.features.reduce((sum, { openFlags }) => ({ open: sum.open + openFlags.open, mine: sum.mine + openFlags.mine }), NOTHING)
-  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, suggestions: suggestedIn(tree.features), children: ofFeatures }]
+  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, suggestions: suggestedIn(tree.features), openCases: tree.features.reduce((sum, { depth }) => sum + (depth?.open ?? 0), 0), children: ofFeatures }]
 }
 
 /** Each node with the nodes above it, from the top. */

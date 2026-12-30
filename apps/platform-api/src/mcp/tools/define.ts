@@ -478,7 +478,7 @@ export function shortDefinition<T>(value: T): T {
 }
 
 /** Arguments that name something that is there: a model copies them, so how long one may be tells it nothing. */
-const NAMES_OF_THINGS: ReadonlySet<string> = new Set(['project', 'spec', 'item', 'items', 'plan', 'theme', 'ticket', 'tracker', 'system', 'repository', 'path', 'paths', 'commit', 'release', 'table', 'column', 'list', 'point', 'place', 'section', 'feature', 'featureDocument', 'routine', 'rule', 'cursor'])
+const NAMES_OF_THINGS: ReadonlySet<string> = new Set(['project', 'spec', 'item', 'items', 'plan', 'theme', 'ticket', 'tracker', 'system', 'repository', 'path', 'paths', 'commit', 'release', 'table', 'column', 'list', 'point', 'place', 'section', 'feature', 'featureDocument', 'routine', 'rule', 'cursor', 'anchor', 'assignee', 'branch', 'bug', 'case', 'coveredBy', 'covered', 'criteria', 'criterion', 'designDocument', 'document', 'duplicateOf', 'group', 'measurement', 'merge', 'phase', 'repositories', 'request', 'requirement', 'requirements', 'skill', 'update', 'url', 'workItem'])
 
 /** `false` is what every argument has, `{}` is any value, and a name of a key is a string. */
 const saysNothing = (k: string, v: unknown): boolean => (k === 'additionalProperties' ? v === false || JSON.stringify(v) === '{}' : k === 'propertyNames' && JSON.stringify(v) === '{"type":"string"}')

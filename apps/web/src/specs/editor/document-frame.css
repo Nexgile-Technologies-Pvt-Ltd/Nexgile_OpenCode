@@ -192,8 +192,18 @@
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   }
 }
+/* Beside a page of requirements the first three have their words, and the last two are pictures until they are open */
+.frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { padding-inline: .4375rem; }
+@container panel-head (width < 30rem) {
+  .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]) {
+    padding-inline: .375rem;
+
+    & > svg { display: block; }
+    & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  }
+}
 @container panel-head (width < 24.5rem) {
-  .frame-panel .frame-tabs:is([data-marked='3'], [data-marked='4']) > button[aria-selected=false] {
+  .frame-panel .frame-tabs:is([data-marked='3'], [data-marked='4'], [data-marked='5']) > button[aria-selected=false] {
     padding-inline: .5rem;
 
     & > svg { display: block; }

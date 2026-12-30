@@ -810,6 +810,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         quality: qualityOn && !narrow,
         demands: demandsOn && !narrow,
         topics: topicsOn && !narrow,
+        cases: fullDepthOn && !narrow,
         questionSets: questionSetsOn && !narrow,
         openPoints: openPointsOn && !narrow,
         changeRequests: changeRequestsOn && !narrow,

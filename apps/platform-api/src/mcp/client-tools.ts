@@ -89,6 +89,8 @@
  * chat's `suggest_from_copy`, chat-only.
  * SCP-12 adds the chat's `list_topics` (what a product of its kind must say something about) and `record_topics` (which of
  * it the documents say, with the words that prove it, and what is missing), chat-only. No tool takes a topic out.
+ * DPH-6 adds the chat's `record_requirement_cases` (which criteria answer a case of a requirement, and which cases nothing
+ * answers), chat-only: what a person said of a case stays.
  * SCP-9 adds the read tool `list_repository_templates` (coding agents have it too): the agent proposes a template and a
  * name, and a person creates the repository. No tool of any client creates one.
  * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it,
@@ -238,6 +240,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'suggest_from_copy',
   'suggest_measured_targets',
   'record_topics',
+  'record_requirement_cases',
   'propose_demands',
   'propose_demand_links',
   'propose_parity',

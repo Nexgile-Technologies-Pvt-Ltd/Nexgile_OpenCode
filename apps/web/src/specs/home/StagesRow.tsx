@@ -1,17 +1,19 @@
 /**
  * The first row of a project's home (SHL-2): five numbers in one card, each with its words, a line in grey and a thin bar. A
  * whole cell is a link to the list that its number counts (`stages.ts`). A part that the project does not use says so, and one
- * that could not be counted offers to try again beside the others. Below them stands the way to Results (SHL-5).
+ * that could not be counted offers to try again beside the others. Below them stand how complete the pages of the features are (DPH-6)
+ * and the way to Results (SHL-5).
  */
 import { useContext, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChartLine, FileText, FlaskConical, ListTodo, MessageSquareText, Network, type LucideIcon } from 'lucide-react'
-import type { ProjectStage, ProjectStages } from '@nexgile/platform-client'
+import { ChartLine, FileText, FlaskConical, ListChecks, ListTodo, MessageSquareText, Network, type LucideIcon } from 'lucide-react'
+import type { ProjectDepth, ProjectStage, ProjectStages } from '@nexgile/platform-client'
 import { OpenPagesContext } from '../areas/places'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { HomePlace } from './home-model'
-import { resultsPath } from '../paths'
+import { projectDepthWords } from '../depth/words'
+import { featuresPath, resultsPath } from '../paths'
 import { stageCells, type StageCell } from './stages'
 
 const ICONS: Record<ProjectStage, LucideIcon> = { requirements: FileText, designs: Network, work: ListTodo, tests: FlaskConical, feedback: MessageSquareText }
@@ -89,6 +91,16 @@ function Cell({ cell, retrying, onRetry }: { cell: StageCell; retrying: boolean;
   )
 }
 
+/** A line below the numbers that leads to the page which says more. */
+function FootLink({ href, icon: Icon, title, children, ...data }: { href: string; icon: LucideIcon; title: string; children: ReactNode } & Record<`data-${string}`, string>) {
+  return (
+    <ShellLink href={href} className="flex min-w-0 items-center gap-2 border-t border-border bg-raised px-4 py-2 text-label-sm no-underline hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11" {...data}>
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 wrap-anywhere"><span className="font-medium">{title}</span><span className="text-foreground/70">: {children}</span></span>
+    </ShellLink>
+  )
+}
+
 export interface StagesRowProps {
   /** Null while they are read for the first time. */
   stages: ProjectStages | null
@@ -98,9 +110,11 @@ export interface StagesRowProps {
   onRetry(): void
   /** SHL-5: the person sees the whole project, and it is no programme. */
   hasResults?: boolean
+  /** DPH-6: how complete the pages of the features are. Undefined: it is not said here; null: not known yet. */
+  depth?: ProjectDepth | null | undefined
 }
 
-export function StagesRow({ stages, place, retrying, onRetry, hasResults = false }: StagesRowProps) {
+export function StagesRow({ stages, place, retrying, onRetry, hasResults = false, depth }: StagesRowProps) {
   const { t } = useTranslation()
   const pages = useContext(OpenPagesContext)
   return (
@@ -114,12 +128,12 @@ export function StagesRow({ stages, place, retrying, onRetry, hasResults = false
           </li>
         ))}
       </ul>
-      {hasResults && (
-        <ShellLink href={resultsPath(place.orgSlug, place.projectKey)} className="flex min-w-0 items-center gap-2 border-t border-border bg-raised px-4 py-2 text-label-sm no-underline hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11" data-results-link="">
-          <ChartLine aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 wrap-anywhere"><span className="font-medium">{t('specs.results.title')}</span><span className="text-foreground/70">: {t('specs.results.linkSays')}</span></span>
-        </ShellLink>
+      {depth !== undefined && (pages === null || pages.has('features')) && (
+        <FootLink href={`${featuresPath(place.orgSlug, place.projectKey)}${depth && depth.open > 0 ? '?only=open' : ''}`} icon={ListChecks} title={t('specs.project.depth.title')} data-depth-link={depth ? String(depth.open) : 'loading'}>
+          {depth ? projectDepthWords(depth, t) : <span aria-hidden="true" className="inline-block h-3 w-48 max-w-full rounded bg-foreground/[0.06] align-middle motion-safe:animate-pulse" />}
+        </FootLink>
       )}
+      {hasResults && <FootLink href={resultsPath(place.orgSlug, place.projectKey)} icon={ChartLine} title={t('specs.results.title')} data-results-link="">{t('specs.results.linkSays')}</FootLink>}
     </section>
   )
 }

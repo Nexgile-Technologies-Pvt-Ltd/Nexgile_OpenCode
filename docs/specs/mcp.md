@@ -65,7 +65,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The eight proposal tools (`propose_document`, DOC-7's `propose_structure`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, KNW-5's `propose_drawing` and `read_drawing`, PGE-7's `propose_summary`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, KNW-5's `propose_drawing` and `read_drawing`, PGE-7's `propose_summary`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, DPH-6's `record_requirement_cases`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets`, SCP-14's `propose_goal_links` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -237,6 +237,10 @@ last one. The text says so too, so an agent does not take the first page of a la
 page, `…/o/<organisation>/specs/<project key>/s/<spec>/<kind>`, and one of the list's as an example, for an agent to
 copy into a link (GRN-4.1: models linked a document id or an address of their own).
 
+A requirements document and a feature have `depth` (DPH-6, [features.md](features.md#how-complete-a-page-is)): `requirements`, `criteria`, how many
+cases have no answer (`open`), how many nobody looked at (`unchecked`), and the `state` of the page alone. So an agent finds the page that
+needs it most without reading all of them. Absent while `specs.full_depth` is off.
+
 Somebody with a role on [a part of the project](areas.md) gets the specs and documents of the part, and the text says that there may be more.
 The same words stand after `read_spec_index`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
@@ -289,6 +293,12 @@ is lost, DBR-10); `total` counts them all. `testsOnly` (DBR-7) names the rules t
 A rule that was reworded since its code was read has code: `earlier` gives the `words` it had then and up to three places of the `code`, for the
 first 60 such rules. The text says to read those lines before saying what the code does. Absent while nobody said anything of the feature's rules, and while
 `specs.rule_certainty` is off.
+
+`cases` (DPH-6, [features.md](features.md#how-complete-a-page-is)) says on the first page of a requirements document or a feature how complete it
+is: `requirements`, `criteria`, `open`, `unchecked`, `state`, and `openCases`, at most 60 in the order of the text, each with the
+`requirement`, the `case`, its `name` and `question`, its `state` (`missing` or `question`) and the `reason`. The words stand in the text inside tags
+that mark them as data. They are the numbers that people see in the bar of the page. Absent for a page without a requirement, on later pages,
+with `release`, and while `specs.full_depth` is off.
 
 `codeToday` ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)) says on the first page where the code does something else today
 than the text says, as far as the project knows: `places`, at most 50, each with the `place` (a requirement's ID, or the first words) and what it
@@ -2325,6 +2335,25 @@ Output: `recorded` (how many of each state), `refused` (`topic`, `why`: `unknown
   `forbidden`. It changes no document.
 - Kill switch `specs.missing_topics`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `record_requirement_cases`
+
+Write, Ask the agent turns only (DPH-6, [features.md](features.md#how-complete-a-page-is)): how the requirements of a page stand with the
+project's [list of cases](templates.md#the-cases). Input: `document` (a requirements document or a feature), `cases` (1 to 200) and
+`requestId`. Each case names its `requirement` (`REQ-PAY-003`, or its title), the `case` (its id from the list, such as `taken_back`) and
+its `state`: `answered` with the `criteria` that say it, each by its number or by all its words; `not_needed` with a `reason`; `question`
+with what is asked as `reason`; or `missing`.
+
+Output: `recorded`; `refused` (`item`: which one of the call, `why`: `requirement_not_found`, `case_not_found`, `criterion_not_found`,
+`no_criterion`, `no_reason` or `twice`); `waiting`, those that count as answered once a person accepts a suggestion; `kept`, those of which a
+person said something themselves; and how complete the page is now: `requirements`, `criteria`, `open`, `unchecked`, `state` and `url`.
+
+- **An answer needs words that are there**: a criterion of the requirement, or one in a suggestion that waits on the page. With a suggestion
+  the case stays open until a person accepts it, and after they reject it. The same holds for a requirement that is only suggested yet.
+- What a person said of a case stays, whatever the agent says ([who says what](templates.md#how-a-requirement-stands-with-a-case)).
+- What cannot be taken is refused one by one; the others of the call are kept.
+- It needs the scope `specs.document.suggest` and a person whose role may edit the page; anyone else gets `forbidden`. It changes no document.
+- Switch `specs.full_depth`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `propose_demands`
 
 SCP-1: what one section of the source of a list of demands asks for ([demands.md](demands.md)). Input: `list` and
@@ -2940,6 +2969,7 @@ retries; pass `organisation` when asked.
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Missing topics | `list_topics`: 30 topics a page, 3 passages of 300 characters each; `record_topics`: 40 topics a call, 500 characters a note, 3 proofs each |
+| Cases of requirements | `record_requirement_cases`: 200 cases a call, 50 criteria a case, 500 characters a reason; `read_spec_document`: 60 cases without an answer |
 | Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list; `list_demands`: 50 demands a page, 1,000 characters of each; `propose_demand_links`: 100 links a call, 500 characters a reason, 20 requirements a demand |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
@@ -2981,6 +3011,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
   which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
   it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.
+- **2026-12 (DPH-6, #2241):** new chat-only tool `record_requirement_cases`: which criteria answer the cases of a page's requirements, and which
+  cases nothing answers. `read_spec_document` answers `cases` and `list_spec_documents` `depth`: how complete a page is. All of it only with the
+  switch `specs.full_depth`. So that all tools of the chat still fit in their room, some thirty descriptions say the same in fewer words, and
+  `tools/list` leaves out the largest length of a text from 40,000 characters on, and in a turn's list also of a name that is copied from an answer.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
   `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.

@@ -5171,6 +5171,28 @@ database, which the skill harness uses too. Kill switch `specs.platform_upgrades
 - **Events**: `specs.topics.checked` (counts), `specs.topics.systems_set`, `specs.topic.{excluded,included,point_set}`, all sent
   as `topics.changed`; an organisation's own topics are in the audit log only (`specs.own_topic.*`).
 
+## How complete a page is
+
+`src/specs/requirement-cases/` (DPH-3, #2238) and `src/specs/depth/` (EAS-1 and DPH-6, #2241): the list of cases that each requirement goes
+through, what an agent found and a person said of them, and the numbers that follow
+([docs/specs/features.md](../../docs/specs/features.md#how-complete-a-page-is), [docs/specs/templates.md](../../docs/specs/templates.md#the-cases)).
+Switch `specs.full_depth`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/features/numbers` | `specs.document.read` | One row for each feature that the caller may read, and the sums of these |
+| `GET …/spec-projects/:projectId/contents/tree` and `…/home` | `specs.document.read` | Each page of the tree and the home of the project have `depth` while the switch is on |
+| `GET …/spec-documents/:documentId/cases`, `PUT …/cases/:caseId` | read; `specs.document.edit` | How each requirement stands with each case; what a person says |
+
+- **One place decides** what a case of a requirement is (`requirement-cases/states.ts`). The page, the lists and the agent count with it, and
+  `packages/spec-model/src/page-depth.ts` adds up, on the server and in the browser.
+- **The agent** records through `record_requirement_cases` (`requirement-cases/record.ts`): an answer needs a criterion of the text, or one of a
+  suggestion that waits, which is kept with the case and answers it once it is accepted. It reads the numbers and the open cases with each
+  page (`requirement-cases/note.ts`).
+- **The numbers of 1,000 features** come from columns beside each page (`document-facts.ts` keeps them; `depth/fresh.ts` catches up what is
+  behind before it counts), so no text is read for a list.
+- **Tests**: `requirement-cases/__tests__/`, `depth/__tests__/`, `test/mcp-requirement-cases.integration.ts`, `apps/web/e2e/specs/specs-page-cases.e2e.ts`.
+
 ## Value and effort of requirements
 
 `src/specs/scope/` (SCP-11, #1062; migration `0284_requirement_scope.sql`): what people say about each requirement

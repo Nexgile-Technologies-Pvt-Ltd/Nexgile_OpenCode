@@ -67,6 +67,34 @@
   &[data-cut] { flex: 0 1000 auto; min-width: 6rem; }
 }
 
+/* A fact that can be pressed (DPH-6). The short words are read by nobody: the whole ones hold them. */
+.page-bar-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  height: 1.375rem;
+  align-items: center;
+  gap: .25rem;
+  padding-inline: .5rem;
+  border-radius: .4375rem;
+  background: var(--fill-pressed);
+  color: var(--text-secondary);
+  font-weight: 500;
+
+  &::before { position: absolute; inset: -.5rem -.25rem; content: ""; }
+  @media (pointer: coarse) { &::before { inset-block: -.6875rem; } }
+  & > svg { width: .875rem; height: .875rem; flex: none; }
+  & > [data-words=short] { display: none; }
+  &[data-short] > [data-words=short] { display: inline; }
+  &[data-short] > [data-words=whole] { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  &[data-tone=accent] { background: var(--accent-tint); color: var(--accent-text); }
+  &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
+  &[data-tone=wait] { background: var(--info-tint); color: var(--info-text); }
+  &:hover { background: var(--product-specs-tint); color: var(--product-specs); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (forced-colors: active) { border: 1px solid; }
+}
+
 .page-bar-end {
   display: flex;
   flex: none;
@@ -184,6 +212,7 @@
 .page-bar[data-measuring] {
   & > *, & .page-bar-end > * { flex: none !important; max-width: none !important; }
   & [data-out] { display: inline-flex; }
+  & .page-bar-mark > [data-words] { position: static; display: inline; width: auto; height: auto; clip-path: none; }
 }
 
 /* ── The menu ─────────────────────────────────────────────────────────────────────────────────────────────────── */

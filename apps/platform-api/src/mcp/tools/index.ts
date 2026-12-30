@@ -66,6 +66,7 @@
  * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
  * none is listed while `specs.demands` is off.
  * SCP-12 added the turn's `list_topics` and `record_topics` (chat-only); neither is listed while `specs.missing_topics` is off.
+ * DPH-6 added the turn's `record_requirement_cases` (chat-only), not listed while `specs.full_depth` is off.
  * LNK-1 added the read tool `get_connections` (everything connected to one thing), for every client.
  * IMP-1 added the read tool `get_spec_impact` (what a spec touches), for every client, not listed while `specs.impact` is
  * off.
@@ -146,6 +147,7 @@ import { proposeSummaryTool, SUMMARIES_OFF, summariesToolOn } from './propose-su
 import { proposeTestLinksTool, TEST_LINKS_OFF, testLinksToolOn } from './propose-test-links.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
 import { readTicketFileTool } from './read-ticket-file.ts'
+import { CASES_OFF, casesToolOn, recordRequirementCasesTool } from './requirement-cases.ts'
 import { readTrackerItemTool, TICKET_COMMENTS_OFF, ticketToolsOn } from './read-tracker-item.ts'
 import { listMeasurementsTool, MEASUREMENTS_OFF, measurementToolsOn } from './list-measurements.ts'
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
@@ -301,6 +303,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   suggestFromCopyTool,
   suggestMeasuredTargetsTool,
   recordTopicsTool,
+  recordRequirementCasesTool,
   proposeDemandsTool,
   proposeDemandLinksTool,
   proposeTestLinksTool,
@@ -426,6 +429,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-12: the topics to check only while their kill switch is on
   const topicsOff = (name: string) => isTopicTool(name) && !topicToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DPH-6: how requirements stand with the list of cases only while the switch of that list is on
+  const casesOff = (name: string) => name === 'record_requirement_cases' && !casesToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // DOC-7: the folders of the specification only while their kill switch is on
   const foldersOff = (name: string) => isFolderTool(name) && !folderToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // IMP-1: what a spec touches only while its kill switch is on
@@ -461,7 +466,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // CNX-12: what the catalogue of ready connections has, only while its part of Studio is on
   const readyConnectionsOff = (name: string) =>
     (name === 'read_ready_connections' || name === 'propose_systems') && ctx.studioTurn != null && !deps.app.flags.isEnabled('studio.gaps.cnx', { orgId: ctx.studioTurn.orgId, userId: ctx.principal.userId })
-  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !casesOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -510,6 +515,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                               ? DEMANDS_OFF
                               : topicsOff(name)
                                 ? TOPICS_OFF
+                              : casesOff(name)
+                                ? CASES_OFF
                               : questionSetsOff(name)
                                 ? QUESTION_SETS_OFF
                               : goalsOff(name)

@@ -57,6 +57,7 @@ import { TextMenu } from './TextMenu'
 import { useTellsRights } from '../hooks/use-own-rights'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
+import { PageCasesProvider } from '../depth/use-page-cases'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace } from './follow-place'
 import { usePlaceAsked } from './place-asked'
@@ -559,7 +560,10 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // Whoever approved the document hears that, and not also that it can be read only now
   const said = <div className="sr-only" role="status" data-aside={shownReason && announcement === t(shownReason) ? '' : undefined} data-editor-announcement="">{announcement}</div>
 
-  if (frame) return (
+  // DPH-6: what is open on a page of requirements, for its bar and its panel
+  const withCases = (page: ReactNode) => <PageCasesProvider client={platform} ctx={ctx} editor={checkedEditor === editor ? editor : null}>{page}</PageCasesProvider>
+
+  if (frame) return withCases(
     <div className="flex min-w-0 flex-col gap-3" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
       {bar && (
         <InFrame part="bar">
@@ -605,9 +609,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {hosts}
       </div>
       {said}
-    </div>
+    </div>,
   )
-  return (
+  return withCases(
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-spec-editor={documentInfo.kind} data-editor-mode={mode} data-grouped-editor={props.groupedControls ? '' : undefined}>
       <section aria-label={documentInfo.title} className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3" data-editor-controls="">
@@ -663,7 +667,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         <SidePanel ctx={ctx} onReveal={expand} />
       </div>
       {said}
-    </div>
+    </div>,
   )
 }
 

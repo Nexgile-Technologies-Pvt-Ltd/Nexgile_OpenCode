@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { CasedRequirementStates, DocumentCaseStates, REQUIREMENT_CASE_LIMITS, RequirementCaseList, type RequirementCaseEntry } from '@nexgile/platform-client'
 import { CASE_LIMITS, REQUIREMENT_CASE_IDS, REQUIREMENT_CASES } from '@nexgile/spec-model/requirement-cases'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -573,6 +574,49 @@ describe('who may do what', () => {
     // the page of one organisation under the address of another
     expect((await w.call(P.outsider, 'GET', statesPath(documentId, '', c.orgB.id))).status).toBe(404)
     expect((await w.call(P.outsider, 'GET', ofProject(projectId, c.orgB.id))).status).toBe(404)
+  })
+
+  test('a guest sees how the cases of their page stand, in its language and with its list, and not who said so or why', async () => {
+    const projectId = await aProject()
+    const [documentId, other] = [await aPage(projectId), await aPage(projectId)]
+    await inA((tx) => putWritingStandard(tx, sctx, ownerActor(), projectId, { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'de' }))
+    await saved(ofProject(projectId), await listAt(ofProject(projectId)), [own('Works without a network'), ...off(entriesOf(await listAt(ofProject(projectId))), 'dates_languages')])
+    await found(documentId, [{ anchor: '1', caseId: 'normal_way', state: 'answered', criteria: ['1.1'] }, { anchor: '1', caseId: 'done_twice', state: 'question', reason: 'Zwickel: what happens the second time?' }])
+    ok(await say(documentId, 'limits', { state: 'not_needed', reason: 'Zwickel says no amount matters.' }))
+    const thread = async (membersOnly: boolean) => {
+      const made = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/comment-threads`, { anchor: { type: 'document' }, body: 'Zwickel, who knows?', membersOnly })
+      expect(made.status).toBe(201)
+      return made.body.id as string
+    }
+    const [closed, open] = [await thread(true), await thread(false)]
+    ok(await say(documentId, 'two_at_once', { state: 'question', reason: 'Zwickel, who knows?', threadId: closed }))
+    ok(await say(documentId, 'taken_back', { state: 'question', reason: 'Zwickel, who knows it?', threadId: open }))
+    const [ofPage, ofAll] = [await w.signIn(`cases-page-${Date.now().toString(36)}@client.test`), await w.signIn(`cases-all-${Date.now().toString(36)}@client.test`)]
+    for (const [who, more] of [[ofPage, { documentId }], [ofAll, {}]] as const) await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: who.userId, email: who.email, now: Date.now(), ...more })
+
+    const inside = await statesAt(documentId)
+    const states = await statesAt(documentId, ofPage)
+    expect(states.cases).toEqual(inside.cases)
+    expect(states.cases[0]).toMatchObject({ isOwn: true, name: 'Works without a network' })
+    expect(states.cases[1]!.name).toBe(REQUIREMENT_CASES[0]!.texts.de.name)
+    // the same but for the words, the names and the comments
+    expect(states).toEqual({ ...inside, requirements: inside.requirements.map((r) => ({ ...r, cases: r.cases.map((x) => ({ ...x, reason: null, byName: null, threadId: null })) })) })
+    expect(['normal_way', 'done_twice', 'limits', 'two_at_once', 'taken_back', 'no_right'].map((id) => stateOf(states, APPROVE.title, id)!.state)).toEqual(['answered', 'question', 'not_needed', 'question', 'question', 'unchecked'])
+    expect((await w.call(ofPage, 'GET', statesPath(other))).status).toBe(404)
+    expect((await say(documentId, 'no_right', { state: 'not_needed', reason: 'x' }, ofPage)).status).toBeGreaterThanOrEqual(403)
+    // no table is open to them, and somebody else's function call finds nothing
+    await w.t.db.withGuest(A, ofPage.userId, async (tx) => {
+      expect(await tx.sql`select id from requirement_case_states union all select id from requirement_case_lists union all select id from spec_projects`).toHaveLength(0)
+      expect(await tx.sql`select 1 from guest_requirement_cases(${other}::uuid)`).toHaveLength(0)
+    })
+    expect(await inA((tx) => tx.sql`select 1 from guest_requirement_cases(${documentId}::uuid)`)).toHaveLength(0)
+
+    // a guest of the whole project works with its members: only what stands in a comment for members stays with those
+    const whole = await statesAt(documentId, ofAll)
+    expect(stateOf(whole, APPROVE.title, 'limits')).toEqual(stateOf(inside, APPROVE.title, 'limits')!)
+    expect(stateOf(whole, APPROVE.title, 'taken_back')).toEqual(stateOf(inside, APPROVE.title, 'taken_back')!)
+    expect(stateOf(whole, APPROVE.title, 'two_at_once')).toMatchObject({ state: 'question', reason: null, threadId: null })
+    expect(stateOf(inside, APPROVE.title, 'two_at_once')).toMatchObject({ state: 'question', reason: 'Zwickel, who knows?', threadId: closed })
   })
 
   test('while the switch is off nothing changes, and what was said stays readable', async () => {

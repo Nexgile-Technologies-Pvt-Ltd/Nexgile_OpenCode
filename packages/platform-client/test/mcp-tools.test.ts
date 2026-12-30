@@ -125,6 +125,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_demands: { list: DOC, requirement: 'none', state: 'open', query: 'orders', cursor: 'x' },
   list_topics: { systems: ['web_shop'], cursor: 'undo' },
   record_topics: { systems: ['web_shop'], topics: [{ topic: 'undo', state: 'partly', note: 'Not for a paid order.', proofs: [{ document: DOC, quote: 'can be undone for 30 seconds' }] }] },
+  record_requirement_cases: { document: DOC, cases: [{ requirement: 'REQ-PAY-003', case: 'taken_back', state: 'answered', criteria: ['003.2'] }, { requirement: 'REQ-PAY-003', case: 'no_right', state: 'not_needed', reason: 'Everybody may do it.' }] },
   propose_demands: { list: DOC, section: DOC, demands: [{ place: 1, kind: 'must' }, { quote: 'The system must list orders.', number: '1.1', kind: 'must' }] },
   propose_goal_links: { links: [{ goal: 3, document: DOC, place: '4', reason: 'Without it no clinic can order.' }] },
   propose_demand_links: { list: DOC, links: [{ demand: DOC, document: DOC, place: '1.2', reason: 'It lists the orders.' }] },
@@ -210,7 +211,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and thirty-two tools (SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and thirty-three tools (DPH-6's one, SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -297,6 +298,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'suggest_from_copy',
       'suggest_measured_targets',
       'record_topics',
+      'record_requirement_cases',
       'propose_demands',
       'propose_demand_links',
       'propose_parity',
@@ -345,7 +347,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(132)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(133)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -937,7 +939,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions', 'read_drawing', 'read_what_waits'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'record_requirement_cases', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions', 'read_drawing', 'read_what_waits'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'read_drawing', 'read_what_waits', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -1111,6 +1113,17 @@ describe('SPECS_MCP_TOOLS', () => {
     for (const topics of [[], [{ topic: 'undo', state: 'open' }], [{ topic: 'Undo it', state: 'missing' }], [{ topic: 'undo', state: 'covered', proofs: Array(4).fill(proof) }], [{ topic: 'undo', state: 'missing', note: 'x'.repeat(501) }], [{ topic: 'undo', state: 'missing', name: 'Mine' }], Array(41).fill({ topic: 'undo', state: 'missing' })])
       expect(takes(topics)).toBe(false)
     for (const systems of [[], ['spaceship']]) expect(takes([{ topic: 'undo', state: 'missing' }], systems)).toBe(false)
+  })
+
+  test('DPH-6: record_requirement_cases takes a case of a requirement with what answers it, and nothing of its own making', () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('record_requirement_cases')
+    const one = { requirement: 'REQ-PAY-003', case: 'taken_back', state: 'answered', criteria: ['003.2'] }
+    const takes = (cases: unknown) => SPECS_MCP_TOOLS.record_requirement_cases.input.safeParse({ document: DOC, cases }).success
+    expect(takes([one])).toBe(true)
+    expect(takes([{ requirement: 'Pay again', case: DOC, state: 'question', reason: 'Who is told? 🧾' }, { requirement: 'Pay again', case: 'limits', state: 'missing' }])).toBe(true)
+    expect(takes(Array.from({ length: SPECS_MCP_LIMITS.recordedCases }, () => one))).toBe(true)
+    for (const cases of [[], Array.from({ length: SPECS_MCP_LIMITS.recordedCases + 1 }, () => one), [{ ...one, state: 'unchecked' }], [{ ...one, state: 'open' }], [{ ...one, criteria: [] }], [{ ...one, criteria: ['  '] }], [{ ...one, case: '' }], [{ ...one, requirement: ' ' }], [{ ...one, reason: 'two\nlines' }], [{ ...one, reason: 'x'.repeat(501) }], [{ ...one, by: 'person' }]])
+      expect(takes(cases)).toBe(false)
   })
 
   test('SCP-5: suggest_quality_targets takes answers or reasons, each for a question; list_quality_questions reads for every client', () => {

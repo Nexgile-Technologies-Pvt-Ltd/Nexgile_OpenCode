@@ -25,6 +25,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { PageDepth } from './specs-page-depth.ts'
 import { RoomLeft } from './specs-room.ts'
 import { Spec, SpecDesignLevelSchema, SpecDocumentKindSchema, SpecFlowSchema, SPEC_STARTER_TEMPLATES, SpecTypeSchema } from './specs.ts'
 
@@ -175,6 +176,8 @@ const WithParts = z.strictObject({
   openFlags: OpenFlags,
   /** Changes of its text that somebody or an agent suggested and that nobody accepted or rejected yet. Absent: none. */
   suggestions: z.number().int().min(1).optional(),
+  /** How complete it is (DPH-6): of a feature, and of the requirements of a change. Absent: the switch `specs.full_depth` is off, or nobody could count it. */
+  depth: PageDepth.optional(),
   parts: z.array(DocumentPart).max(SPEC_TREE_LIMITS.parts),
   /** Parts that are not in the list. */
   more: z.number().int().min(0),

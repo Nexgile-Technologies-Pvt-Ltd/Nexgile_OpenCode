@@ -277,6 +277,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   submit_feedback: 'specs.automations.tool.submitFeedback',
   create_feedback_theme: 'specs.automations.tool.createFeedbackTheme',
   record_topics: 'specs.automations.tool.recordTopics',
+  record_requirement_cases: 'specs.automations.tool.recordRequirementCases',
   record_test_result: 'specs.automations.tool.recordTestResult',
   file_bug: 'specs.automations.tool.fileBug',
   check_platform_upgrade: 'specs.automations.tool.checkPlatformUpgrade',

@@ -458,6 +458,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   wordChanges: 'specs',
   // BIG-2: the pages that the agent wrote, read and taken over.
   takeOver: 'specs',
+  // DPH-6: how complete a page is, and the cases of its requirements beside the text.
+  depth: 'specs',
   // SOU-3: a value, a name or a rule that changed, and every other place that still has the old one.
   valueChange: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.

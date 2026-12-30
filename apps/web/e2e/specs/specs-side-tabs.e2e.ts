@@ -15,7 +15,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import type { SpecCommentThread } from '@nexgile/platform-client'
-import { isPassingTab, SIDE_TABS as ALL_TABS, type SideTab } from '../../src/specs/editor/side-panel-places.ts'
+import { isOfferedTab, SIDE_TABS as ALL_TABS, type SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
@@ -28,7 +28,7 @@ import { addProjectMember, clientOf, createProject, createSpec, expect, openShow
 import { editorContent, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 
 /** The four that every document has. "A value changed" comes and goes (`specs-value-changes.e2e.ts`). */
-const SIDE_TABS = ALL_TABS.filter((one) => !isPassingTab(one))
+const SIDE_TABS = ALL_TABS.filter((one) => !isOfferedTab(one))
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'

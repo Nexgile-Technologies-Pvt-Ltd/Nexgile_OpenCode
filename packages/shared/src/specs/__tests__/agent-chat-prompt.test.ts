@@ -46,6 +46,7 @@ import {
   AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
   AGENT_CHAT_TERMS_READ_LINE,
   AGENT_CHAT_TERMS_TOOL_LINE,
+  AGENT_CHAT_CASES_TOOL_LINE,
   AGENT_CHAT_TOPICS_TOOL_LINE,
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
   AGENT_CHAT_WRITE_LIMITS,
@@ -1014,6 +1015,12 @@ describe('buildAgentChatInstructions', () => {
     expect(AGENT_CHAT_TOPICS_TOOL_LINE).toContain('Never ask again about a topic that a person called not relevant');
     expect(AGENT_CHAT_TOPICS_TOOL_LINE).toContain('never fill a missing one with a rule of your own');
     for (const off of [input({ writesAvailable: true }), input({ topicsAvailable: true }), input({ writesAvailable: true, topicsAvailable: true, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('list_topics');
+  });
+
+  it('DPH-6: how requirements stand with the list of cases is recorded in a turn that may write, while it is on; an answer needs a criterion that says it', () => {
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, casesAvailable: true }))).toContain(AGENT_CHAT_CASES_TOOL_LINE);
+    expect(AGENT_CHAT_CASES_TOOL_LINE).toContain('never call a case answered whose criterion does not say it');
+    for (const off of [input({ writesAvailable: true }), input({ casesAvailable: true }), input({ writesAvailable: true, casesAvailable: true, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('record_requirement_cases');
   });
 
   it('IMP-1: what a spec touches is read while it is on, in every turn with tools; the agent explains, and never adds, removes or marks', () => {

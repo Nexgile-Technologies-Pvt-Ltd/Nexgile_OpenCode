@@ -176,6 +176,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   propose_package_change: suggest('a change of the project'),
   propose_systems: suggest('systems that fit'),
   record_topics: tool('write', 'Noting', 'Noted', 'which topics are missing'),
+  record_requirement_cases: tool('write', 'Noting', 'Noted', 'which cases have an answer'),
   report_security_finding: tool('write', 'Reporting', 'Reported', 'a security finding'),
   file_bug: tool('write', 'Reporting', 'Reported', 'a bug'),
   triage_feedback: tool('write', 'Sorting', 'Sorted', 'a feedback item'),

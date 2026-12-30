@@ -472,6 +472,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'suggest_measured_targets',
   // SCP-12: which topics no document speaks of, on the project's page Topics
   'record_topics',
+  // DPH-6: which cases of a page's requirements have an answer, beside what people said of them
+  'record_requirement_cases',
   // SCP-1: what a tender asks for, and the requirements that answer it; both wait for a person
   'propose_demands',
   'propose_demand_links',

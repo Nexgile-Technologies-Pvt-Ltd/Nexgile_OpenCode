@@ -1,12 +1,12 @@
 /**
  * What a tab of the panel says while another one is open (PGE-3): how many things are open in it, that something is new there, or
  * that the person wrote something that is not sent. The component that knows gives it with `useSideTabMark`; the frame draws it on
- * the tab, and on the button at the folded edge. A tab that is there only for a while (`PassingTab`) is there while a component says so (`useSideTabThere`).
+ * the tab, and on the button at the folded edge. A tab that not every page has (`OfferedTab`) is there while a component says so (`useSideTabThere`).
  */
 import { createContext, useContext } from 'react'
 import { PencilLine } from 'lucide-react'
 import { useGiven, usePageList, type PageList } from './page-list'
-import type { PassingTab, SideTab } from './side-panel-places'
+import type { OfferedTab, SideTab } from './side-panel-places'
 
 export interface SideTabMark {
   /** Open things, as a number; none is drawn for 0. */
@@ -31,12 +31,12 @@ export function useSideTabMark(tab: SideTab, mark: SideTabMark | null): void {
   useGiven(useContext(SideTabMarksContext), tab, [says && { ...mark, id: tab }])
 }
 
-export type PassingTabList = PageList<{ id: PassingTab }>
-export const PassingTabsContext = createContext<PassingTabList | null>(null)
+export type OfferedTabList = PageList<{ id: OfferedTab }>
+export const OfferedTabsContext = createContext<OfferedTabList | null>(null)
 
 /** The tab is there while `isThere`; when it goes, the tab of before is open again. */
-export function useSideTabThere(tab: PassingTab, isThere: boolean): void {
-  useGiven(useContext(PassingTabsContext), tab, [isThere && { id: tab }])
+export function useSideTabThere(tab: OfferedTab, isThere: boolean): void {
+  useGiven(useContext(OfferedTabsContext), tab, [isThere && { id: tab }])
 }
 
 export function useSideTabMarks(list: SideTabMarkList): ReadonlyMap<SideTab, SideTabMark> {

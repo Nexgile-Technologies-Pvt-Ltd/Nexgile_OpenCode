@@ -913,6 +913,8 @@ export interface AgentChatPromptInput {
    * a product of this kind must say something about (`list_topics`) and records what is missing (`record_topics`).
    */
   topicsAvailable?: boolean;
+  /** DPH-6: `specs.full_depth` is on: with `writesAvailable` the agent records which cases of a page's requirements have an answer (`record_requirement_cases`). */
+  casesAvailable?: boolean;
   /** SCP-6: `specs.question_sets` is on: with `writesAvailable` the agent proposes questions for the roles that know (`propose_question_sets`); a person sends them. */
   questionSetsAvailable?: boolean;
   /** SCP-14: the project has goals with an ID (and `specs.goals` is on): with `writesAvailable` the agent proposes which of them requirements serve (`propose_goal_links`). */
@@ -1224,6 +1226,10 @@ export const AGENT_CHAT_DEMANDS_TOOL_LINE =
 /** SCP-12: the line of the instructions on topics that no document speaks of, while `specs.missing_topics` is on. */
 export const AGENT_CHAT_TOPICS_TOOL_LINE =
   '- list_topics and record_topics: when the person asks what is missing altogether, not what is written badly: the topics a product of this kind must say something about, each with the passages that have its words. Read whether a passage answers the question of its topic, search with other words before you call one missing, and record all of them: covered with the words that decide it, partly, missing, or not relevant with why. Then name the missing ones first, with the question of each. Never ask again about a topic that a person called not relevant, and never fill a missing one with a rule of your own.';
+
+/** DPH-6: the line of the instructions on how requirements stand with the project's list of cases, while `specs.full_depth` is on. */
+export const AGENT_CHAT_CASES_TOOL_LINE =
+  "- record_requirement_cases: how each requirement of a page stands with the project's list of cases, which stands under the writing rules of requirements. Call it once after you wrote, changed or checked requirements, for all cases of those requirements: answered by which criteria, not needed and why, a question that somebody has to answer, or missing. The page shows people the open ones, so never call a case answered whose criterion does not say it. Asked how complete a page is, read it: read_spec_document gives the numbers and the cases without an answer, and list_spec_documents gives them for each page.";
 
 /** SCP-6: the line of the instructions on questions for people who are not in the chat, while `specs.question_sets` is on. */
 export const AGENT_CHAT_QUESTION_SETS_TOOL_LINE =
@@ -1826,6 +1832,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.topicsAvailable === true ? [AGENT_CHAT_TOPICS_TOOL_LINE] : []),
+      ...(input.casesAvailable === true ? [AGENT_CHAT_CASES_TOOL_LINE] : []),
       ...(input.questionSetsAvailable === true ? [AGENT_CHAT_QUESTION_SETS_TOOL_LINE] : []),
       ...(input.goalsAvailable === true ? [AGENT_CHAT_GOALS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),

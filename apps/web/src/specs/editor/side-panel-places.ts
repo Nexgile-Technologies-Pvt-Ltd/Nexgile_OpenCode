@@ -1,8 +1,9 @@
 /**
  * Where each side panel of a document stands in its frame (PGE-3). The panel beside the text has four tabs, the same for
- * every document, and each is named by what a person asks. A fifth one comes first and only while there is a question to answer:
+ * every document, and each is named by what a person asks. Two more come before them, each only while the page has something for it:
  *
  * - **A value changed** (SOU-3): a value, a name or a rule of the page is another one now, and other places still have the old one.
+ * - **Depth** (DPH-6): a page of requirements, case by case: what is answered, open or not needed.
  * - **Agent**: ask it, and see what it does.
  * - **Comments**: what people, the agent and the checks said about the text.
  * - **Connections**: what the document is connected to, what it rests on and where it belongs.
@@ -11,10 +12,13 @@
  * Every panel that is registered with `registerSpecSidePanel` needs a line here (`__tests__/side-panel-places.test.ts` compares the
  * two), and stands in its tab in the order of this list. `showSpecSidePanel(id)` opens the tab and goes to the section.
  */
-export const SIDE_TABS = ['value', 'agent', 'comments', 'connections', 'history'] as const
+export const SIDE_TABS = ['value', 'depth', 'agent', 'comments', 'connections', 'history'] as const
 export type SideTab = (typeof SIDE_TABS)[number]
-/** A tab that is there only while a component of the page says so (`useSideTabThere`). It is never the tab that a person keeps open. */
-export type PassingTab = Extract<SideTab, 'value'>
+/** A tab that is there only while a component of the page says so (`useSideTabThere`). */
+export type OfferedTab = Extract<SideTab, 'value' | 'depth'>
+export const isOfferedTab = (tab: SideTab): tab is OfferedTab => tab === 'value' || tab === 'depth'
+/** One of them that goes when its question is answered. It is never the tab that a person keeps open. */
+export type PassingTab = Extract<OfferedTab, 'value'>
 export const isPassingTab = (tab: SideTab): tab is PassingTab => tab === 'value'
 
 export interface PanelPlace {
@@ -30,6 +34,8 @@ export interface PanelPlace {
 }
 
 export const PANEL_PLACES: Readonly<Record<string, PanelPlace>> = {
+  // Depth
+  depth: { tab: 'depth', hasOwnHeading: true },
   // Agent
   'agent-chat': { tab: 'agent', isTab: true },
   agent: { tab: 'agent', hasOwnHeading: true },

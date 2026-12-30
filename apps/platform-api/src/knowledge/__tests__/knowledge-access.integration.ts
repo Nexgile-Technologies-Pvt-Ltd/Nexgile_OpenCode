@@ -322,6 +322,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   search_specs: { none: 'finds what was written here; search_knowledge finds files' },
   list_topics: { none: 'the topics of a project, and passages of the documents written here' },
   record_topics: { none: 'what the documents written here say about a topic' },
+  record_requirement_cases: { none: 'which criteria of a page written here answer a case' },
   read_wireframe: { none: MADE_HERE },
   read_spec_index: { none: 'the folders, the documents written here and their headings' },
   read_connected_system: { none: 'asks another system of the organisation, whose answer is no knowledge file' },

@@ -6,7 +6,7 @@
  * first (`catchUpDocumentFacts`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { FEATURE_NUMBERS_LIMITS, type FeatureNumbers, type FeaturesNumbers, type FeatureWorkState } from '@nexgile/platform-client'
+import { FEATURE_NUMBERS_LIMITS, type FeatureNumbers, type FeaturesNumbers, type FeatureWorkState, type PageDepth, type ProjectDepth } from '@nexgile/platform-client'
 import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
 import { addDepths, depthOf, depthState, treeDepths, type CaseCounts } from '@nexgile/spec-model/page-depth'
 import { allFindings, openFindingCounts } from '../comment-kinds.ts'
@@ -77,6 +77,36 @@ async function testedFeatures(tx: OrgTx, projectId: string): Promise<Set<string>
       join test_cases c on c.org_id = t.org_id and c.id = t.case_id and c.deleted_at is null
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId}`
   return new Set(rows.map((r) => r.id))
+}
+
+interface PageRow {
+  id: string
+  requirements: number | null
+  criteria: number | null
+  cases: CaseCounts | null
+}
+
+/** How complete each page with cases is that `tx` may read, by its id: the live features, and the requirements of the changes. */
+export async function pageDepths(tx: OrgTx, projectId: string, kinds: ReadonlyArray<'requirements' | 'feature'> = ['requirements', 'feature']): Promise<Map<string, PageDepth>> {
+  const { cases } = await casesFor(tx, projectId)
+  const caseIds = cases.map((c) => c.id)
+  const rows = await tx.named('specs.depth.pages')<PageRow>`
+    select d.id, d.requirement_count as requirements, d.criterion_count as criteria, d.case_counts as cases
+    from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('requirements', 'feature') and d.kind = any(${`{${kinds.join(',')}}`}::text[]) and d.deleted_at is null and d.retired_at is null
+      and (d.spec_id is null or exists (select 1 from specs s where s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null))`
+  return new Map(
+    rows.map((r) => {
+      const depth = depthOf({ requirements: r.requirements ?? 0, criteria: r.criteria ?? 0, cases: r.cases ?? {} }, caseIds)
+      return [r.id, { ...depth, state: depthState(depth) }]
+    }),
+  )
+}
+
+/** All live features together that `tx` may read, as the top of the Features page has them. */
+export async function featuresTotal(tx: OrgTx, projectId: string): Promise<ProjectDepth> {
+  const depths = await pageDepths(tx, projectId, ['feature'])
+  return { features: depths.size, ...addDepths(depths.values()) }
 }
 
 /** The numbers of every live feature of the project that `tx` may read. `tests`: the reader may read the project's test cases. */

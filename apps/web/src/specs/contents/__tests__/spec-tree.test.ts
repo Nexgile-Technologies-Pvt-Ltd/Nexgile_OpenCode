@@ -63,6 +63,23 @@ describe('the nodes', () => {
     expect(new Set(keys).size).toBe(keys.length)
   })
 
+  test('DPH-6: the cases without an answer stand at their page, and as a sum at its folders and at the features', () => {
+    const depth = (open: number, state: 'open' | 'complete' = open > 0 ? 'open' : 'complete') => ({ requirements: 2, criteria: 5, open, unchecked: 0, state })
+    const counted: SpecTree = {
+      ...tree,
+      specs: tree.specs.map((s) => ({ ...s, documents: s.documents.map((d) => (d.kind === 'requirements' ? { ...d, depth: depth(s.id === 'pay' ? 3 : s.id === 'saved' ? 2 : 0) } : d)) })),
+      features: tree.features.map((f) => ({ ...f, depth: depth(f.id === 'by-code' ? 4 : f.id === 'sign-out' ? 1 : 0) })),
+    }
+    const said = Object.fromEntries([...eachNode(nodesOf('requirements', counted))].flatMap(({ node }) => (node.kind === 'part' || node.kind === 'more' ? [] : [[node.key, [node.openCases, node.depth?.state]]])))
+    expect(said).toMatchObject({
+      'spec:saved': [2, 'open'], 'spec:merge': [0, 'complete'], 'folder:basket': [2, undefined], 'spec:pay': [3, 'open'], 'folder:payment': [3, undefined], 'folder:checkout': [3, undefined], 'folder:empty': [0, undefined],
+      // a feature says its own, like the page behind it; the group has all of them
+      'feature:sign-in': [0, 'complete'], 'feature:by-code': [4, 'open'], 'feature:sign-out': [1, 'open'], features: [5, undefined], 'document:rules': [undefined, undefined],
+    })
+    // the designs have no cases
+    expect([...eachNode(nodesOf('designs', counted))].every(({ node }) => !node.openCases && node.depth === undefined)).toBe(true)
+  })
+
   test('a document opens to its requirements, and says how many it leaves out', () => {
     const saved = nodeAt('spec:saved')
     expect(saved.children.map((c) => [c.kind, c.title, c.href])).toEqual([

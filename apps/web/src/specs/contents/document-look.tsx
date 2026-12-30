@@ -1,8 +1,12 @@
 /** PGE-4: how a row of the tree beside a document looks: the symbol of its kind, the number of a requirement, and what is open on it. */
+import type { TFunction } from 'i18next'
 import { BookOpen, Compass, Ellipsis, FileText, Folder, FolderOpen, Layers3, Network, type LucideIcon } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { CountChip } from '../components/CountChip'
+import { DepthMark } from '../components/DepthMark'
 import { SuggestionsMark } from '../components/SuggestionsMark'
+import { openWords } from '../depth/words'
+import { countsWords } from '../features/in-depth/words'
 import type { TreeNode, TreeRow } from './spec-tree'
 import type { TreeLook } from './TreeRows'
 
@@ -15,33 +19,35 @@ function iconOf(node: TreeNode, isExpanded: boolean): LucideIcon | null {
   return node.kind === 'more' ? Ellipsis : null
 }
 
-type Translate = (key: string, values?: Record<string, unknown>) => string
-
 /** What is open, in words: "3 open flags, 1 waits for you". */
-function flagWords(t: Translate, { open, mine }: { open: number; mine: number }): string {
+function flagWords(t: TFunction, { open, mine }: { open: number; mine: number }): string {
   if (open === 0) return ''
   const all = t('specs.tree.flags', { count: open })
   return mine > 0 ? t('specs.tree.flagsMine', { flags: all, count: mine }) : all
 }
 
 /** `isCounted`: false when what is open could not be counted. `below`: how much stands below it, in a long tree. */
-export function documentLook(t: Translate, { node, expanded }: TreeRow, isCounted: boolean, below = 0): TreeLook {
-  const { flags, suggestions = 0 } = node
+export function documentLook(t: TFunction, { node, expanded }: TreeRow, isCounted: boolean, below = 0): TreeLook {
+  const { flags, suggestions = 0, openCases = 0, depth } = node
   const words = isCounted ? flagWords(t, flags) : ''
   const isMine = flags.mine > 0
   const suggested = suggestions > 0 ? t('specs.tree.suggestions', { count: suggestions }) : ''
+  // what is in a folder or below a feature says it itself: only its own page is complete here
+  const isComplete = depth?.state === 'complete'
+  const cases = openCases > 0 ? openWords(openCases, t) : isComplete ? t('specs.tree.complete') : ''
   const inside = below > 0 ? t('specs.tree.inside', { number: formatNumber(below) }) : ''
   return {
     icon: iconOf(node, expanded),
     ...(node.kind === 'more' ? { title: t('specs.tree.more', { count: node.count }) } : {}),
     ...(node.kind === 'part' && node.part.number !== null ? { number: node.part.number } : {}),
     // the number on the row comes first, as somebody who speaks to their computer reads it
-    words: [inside, words, suggested].filter(Boolean).join(', '),
+    words: [inside, words, suggested, cases].filter(Boolean).join(', '),
     mark:
-      words === '' && suggested === '' && inside === '' ? null
+      words === '' && suggested === '' && inside === '' && cases === '' ? null
       : node.kind === 'part' ? <span aria-hidden="true" title={words} className="tree-dot" data-mine={isMine ? '' : undefined} />
       : (
           <>
+            {cases !== '' && <DepthMark open={openCases} isComplete={isComplete} words={cases} more={depth ? countsWords(depth, t) : ''} />}
             {words !== '' || suggested !== '' ? <><SuggestionsMark count={suggestions} words={suggested} /><CountChip count={flags.open} words={words} tone={isMine ? 'waiting' : 'quiet'} /></> : null}
             {inside !== '' && <span aria-hidden="true" title={inside} className="shrink-0 text-label-sm text-muted-foreground tabular-nums" data-tree-inside={below}>{formatNumber(below)}</span>}
           </>

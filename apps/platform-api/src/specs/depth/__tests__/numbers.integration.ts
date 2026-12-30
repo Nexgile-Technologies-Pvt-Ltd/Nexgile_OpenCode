@@ -2,12 +2,12 @@
  * EAS-1 and DPH-6 on PostgreSQL, through HTTP and the co-editing service: how complete each feature of a project is and what is open on it.
  * The counts stand against an independent count of the pages (`specs.caseStates.get`), and stay so after an edit, an answer of a person and
  * of an agent, an own case, a requirement that is moved to another page and a delete. Then the state of the work, the code, the tests and who
- * looks after a feature; who sees what; the switch; and what a project of 1,000 features costs. How a feature with sub-features adds up is in
+ * looks after a feature; the same numbers in the tree and on the home; who sees what; the switch; and what a project of 1,000 features costs. How a feature with sub-features adds up is in
  * packages/spec-model/src/__tests__/page-depth.test.ts.
  * Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { DocumentCaseStates, FeaturesNumbers, PAGE_DEPTH_STATES, ProjectDocumentSummary, RequirementCaseList, type FeatureNumbers } from '@nexgile/platform-client'
+import { DocumentCaseStates, FeaturesNumbers, PAGE_DEPTH_STATES, ProjectDocumentSummary, ProjectHome, RequirementCaseList, SpecTree, type FeatureNumbers } from '@nexgile/platform-client'
 import type { FinishItemStatus } from '@nexgile/spec-model/features'
 import { DEPTH_STATES } from '@nexgile/spec-model/page-depth'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
@@ -18,7 +18,8 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { setSpecFeatures } from '../../features.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { recordFoundCases, type FoundCase } from '../../requirement-cases/states.ts'
-import { featureNumbers, workOf } from '../numbers.ts'
+import { countFresh } from '../fresh.ts'
+import { featureNumbers, featuresTotal, pageDepths, workOf } from '../numbers.ts'
 
 setDefaultTimeout(60_000)
 
@@ -332,6 +333,97 @@ describe('what is open on a feature, and how far its work is', () => {
   })
 })
 
+describe('the same numbers in the tree beside a document and on the home of the project', () => {
+  const treeOf = async (projectId: string, who: Person = P.viewer) => {
+    const res = await w.call(who, 'GET', of(projectId, '/contents/tree'))
+    expect(res.status).toBe(200)
+    return SpecTree.parse(res.body)
+  }
+  const homeOf = async (projectId: string, who: Person = P.viewer) => {
+    const res = await w.call(who, 'GET', of(projectId, '/home'))
+    expect(res.status).toBe(200)
+    return ProjectHome.parse(res.body)
+  }
+
+  test('a feature, the requirements of a change and all features together say what the page says, right after each change', async () => {
+    const projectId = await aProject()
+    expect((await homeOf(projectId)).depth).toEqual({ features: 0, requirements: 0, criteria: 0, open: 0, unchecked: 0 })
+    const id = await aFeature(projectId, 'tax', page('TAX', [VAT, REMIND]))
+    const other = await aFeature(projectId, 'pay', page('PAY', [REMIND]))
+    await aFeature(projectId, 'empty', '# Empty\n')
+    const change = await inA(async (tx) => {
+      const { documents } = await createSpec(tx, sctx, ownerActor(), projectId, { name: 'Faster', type: 'feature', flow: 'requirements-first', markdown: { requirements: page('FAS', [VAT]) } })
+      return documents.find((d) => d.kind === 'requirements')!.id
+    })
+    const same = async () => {
+      const tree = await treeOf(projectId)
+      const [mine, theirs, changed] = await Promise.all([counted(id), counted(other), counted(change)])
+      const depthOf = (documentId: string) => {
+        const { state, ...depth } = [...tree.features, ...tree.specs.flatMap((s) => s.documents)].find((d) => d.id === documentId)!.depth!
+        return depth
+      }
+      expect([depthOf(id), depthOf(other), depthOf(change)]).toEqual([mine, theirs, changed])
+      const sum = (key: keyof typeof mine) => mine[key] + theirs[key]
+      // the home counts the features, as the top of their page does
+      const { total } = await numbers(projectId)
+      const { depth } = await homeOf(projectId)
+      expect(depth).toEqual({ features: 3, requirements: sum('requirements'), criteria: sum('criteria'), open: sum('open'), unchecked: sum('unchecked') })
+      expect(total).toMatchObject(depth!)
+      return tree
+    }
+    const tree = await same()
+    expect(tree.features.find((f) => f.name === 'empty')!.depth).toEqual({ requirements: 0, criteria: 0, open: 0, unchecked: 0, state: 'empty' })
+    // a design, tasks and a product page have no cases
+    expect(tree.specs[0]!.documents.filter((d) => d.kind !== 'requirements').map((d) => d.depth)).toEqual([undefined, undefined])
+    expect(tree.documents.every((d) => d.depth === undefined)).toBe(true)
+
+    const missing = (list: FoundCase[]): FoundCase[] => list.map((f) => (f.caseId === 'limits' ? { ...f, state: 'missing', criteria: [] } : f))
+    await found(id, missing([...answered('REQ-TAX-001', 'AC-TAX-001.1'), ...answered('REQ-TAX-002', 'AC-TAX-002.1')]))
+    await found(change, missing(answered('REQ-FAS-001', 'AC-FAS-001.1')))
+    expect((await same()).features.find((f) => f.id === id)!.depth).toMatchObject({ open: 2, unchecked: 0, state: 'open' })
+    await say(id, 'limits', VAT.title, { state: 'not_needed', reason: 'A rate has none.' })
+    expect((await same()).features.find((f) => f.id === id)!.depth).toMatchObject({ open: 1 })
+    await write(id, page('TAX', [VAT]))
+    expect((await same()).features.find((f) => f.id === id)!.depth).toMatchObject({ requirements: 1, open: 0, state: 'complete' })
+    // a deleted feature counts nowhere
+    await removed(projectId, other)
+    expect((await homeOf(projectId)).depth).toMatchObject({ features: 2, requirements: 1 })
+  })
+
+  test('somebody with a part of the project gets the numbers of that part; with the switch off nobody gets any, and the rest is as before', async () => {
+    const projectId = await aProject()
+    const secret = await aFeature(projectId, 'pricing', page('PRI', [VAT, REMIND]))
+    const theirs = await aFeature(projectId, 'shipping', page('SHI', [REMIND]), secret)
+    expect((await w.call(P.owner, 'PUT', of(projectId, `/area-members/${P.supplier.userId}`), { role: 'viewer', documentIds: [theirs] })).status).toBe(200)
+    expect((await treeOf(projectId, P.supplier)).features.map((f) => [f.name, f.depth!.requirements])).toEqual([['shipping', 1]])
+    expect((await homeOf(projectId, P.supplier)).depth).toMatchObject({ features: 1, requirements: 1, criteria: 1 })
+    for (const path of ['/contents/tree', '/home']) expect([(await w.call(P.outsider, 'GET', of(projectId, path))).status, (await w.call(P.nobody, 'GET', of(projectId, path))).status]).toEqual([404, 404])
+    const { features } = await treeOf(projectId)
+    await flip(false)
+    try {
+      const off = await treeOf(projectId)
+      expect(off.features).toEqual(features.map(({ depth: _, ...rest }) => rest))
+      expect((await homeOf(projectId)).depth).toBeUndefined()
+    } finally {
+      await flip(true)
+    }
+  })
+
+  test('when they cannot be counted, the tree and the home are there without them', async () => {
+    const projectId = await aProject()
+    await aFeature(projectId, 'tax', page('TAX', [VAT]))
+    const broken = w.app({
+      deps: {
+        db: { ...w.t.db, withOrg: (orgId, run, options) => (options?.name === 'specs.contents.tree.depth' || options?.name === 'specs.projects.home.depth' ? Promise.reject(new Error('The database is away')) : w.t.db.withOrg(orgId, run, options)) },
+      },
+    })
+    const tree = await broken.call(P.viewer, 'GET', of(projectId, '/contents/tree'))
+    expect([tree.status, SpecTree.parse(tree.body).features.map((f) => [f.name, f.depth])]).toEqual([200, [['tax', undefined]]])
+    const home = await broken.call(P.viewer, 'GET', of(projectId, '/home'))
+    expect([home.status, ProjectHome.parse(home.body).depth, ProjectHome.parse(home.body).stages?.requirements.state]).toEqual([200, undefined, 'counted'])
+  })
+})
+
 describe('who sees it', () => {
   test('everybody of the project; nobody else learns that it is there; a token reads it too', async () => {
     const projectId = await aProject()
@@ -411,5 +503,22 @@ describe('a large project', () => {
     const res = await read(large)
     expect(res.status).toBe(200)
     expect(FeaturesNumbers.parse(res.body).items).toHaveLength(1_000)
+
+    // DPH-6: what the tree and the home need more than before
+    const extra = async (count: (projectId: string) => Promise<unknown>) => {
+      const took: number[] = []
+      for (let i = 0; i < 20; i++) {
+        const at = performance.now()
+        await count(large)
+        took.push(performance.now() - at)
+      }
+      return took.sort((a, b) => a - b)
+    }
+    const at = { orgId: A, projectId: large, userId: P.viewer.userId, name: 'test' }
+    const tree = await extra(() => countFresh(w.t.db, at, (tx) => pageDepths(tx, large)))
+    const home = await extra(() => countFresh(w.t.db, at, (tx) => featuresTotal(tx, large)))
+    console.log(`[DPH-6] more time for 1,000 features: the tree median ${tree[10]!.toFixed(1)} ms, p95 ${tree[18]!.toFixed(1)} ms; the home median ${home[10]!.toFixed(1)} ms, p95 ${home[18]!.toFixed(1)} ms`)
+    expect(tree[5]!).toBeLessThan(50)
+    expect(home[5]!).toBeLessThan(50)
   })
 })
