@@ -423,6 +423,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // BRN-4: the read-only words are for roles below admin; the owner of a personal space gets the switch
   'web.settings.git.personAccess.offReadOnly': 'team',
   'web.settings.git.personAccess.onReadOnly': 'team',
+  'web.settings.git.review.helpReader': 'team',
   'web.settings.git.type.azureDevOps': 'thirdParty',
   'web.settings.git.type.githubOrganization': 'thirdParty',
   'web.settings.members.description': 'team',
