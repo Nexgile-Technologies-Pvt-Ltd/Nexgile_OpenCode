@@ -11,7 +11,7 @@
  * for on every lookup. The same way an email of an organisation that uses no AI (docs/cloud/organisation-ai.md) offers
  * nobody an agent: there a sentence reads its `<key>_noAi` where it has one.
  */
-import { i18n, keepTypedValues, LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
+import { i18n, LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
 import { NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
@@ -95,7 +95,6 @@ export function emailTranslator(): TranslateFn {
     interpolation: { escapeValue: false, alwaysFormat: true },
     initAsync: false,
   })
-  keepTypedValues(instance)
   shared = instance.t.bind(instance) as TranslateFn
   return shared
 }

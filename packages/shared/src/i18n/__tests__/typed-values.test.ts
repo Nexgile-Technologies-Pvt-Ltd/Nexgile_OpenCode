@@ -1,9 +1,13 @@
+/**
+ * What people typed stays as they typed it, also when it holds a place of a text (FIN-3). A group with the name "Desk {{name}}" once made
+ * "By the group {{group}}, from {{name}}" say that somebody else gave the right. i18next does this right by itself since version 27; before,
+ * a repair of ours did.
+ */
 import { describe, expect, test } from "bun:test";
 import i18n from "i18next";
 import { tHtml } from "../html";
 import { quantityFormatter } from "../quantities";
 import { i18nInitOptions } from "../setupI18n";
-import { keepTypedValues } from "../typed-values";
 
 const TEXTS = {
   given: "By the group {{group}}, since {{date}}, from {{name}}",
@@ -14,10 +18,10 @@ const TEXTS = {
   missing: "{{name}} and {{nobody}}",
 };
 
-async function instance(keep = true) {
+async function instance() {
   const made = i18n.createInstance().use(quantityFormatter);
   await made.init({ ...i18nInitOptions(), detection: undefined, supportedLngs: false, lng: "en", resources: { en: { translation: TEXTS } }, keySeparator: false });
-  return keep ? keepTypedValues(made) : made;
+  return made;
 }
 
 describe("what people typed, in a sentence", () => {
@@ -26,11 +30,6 @@ describe("what people typed, in a sentence", () => {
     expect(t("given", { group: "Desk {{name}}", date: "today", name: "Olivia" })).toBe("By the group Desk {{name}}, since today, from Olivia");
     expect(t("given", { group: "{{name}}{{date}}{{group}}", date: "{{name}}", name: "{{group}}" })).toBe("By the group {{name}}{{date}}{{group}}, since {{name}}, from {{group}}");
     expect(t("twice", { name: "{{other}}", other: "{{name}}" })).toBe("{{other}} gave {{other}} to {{name}}");
-  });
-
-  test("without it i18next says something else, so the repair is still needed", async () => {
-    const { t } = await instance(false);
-    expect(t("given", { group: "Desk {{name}}", date: "today", name: "Olivia" })).toBe("By the group Desk Olivia, since today, from {{name}}");
   });
 
   test("every mixture of names comes out as it went in", async () => {
@@ -45,11 +44,13 @@ describe("what people typed, in a sentence", () => {
   });
 
   test("numbers, plural forms, texts without places and missing values are as before", async () => {
-    const [{ t }, { t: before }] = [await instance(), await instance(false)];
+    const { t } = await instance();
     expect(t("count", { count: 12000, name: "{{count}}" })).toBe("12,000 projects of {{count}}");
     expect(t("count", { count: 1, name: "Mia" })).toBe("1 project of Mia");
     expect(t("none")).toBe("Nothing to fill in");
-    for (const values of [{ name: "Mia" }, { name: "Mia", nobody: undefined }, { name: null, nobody: 3 }]) expect(t("missing", values as never)).toBe(before("missing", values as never));
+    expect(t("missing", { name: "Mia" })).toBe("Mia and {{nobody}}");
+    expect(t("missing", { name: "Mia", nobody: undefined })).toBe("Mia and ");
+    expect(t("missing", { name: null, nobody: 3 })).toBe(" and 3");
   });
 
   test("text that becomes HTML is still escaped", async () => {
