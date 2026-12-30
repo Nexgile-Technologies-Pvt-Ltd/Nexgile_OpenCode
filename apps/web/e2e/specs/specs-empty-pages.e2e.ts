@@ -11,6 +11,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
+import { READ_BEFORE_MS } from '@nexgile/spec-editor/collab/events'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { signInNew } from '../support/people.ts'
@@ -198,6 +199,45 @@ test('the other ways lead somewhere too: a form, a window, the sources, a new au
   await closes('/knowledge')
   await press('/automations', 'write')
   await expect(page).toHaveURL(/\/automations\/new$/)
+})
+
+test('a page that is read once more stays as it is: on a slow line each is read twice, and the button that somebody stands on does not go away', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await shop(team)
+  await connectModel(team)
+  // the page hears of the others so late that it may have missed something: it then reads everything again
+  const isEvents = (url: string) => /\/spec-projects\/[^/]+\/events(\?|$)/.test(url)
+  await page.route((url) => isEvents(url.href), async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, READ_BEFORE_MS + 500))
+    await route.continue()
+  })
+  const PAGES: ReadonlyArray<{ path: string; shown: Locator }> = [
+    ...PLACES.map(({ path }) => ({ path, shown: ways(page).last() })),
+    { path: '/tests/runs', shown: page.locator('[data-runs-empty]') },
+    { path: '/tests/bugs', shown: page.locator('[data-bugs-empty]') },
+    { path: '/feedback?view=list', shown: page.locator('[data-feedback-empty]') },
+    // nothing found is no empty place, and stays too
+    { path: '/tests?q=refund', shown: nothing(page) },
+  ]
+  const went: string[] = []
+  for (const { path, shown } of PAGES) {
+    const isHeard = page.waitForResponse((response) => isEvents(response.url()), { timeout: 60_000 })
+    await openShown(page, team, `${home(team)}${path}`, shown)
+    const isButton = await shown.evaluate((one) => {
+      const seen = window as unknown as { __wentAway: boolean }
+      seen.__wentAway = false
+      new MutationObserver(() => { seen.__wentAway ||= !one.isConnected }).observe(document.body, { childList: true, subtree: true })
+      if (one instanceof HTMLElement) one.focus()
+      return document.activeElement === one
+    })
+    await isHeard
+    // the second reading: a quarter of a second later, and its answers
+    const wentAway = () => page.evaluate(() => (window as unknown as { __wentAway: boolean }).__wentAway)
+    await holds(wentAway, false, 1_500).catch(() => went.push(path))
+    if (isButton && !went.includes(path)) await expect(shown, path).toBeFocused()
+  }
+  expect(went, 'what went away while the page was read again').toEqual([])
 })
 
 test('Viewer and guest: no button that would be refused; they read who can, and get a good example', async ({ browser, specsTeam }) => {

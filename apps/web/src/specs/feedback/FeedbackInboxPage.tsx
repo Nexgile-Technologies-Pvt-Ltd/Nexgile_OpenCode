@@ -43,20 +43,17 @@ import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeOptions } from './ThemeOptions'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
 import { readAsLong } from '../tests/model'
-import { useAgain } from '../tests/use-again'
+import { isUnread, type ListNow, useAgain, whileRead } from '../tests/use-again'
 import { serverNow } from '../../server-clock'
 import { useNow } from '../../shell/use-now'
 
 export const INBOX_PAGE_SIZE = 50
 const SEARCH_SETTLE_MS = 300
 
-export interface InboxList {
-  status: 'loading' | 'ready' | 'error'
+export interface InboxList extends ListNow {
   items: readonly FeedbackSummary[]
   next: string | null
   problem: FeedbackProblem | null
-  /** A "Show more" read is on its way. */
-  more: boolean
 }
 
 export interface BulkChange {
@@ -210,7 +207,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
         </SaidAtFoot>
         {canTriage && selected.size > 0 && <BulkBar count={selected.size} themes={themes} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onClear={() => props.onToggleAll(false)} />}
       </AtFoot>
-      {list.status === 'loading' && list.items.length === 0 ? (
+      {isUnread(list) ? (
         <SkeletonRows rows={4} label={t('specs.feedback.inbox.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <FeedbackProblemNotice problem={list.problem} onRetry={props.onRetry} />
@@ -335,9 +332,9 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   }, [client, org.orgId, project.id])
 
   const load = useCallback(
-    async (f: InboxFilters, shown: () => number = () => 0) => {
+    async (f: InboxFilters, shown?: () => number) => {
       const n = ++read.current
-      setList((current) => ({ ...current, status: 'loading', problem: null }))
+      setList((current) => whileRead(current, shown !== undefined))
       try {
         const { items, next } = await readAsLong(shown, async (cursor) => {
           const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQueryOf(f, cursor, INBOX_PAGE_SIZE) })

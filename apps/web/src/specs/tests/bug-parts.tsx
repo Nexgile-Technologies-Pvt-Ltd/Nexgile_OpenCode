@@ -29,7 +29,7 @@ import { Submitter } from '../submission'
 import { BUG_STATUS_KEYS, bugFaults, bugListQuery, fieldMax, hasBugFilters, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { faultOf, readAsLong } from './model'
-import { useAgain } from './use-again'
+import { isUnread, type ListNow, useAgain, whileRead } from './use-again'
 import { AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
@@ -57,14 +57,12 @@ export function BugStatusBadge({ status }: { status: TestBugStatus }) {
 
 // ---- the list ----
 
-export interface BugsList {
-  status: 'loading' | 'ready' | 'error'
+export interface BugsList extends ListNow {
   items: readonly TestBugSummary[]
   next: string | null
   total: number
   allowed: readonly TestsAction[]
   problem: TestsProblem | null
-  more: boolean
 }
 
 export const EMPTY_BUGS: BugsList = { status: 'loading', items: [], next: null, total: 0, allowed: [], problem: null, more: false }
@@ -89,9 +87,9 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
   const execution = scope.execution
 
   const load = useCallback(
-    async (f: BugFilters, shown: () => number = () => 0) => {
+    async (f: BugFilters, shown?: () => number) => {
       const n = ++read.current
-      setList((current) => ({ ...current, status: 'loading', problem: null }))
+      setList((current) => whileRead(current, shown !== undefined))
       try {
         const { first, items, next } = await readAsLong(shown, (cursor) => client.call('specs.testBugs.list', { params: { orgId, projectId }, query: bugListQuery(f, { run, execution }, cursor) }))
         if (!alive.current || n !== read.current) return
@@ -272,7 +270,7 @@ export function BugsSection({
     <div className="flex flex-col gap-4" data-bugs-list="">
       <BugFiltersBar filters={filters} writers={writers} members={members} onFilters={onFilters} before={before} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />
       <FoundSaid isFiltered={hasBugFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.bugs.total', { count: list.total }) : t('specs.tests.bugs.noMatch')} />
-      {list.status === 'loading' && list.items.length === 0 ? (
+      {isUnread(list) ? (
         <SkeletonRows rows={3} label={t('specs.tests.bugs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">

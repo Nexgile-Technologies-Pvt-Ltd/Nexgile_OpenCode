@@ -42,7 +42,7 @@ import { useProjectMembers } from '../project-people'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { isTestEvent, readAsLong, testsRights, type TestsRights } from './model'
-import { useAgain } from './use-again'
+import { isUnread, type ListNow, useAgain, whileRead } from './use-again'
 import { NewTestRunDialog } from './NewTestRunDialog'
 import { RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import { SYSTEM_KEYS, SystemTag } from './run-system'
@@ -69,14 +69,12 @@ export function takeJustCreated(runId: string): SkippedTestCase[] | null {
   return skipped
 }
 
-export interface RunsList {
-  status: 'loading' | 'ready' | 'error'
+export interface RunsList extends ListNow {
   items: readonly TestRun[]
   next: string | null
   total: number
   allowed: readonly TestsAction[]
   problem: TestsProblem | null
-  more: boolean
 }
 
 export interface Person {
@@ -160,7 +158,7 @@ export function TestRunsView(props: TestRunsViewProps) {
     <div className="flex min-w-0 flex-col gap-3.5" data-runs-list="">
       <Filters filters={filters} people={props.people} systems={props.systems} onFilters={props.onFilters} before={nav} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />
       <FoundSaid isFiltered={hasRunFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.runs.total', { count: list.total }) : t('specs.tests.runs.noMatch')} />
-      {list.status === 'loading' && list.items.length === 0 ? (
+      {isUnread(list) ? (
         <SkeletonRows rows={3} label={t('specs.tests.runs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
@@ -241,9 +239,9 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const rights = testsRights(list.allowed)
 
   const load = useCallback(
-    async (f: RunFilters, shown: () => number = () => 0) => {
+    async (f: RunFilters, shown?: () => number) => {
       const n = ++read.current
-      setList((current) => ({ ...current, status: 'loading', problem: null }))
+      setList((current) => whileRead(current, shown !== undefined))
       try {
         const at = serverNow()
         const { first, items, next } = await readAsLong(shown, (cursor) => client.call('specs.testRuns.list', { params: { orgId: org.orgId, projectId: project.id }, query: runListQuery(f, at, cursor) as unknown as TestRunListQuery }))
