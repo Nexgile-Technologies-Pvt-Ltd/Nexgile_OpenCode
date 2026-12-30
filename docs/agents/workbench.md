@@ -82,7 +82,7 @@ only sites that may get what the agent has. For something that needs a yes, such
 
 The page of the run in the Console has a card for each workbench, and the card opens the page **Workbench**. It shows each command and what it printed as it
 runs, how much of the time, the commands, the money and the folder is used, the files that go out, and what was refused and why. Below stands everything that
-was done there, one line for each command, file and package.
+was done there, one line for each command, file and package. In a long list you can look for a command, a file or a word that a command printed at its end.
 
 - **Stop** ends the command that is at work, and the box. When somebody presses **Go on**, another box goes on with the same folder.
 - **Take over** gives you a terminal in the same folder. The agent waits. Give it back, and the agent hears that a person has worked there and looks before it

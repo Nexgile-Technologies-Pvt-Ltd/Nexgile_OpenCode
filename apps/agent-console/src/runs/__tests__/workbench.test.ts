@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { hasWorkbench } from '../has-workbench.ts'
-import { type Acts, type FolderEntry, lastLines, memoryWords, packagesWords, saysMore, treeOf, withNewest } from '../workbench.ts'
+import { type Acts, type FolderEntry, hasWords, lastLines, memoryWords, packagesWords, saysMore, treeOf, type WorkbenchAct, withNewest } from '../workbench.ts'
 import { views } from './made-up.ts'
 
 const page = (from: number, to: number, hasMore: boolean): Acts => ({ acts: Array.from({ length: from - to + 1 }, (_, nth) => ({ number: from - nth })) as Acts['acts'], hasMore })
@@ -69,4 +69,14 @@ test('the code and the time of a command stand on the page in its language, so t
   expect(saysMore({ says: lost })).toBe(lost)
   expect(saysMore({ says: 'It began anew. Command 12 ended with code 1 after 61 s. The output was not let in.' })).toBe('It began anew. The output was not let in.')
   expect(saysMore({ says: null })).toBeNull()
+})
+
+test('an act is found by what was done, by whom, and by what it printed, reached, loaded or was refused, whatever the letters are', () => {
+  const act = {
+    on: 'npm test -- Preis', by: { id: 'p', name: 'Zoë Übel' }, says: 'It was ended after 5 seconds.', output: '14 passing', reached: ['files.example.test'],
+    refused: [{ what: 'evil.example.test', why: 'It is not on the list.' }], packages: [{ from: 'npm', name: 'left-pad', version: '1.3.0', because: 'named' }],
+  } as unknown as WorkbenchAct
+  for (const words of ['preis', 'zoë ü', 'after 5', '14 pass', 'files.example', 'evil', 'not on the list', 'left-pad 1.3']) expect([words, hasWords(act, words, '')]).toEqual([words, true])
+  expect([hasWords(act, 'schreibt', ''), hasWords(act, 'schreibt', 'schreibt repair.py')]).toEqual([false, true])
+  expect(hasWords({ ...act, on: null, by: null, says: null, output: null, reached: [], refused: [], packages: [] }, 'null', '')).toBe(false)
 })

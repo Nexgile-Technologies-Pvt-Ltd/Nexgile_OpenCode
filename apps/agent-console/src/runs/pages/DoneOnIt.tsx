@@ -1,35 +1,57 @@
 /** Everything that was done on a workbench (TOL-4), the newest first. What a command printed, reached and loaded comes when somebody opens its line. */
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { useIsLong } from '../../ui/ListForm.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { Written } from '../../ui/Written.tsx'
 import { lengthIn } from '../lengths.ts'
 import type { Tone } from '../sentence.ts'
 import type { Times } from '../times.ts'
 import { runLinePath } from '../ways.ts'
-import { saysMore, type Workbench, type WorkbenchAct } from '../workbench.ts'
+import { hasWords, saysMore, type Workbench, type WorkbenchAct } from '../workbench.ts'
 import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
 import type { Done } from './WorkbenchView.tsx'
 
 interface Place { area: string; run: string; files: Workbench['files']; times: Times }
 
+/** From so many on, there is a field to find one of them. */
+const MANY = 12
+
 export function DoneOnIt({ known, failure, isAsked, earlier, ...place }: Place & Done) {
   const { t } = useTexts()
   const id = useId()
+  const [looked, setLooked] = useState('')
+  const words = looked.trim().toLocaleLowerCase()
+  const isLong = useIsLong((known?.acts.length ?? 0) > MANY)
+  const hasEarlier = known?.hasMore === true
+  // what is looked for can stand in one that is not here yet
+  useEffect(() => {
+    if (words !== '' && hasEarlier && !isAsked && !failure) earlier()
+  }, [words === '', hasEarlier, isAsked, failure])
   if (known === null || known.acts.length === 0) return failure && <div className="mt-6"><Notice kind="bad">{t('workbenches.acts.failed')}</Notice></div>
+  const shown = words === '' ? known.acts : known.acts.filter((act) => hasWords(act, words, act.does === 'run' || act.does === 'start' ? '' : t(`workbenches.act.${act.does}`, { on: visible(act.on ?? '') })))
   return (
     <section aria-labelledby={id} className="mt-6 max-w-4xl">
       <h3 id={id} className="mb-2 text-label-lg font-semibold">{t('workbenches.acts')}</h3>
-      <LongList items={known.acts} keyOf={({ number }) => number} isWhole className="divide-y divide-subtle rounded-xl border bg-paper">
+      {isLong && (
+        <label className="mb-2 block text-label">
+          <span className="mb-1 block text-secondary">{t('workbenches.acts.find')}</span>
+          <input type="search" value={looked} maxLength={200} autoComplete="off" onChange={(event) => setLooked(event.target.value)} className={FIELD} />
+        </label>
+      )}
+      <Said className="mb-2 text-label text-secondary empty:hidden">{words !== '' && t(hasEarlier ? 'workbenches.acts.looks' : 'workbenches.acts.found', { count: shown.length })}</Said>
+      <LongList items={shown} keyOf={({ number }) => number} isWhole className="divide-y divide-subtle rounded-xl border bg-paper">
         {(act) => <Act act={act} {...place} />}
       </LongList>
       {failure && <div role="alert" className="mt-3"><Notice kind="bad">{t('workbenches.acts.failed')}</Notice></div>}
-      {known.hasMore && <Button aria-disabled={isAsked} onClick={earlier} className="mt-3">{t('workbenches.acts.earlier')}</Button>}
+      {known.hasMore && words === '' && <Button aria-disabled={isAsked} onClick={earlier} className="mt-3">{t('workbenches.acts.earlier')}</Button>}
     </section>
   )
 }

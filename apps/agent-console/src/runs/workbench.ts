@@ -34,6 +34,10 @@ export interface Acts { acts: WorkbenchAct[]; hasMore: boolean }
 export const saysMore = ({ says }: Pick<WorkbenchAct, 'says'>): string | null =>
   says?.replace(/\bCommand \d+ ended with code -?\d+ after (?:\d+ min \d+|[\d.]+) s\.\s*/, '').trim() || null
 
+/** Whether an act has these words, in small letters: in what was done, who did it, what the page says of its end, and what it printed, reached, loaded or was refused. */
+export const hasWords = ({ on, by, says, output, reached, refused, packages }: WorkbenchAct, words: string, shown: string): boolean =>
+  [shown, on, by?.name, says, output, ...reached, ...refused.flatMap(({ what, why }) => [what, why]), ...packages.map(({ name, version }) => `${name} ${version}`)].some((text) => text != null && text.toLocaleLowerCase().includes(words))
+
 /** So much of an output stands in the shell: what a person looks for is at its end. */
 const LINES = 12
 /** The last lines, and how many stand before them. `isCut`: what came is not all of it. */
