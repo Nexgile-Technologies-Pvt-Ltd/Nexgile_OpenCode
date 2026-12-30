@@ -14,7 +14,7 @@ export interface BackupEntry {
   id: string
   takenAt: Date
   region: string
-  /** A workspace's volume snapshot: whose, and why it was taken (`stop`, `scheduled`, `manual`). */
+  /** A workspace's volume snapshot: whose, and why it was taken (`stop`, `scheduled`, `manual`, `environment`). */
   workspaceId?: string
   reason?: string
 }

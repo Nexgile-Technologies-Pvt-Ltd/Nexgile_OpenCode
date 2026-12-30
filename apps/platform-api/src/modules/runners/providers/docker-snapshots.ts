@@ -18,10 +18,12 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { join, resolve } from 'node:path'
 import {
   checkRegion,
+  checkRestoreSize,
   checkSnapshotTags,
   checkWorkspaceId,
   newestFirst,
   SnapshotError,
+  type RestoreTarget,
   type SnapshotReason,
   type SnapshotRef,
   type VolumeSnapshots,
@@ -128,8 +130,10 @@ export class DockerVolumeSnapshots implements VolumeSnapshots {
     return refOf(meta)
   }
 
-  async restoreVolume(snapshot: SnapshotRef, target: { workspaceId: string }): Promise<{ volumeRef: string }> {
+  async restoreVolume(snapshot: SnapshotRef, target: RestoreTarget): Promise<{ volumeRef: string }> {
     checkWorkspaceId(target.workspaceId)
+    // A volume of the local daemon has no limit of size, so the number is checked and not used
+    checkRestoreSize(target.sizeGiB)
     const found = this.find(snapshot.id)
     if (!found) throw new SnapshotError('not_found', 'no such snapshot')
     const archive = join(this.regionDir(found.region), `${found.id}.tar`)

@@ -404,6 +404,9 @@ describe('HostedRunnerProvider: snapshots', () => {
     const target = Bun.randomUUIDv7()
     const { volumeRef: restored } = await provider.restoreVolume(snap, { workspaceId: target })
     expect(host.volumes.get(restored)).toMatchObject({ encryptionKeyId: 'stub-test-key-data', sizeGiB: RESOURCE_CLASSES.small.diskGiB, labels: { 'nexgile.workspace': target, 'nexgile.restored-from': snap.id } })
+    // A workspace of a larger size that starts from the same snapshot gets its own size (MCH-3)
+    const { volumeRef: larger } = await provider.restoreVolume(snap, { workspaceId: Bun.randomUUIDv7(), sizeGiB: RESOURCE_CLASSES.large.diskGiB })
+    expect(host.volumes.get(larger)).toMatchObject({ sizeGiB: RESOURCE_CLASSES.large.diskGiB })
   })
 
   test('a host failure while snapshotting is a SnapshotError, and deleting a snapshot waits for the host', async () => {

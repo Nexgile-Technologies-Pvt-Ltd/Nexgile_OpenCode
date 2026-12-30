@@ -21,6 +21,8 @@ export interface SnapshotHarness {
   /** The region snapshots are taken in, and another region to copy to. */
   region: string
   otherRegion: string
+  /** GiB of the volume that the test of a build's disk restores into (default 20). */
+  restoreSizeGiB?: number
   /** Size of the large test file (default 4 MiB). */
   largeFileBytes?: number
   /**
@@ -205,6 +207,27 @@ export function runSnapshotContract(name: string, make: () => Promise<SnapshotHa
         await rejectsWith(h.snapshots.copySnapshotToRegion(s.id, h.region), 'invalid')
         await rejectsWith(h.snapshots.copySnapshotToRegion(s.id, 'Not A Region'), 'invalid')
         await rejectsWith(h.snapshots.copySnapshotToRegion(`snap-unknown-${Bun.randomUUIDv7()}`, h.otherRegion), 'not_found')
+      },
+      timeout,
+    )
+
+    test(
+      'the disk of a build (MCH-3): its reason is kept, it outlives its volume, and the size of the new volume can be said',
+      async () => {
+        const h = await ready()
+        if (!h) return
+        const { ref, workspace } = await volume(h)
+        await h.writeFile(ref, 'workspace/built.txt', new TextEncoder().encode('built'))
+        const s = await snapshot(h, ref, workspace, 'environment')
+        expect(s.reason).toBe('environment')
+        await h.deleteVolume(ref)
+        volumes.delete(ref)
+        expect((await h.snapshots.listSnapshots(ref)).map((x) => [x.id, x.reason])).toEqual([[s.id, 'environment']])
+        const target = ids()
+        for (const sizeGiB of [0, -1, 1.5, Number.NaN]) await rejectsWith(h.snapshots.restoreVolume(s, { workspaceId: target.workspaceId, sizeGiB }), 'invalid')
+        const restored = await h.snapshots.restoreVolume(s, { workspaceId: target.workspaceId, sizeGiB: h.restoreSizeGiB ?? 20 })
+        volumes.add(restored.volumeRef)
+        expect(new TextDecoder().decode((await h.readFile(restored.volumeRef, 'workspace/built.txt')) ?? new Uint8Array())).toBe('built')
       },
       timeout,
     )
