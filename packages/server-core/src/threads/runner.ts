@@ -56,7 +56,7 @@ import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
-import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, noteDoneWhenTurn, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, takeBackAsked, type RewindMessage } from '@nexgile/shared/threads/rewind'
@@ -2149,7 +2149,7 @@ export class ThreadRunner {
 
   /** What git gets in the thread's commands: its hooks, which know the names of the secrets those commands have. */
   private threadCommandEnv(config: LoadedProject['config'], threadId: string): Record<string, string> {
-    return this.worktrees.commandEnv(config.id, threadId, process.env, [...Object.keys(getExtraCommandEnv()), ...(config.environment?.secretNames ?? [])])
+    return this.worktrees.commandEnv(config.id, threadId, process.env, [...Object.keys(getSecretCommandEnv()), ...(config.environment?.secretNames ?? [])])
   }
 
   /**

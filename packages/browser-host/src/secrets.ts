@@ -32,7 +32,7 @@ import {
   type TypedSecretsProject,
   type TypedText,
 } from '@nexgile/server-core/browser/typed-secrets'
-import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
 import { getBrowserSecret } from '@nexgile/shared/config/browser-credentials'
 import { parseDotEnv, resolveFillValue, totpCode, type BrowserFillTarget, type ResolveFillContext } from '@nexgile/shared/config/browser-test-accounts'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -185,7 +185,7 @@ export class TestAccounts {
       }
       case 'env': {
         // #793: a test run of the project's agent workspace has the project's settings and files, not a workspace's secrets
-        const secrets = project?.project ? {} : (this.options.workspaceSecrets ?? getExtraCommandEnv)()
+        const secrets = project?.project ? {} : (this.options.workspaceSecrets ?? getSecretCommandEnv)()
         const value = (Object.hasOwn(secrets, ref.name) ? secrets[ref.name] : undefined) || projectEnvValue(context.folder, ref.name)
         if (!value) throw new TypedSecretError(projectEnvMissingError(target.name, ref.name), 'no_value', target)
         return target.field === 'authenticator' ? totpCode(value) : value

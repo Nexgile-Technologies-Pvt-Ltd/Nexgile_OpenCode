@@ -243,8 +243,8 @@ try {
   if (await lines() !== 'cut') process.exit(3)
   const t1 = performance.now()
   const last = await follow(before, true)
-  // The top folder's own files: the identity, which says whose copy it is
-  await archive(['.', ...['.nexgile-volume.json'].filter((name) => exists(`${source}/${name}`))], true)
+  // The top folder's own files: the identity, which says whose copy it is, and what the workspace's environment gives to commands
+  await archive(['.', ...['.nexgile-volume.json', '.nexgile-environment.json'].filter((name) => exists(`${source}/${name}`))], true)
   const { blocks, bfree, bsize } = statfsSync(target)
   say({ event: 'cut', changed: last.changed, ms: Math.round(performance.now() - t1), freeBytes: Number(bfree) * Number(bsize), totalBytes: Number(blocks) * Number(bsize), parents: roots().filter((root) => isFolder(`${target}/${root}`)).length })
   process.exit(0)

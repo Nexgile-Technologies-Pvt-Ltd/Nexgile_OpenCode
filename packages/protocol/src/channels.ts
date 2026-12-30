@@ -946,6 +946,18 @@ export const RPC_CHANNELS = {
     AGAIN: 'codeReading:again',
   },
   /**
+   * MCH-3: the build of an environment on a machine without people (protocol/environment-build.ts), answered only by a
+   * cloud runner and called only by platform-api's environments service.
+   */
+  environmentBuild: {
+    // (workspaceId, EnvironmentBuildRequest) → EnvironmentBuildStatus
+    START: 'environmentBuild:start',
+    // (workspaceId, { buildId, after? }) → EnvironmentBuildStatus
+    STATUS: 'environmentBuild:status',
+    // (workspaceId, { buildId }) → EnvironmentBuildStatus
+    STOP: 'environmentBuild:stop',
+  },
+  /**
    * RPO-10: the code of a release of the project (a branch, tag or commit) beside the default branches
    * (protocol/code-releases.ts), answered only by a cloud runner and called only by platform-api's specs-agent service.
    */

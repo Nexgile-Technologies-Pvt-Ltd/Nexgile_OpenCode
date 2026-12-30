@@ -40,6 +40,7 @@ import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 import { registerTestAccountsFileHandler } from './test-accounts-file.ts'
 import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
+import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
 import type { SourceSignInRecordRequest } from '@nexgile/platform-client/internal'
 
@@ -92,6 +93,8 @@ export interface RunnerHandlerOptions {
   webReader?: SpecAgentWebReader | null
   /** MCH-1: lets the workspace stand still while its volume is copied for a thread; without one the copy is refused. */
   volumeHold?: VolumeHold | null
+  /** MCH-3: the build of an environment, in a workspace that was made for one; any other answers `not_a_build`. */
+  environmentBuilds?: EnvironmentBuilds | null
   /** RUN-18: the browser's Chromium version for Settings > Browser's "check browser", without starting it. */
   chromiumVersion?: () => string | null
   /** RUN-18: where the test account and project file events go, and the checkouts their paths are read against. */
@@ -164,6 +167,8 @@ export function registerRunnerHandlers(
   registerCodeHistoryHandlers(guarded, options.codeHistory ?? null)
   // AGT-8: specs:agentWebOpen (platform-api's specs-agent service only), a page for the Specs agent's web tools
   registerSpecAgentWebHandlers(guarded, options.webReader ?? null)
+  // MCH-3: environmentBuild:start, status and stop (platform-api's environments service only)
+  registerEnvironmentBuildHandlers(guarded, options.environmentBuilds ?? null)
   // #793: specs:testAccountsFile (platform-api's specs-agent service only), the test agent's .nexgile/browser.json for
   // the project's Test accounts settings, read against the same checkouts as Settings > Browser
   registerTestAccountsFileHandler(guarded, options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {})

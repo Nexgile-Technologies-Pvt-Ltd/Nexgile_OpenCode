@@ -34,7 +34,7 @@ import { registerReadinessCheck } from '../health.ts'
 import { logEvent } from '../log.ts'
 import type { PlatformApi } from '../platform-api.ts'
 import { bootstrapCloudWorkspace, type BootstrapResult } from './bootstrap-workspace.ts'
-import { Checkouts, runnerGitTransportArgs, startRepositoryRefresh } from './checkouts.ts'
+import { Checkouts, runnerGitTransportArgs, startRepositoryRefresh, type CheckoutsOptions } from './checkouts.ts'
 import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-workspace.ts'
 import { ReadingRepositories, type ReadingIndex } from './reading.ts'
 import { ReleaseCheckouts, type ReleaseCode } from './releases.ts'
@@ -129,6 +129,8 @@ export interface GitHubAccessOptions {
   api: PlatformApi
   sessionToken: () => string
   registration: RunnerRegisterResponse
+  /** MCH-3: the checkouts that came with the disk of a build (`Checkouts`). */
+  prepared?: CheckoutsOptions['prepared']
   env?: NodeJS.ProcessEnv
 }
 
@@ -270,6 +272,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     // Nobody works in an agent's checkouts: they follow the default branch
     followDefault: registration.workspace.kind === 'specs_agent',
     submodulesOff: () => isFeatureDisabled(SUBMODULES_FEATURE),
+    ...(opts.prepared ? { prepared: opts.prepared } : {}),
     afterSync: async () => {
       if (engineAttached) await bootstrap()
       await trust?.afterSync()
@@ -342,7 +345,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     sync: async (): Promise<CloudWorkspaceStatus> => decorated(await checkouts.sync(refresh)),
   })
 
-  const timer = startRepositoryRefresh(checkouts, refresh, cfg.timeScale)
+  // MCH-3: a build begins with what its first sync cloned; nothing may move its clones while its steps run
+  const asCloned = registration.workspace.kind === 'environment_build'
+  const timer = asCloned ? undefined : startRepositoryRefresh(checkouts, refresh, cfg.timeScale)
 
   return {
     broker,
@@ -440,7 +445,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       logEvent('github.workspace', { result: 'ok', step: 'engine_hooks', host: cfg.github.host })
     },
     onHeartbeat(answer) {
-      if (answer.repositoriesVersion !== checkouts.repositoriesVersion()) void checkouts.sync(refresh)
+      if (!asCloned && answer.repositoriesVersion !== checkouts.repositoriesVersion()) void checkouts.sync(refresh)
     },
     async refreshRepositories() {
       if (checkouts.syncing()) await checkouts.sync()

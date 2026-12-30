@@ -129,6 +129,12 @@ export interface CheckoutsOptions {
   onChange?: (status: CloudWorkspaceStatus) => void
   /** RPO-5.1: move each checkout to the default branch's head after its fetch (a workspace in which nobody works). */
   followDefault?: boolean
+  /**
+   * MCH-3: the checkouts that a build made ahead, by their path: the commit that each is at. They are moved to the newest
+   * commit of the default branch once (`done`), before anybody works in them. `newDisk`: this is the first start on the
+   * disk, so a file that is in the way is the build's and nobody's work.
+   */
+  prepared?: { commitOf(path: string): string | null; done(path: string, commit: string): void; newDisk: boolean }
   /** RPO-11: true while the switch `specs.submodules` is off: no submodule is fetched, and none is spoken of. */
   submodulesOff?: () => boolean
   /**
@@ -796,6 +802,7 @@ export class Checkouts {
       if (run.code === 0) {
         await this.applyIdentity(entry, path)
         await this.moveToDefault(entry, path)
+        await this.followBuild(entry, path)
         await this.takeSubmodules(entry, path)
         this.finish(entry, action, started, null, true)
       } else {
@@ -882,6 +889,36 @@ export class Checkouts {
     await putPointersBack(path)
     const run = await this.git(['-C', path, 'checkout', '--detach', '--force', '--quiet', `refs/remotes/origin/${entry.repo.defaultBranch}`])
     if (run.code !== 0) logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_default', result: 'error', code: classifyGitError(run.stderr, run.timedOut) }, 'warn')
+  }
+
+  /**
+   * MCH-3: a checkout that came with the disk of a build moves to the newest commit of the default branch, as a new clone
+   * would be. What a build left out of Git (`node_modules`) stays. When the first fetch failed, the next one that works
+   * does it, unless somebody began to work in it meanwhile: then it stays as it is.
+   */
+  private async followBuild(entry: Entry, path: string): Promise<void> {
+    const built = entry.reading || this.opts.followDefault ? null : this.opts.prepared?.commitOf(path) ?? null
+    if (!built) return
+    const { newDisk, done } = this.opts.prepared!
+    const branch = entry.repo.defaultBranch
+    const text = async (args: string[]) => (await this.gitText(['-C', path, ...args])).stdout.trim()
+    const [head, newest] = (await text(['rev-parse', 'HEAD', `refs/remotes/origin/${branch}`])).split('\n')
+    if (!newest || newest === `refs/remotes/origin/${branch}`) return
+    const on = await text(['symbolic-ref', '--short', '-q', 'HEAD'])
+    if (!newDisk && (head !== built || (await text(['status', '--porcelain', '--untracked-files=no'])) !== '')) {
+      done(path, head ?? built)
+      return
+    }
+    await putPointersBack(path)
+    const run = await this.git(['-C', path, 'checkout', ...(newDisk ? ['--force'] : []), '--quiet', '-B', branch, '--track', `origin/${branch}`])
+    if (run.code !== 0) {
+      logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_build', result: 'error', reason: lastLine(run.stderr) }, 'warn')
+      return
+    }
+    // The default branch has another name since the build
+    if (on && on !== branch) await this.git(['-C', path, 'branch', '--quiet', '-D', on])
+    done(path, newest)
+    logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_build', result: 'ok', moved: newest !== built })
   }
 
   /**

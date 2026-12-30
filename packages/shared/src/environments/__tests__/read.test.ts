@@ -51,10 +51,10 @@ ports: [5173, "6006"]
       packages: ['libpq-dev', 'imagemagick'],
       features: [],
       steps: [
-        { label: 'npm ci', command: { line: 'npm ci' }, folder: '', minutes: 30 },
-        { label: 'Python tools', command: { line: 'pip install --user -r requirements.txt' }, folder: 'tools', minutes: 10 },
+        { label: 'npm ci', command: { line: 'npm ci', strict: true }, folder: '', minutes: 30 },
+        { label: 'Python tools', command: { line: 'pip install --user -r requirements.txt', strict: true }, folder: 'tools', minutes: 10 },
       ],
-      check: { label: 'npm test', command: { line: 'npm test' }, folder: '', minutes: 30 },
+      check: { label: 'npm test', command: { line: 'npm test', strict: true }, folder: '', minutes: 30 },
       variables: { NODE_ENV: 'test', RETRIES: '3', DEBUG: 'false' },
       pathBefore: [],
       pathAfter: ['~/.local/tools/bin'],
@@ -288,6 +288,8 @@ describe('the description of an organisation', () => {
 
   test('without a repository, with too many, and with one that is not named', () => {
     expect(readOrganisationEnvironment('steps: [npm ci]').problems.map((p) => p.field)).toEqual(['repositories'])
+    expect(readOrganisationEnvironment('repositories: [acme/a]\nfrom: .devcontainer').problems.map((p) => p.field)).toEqual(['from'])
+    expect(readOrganisationEnvironment('repositories: [acme/a]\nfrom: none')).toMatchObject({ problems: [], alone: true })
     expect(readOrganisationEnvironment('repositories: [a, b, c, d, e, f]').problems.map((p) => p.field)).toEqual(['repositories'])
     expect(readOrganisationEnvironment('repositories: [acme/a]\nsteps: [{ run: x, repository: acme/b }]').problems.map((p) => p.field)).toEqual(['steps[0].repository'])
   })

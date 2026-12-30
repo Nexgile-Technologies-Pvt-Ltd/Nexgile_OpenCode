@@ -176,6 +176,8 @@ export interface FakePlatformOptions {
   publicUrl?: string
   orgId?: string
   workspaceId?: string
+  /** `register`'s kind of the workspace (default `standard`; MCH-3's `environment_build`). */
+  workspaceKind?: string
   runnerId?: string
   /** Reuse a key (dev-platform.ts keeps it in <dir>/key.json). */
   key?: SigningKey
@@ -390,7 +392,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   ]
   let repositoriesVersion = 1
   const gitTokens: Array<{ token: string; mintedAt: number; expiresAt: number }> = []
-  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
+  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: opts.workspaceKind ?? 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
   const newSession = () => {
     const token = `nrs_${randomBytes(32).toString('base64url')}`
     sessions.add(token)

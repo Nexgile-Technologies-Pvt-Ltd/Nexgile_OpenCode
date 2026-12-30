@@ -177,6 +177,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_ID` | (required in `platform`) | This runner instance (uuid, `register`'s `runnerInstanceId`); every client token's `rid` must equal it |
 | `NEXGILE_RUNNER_ENDED_IDS` | (none) | Earlier runner instances of the workspace whose process platform-api saw end (uuids, comma-separated; #591). Their volume lease does not hold ("The volume" below) |
 | `NEXGILE_RUNNER_COPY_OF` | (none) | The workspace whose volume this one is a copy of (uuid), for the machine of a thread (MCH-1). The runner cleans such a volume and makes it its own ("The volume of a thread" below) |
+| `NEXGILE_RUNNER_VOLUME_FROM` | (none) | Only `platform` mode: the build of an environment whose copy this volume began as, and the workspace that made it (`<build id>/<workspace id>`, both uuids; MCH-3, [Environments](#environments-that-are-built-ahead-mch-3)). Said at every start; it counts at the first one only |
 | `NEXGILE_PLATFORM_URL` | (required in `platform`) | Base URL of platform-api for the internal calls |
 | `NEXGILE_RUNNER_CREDENTIAL_FILE` | `/run/nexgile/runner-credential` | File with PLT-15's single-use bootstrap token (`nrb_...`): read once, then deleted when the mount allows it. PLT-07's Docker provider mounts it read-only at `/run/nexgile-bootstrap/runner-credential` and sets this variable |
 | `NEXGILE_RUNNER_TOKEN_ISSUER` | (required in `platform`) | Expected `iss` of client tokens |
@@ -331,6 +332,8 @@ Before anything is written to it (step 4 of the start, `src/volume.ts`):
 - No identity file and an empty config folder: a first start; the identity file is written once the lease is taken.
 - An identity file of another workspace: exit 78 within a second, nothing written (`volume belongs to another workspace
   (volume <id>, runner <id>)`). The provider must not retry; OPS-04 alerts on it.
+- The identity file of the workspace that `NEXGILE_RUNNER_VOLUME_FROM` names, or none, on a volume that is the copy of a
+  build's: taken over once ([Environments](#environments-that-are-built-ahead-mch-3)).
 - No identity file but a config folder with files, or an identity file that does not parse: exit 78 (`volume has data but
   no identity file (.nexgile-volume.json)`); a person decides what the volume is.
 - A lease of another runner id younger than 90 s: wait for it to expire, checking every 10 s, at most 120 s, then exit
@@ -452,6 +455,7 @@ finished work. The runner says when it is busy and when it must be woken; PLT-07
 | `debug_session` | a debug session that has not ended (RUN-13): a program paused at a breakpoint waits for the person. Open language servers do not hold the runner |
 | `spec_tasks` | a spec's task run (the Specs panel's Run all Tasks) |
 | `workflow_run` | a Conductor workflow run on the Tasks board: it waits between its steps, which run as sessions, and an idle stop must not cut it off |
+| `environment_build` | the build of an environment runs (MCH-3) |
 | `person_active` | 60 s after the last request of a person (the channel guard calls it after a request passes). A platform service's request never counts: it starts work that is busy by its own reasons |
 | `scheduled_run` | the last 60 s before a scheduled task or a thread's retry (`src/status-reporter.ts`): the time the runner asked to be woken for has come, so an idle stop must not take it away before that work starts |
 
@@ -1047,6 +1051,44 @@ The agent's `code_history` says which commits changed some lines (`src/code-hist
 - **`codeHistory:merged`** (PAS-1): what was merged into a repository's default branch, some at a time, for the work that is
   already done. Same service, same rules for the repository.
 - **Off.** `cloud.code_history` in the heartbeat's `disabledFeatures`: the tool is not offered, and both channels answer `off`.
+
+## Environments that are built ahead (MCH-3)
+
+A repository says in `.nexgile/environment.yaml` or `.devcontainer/devcontainer.json` what its code needs. platform-api
+starts a workspace of the kind
+`environment_build` for each build, asks its runner to do it, stops it and keeps a copy of its volume; a new workspace of
+that repository begins with the copy. `src/environment/` is the runner's part. Reading the files is
+`@nexgile/shared/environments`.
+
+**The machine of a build.** It has no people, no agent, no code index and no refresh of its repositories. Three channels,
+for platform-api's `environments` service only (`@nexgile/protocol`'s `environment-build.ts`; any other workspace answers
+`not_a_build`):
+
+- `environmentBuild:start` begins the one build of this machine, `environmentBuild:status` answers with its phase, its
+  steps, the lines of its log after a number, and why it failed, `environmentBuild:stop` ends what runs.
+- Phases: `cloning`, `reading`, `steps`, `check`, `searching`, `sealing`, then `good`, `failed` or `stopped`; `unknown` when
+  the runner was started again while it built. A volume that was used before is refused (`used_disk`): what an earlier
+  attempt left would be in the copy.
+- Steps and the check run where an agent's commands run: the forced sandbox, the workspace's network rules, no Git token.
+  They get the variables of the description, and of the workspace's secrets only those that the description names. Limits:
+  30 minutes for a step unless it says more (60 at most), 120 for the whole build; a disk that is 97 % full ends it.
+- Every line of the log is masked before it is kept: the secrets in each form that a program prints them in, and every Git
+  token of this machine.
+- `.git` of each checkout is kept aside while the steps run and put back after them, so that a step can leave neither a
+  hook nor a setting that a later command of the runner would follow; the branch stands at the cloned commit again.
+- Before a build is good, the whole volume is searched for the values of the secrets and the Git tokens: as they are, in
+  base64, hexadecimal, URL and JSON form, in compressed files and archives, in file names and links
+  (`secret-search.ts`, in the sandbox without a network). One hit, or a search that could not look at everything, fails the
+  build.
+- `.nexgile-environment.json` is written last. When the runner stops, it deletes everything that belongs to the machine
+  (`/data/config`, the identity, what is not a tool's in the home folder).
+
+**The first start with a copy.** `NEXGILE_RUNNER_VOLUME_FROM` names the build. Under the lease the runner deletes the same
+things once more (a machine that was killed could not) and writes the identity of its own workspace. A volume without the
+file of that build was not finished: everything on it goes, and the workspace begins empty. Each checkout then moves to the
+newest commit of its default branch once, as long as nobody worked in it; the libraries that the steps installed stay.
+At every start the variables and the folders for the PATH are given to all commands (`setPlainCommandEnv`,
+`infra/runner/etc/commands.sh`); a secret of the same name wins.
 
 ## Repository trust (RUN-05)
 
@@ -2144,7 +2186,9 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); the code graph adds `code_graph.ready`, `code_graph.unavailable`
 (`reason`), `code_graph.build` (`repository`, `commit`, `mode`, `result`, `code`, `files`, `symbols`, `links`, `bytes`,
 `seconds`, `peak_rss_mb`) and `code_graph.reader` (warn: the reading process ended by itself); DBR-3 adds `code_history.answer`
-(`result`, `seconds`, `changes`, `fetched_kb`; never a name, a text or a commit); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+(`result`, `seconds`, `changes`, `fetched_kb`; never a name, a text or a commit); MCH-3 adds `environment.build` (the
+phases of a build) and `environment.disk` (`result` `taken_over`, `unusable`, `ready_to_copy`), never a line of its log;
+RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
@@ -2370,6 +2414,11 @@ secrets, the wrong key, a rotation at start and while running, a copied file, a 
 workspace's volume, a held lease, two runners at once, `kill -9`, the key endpoint down, a full 16 MiB tmpfs (as root)
 and dev mode (about 90 s). The shared credential store's locked and atomic-save tests are in
 `packages/shared/src/credentials/__tests__/os-protected-{locked,atomic}.test.ts`.
+
+MCH-3: `src/environment/__tests__/` (`secret-search.test.ts`: twenty ways to leave a secret on a disk; `build.test.ts`: whole
+builds with real clones and commands; `disk.test.ts`: what is taken over and what is deleted), and
+`test/environment-build.integration.test.ts`, which runs a build and a workspace from its volume with the real runner in
+`platform` mode, in the forced sandbox where bubblewrap starts one.
 
 RUN-03: `src/github/__tests__/` (`host.test.ts`: the URL rules per environment; `token-broker.test.ts`: cache, refresh at
 5 minutes, single flight, backoff, a valid token kept on failure, a repository connected later; `credential-socket.test.ts`:

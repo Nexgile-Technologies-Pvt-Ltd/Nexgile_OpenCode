@@ -97,7 +97,7 @@ describe('a copy on a Docker daemon', () => {
     const { spec } = await workspace(`
       umask 077; cd /data
       mkdir -p config/sessions config/worktrees/thread-1 home/.claude home/.terminal home/.cache/pip home/.cargo/bin home/.composer workspace/.index workspace/acme/web/node_modules
-      echo '{"formatVersion":1,"workspaceId":"w"}' > .nexgile-volume.json; echo NEEDLE > .lease
+      echo '{"formatVersion":1,"workspaceId":"w"}' > .nexgile-volume.json; echo '{"formatVersion":1}' > .nexgile-environment.json; echo NEEDLE > .lease
       echo NEEDLE > config/credentials.enc; echo NEEDLE > config/sessions/a.jsonl; echo NEEDLE > config/worktrees/thread-1/a.ts
       echo NEEDLE > home/.claude/.credentials.json; echo NEEDLE > home/.npmrc; echo NEEDLE > home/.terminal/bash_history; echo NEEDLE > home/.git-credentials
       echo NEEDLE > home/.cargo/credentials.toml; echo NEEDLE > home/.composer/auth.json; echo NEEDLE > workspace/.index/db
@@ -105,7 +105,7 @@ describe('a copy on a Docker daemon', () => {
     const { copyRef, volumeRef } = await thread(spec.workspaceId)
     expect((await on(copyRef, 'grep -rl NEEDLE /data || true', '0:0')).trim()).toBe('')
     const files = (await on(volumeRef, 'cd /data; find . -type f -o -type l | sort')).trim().split('\n')
-    expect(files).toEqual(['./.nexgile-volume.json', './home/.cache/pip/a', './home/.cargo/bin/tool', './workspace/acme/web/link', './workspace/acme/web/node_modules/a.js'])
+    expect(files).toEqual(['./.nexgile-environment.json', './.nexgile-volume.json', './home/.cache/pip/a', './home/.cargo/bin/tool', './workspace/acme/web/link', './workspace/acme/web/node_modules/a.js'])
     // Owners and modes as they were, and the thread's commands may rename a folder of the copy (npm does)
     expect((await on(volumeRef, 'stat -c "%u:%g %a" /data/workspace/acme/web/node_modules /data/workspace/acme/web/node_modules/a.js; cd /data/workspace/acme/web; mv node_modules old; mkdir node_modules; cat old/a.js')).trim().split('\n')).toEqual(['10001:10001 700', '10001:10001 600', 'kept'])
   }, 180_000)

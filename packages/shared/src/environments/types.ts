@@ -30,8 +30,11 @@ export const ENVIRONMENT_LIMITS = Object.freeze({
 /** When a build runs by itself, besides the first one and those that a person starts. */
 export type RebuildWhen = 'nightly' | 'change'
 
-/** What one step runs: a line for the shell, a program with its arguments, or several of them beside each other. */
-export type StepCommand = { line: string } | { argv: string[] } | { together: Array<{ name: string; command: { line: string } | { argv: string[] } }> }
+/** One command: a line for the shell, or a program with its arguments. `strict`: it ends at the first command that fails. */
+export type SingleCommand = { line: string; strict?: true } | { argv: string[] }
+
+/** What one step runs: one command, or several of them beside each other. */
+export type StepCommand = SingleCommand | { together: Array<{ name: string; command: SingleCommand }> }
 
 export interface EnvironmentStep {
   /** What a person sees: the name of the step, or its command. */
@@ -101,6 +104,8 @@ export interface ReadEnvironment {
   files: string[]
   notes: EnvironmentNote[]
   problems: EnvironmentProblem[]
+  /** `from: none`: nothing else is read. In an organisation's description: not those of its repositories either. */
+  alone: boolean
 }
 
 export function emptyDescription(): EnvironmentDescription {

@@ -835,6 +835,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeReading:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.2: finds words in the kept index of every one of the project\'s repositories, open or not, from platform-api\'s specs-agent service (runner only).' },
   'codeReading:again': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'HLP-4: fetches one of the project\'s repositories once more after it could not be read, from platform-api\'s specs-agent service (runner only).' },
 
+  // environmentBuild (3): The build of an environment on a machine without people (MCH-3), for platform-api only.
+  'environmentBuild:start': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-3: starts the build of an environment on the machine that was made for it, from platform-api\'s environments service (runner only).' },
+  'environmentBuild:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-3: how far the build is, with the next lines of its log, from platform-api\'s environments service (runner only).' },
+  'environmentBuild:stop': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-3: ends a running build, from platform-api\'s environments service (runner only).' },
+
   // codeRelease (4): The code of a project's releases beside its default branches (RPO-10), for platform-api only.
   'codeRelease:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: checks the code of one of the project\'s releases out for a chat of the Specs agent, read only, from platform-api\'s specs-agent service (runner only).' },
   'codeRelease:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: which releases the workspace has the code of, and how far one is, from platform-api\'s specs-agent service (runner only).' },

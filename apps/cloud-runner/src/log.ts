@@ -83,6 +83,10 @@ export type RunnerLogEvent =
   | 'github.release'
   | 'github.git_home_config'
   | 'github.workspace'
+  // The build of an environment (environment/, MCH-3): how it ended, its number and its code, never a line of its log
+  | 'environment.build'
+  // A new disk that began as the copy of a build's
+  | 'environment.disk'
   | 'code_index.refresh'
   | 'code_index.report'
   // The code graphs (code-graph.ts): the repository's name, never a file's path, a question or code

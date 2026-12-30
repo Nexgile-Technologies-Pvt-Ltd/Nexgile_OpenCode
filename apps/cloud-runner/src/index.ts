@@ -78,6 +78,7 @@ import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
 import { VolumeHold } from './volume-hold.ts'
+import { BUILD_WORKSPACE_KIND, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
 import { claimVolume, EXIT_TEMPFAIL, scaledVolumeTimings, VolumeClaimError, type VolumeClaim } from './volume.ts'
 
@@ -225,6 +226,8 @@ if (cfg.claimVolume) {
       runnerId: cfg.runnerId,
       endedRunnerIds: cfg.endedRunnerIds,
       ...(cfg.copyOf ? { copyOf: cfg.copyOf } : {}),
+      // MCH-3: a new disk that is the copy of a build's
+      ...(cfg.volumeFrom ? { from: volumeFrom(cfg)! } : {}),
       timings: scaledVolumeTimings(cfg.timeScale),
       onLeaseLost: holder => fail(`volume lease taken over by runner ${holder ?? 'unknown'}; stopping so two runners never write one volume`, EXIT_TEMPFAIL),
     })
@@ -435,6 +438,11 @@ if (sandboxForced) {
   registerReadinessCheck('git_sandbox', () => gitSandbox?.ready() ?? false)
 }
 
+// MCH-3: the machine of a build has nobody who works in it, so it goes without what only people and agents use. Any other
+// workspace may have begun with the disk of one: its checkouts are there already, and its commands get the variables.
+const building = session?.registration.workspace.kind === BUILD_WORKSPACE_KIND
+const environment = building ? null : environmentOf(cfg, { newDisk: volume?.firstStart ?? false })
+
 // RUN-03: Git and GitHub access, before the engine loads (the clones run while it does).
 let github: GitHubAccessHandle | null = null
 if (platformApi && session) {
@@ -445,6 +453,7 @@ if (platformApi && session) {
       api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 5_000, backoffMs: 500 * cfg.timeScale }),
       sessionToken: session.token,
       registration: session.registration,
+      ...(environment ? { prepared: environment.prepared } : {}),
     })
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error), 1)
@@ -516,7 +525,7 @@ const [
   { installRunnerHosts },
   { ensureEngineWorkspace },
   { installRunnerCredentials },
-  { setExtraCommandEnv },
+  { setExtraCommandEnv, setPlainCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
@@ -549,6 +558,7 @@ const [
   { createRunnerLibrarySkills },
   { createRunnerWebReader },
   { createSpecsConnection, turnPersonsStore },
+  { EnvironmentBuilds },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -594,6 +604,7 @@ const [
   import('./library-skills.ts'),
   import('./web-reader.ts'),
   import('./specs-connection.ts'),
+  import('./environment/channels.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
@@ -765,6 +776,15 @@ if (workspaceSecrets) {
   }
   setExtraCommandEnv(() => workspaceSecrets.commandEnv())
 }
+if (environment) setPlainCommandEnv(() => environment.variables)
+// MCH-3: the one build of this machine. Its commands get only the secrets that the description names.
+const environmentBuilds = building && github && workspaceSecrets
+  ? new EnvironmentBuilds({
+    newDisk: volume?.firstStart ?? false,
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio }),
+  })
+  : null
+if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
 
 // RUN-16: what the runner starts itself (hooks, thread setup, RUN-07's terminals) goes through the launcher, and the
 // agents' Bash commands and stdio MCP servers through their session's sandbox, which the forced settings turn on;
@@ -885,7 +905,7 @@ let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 let chats: InstanceType<typeof SessionManager> | null = null
 /** Which commits changed some lines, for platform-api (DBR-3.2). */
 let codeHistory: import('@nexgile/server-core/handlers/rpc/code-history').CodeHistorySource | null = null
-if (github) {
+if (github && !building) {
   const g = github
   const { CODE_INDEX_FOLDER, createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
   const { createCodeIndexReporter } = await import('./code-index-report.ts')
@@ -1391,6 +1411,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     codeHistory,
     webReader,
     volumeHold,
+    environmentBuilds,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -1497,6 +1518,8 @@ const shutdown = createShutdown({
     void health.refresh()
   },
   steps: [
+    // MCH-3: a build that still runs is stopped, and its commands with it
+    { name: 'environment_build', run: () => environmentBuilds?.close() },
     {
       // RUN-08 step 11: no new scheduled work, watchers stopped, and the platform hears `stopping`
       name: 'activity',
@@ -1542,6 +1565,7 @@ const shutdown = createShutdown({
       name: 'keys',
       run: () => {
         setExtraCommandEnv(null)
+        setPlainCommandEnv(null)
         workspaceSecrets?.clear()
         orgAi?.stop()
         // RUN-20: no grant outlives the agents
@@ -1554,7 +1578,14 @@ const shutdown = createShutdown({
     // RUN-12: the last spans and metrics, time-capped by the stop limit like every step
     { name: 'telemetry', run: () => operator?.shutdown() },
     { name: 'disk', run: () => disk.stop() },
-    { name: 'volume', run: () => volume?.release() },
+    {
+      name: 'volume',
+      run: () => {
+        // MCH-3: the platform copies the disk of a build that ended well once this process is gone
+        if (environmentBuilds?.good) leaveForCopy(cfg)
+        volume?.release()
+      },
+    },
     { name: 'health', run: () => health.stop() },
   ],
 })
@@ -1583,6 +1614,7 @@ const instance = await boot.catch((error: unknown) => {
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes
     terminals: () => terminals.activeShells(),
     devServers: () => terminals.runningDevServers(),
+    environmentBuild: () => environmentBuilds?.busy ?? false,
     // RUN-13: a debug session that has not ended (open language servers do not keep the runner busy)
     debugSessions: () => editorServices.liveDebugSessions(),
   })
@@ -1605,7 +1637,7 @@ holdSchedules()
 }
 // RUN-08 steps 4, 6 and 7: every project's background work starts without a browser, before /ready turns 200
 const background = await startBackgroundWork({
-  threadsEnabled: () => getThreadsSettings().enabled,
+  threadsEnabled: () => !building && getThreadsSettings().enabled,
   startProjects: () => threadsBackground.startProjectsInBackground(),
   readWatchedPullRequestsNow: () => threadsBackground.readWatchedPullRequestsNow(),
   scheduleWatch,
@@ -1617,7 +1649,7 @@ void background.settled.then(({ resumes }) => {
 // SAG-03: the organisation's Skills Library (none without a platform), in the background: one list and a sync, then
 // core's six-hourly sync and platform-api's skills:syncLibrary after each change. After the engine's own first sync
 // of organisation skills started, so the start lists once.
-if (platformApi && session) {
+if (platformApi && session && !building) {
   const s = session
   librarySkills = createRunnerLibrarySkills({ api: platformApi, orgId: s.registration.workspace.orgId, token: () => s.token(), backoffMs: 500 * cfg.timeScale })
   void librarySkills.start()

@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-961 channels.
+964 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 751 | 0 |
+| Served by runner | 754 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1356,6 +1356,18 @@ Works in the cloud:
 | `codeReading:status` | Served by runner | platform services only | RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api's specs-agent service (runner only). |
 | `codeReading:search` | Served by runner | platform services only | RPO-5.2: finds words in the kept index of every one of the project's repositories, open or not, from platform-api's specs-agent service (runner only). |
 | `codeReading:again` | Served by runner | platform services only | HLP-4: fetches one of the project's repositories once more after it could not be read, from platform-api's specs-agent service (runner only). |
+
+### environmentBuild
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `environmentBuild:start` | Served by runner | platform services only | MCH-3: starts the build of an environment on the machine that was made for it, from platform-api's environments service (runner only). |
+| `environmentBuild:status` | Served by runner | platform services only | MCH-3: how far the build is, with the next lines of its log, from platform-api's environments service (runner only). |
+| `environmentBuild:stop` | Served by runner | platform services only | MCH-3: ends a running build, from platform-api's environments service (runner only). |
 
 ### codeRelease
 

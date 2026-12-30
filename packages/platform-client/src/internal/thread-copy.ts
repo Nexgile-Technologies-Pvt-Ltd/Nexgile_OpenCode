@@ -81,3 +81,9 @@ export const THREAD_COPY_LEAVES: readonly string[] = Object.freeze([
 
 /** The volume's identity file (`apps/cloud-runner/src/volume.ts`): it still names the workspace, which is how a runner knows a fresh copy. */
 export const THREAD_COPY_IDENTITY_FILE = '.nexgile-volume.json'
+
+/**
+ * What the environment gave a workspace that began with one built ahead (MCH-3, `apps/cloud-runner/src/environment/marker.ts`):
+ * its variables and folders for the PATH, no secret. A thread's commands get them too.
+ */
+export const THREAD_COPY_ENVIRONMENT_FILE = '.nexgile-environment.json'

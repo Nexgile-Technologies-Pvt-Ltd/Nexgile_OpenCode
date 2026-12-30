@@ -113,6 +113,11 @@ export const PLATFORM_SERVICES = {
    * and goes on (`machine:release`). Nothing is pushed back.
    */
   'thread-machines': { channels: ['machine:hold', 'machine:release'], pushes: [] },
+  /**
+   * Environments (MCH-3): platform-api starts the build of an environment on the machine that it made for it, asks how far
+   * it is and ends it. The runner answers these for that kind of workspace only. Nothing is pushed back.
+   */
+  environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

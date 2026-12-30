@@ -5,7 +5,8 @@
  * - `<data>/.nexgile-volume.json` `{ formatVersion: 1, workspaceId, createdAt }` (mode 0600) names the
  *   cloud workspace the volume belongs to. Written on the first start, when `<data>/config` is empty.
  *   Another workspace's volume, or a volume with data and no identity file, is refused (exit 78) and
- *   nothing is written.
+ *   nothing is written. MCH-3: a new workspace's disk can begin as the copy of a build's; the platform names the
+ *   workspace that built it (`from`), and a disk of that one is taken over.
  * - `<data>/.lease` `{ runnerId, heartbeatAt }` (mode 0600) says which runner uses the volume. The first
  *   one is created exclusively (`wx`), so two runners starting on one empty volume cannot both take it;
  *   the holder rewrites it every 30 s. Another runner's lease younger than 90 s makes a new runner wait
@@ -24,7 +25,7 @@
  */
 import { closeSync, existsSync, fsyncSync, ftruncateSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
-import { RUNNER_VOLUME_LEASE_EXPIRY_MS } from '@nexgile/platform-client/internal'
+import { RUNNER_VOLUME_LEASE_EXPIRY_MS, THREAD_COPY_ENVIRONMENT_FILE } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
 import { EXIT_CONFIG } from './config.ts'
 import { logEvent } from './log.ts'
@@ -91,6 +92,12 @@ export interface ClaimVolumeOptions {
   endedRunnerIds?: readonly string[]
   /** MCH-1: the volume is a copy of this workspace's, or was one before a runner of `workspaceId` made it its own (`volume-copy.ts`). */
   copyOf?: string
+  /**
+   * MCH-3: the volume is new and began as the copy of another workspace's (the build of an environment). While its
+   * identity is still that one's, `takeOver` runs under the lease and the identity is written afterwards, so a start that
+   * is cut off does all of it again.
+   */
+  from?: { workspaceId: string; takeOver: () => void }
   timings?: VolumeTimings
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -119,9 +126,10 @@ export async function claimVolume(opts: ClaimVolumeOptions): Promise<VolumeClaim
 
   // Read-only checks first: a refused volume is left byte for byte as it was.
   checkIdentity(opts, identityFile)
-  // The lease on a fresh copy is that of the workspace's runner, which writes another volume
+  // The lease on a fresh copy is that of the other workspace's runner, which writes another volume
   const marker = join(opts.dataDir, COPY_MARKER_FILE)
-  if (opts.copyOf && !existsSync(marker) && readIdentity(identityFile)?.workspaceId === opts.copyOf) rmSync(leaseFile, { force: true })
+  const copied = opts.copyOf ?? opts.from?.workspaceId
+  if (copied && !existsSync(marker) && readIdentity(identityFile)?.workspaceId === copied) rmSync(leaseFile, { force: true })
 
   const started = now()
   let waitLogged = false
@@ -146,25 +154,29 @@ export async function claimVolume(opts: ClaimVolumeOptions): Promise<VolumeClaim
 
   // The lease is ours. The identity may have appeared between the check and the take.
   let firstStart = false
+  /** Makes the volume this workspace's. What is removed from a copy goes first and the identity comes last: until it is there, the next start does all of it again. */
+  const begin = (own?: () => void) => {
+    if (own) writeAtomic(marker, `${JSON.stringify({ workspaceId: opts.workspaceId, copyOf: opts.copyOf ?? opts.from?.workspaceId, startedAt: new Date(now()).toISOString() })}\n`)
+    own?.()
+    const record: VolumeIdentity = { formatVersion: VOLUME_FORMAT_VERSION, workspaceId: opts.workspaceId, createdAt: new Date(now()).toISOString() }
+    writeAtomic(identityFile, `${JSON.stringify(record, null, 2)}\n`)
+    if (own) rmSync(marker, { force: true })
+    firstStart = true
+  }
   try {
     const identity = readIdentity(identityFile)
     if (identity === null) {
       if (!folderEmpty(opts.configDir)) throw noIdentity()
-      const record: VolumeIdentity = { formatVersion: VOLUME_FORMAT_VERSION, workspaceId: opts.workspaceId, createdAt: new Date(now()).toISOString() }
-      writeAtomic(identityFile, `${JSON.stringify(record, null, 2)}\n`)
-      firstStart = true
-    } else if (opts.copyOf && identity.workspaceId === opts.copyOf && opts.copyOf !== opts.workspaceId) {
-      const at = now()
-      writeAtomic(marker, `${JSON.stringify({ workspaceId: opts.workspaceId, copyOf: opts.copyOf, startedAt: new Date(at).toISOString() })}\n`)
-      const cleaned = cleanCopy(opts.dataDir, [VOLUME_IDENTITY_FILE, VOLUME_LEASE_FILE, COPY_MARKER_FILE])
-      const record: VolumeIdentity = { formatVersion: VOLUME_FORMAT_VERSION, workspaceId: opts.workspaceId, createdAt: new Date(now()).toISOString() }
-      // Last: until this file is there, the next start cleans again
-      writeAtomic(identityFile, `${JSON.stringify(record, null, 2)}\n`)
-      rmSync(marker, { force: true })
-      firstStart = true
-      logEvent('volume.copy', { result: 'cleaned', removed: cleaned.removed.length, branches: cleaned.branches, settings: cleaned.settings, ms: now() - at })
+      begin(opts.from?.takeOver)
     } else if (identity.workspaceId !== opts.workspaceId) {
-      throw otherWorkspace(identity.workspaceId, opts.workspaceId)
+      if (identity.workspaceId === opts.copyOf) {
+        begin(() => {
+          const at = now()
+          const cleaned = cleanCopy(opts.dataDir, [VOLUME_IDENTITY_FILE, VOLUME_LEASE_FILE, COPY_MARKER_FILE, THREAD_COPY_ENVIRONMENT_FILE])
+          logEvent('volume.copy', { result: 'cleaned', removed: cleaned.removed.length, branches: cleaned.branches, settings: cleaned.settings, ms: now() - at })
+        })
+      } else if (identity.workspaceId === opts.from?.workspaceId) begin(opts.from.takeOver)
+      else throw otherWorkspace(identity.workspaceId, opts.workspaceId)
     }
   } catch (error) {
     releaseLease(leaseFile, opts.runnerId)
@@ -217,8 +229,7 @@ function checkIdentity(opts: ClaimVolumeOptions, identityFile: string): void {
     }
     return
   }
-  if (identity.workspaceId === opts.copyOf) return
-  if (identity.workspaceId !== opts.workspaceId) throw otherWorkspace(identity.workspaceId, opts.workspaceId)
+  if (![opts.workspaceId, opts.copyOf, opts.from?.workspaceId].includes(identity.workspaceId)) throw otherWorkspace(identity.workspaceId, opts.workspaceId)
 }
 
 function noIdentity(): VolumeClaimError {
