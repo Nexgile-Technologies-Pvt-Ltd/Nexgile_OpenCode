@@ -6553,6 +6553,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.reviewWalk.answer': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, own: { text: 'B was here', change: 'insert' } } })),
   'specs.reviewWalk.skip': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId } })),
   'specs.reviewWalk.ask': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, userId: ctx.members.B.owner.userId } })),
+  'specs.flags.decide': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId, threadId: c.threadId }, body: { madeAt: '2026-12-30T10:00:00.000Z', n: 0, reason: 'B was here' } })),
   'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A
@@ -7012,6 +7013,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.changes': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   // LIV-1: the steps of an answer of A's chat
   'specs.agentChats.steps': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, query: { limit: '20' } })),
+  // SOU-2: the flags that wait with a page of A's chat
+  'specs.flags.proposed': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId, proposalId: 'p1' } })),
   // LIV-3: a helper of an answer of A's chat
   'specs.agentChats.helper': agentChatHelperFixture(),
   'specs.agentChats.stopHelper': agentChatHelperFixture(),

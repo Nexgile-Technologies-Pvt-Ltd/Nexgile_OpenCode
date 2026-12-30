@@ -89,7 +89,7 @@ export function WalkCard(props: WalkCardProps) {
   const choice = typeof chosen === 'number' ? (choices[chosen] ?? null) : null
   const own = chosen === 'own' ? draft.trim() : ''
   const canTake = choice !== null || own !== ''
-  const preview = choice ? (choice.change.side === 'here' ? choice.change.offer : null) : own && canPlace ? { change: ownChange, text: ownText(own, ownChange) } : null
+  const preview = choice ? (choice.change?.side === 'here' ? choice.change.offer : null) : own && canPlace ? { change: ownChange, text: ownText(own, ownChange) } : null
   const anchor = question?.anchor ?? null
   useEffect(() => {
     onPreview({ anchor, change: preview && { change: preview.change, text: preview.text }, isOwn: own !== '' })
@@ -251,7 +251,7 @@ export function StopButton({ onStop }: { onStop(): void }) {
 function Choice({ id, name, n, choice, isChosen, isLocked, onChoose }: { id: string; name: string; n: number; choice: WalkChoice; isChosen: boolean; isLocked: boolean; onChoose(): void }) {
   const { t } = useTranslation()
   const { title, pro, con, change } = choice
-  const what = changeWords(change, t)
+  const what = change ? changeWords(change, t) : t('specs.comments.walk.keep')
   return (
     <label
       className={`relative flex cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 has-focus-visible:ring-2 has-focus-visible:ring-accent has-focus-visible:ring-offset-1 has-disabled:cursor-default ${isChosen ? 'border-accent-solid ring-1 ring-accent-solid' : 'border-border hover:bg-fill-hover'}`}
@@ -294,8 +294,8 @@ function Choice({ id, name, n, choice, isChosen, isLocked, onChoose }: { id: str
         )}
       </span>
       {/* the text beside the card shows it; another document does not */}
-      <span id={`${id}-what`} className={change.side === 'there' ? 'text-label-sm text-muted-foreground wrap-anywhere' : 'sr-only'} data-walk-what="">
-        {change.side === 'there' && change.place ? t('specs.comments.walk.inOther', { name: change.place.name, what }) : what}
+      <span id={`${id}-what`} className={change?.side !== 'here' ? 'text-label-sm text-muted-foreground wrap-anywhere' : 'sr-only'} data-walk-what="">
+        {change?.side === 'there' && change.place ? t('specs.comments.walk.inOther', { name: change.place.name, what }) : what}
       </span>
     </label>
   )

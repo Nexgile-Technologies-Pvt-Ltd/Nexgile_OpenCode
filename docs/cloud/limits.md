@@ -797,6 +797,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.findings.makeWorkItem` (POST /api/v1/orgs/:orgId/security-findings/:findingId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.removePerson` (DELETE /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.update` (PATCH /api/v1/orgs/:orgId/security-findings/:findingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.flags.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/comment-threads/:threadId/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.flags.proposed` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/proposals/:proposalId/flags) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.forks.cell` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/forks/cells/:cellId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
 | `specs.forks.compare` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/forks/comparisons) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
 | `specs.forks.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/forks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |

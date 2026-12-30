@@ -37,6 +37,7 @@ import type {
   SPECS_MEETINGS_ROUTES,
   SPECS_PAGE_ALERT_ROUTES,
   SPECS_REVIEW_WALK_ROUTES,
+  SPECS_FLAG_ROUTES,
   SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
@@ -190,6 +191,7 @@ import { ruleWhyHandlers } from './rule-why/routes.ts'
 import { meetingsHandlers } from './meetings/routes.ts'
 import { pageAlertHandlers } from './page-alerts/routes.ts'
 import { reviewWalkHandlers } from './review-walk/routes.ts'
+import { flagHandlers } from './flags/routes.ts'
 import { secondLookHandlers } from './second-look/routes.ts'
 import { expertInterviewHandlers } from './expert-interviews/routes.ts'
 import { shareHandlers } from './shares.ts'
@@ -255,6 +257,7 @@ export function specsHandlers(
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_OFFER_ROUTES &
     typeof SPECS_REVIEW_WALK_ROUTES &
+    typeof SPECS_FLAG_ROUTES &
     typeof SPECS_MEETINGS_ROUTES &
     typeof SPECS_PAGE_ALERT_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
@@ -382,6 +385,7 @@ export function specsHandlers(
     ...ruleCheckHandlers(deps),
     ...ruleWhyHandlers(deps),
     ...reviewWalkHandlers(deps),
+    ...flagHandlers(deps),
     ...meetingsHandlers(deps),
     ...pageAlertHandlers(deps),
     ...secondLookHandlers(deps),

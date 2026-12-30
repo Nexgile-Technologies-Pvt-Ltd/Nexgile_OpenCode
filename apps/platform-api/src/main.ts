@@ -111,6 +111,7 @@ import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/com
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
+import { registerFlagsJob } from './specs/flags/job.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
@@ -158,7 +159,7 @@ import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.t
 import { watchWaitingRuns } from './handoff/stories.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
-import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
+import { configureAgentChat, configuredAgentChatEnv, agentChatEnvOf } from './specs/agent-chat/env.ts'
 import { registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
 import { registerAgentChatWorkNoticeJob } from './specs/agent-chat/work-notice.ts'
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
@@ -1364,6 +1365,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
     registerReportJobs(registry, () => weighEnv(deps))
+    // SOU-2: the flags of a page that Create could not finish
+    registerFlagsJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)

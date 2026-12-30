@@ -5,7 +5,7 @@
  */
 import { KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, LONG_KNOWLEDGE_FILE_RULES } from '@nexgile/spec-model'
 import { escapeUntrustedData } from '@nexgile/spec-model/agent-jobs'
-import { SOURCE_ORDER_RULES, standingOf, type ToldSource } from '@nexgile/spec-model/source-trust'
+import { flagRules, SOURCE_ORDER_RULES, standingOf, type ToldSource } from '@nexgile/spec-model/source-trust'
 import { NOTE_ONLY_ON_PAPER } from '../../mcp/client-tools.ts'
 import { languageName } from '../agent-language.ts'
 import type { FileFacts, RunFile, RunTicket } from './sources.ts'
@@ -150,6 +150,9 @@ const readingRules = (s: SourceList): string[] => {
   ]
 }
 
+/** SOU-2: the differences and the open questions of an area stand at the lines of its documents, not in an answer that nobody reads. */
+const flagLines = (): string[] => ['## Differences and open questions', '', 'Differences between two places of the code count too, such as a page that says 15 minutes where the service does 1.', '', ...flagRules({ comments: false }), '']
+
 /** What an area's answer is told of what people wrote; when there is nothing that it may read, only that each criterion names where it comes from. */
 export function areaSourceLines(s: SourceList, opts: { questions: boolean }): string[] {
   if (!hasSources(s)) {
@@ -158,6 +161,7 @@ export function areaSourceLines(s: SourceList, opts: { questions: boolean }): st
       '',
       'Every acceptance criterion names where it comes from, or the document is refused: `evidence` for the lines of code that do it, and `states` with `concluded` and the reason where no line says it and you followed it from several places.',
       '',
+      ...flagLines(),
     ]
   }
   return [
@@ -168,10 +172,11 @@ export function areaSourceLines(s: SourceList, opts: { questions: boolean }): st
     ...rulesOf(s),
     ...readingRules(s),
     '- Every acceptance criterion names where it comes from, or the document is refused: `evidence` for the lines of code that do it, `sources` for the words of a file or a ticket that say the same (each word copied as it stands there, in its own language), and `states` with `concluded` and the reason where no line says it and you followed it from several places. A criterion with code and a source that agree has both.',
-    '- Where the code does something else than a source that counts, the criterion says what the code does with its evidence, and does not name that source as its own. Write each such difference at the end of your answer in one line: what the code does and where, what the source says, its name and its day. When two sources say different things and the code does what one of them says, name the other there as well.',
+    '- Where the code does something else than a source that counts, the criterion says what the code does with its evidence, and does not name that source as its own. Each such difference is a flag of the document at that criterion: what the source says, its name and its day, and what the code does. When two sources say different things and the code does what one of them says, the other is a flag as well.',
     `- What a source promises about the features of this area and no line of this area does gets no criterion and no section. Call ${NOTE_ONLY_ON_PAPER} once, after the documents, with all such promises: each in one sentence, with the file and its section or the ticket, and its words. Take only what counts and what you looked for in the code; a draft, an open ticket and what is set aside promise nothing. Leave out what clearly belongs to another part of the product: another answer of this run looks for it there.`,
-    `- When the sources say nothing about a feature, say so once in its design document, and go on: never write that something is agreed because the code does it.${opts.questions ? ' A difference or a promise is no question for ask_questions; ask only what neither the code nor a source answers.' : ''}`,
+    `- When the sources say nothing about a feature, say so once in its design document, and go on: never write that something is agreed because the code does it.${opts.questions ? ' A difference or a promise is no question for ask_questions, and neither is what is open at one line of a document: that is a flag there.' : ''}`,
     '',
+    ...flagLines(),
     ...listLines(s, 'those first in which the words of this area were found'),
   ]
 }

@@ -40,7 +40,7 @@ import { agentChatWorkLines } from './agent-chat-work.ts';
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { answerJsonBlocks, connectedSystemLines, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentSystem, type SpecAgentTrustLevel } from '@nexgile/spec-model';
-import { SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust';
+import { flagRules, SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
@@ -823,7 +823,7 @@ export interface AgentChatPromptInput {
   validityAvailable?: boolean;
   /** SRC-16: files have a level, which the knowledge tools and the tags of files give. */
   trustAvailable?: boolean;
-  /** SOU-1: the agent is told in which order the code and what people wrote are believed (`specs.full_depth`), as in a long run. */
+  /** SOU-1: the agent is told in which order the code and what people wrote are believed (`specs.full_depth`), as in a long run. SOU-2: and that a difference is a flag of the page it writes. */
   sourceOrderAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
@@ -1807,6 +1807,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.differencesAvailable === true ? [AGENT_CHAT_DIFFERENCES_TOOL_LINE] : []),
       '- add_comment writes in a work item\'s discussion.',
       ...(input.namedSourcesAvailable === true ? [agentChatNamedSourcesLine(input.attachmentsAvailable === true)] : []),
+      ...(input.sourceOrderAvailable === true ? flagRules({ comments: true }) : []),
       'What a suggestion or comment cannot do, you propose; the person sees each proposal under your answer and nothing happens until they apply it. A proposal exists once its tool has answered: call the tools first and then write the answer, since what you only describe there nobody can create:',
       '- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).' + (organises ? ' With folder, a spec, product, steering or system design document goes into that folder of the specification.' : ''),
       ...(organises ? [AGENT_CHAT_FOLDERS_TOOL_LINE] : []),

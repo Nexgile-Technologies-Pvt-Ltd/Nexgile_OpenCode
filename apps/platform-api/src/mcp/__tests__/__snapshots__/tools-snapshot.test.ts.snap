@@ -7483,11 +7483,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     "inputSchema": {
       "properties": {
         "arguments": {
-          "additionalProperties": {},
           "description": "What the tool takes; send only what the question needs",
-          "propertyNames": {
-            "type": "string",
-          },
           "type": "object",
         },
         "system": {
@@ -16117,7 +16113,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "url": {
           "description": "Its address, exactly as given (http or https)",
-          "maxLength": 2048,
           "type": "string",
         },
       },
@@ -17954,6 +17949,33 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "maxItems": 200,
                     "type": "array",
                   },
+                  "flag": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "answers": {
+                        "items": {
+                          "maxLength": 120,
+                          "type": "string",
+                        },
+                        "maxItems": 3,
+                        "type": "array",
+                      },
+                      "says": {
+                        "maxLength": 500,
+                        "type": "string",
+                      },
+                      "wrote": {
+                        "maxLength": 300,
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "says",
+                      "wrote",
+                      "answers",
+                    ],
+                    "type": "object",
+                  },
                   "id": {
                     "format": "uuid",
                     "type": "string",
@@ -18039,6 +18061,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "document",
                                   "file",
                                   "code",
+                                  "ticket",
+                                  "attachment",
                                 ],
                                 "type": "string",
                               },
@@ -18223,11 +18247,50 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "const": true,
                                 "type": "boolean",
                               },
+                              "ticket": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "comment": {
+                                    "anyOf": [
+                                      {
+                                        "minimum": 1,
+                                        "type": "integer",
+                                      },
+                                      {
+                                        "type": "null",
+                                      },
+                                    ],
+                                  },
+                                  "key": {
+                                    "maxLength": 255,
+                                    "type": "string",
+                                  },
+                                  "url": {
+                                    "anyOf": [
+                                      {
+                                        "maxLength": 2000,
+                                        "type": "string",
+                                      },
+                                      {
+                                        "type": "null",
+                                      },
+                                    ],
+                                  },
+                                },
+                                "required": [
+                                  "key",
+                                  "comment",
+                                  "url",
+                                ],
+                                "type": "object",
+                              },
                               "type": {
                                 "enum": [
                                   "document",
                                   "file",
                                   "code",
+                                  "ticket",
+                                  "attachment",
                                 ],
                                 "type": "string",
                               },
@@ -21118,7 +21181,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "repositories": {
           "description": "Only these connected repositories, as owner/name; without it all of them",
           "items": {
-            "maxLength": 512,
             "type": "string",
           },
           "maxItems": 20,
@@ -25143,6 +25205,19 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "answers": {
+          "description": "With question, 2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}",
+          "items": {
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string",
+            },
+            "type": "object",
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "type": "array",
+        },
         "body": {
           "description": "Markdown, 1 to 4000 characters. Mention a member with @[Name](user:<their id>)",
           "maxLength": 4000,
@@ -25198,11 +25273,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "other": {
           "additionalProperties": false,
-          "description": "The other place: a document by documentId, with its exact words (quote) or the criterion, requirement or heading (anchor), and offer if it may change instead; a knowledge file by fileId and quote; or code by path and line",
+          "description": "The other place: a document by documentId, with its exact words (quote) or the criterion, requirement or heading (anchor), and offer if it may change instead; a knowledge file by fileId and quote; a ticket by its key, quote and the number of its comment; or code by path and line",
           "properties": {
             "anchor": {
               "maxLength": 200,
               "type": "string",
+            },
+            "comment": {
+              "type": "integer",
             },
             "documentId": {
               "format": "uuid",
@@ -25255,8 +25333,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "repository": {
               "type": "string",
             },
+            "ticket": {
+              "type": "string",
+            },
           },
           "type": "object",
+        },
+        "question": {
+          "description": "In place of offer: what a person has to decide",
+          "maxLength": 200,
+          "type": "string",
         },
         "quote": {
           "additionalProperties": false,
@@ -25282,6 +25368,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "exact",
           ],
           "type": "object",
+        },
+        "recommended": {
+          "description": "Of answers, from 0",
+          "maximum": 2,
+          "minimum": 0,
+          "type": "integer",
         },
         "requestId": {
           "description": "New for each change, same on a retry",
@@ -25391,7 +25483,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "extract": {
                 "description": "As few lines as say it, copied exactly",
-                "maxLength": 500,
                 "type": "string",
               },
               "line": {
@@ -25435,7 +25526,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "quote": {
                 "description": "Its sentence, copied exactly. Without it: the document says nothing, and place is where it should",
-                "maxLength": 1000,
                 "type": "string",
               },
               "value": {
@@ -25457,7 +25547,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "properties": {
             "reason": {
               "description": "One sentence with what you read: "60 days appears in no document."",
-              "maxLength": 500,
               "type": "string",
             },
             "side": {
@@ -25638,7 +25727,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "quote": {
-                "maxLength": 8000,
                 "type": "string",
               },
               "repository": {
@@ -25660,6 +25748,71 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "type": "object",
           },
           "maxItems": 200,
+          "type": "array",
+        },
+        "flags": {
+          "description": "Every difference between your sources and every open question of the text, each at its line, never only in your answer",
+          "items": {
+            "properties": {
+              "answers": {
+                "description": "2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}",
+                "items": {
+                  "type": "object",
+                },
+                "maxItems": 3,
+                "type": "array",
+              },
+              "at": {
+                "description": "The id of its line, or the words of a heading",
+                "maxLength": 200,
+                "type": "string",
+              },
+              "kind": {
+                "description": "contradicts: another source says otherwise. differs: the code does. missing: nobody says it. unclear: two readings",
+                "enum": [
+                  "contradicts",
+                  "missing",
+                  "unclear",
+                  "twice",
+                  "differs",
+                ],
+                "type": "string",
+              },
+              "other": {
+                "description": "That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}",
+                "type": "object",
+              },
+              "question": {
+                "maxLength": 200,
+                "type": "string",
+              },
+              "quote": {
+                "description": "The words there that would change",
+                "type": "string",
+              },
+              "recommended": {
+                "maximum": 2,
+                "type": "integer",
+              },
+              "says": {
+                "description": "What the other place says, and where",
+                "type": "string",
+              },
+              "wrote": {
+                "description": "What you wrote for now, and why",
+                "maxLength": 300,
+                "type": "string",
+              },
+            },
+            "required": [
+              "at",
+              "kind",
+              "says",
+              "question",
+            ],
+            "type": "object",
+          },
+          "maxItems": 40,
           "type": "array",
         },
         "flow": {
@@ -25687,7 +25840,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "markdown": {
           "description": "The text, as Markdown (at most 20000 characters). Of a spec it goes into the first document (requirements, design for design-first, the bug report for a bugfix).",
-          "maxLength": 20000,
           "type": "string",
         },
         "name": {
@@ -25745,7 +25897,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "type": "string",
                         },
                         "value": {
-                          "maxLength": 1000,
                           "type": "string",
                         },
                       },
@@ -25765,7 +25916,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "type": "string",
                   },
                   "value": {
-                    "maxLength": 1000,
                     "type": "string",
                   },
                 },
@@ -25787,7 +25937,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "quote": {
-                "maxLength": 4000,
                 "type": "string",
               },
               "section": {
@@ -25999,7 +26148,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "description": {
                 "description": "What belongs in it",
-                "maxLength": 1000,
                 "type": "string",
               },
               "parts": {
@@ -26025,7 +26173,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "properties": {
                     "about": {
                       "description": "What it covers and does not: its introduction",
-                      "maxLength": 1000,
                       "type": "string",
                     },
                     "flow": {
@@ -26202,7 +26349,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   },
                   "url": {
                     "description": "https, such as https://acme.atlassian.net/browse/SHOP-12",
-                    "maxLength": 2048,
                     "type": "string",
                   },
                 },
@@ -26213,12 +26359,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "outOfScope": {
                 "description": "What the item does not do, and where that work is tracked",
-                "maxLength": 1000,
                 "type": "string",
               },
               "purpose": {
                 "description": "Why the item is needed and what is true once it is done",
-                "maxLength": 4000,
                 "type": "string",
               },
               "status": {
@@ -26850,7 +26994,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "html": {
           "description": "The whole page, with every state of the screens reachable by clicking",
-          "maxLength": 1048576,
           "type": "string",
         },
         "label": {
@@ -26860,7 +27003,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "note": {
           "description": "What the wireframe shows (or what changed in this version), for the person who reviews the suggestion",
-          "maxLength": 2000,
           "type": "string",
         },
         "quote": {
@@ -27049,7 +27191,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   },
                   "route": {
                     "description": "A route of the file: its method and path, such as GET /orders/{id}, or for events sends orders.created",
-                    "maxLength": 1000,
                     "type": "string",
                   },
                 },
@@ -27080,7 +27221,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "text": {
           "description": "A contract you draft: the whole file, OpenAPI 3.1 or AsyncAPI 3.0, with x-requirements (the ids of the acceptance criteria it is for, such as ["1.2"]) on every route",
-          "maxLength": 100000,
           "type": "string",
         },
       },
@@ -27231,13 +27371,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "description": {
                 "description": "Markdown: what the case is for, when it is not clear from the title",
-                "maxLength": 80000,
                 "type": "string",
               },
               "lines": {
                 "description": "With workItem: the lines of the item's own the case checks, word for word as the item has them",
                 "items": {
-                  "maxLength": 4000,
                   "type": "string",
                 },
                 "maxItems": 20,
@@ -27245,7 +27383,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "preconditions": {
                 "description": "Markdown: the state, accounts (by role or name, never a password) and data the steps start from",
-                "maxLength": 80000,
                 "type": "string",
               },
               "rules": {
@@ -27284,12 +27421,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "properties": {
                     "action": {
                       "description": "One action of the tester",
-                      "maxLength": 16000,
                       "type": "string",
                     },
                     "expected": {
                       "description": "What the tester observes after it",
-                      "maxLength": 16000,
                       "type": "string",
                     },
                   },
@@ -27304,7 +27439,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "title": {
                 "description": "One line: what the case checks",
-                "maxLength": 1200,
                 "type": "string",
               },
             },
@@ -27442,7 +27576,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "reason": {
                 "description": "Which step checks it",
-                "maxLength": 500,
                 "type": "string",
               },
               "rule": {
@@ -27576,11 +27709,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "plan": {
-          "additionalProperties": {},
           "description": "Leave out to read its form",
-          "propertyNames": {
-            "type": "string",
-          },
           "type": "object",
         },
         "requestId": {
@@ -27733,7 +27862,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "html": {
           "description": "The whole page; nothing from another site",
-          "maxLength": 500000,
           "type": "string",
         },
         "kind": {
@@ -27745,7 +27873,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "note": {
           "description": "What changed since that version",
-          "maxLength": 500,
           "type": "string",
         },
         "requestId": {
@@ -27925,7 +28052,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "array",
               },
               "text": {
-                "maxLength": 1200,
                 "type": "string",
               },
             },
@@ -28467,7 +28593,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "reason": {
                 "description": "The person's reason, in one sentence",
-                "maxLength": 500,
                 "type": "string",
               },
             },
@@ -28482,7 +28607,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "note": {
           "description": "Where the answers come from",
-          "maxLength": 2000,
           "type": "string",
         },
         "requestId": {
@@ -28965,7 +29089,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "note": {
           "description": "Who chose the margins, and why",
-          "maxLength": 2000,
           "type": "string",
         },
         "requestId": {
@@ -29146,7 +29269,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "note": {
                 "description": "One or two sentences: what is still open, or why it cannot matter; for missing, which words you searched. Needed for partly and not_relevant",
-                "maxLength": 500,
                 "type": "string",
               },
               "proofs": {
@@ -29159,7 +29281,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "quote": {
                       "description": "Its words, copied exactly from one place",
-                      "maxLength": 4000,
                       "type": "string",
                     },
                   },
@@ -29356,12 +29477,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "acceptance": {
                 "description": "In a contract: how it is accepted",
-                "maxLength": 1000,
                 "type": "string",
               },
               "deliverable": {
                 "description": "In a contract: what is handed over, in a few words",
-                "maxLength": 500,
                 "type": "string",
               },
               "due": {
@@ -29394,7 +29513,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "quote": {
                 "description": "Otherwise its exact words, copied from the section, never translated",
-                "maxLength": 4000,
                 "type": "string",
               },
             },
@@ -29637,12 +29755,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "quote": {
                 "description": "Only for a whole requirement or a heading: the sentence under it that answers the demand, word for word",
-                "maxLength": 1000,
                 "type": "string",
               },
               "reason": {
                 "description": "Why this requirement answers the demand, in one sentence; say what it leaves open",
-                "maxLength": 500,
                 "type": "string",
               },
             },
@@ -29807,7 +29923,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "note": {
                 "description": "One sentence for the person: why they belong together, or what you looked for",
-                "maxLength": 500,
                 "type": "string",
               },
               "rules": {
@@ -29825,7 +29940,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "note": {
                       "description": "What differs, in one sentence; needed for different",
-                      "maxLength": 500,
                       "type": "string",
                     },
                     "old": {
@@ -30138,7 +30252,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "reason": {
                 "description": "One or two sentences, with the rule and its document",
-                "maxLength": 500,
                 "type": "string",
               },
               "state": {
@@ -30442,7 +30555,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "items": {
             "properties": {
               "check": {
-                "maxLength": 2000,
                 "type": "string",
               },
               "conditions": {
@@ -30477,7 +30589,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "undo": {
-                "maxLength": 2000,
                 "type": "string",
               },
               "waitsFor": {
@@ -30704,15 +30815,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "note": {
-                "maxLength": 2000,
                 "type": "string",
               },
               "otherSide": {
-                "maxLength": 500,
                 "type": "string",
               },
               "readers": {
-                "maxLength": 500,
                 "type": "string",
               },
               "sources": {
@@ -30723,7 +30831,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "type": "string",
                     },
                     "quote": {
-                      "maxLength": 500,
                       "type": "string",
                     },
                   },
@@ -30737,15 +30844,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "array",
               },
               "unknown": {
-                "maxLength": 1000,
                 "type": "string",
               },
               "where": {
-                "maxLength": 500,
                 "type": "string",
               },
               "why": {
-                "maxLength": 500,
                 "type": "string",
               },
             },
@@ -30911,11 +31015,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "quote": {
-                "maxLength": 500,
                 "type": "string",
               },
               "reason": {
-                "maxLength": 500,
                 "type": "string",
               },
               "verdict": {
@@ -31322,7 +31424,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "difference": {
                 "description": "How the products differ here, in at most three sentences",
-                "maxLength": 1000,
                 "type": "string",
               },
               "row": {
@@ -31654,7 +31755,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "intro": {
                 "description": "What they need to know first; strangers may read it",
-                "maxLength": 4000,
                 "type": "string",
               },
               "questions": {
@@ -31662,7 +31762,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "properties": {
                     "becomes": {
                       "description": "The requirement an answer makes, with {answer} in its place",
-                      "maxLength": 1000,
                       "type": "string",
                     },
                     "documentId": {
@@ -31670,7 +31769,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "type": "string",
                     },
                     "help": {
-                      "maxLength": 1000,
                       "type": "string",
                     },
                     "kind": {
@@ -31696,7 +31794,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "type": "array",
                     },
                     "text": {
-                      "maxLength": 500,
                       "type": "string",
                     },
                     "unit": {
@@ -31983,7 +32080,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "reason": {
                 "description": "What the goal would miss without it",
-                "maxLength": 500,
                 "type": "string",
               },
             },
@@ -32214,7 +32310,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "assumed": {
           "description": "For an assumption: what you go on with, one sentence that can be true or false",
-          "maxLength": 2000,
           "type": "string",
         },
         "code": {
@@ -32232,7 +32327,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "quote": {
                 "description": "These lines, copied",
-                "maxLength": 8000,
                 "type": "string",
               },
               "repository": {
@@ -32274,12 +32368,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "howToCheck": {
           "description": "For an assumption: who can tell, or where it can be looked up",
-          "maxLength": 2000,
           "type": "string",
         },
         "ifWrong": {
           "description": "For an assumption: what changes if it does not hold",
-          "maxLength": 2000,
           "type": "string",
         },
         "kind": {
@@ -32294,12 +32386,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "note": {
           "description": "Why both cannot hold and what depends on it, in one or two sentences, recommending no side. For an oddity: why it looks wrong",
-          "maxLength": 4000,
           "type": "string",
         },
         "reliedOnBy": {
           "description": "For what looks wrong: who relies on it, if a source or the code says so",
-          "maxLength": 1000,
           "type": "string",
         },
         "requestId": {
@@ -32345,7 +32435,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "quote": {
                 "description": "The sentence or table row that says it, copied word for word from what you read, at most 1000 characters",
-                "maxLength": 4000,
                 "type": "string",
               },
               "section": {
@@ -32354,7 +32443,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "test": {
                 "description": "In place of fileId, for behaviour: lines of a test (src/pay.test.ts:12-14 or acme/api//src/pay.test.ts:12)",
-                "maxLength": 2000,
                 "type": "string",
               },
               "ticket": {
@@ -32509,7 +32597,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "meaning": {
                 "description": "What it means in this project, in one or two sentences, from what the documents say",
-                "maxLength": 1000,
                 "type": "string",
               },
               "term": {
@@ -32650,7 +32737,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "question": {
                 "description": "The question, one or two sentences",
-                "maxLength": 500,
                 "type": "string",
               },
               "recommended": {
@@ -33380,7 +33466,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "description": {
           "description": "What somebody could do with it, what the code does, what is missing and how to put it right, for a developer who has not read the code. Never a password, a key or personal data",
-          "maxLength": 16000,
           "type": "string",
         },
         "evidence": {
@@ -34265,7 +34350,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
                 "note": {
                   "description": "What the next chat should know to carry on, for people to read too",
-                  "maxLength": 2000,
                   "type": "string",
                 },
                 "product": {
@@ -34398,7 +34482,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "type": "string",
                 },
                 "note": {
-                  "maxLength": 2000,
                   "type": "string",
                 },
                 "overview": {
@@ -35196,7 +35279,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "description": {
           "description": "What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown",
-          "maxLength": 40000,
           "type": "string",
         },
         "execution": {
@@ -35208,7 +35290,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "title": {
           "description": "A one-line title of at most 300 characters; without it the description's first line is shown",
-          "maxLength": 600,
           "type": "string",
         },
       },
@@ -37972,7 +38053,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "markdown": {
           "description": "The whole page in Markdown, without a title",
-          "maxLength": 150000,
           "type": "string",
         },
         "requestId": {
@@ -38061,7 +38141,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "text": {
                 "description": "One sentence. Left out: the note is removed",
-                "maxLength": 500,
                 "type": "string",
               },
             },
@@ -38159,7 +38238,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "where": {
                 "description": "The file and the lines that do it",
-                "maxLength": 500,
                 "type": "string",
               },
             },
@@ -38185,12 +38263,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "quote": {
                 "description": "The sentence or table row that promises it, copied word for word, at most 1000 characters",
-                "maxLength": 4000,
                 "type": "string",
               },
               "says": {
                 "description": "What it promises, in one sentence and in the language of the documents",
-                "maxLength": 500,
                 "minLength": 3,
                 "type": "string",
               },
@@ -38564,12 +38640,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "find": {
                 "description": "A piece of the skill that stands there exactly once; empty: put is added at the end",
-                "maxLength": 4000,
                 "type": "string",
               },
               "put": {
                 "description": "What stands there instead; empty: the piece is taken out",
-                "maxLength": 4000,
                 "type": "string",
               },
             },
@@ -38602,7 +38676,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             },
             "instructions": {
               "description": "What the agent does each time",
-              "maxLength": 4000,
               "type": "string",
             },
             "name": {
@@ -38639,7 +38712,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             },
             "description": {
               "description": "When the agent should use it",
-              "maxLength": 1024,
               "type": "string",
             },
             "name": {
@@ -38648,7 +38720,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             },
             "text": {
               "description": "Its instructions in Markdown",
-              "maxLength": 8000,
               "type": "string",
             },
             "title": {
@@ -38787,7 +38858,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "quote": {
-                "maxLength": 2000,
                 "type": "string",
               },
               "theme": {
@@ -38815,7 +38885,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "properties": {
             "description": {
               "description": "More about it, at most 1000 characters",
-              "maxLength": 2000,
               "type": "string",
             },
             "feature": {
@@ -38838,12 +38907,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "quote": {
           "description": "The words of the item that matter, copied exactly (one passage, at most 1000 characters)",
-          "maxLength": 2000,
           "type": "string",
         },
         "reason": {
           "description": "Why, in a sentence or two the person reads before applying it",
-          "maxLength": 2000,
           "type": "string",
         },
         "requestId": {
@@ -39046,7 +39113,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "brief": {
           "anyOf": [
             {
-              "maxLength": 16384,
               "type": "string",
             },
             {
@@ -39060,7 +39126,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "properties": {
             "audience": {
               "description": "Who has the problem",
-              "maxLength": 1000,
               "type": "string",
             },
             "cost": {
@@ -39121,12 +39186,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             },
             "doNothing": {
               "description": "What happens if we do nothing",
-              "maxLength": 4000,
               "type": "string",
             },
             "measure": {
               "description": "How that is measured; leave it out when nobody can say yet",
-              "maxLength": 1000,
               "type": "string",
             },
             "people": {
@@ -39164,16 +39227,13 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             },
             "problem": {
               "description": "The problem, in the words of the people who have it",
-              "maxLength": 4000,
               "type": "string",
             },
             "risks": {
-              "maxLength": 4000,
               "type": "string",
             },
             "value": {
               "description": "What gets better",
-              "maxLength": 4000,
               "type": "string",
             },
             "valueAmount": {

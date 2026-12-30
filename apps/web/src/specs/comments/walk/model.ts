@@ -73,7 +73,8 @@ export interface WalkChoice {
   title: string
   pro: string
   con: string
-  change: OfferedChange
+  /** Null: the text stays as it is (SOU-2). */
+  change: OfferedChange | null
   /** The other findings that it settles. */
   settles: readonly string[]
   isRecommended: boolean
@@ -90,12 +91,15 @@ export function choicesOf(thread: SpecCommentThread, question: ReviewWalkQuestio
       title: answer.title,
       pro: answer.pro,
       con: answer.con,
-      change: {
-        side: answer.side,
-        offer: { change: answer.change, text: answer.text, label: answer.title.slice(0, 60) },
-        before: wordsAt(thread, question, answer.side),
-        place: answer.side === 'there' && thread.other?.readable ? thread.other : null,
-      },
+      change:
+        answer.change === 'keep'
+          ? null
+          : {
+              side: answer.side,
+              offer: { change: answer.change, text: answer.text, label: answer.title.slice(0, 60) },
+              before: wordsAt(thread, question, answer.side),
+              place: answer.side === 'there' && thread.other?.readable ? thread.other : null,
+            },
       settles: answer.settles,
       isRecommended: question.recommended === n,
       take: { madeAt: question.madeAt, n },

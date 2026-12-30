@@ -41,7 +41,8 @@ import { readableKnowledgeFiles } from '../knowledge/authz.ts'
 import { quoteForms } from '../mcp/tools/quote-forms.ts'
 import { documentAccess, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import type { readLiveDocument } from './collab/index.ts'
-import { checkSourceTarget } from './requirement-sources.ts'
+import { checkNamedSources, SourceRefused, type CheckedSource, type NamedSource } from './requirement-sources.ts'
+import { ticketLabel, ticketOfLabel } from '../trackers/quotes.ts'
 
 /** The place as `spec_comment_threads.other` holds it. `range` is where the words were in the document: they are followed from it. */
 export type StoredPlace =
@@ -49,6 +50,10 @@ export type StoredPlace =
   /** Without its words since the file was removed. */
   | { type: 'file'; fileId: string; quote?: string | null }
   | { type: 'code'; repository: string | null; path: string; line: number; endLine: number }
+  /** SOU-2: words of a copied ticket (`refId`: its row), or of its comment with this number (`refId`: that one's). */
+  | { type: 'ticket'; key: string; comment: number | null; refId: string | null; url: string | null; quote: string | null }
+  /** SOU-2: words of a file that a person attached to their chat, by its name: nobody can open it here. */
+  | { type: 'attachment'; refId: string; name: string; quote: string | null }
 
 type ReadLive = typeof readLiveDocument
 
@@ -151,14 +156,32 @@ export async function placeOfInput(env: { db: Pick<Db, 'withOrg'>; read: ReadLiv
       if (endLine < input.line) throw wrong('other.endLine', 'must not be before the first line')
       return { type: 'code', repository: input.repository ?? null, path: input.path, line: input.line, endLine }
     }
+    case 'ticket':
+      return { type: 'ticket', key: input.ticket, comment: input.comment ?? null, refId: null, url: null, quote: input.quote }
   }
 }
 
-/** The place as it is stored: the words of a file are those of its text (422 `source_refused` when it is not theirs to open, or does not have them). */
+/** What is looked up of a place among the files and the tickets, as a source is; null for a document, for lines of code, and for what was looked up already. */
+export function namedOfPlace(place: StoredPlace): NamedSource | null {
+  if (place.type === 'file') return { anchor: '', fileId: place.fileId, quote: place.quote ?? '' }
+  if (place.type === 'ticket' && place.refId === null) return { anchor: '', ticket: place.key, ...(place.comment === null ? {} : { comment: place.comment }), quote: place.quote ?? '' }
+  return null
+}
+
+/** The place whose words were found: with the words as the file or the ticket has them. */
+export function placeOfSource(place: StoredPlace, said: CheckedSource): StoredPlace {
+  if (said.kind === 'ticket') return { type: 'ticket', ...ticketOfLabel(said.label), refId: said.refId, url: said.url, quote: said.quote }
+  if (said.kind === 'attachment') return { type: 'attachment', refId: said.refId!, name: said.label ?? '', quote: said.quote }
+  return place.type === 'file' ? { ...place, quote: said.quote } : place
+}
+
+/** The place as it is stored: the words of a file or a ticket are those of its text (422 `source_refused` when it is not theirs to open, or does not have them). */
 export async function checkedPlace(tx: OrgTx, userId: string, projectId: string, place: StoredPlace): Promise<StoredPlace> {
-  if (place.type !== 'file') return place
-  const found = await checkSourceTarget(tx, { userId }, projectId, { kind: 'knowledge', fileId: place.fileId, quote: place.quote ?? '' })
-  return { ...place, quote: found.quote }
+  const named = namedOfPlace(place)
+  if (!named) return place
+  const { checked, refused } = await checkNamedSources(tx, { userId }, projectId, [named])
+  if (refused[0]) throw new SourceRefused(refused[0].problem)
+  return placeOfSource(place, checked[0]!)
 }
 
 // ── the other place, for whoever reads it ───────────────────────────────────
@@ -194,9 +217,9 @@ export async function placesOf(tx: OrgTx, userId: string, rows: readonly ThreadP
   const fileIds = named.flatMap((r) => (r.other.type === 'file' ? [r.other.fileId] : []))
   const files = fileIds.length > 0 ? await readableKnowledgeFiles(tx, userId, fileIds, { countingIn: projectId }) : new Map<string, { name: string }>()
 
-  // lines of code are for people of the project, as the sources of a requirement show them
+  // lines of code, copied tickets and what somebody attached to a chat are for people of the project, as the sources of a requirement show them
   let ofProject = false
-  if (named.some((r) => r.other.type === 'code')) {
+  if (named.some((r) => r.other.type === 'code' || r.other.type === 'ticket' || r.other.type === 'attachment')) {
     const project = await findLiveDocumentProject(tx, projectId)
     ofProject = Boolean(project && (await effectiveRole(tx, { userId }, project)))
   }
@@ -218,7 +241,11 @@ function placeFor(
   } else if (other.type === 'file') {
     const f = files.get(other.fileId)
     if (f) return { ...shown, name: Array.from(f.name).slice(0, 400).join(''), fileId: other.fileId, quote: other.quote ?? null }
-  } else if (ofProject) {
+  } else if (ofProject && other.type === 'ticket') {
+    return { ...shown, name: ticketLabel(other.key, other.comment), ticket: { key: other.key, comment: other.comment, url: other.url }, quote: other.quote }
+  } else if (ofProject && other.type === 'attachment') {
+    return { ...shown, name: Array.from(other.name).slice(0, 400).join(''), quote: other.quote }
+  } else if (ofProject && other.type === 'code') {
     return { ...shown, name: other.path.split('/').pop()!.slice(0, 400), code: { repository: other.repository, path: other.path, line: other.line, endLine: other.endLine } }
   }
   return { readable: false, type: other.type }
@@ -422,6 +449,7 @@ function sameOther(a: StoredPlace | null, b: StoredPlace | null): boolean {
     if ((a.anchor ?? a.quote) === null || (b.anchor ?? b.quote) === null) return true
     return (a.anchor !== null && a.anchor === b.anchor) || samePassage(a.quote, b.quote)
   }
+  if (a.type === 'ticket' && b.type === 'ticket') return a.key === b.key && a.comment === b.comment
   return a.type === 'file' && b.type === 'file' && a.fileId === b.fileId && (!a.quote || !b.quote || samePassage(a.quote, b.quote))
 }
 

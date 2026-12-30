@@ -19,7 +19,7 @@ import { AUTOMATION_LIMITS, AUTOMATION_NOTE_PARTS } from './automations.ts'
 import { ANSWER_WORK_LIMITS } from './schemas/specs-agent-work.ts'
 import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AGENT_CHAT_PROPOSAL_KINDS, PROPOSED_ITEM_STATUSES } from './schemas/specs-agent-chat.ts'
 import { DIFFERENCE_LIMITS, DIFFERENCE_OPINIONS, DIFFERENCE_STATES } from './schemas/specs-differences.ts'
-import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES, CommentOffer, CommentPlace, CommentPlaceInput, FINDING_KINDS, FindingCounts } from './schemas/specs-comments.ts'
+import { ANSWER_CHANGES, ANSWER_LIMITS, AnswerNumber, COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES, CommentOffer, CommentPlace, CommentPlaceInput, FINDING_KINDS, FindingCounts, FLAG_LIMITS } from './schemas/specs-comments.ts'
 import { STUDIO_ASSISTANT_LIMITS, STUDIO_FORMAT_PARTS } from './schemas/studio-assistant.ts'
 import { STUDIO_PROJECT_LIMITS } from './schemas/studio-projects.ts'
 import { FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, THEME_KEY_PATTERN } from './schemas/names-in-addresses.ts'
@@ -1978,17 +1978,49 @@ const OtherPlace = z
     path: z.string().optional(),
     line: z.number().int().optional(),
     endLine: z.number().int().optional(),
+    ticket: z.string().optional(),
+    comment: z.number().int().optional(),
   })
   .superRefine((value, ctx) => {
     const place = commentPlaceOf(value)
-    if (!place) return void ctx.addIssue({ code: 'custom', message: 'must name one place: documentId, fileId or path' })
+    if (!place) return void ctx.addIssue({ code: 'custom', message: 'must name one place: documentId, fileId, ticket or path' })
     for (const issue of CommentPlaceInput.safeParse(place).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message })
   })
 
-/** The other place of a finding as the API takes it, or null when it names none or more than one. */
-export function commentPlaceOf(other: { documentId?: string; fileId?: string; path?: string } & Record<string, unknown>): CommentPlaceInput | null {
-  const types = [...(other.documentId !== undefined ? ['document'] : []), ...(other.fileId !== undefined ? ['file'] : []), ...(other.path !== undefined ? ['code'] : [])]
-  return types.length === 1 ? ({ type: types[0], ...other } as CommentPlaceInput) : null
+/** The other place of a finding as the API takes it, or null when it names none or more than one. The words of lines of code are compared with the file and not kept. */
+export function commentPlaceOf(other: { documentId?: string; fileId?: string; path?: string; ticket?: string } & Record<string, unknown>): CommentPlaceInput | null {
+  const types = [...(other.documentId !== undefined ? ['document'] : []), ...(other.fileId !== undefined ? ['file'] : []), ...(other.path !== undefined ? ['code'] : []), ...(other.ticket !== undefined ? ['ticket'] : [])]
+  const { quote, ...lines } = other
+  return types.length === 1 ? ({ type: types[0], ...(types[0] === 'code' ? lines : other) } as CommentPlaceInput) : null
+}
+
+/** What an agent reads of an argument in words instead of by its parts, which take four times the room (tools-snapshot.test.ts): `inner` checks it all the same. */
+const inWords = <T extends z.ZodType>(inner: T) => z.record(z.string(), z.unknown()).pipe(inner as unknown as z.ZodType<z.output<T>, Record<string, unknown>>)
+
+/** SOU-2: an answer to a flag, as an agent gives it. */
+const FlagAnswer = z
+  .strictObject({
+    /** What its button says. */
+    title: z.string().trim().min(1).max(ANSWER_LIMITS.titleChars).refine(oneLine, { message: 'must be one line' }),
+    change: z.enum(ANSWER_CHANGES),
+    /** `there`: the change is for the words of the other place, a document. */
+    side: z.enum(['here', 'there']).optional(),
+    text: z.string().max(COMMENT_LIMITS.offerChars).optional(),
+    pro: z.string().max(ANSWER_LIMITS.sideChars).optional(),
+    con: z.string().max(ANSWER_LIMITS.sideChars).optional(),
+  })
+  .refine((a) => (a.change === 'keep' || a.change === 'delete') === !a.text?.trim(), { message: 'is for replace and insert, which need it', path: ['text'] })
+  .refine((a) => a.side !== 'there' || a.change !== 'keep', { message: 'keep has no side', path: ['side'] })
+const FlagAnswers = z.array(inWords(FlagAnswer)).max(ANSWER_LIMITS.answers)
+const FLAG_ANSWER_WORDS = '{title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}'
+
+/** What the answers to a flag need of it: words to change, a document to change instead, and one that is recommended. */
+function answersFit(f: { quote?: unknown; other?: { documentId?: string; quote?: string } | undefined; answers?: z.output<typeof FlagAnswers> | undefined; recommended?: number | undefined }, ctx: z.RefinementCtx): void {
+  for (const [i, a] of (f.answers ?? []).entries()) {
+    if (a.side === 'there' && (!f.other?.documentId || !f.other.quote)) ctx.addIssue({ code: 'custom', message: 'there needs other with a documentId and the quote to change', path: ['answers', i, 'side'] })
+    if (a.side !== 'there' && a.change !== 'keep' && f.quote === undefined) ctx.addIssue({ code: 'custom', message: 'changes words: give them as quote', path: ['answers', i, 'change'] })
+  }
+  if (f.recommended !== undefined && f.recommended >= (f.answers?.length ?? 0)) ctx.addIssue({ code: 'custom', message: 'is not one of answers', path: ['recommended'] })
 }
 
 const CommentOnDocumentInput = z.strictObject({
@@ -2001,8 +2033,11 @@ const CommentOnDocumentInput = z.strictObject({
     .describe('Of a finding: the passage contradicts the place in other, or says it twice; something is missing; it is unclear, with two readings; or the code differs, with its lines in other'),
   offer: CommentOffer.optional().describe('With quote, when one change clearly settles it: replace or delete the passage, or insert text (Markdown) after it. label: its button, a verb first. A person presses it, or not'),
   other: OtherPlace.optional().describe(
-    'The other place: a document by documentId, with its exact words (quote) or the criterion, requirement or heading (anchor), and offer if it may change instead; a knowledge file by fileId and quote; or code by path and line',
+    'The other place: a document by documentId, with its exact words (quote) or the criterion, requirement or heading (anchor), and offer if it may change instead; a knowledge file by fileId and quote; a ticket by its key, quote and the number of its comment; or code by path and line',
   ),
+  question: z.string().trim().min(1).max(ANSWER_LIMITS.questionChars).refine(oneLine, { message: 'must be one line' }).optional().describe('In place of offer: what a person has to decide'),
+  answers: FlagAnswers.min(2).optional().describe(`With question, 2 or 3: ${FLAG_ANSWER_WORDS}`),
+  recommended: AnswerNumber.optional().describe('Of answers, from 0'),
   body: z
     .string()
     .min(1)
@@ -2011,6 +2046,12 @@ const CommentOnDocumentInput = z.strictObject({
     .refine((v) => v.trim().length > 0, { message: 'must not be empty' })
     .describe('Markdown, 1 to 4000 characters. Mention a member with @[Name](user:<their id>)'),
   requestId: RequestId.optional(),
+}).superRefine((c, ctx) => {
+  if ((c.question === undefined) !== (c.answers === undefined)) ctx.addIssue({ code: 'custom', message: 'question and answers go together', path: [c.question === undefined ? 'question' : 'answers'] })
+  if (c.answers && !c.quote) ctx.addIssue({ code: 'custom', message: 'need quote, the words they are about', path: ['answers'] })
+  if (c.answers && !c.kind) ctx.addIssue({ code: 'custom', message: 'is needed with answers', path: ['kind'] })
+  if (c.answers && c.offer) ctx.addIssue({ code: 'custom', message: 'is in place of answers: give one of them', path: ['offer'] })
+  answersFit(c, ctx)
 })
 
 const ListDocumentCommentsInput = z.strictObject({
@@ -2717,6 +2758,33 @@ const ProposeStructureInput = z.strictObject({
   requestId: RequestId.optional(),
 })
 
+/**
+ * SOU-2: what the sources of a proposed page do not agree on, and what is open: it stands as a comment at its place once the page is there.
+ */
+const NamedFlag = z
+  .strictObject({
+    at: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.anchorChars).describe('The id of its line, or the words of a heading'),
+    quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional().describe('The words there that would change'),
+    kind: z.enum(FINDING_KINDS).describe('contradicts: another source says otherwise. differs: the code does. missing: nobody says it. unclear: two readings'),
+    says: z.string().trim().min(1).max(FLAG_LIMITS.saysChars).refine(oneLine, { message: 'must be one line' }).describe('What the other place says, and where'),
+    wrote: z.string().trim().max(FLAG_LIMITS.wroteChars).refine(oneLine, { message: 'must be one line' }).optional().describe('What you wrote for now, and why'),
+    question: z.string().trim().min(1).max(ANSWER_LIMITS.questionChars).refine(oneLine, { message: 'must be one line' }),
+    other: inWords(OtherPlace).optional().describe('That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}'),
+    answers: FlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
+    recommended: AnswerNumber.optional(),
+  })
+  .superRefine((f, ctx) => {
+    const answers = f.answers ?? []
+    if (f.other === undefined && (f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'twice')) ctx.addIssue({ code: 'custom', message: `is needed: ${f.kind} is about two places`, path: ['other'] })
+    if (answers.length < 2 && (answers.length > 0 || f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'unclear')) ctx.addIssue({ code: 'custom', message: 'must be at least 2, so that a person has a choice', path: ['answers'] })
+    answersFit(f, ctx)
+  })
+const NamedFlags = z
+  .array(NamedFlag)
+  .max(FLAG_LIMITS.perDocument)
+  .optional()
+  .describe('Every difference between your sources and every open question of the text, each at its line, never only in your answer')
+
 const ProposeDocumentInput = z.strictObject({
   type: z
     .enum(AGENT_CHAT_DOCUMENT_TYPES)
@@ -2765,6 +2833,7 @@ const ProposeDocumentInput = z.strictObject({
   sources: NamedSources,
   evidence: NamedEvidenceList,
   states: NamedRuleStates,
+  flags: NamedFlags,
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 }).superRefine(readHasEvidence)
@@ -5121,6 +5190,14 @@ const ListDocumentCommentsOutput = z.strictObject({
         offer: CommentOffer.nullable(),
         /** The place it contradicts or repeats, as the caller may see it. */
         other: CommentPlace.nullable(),
+        /** SOU-2: of a flag: what the other side says, what was written for now, and the answers that a person can choose from. Not for whoever may not open the other place. */
+        flag: z
+          .strictObject({
+            says: z.string().max(FLAG_LIMITS.saysChars),
+            wrote: z.string().max(FLAG_LIMITS.wroteChars),
+            answers: z.array(z.string().max(ANSWER_LIMITS.titleChars)).max(ANSWER_LIMITS.answers),
+          })
+          .optional(),
         /** RVW-2: a person resolved it as not a problem: why, or empty when the comment with the reason was deleted. */
         notAProblem: z.string().max(COMMENT_LIMITS.bodyChars).nullable(),
         comments: z

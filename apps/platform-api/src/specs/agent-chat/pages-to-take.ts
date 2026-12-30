@@ -29,6 +29,7 @@ import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople } from '../authz.ts'
 import { fitText } from '../fit-text.ts'
+import { flagsOfProposal } from '../flags/stored.ts'
 import { parentsFirst } from '../recovery/service.ts'
 import type { RunRow } from '../recovery/store.ts'
 import { readMerges } from '../recovery/work-store.ts'
@@ -102,6 +103,8 @@ const lostName = (s: ProposalSource, files: Known['files']): string =>
 function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost: readonly ProposalSource[] }, known: Known): PageFlag[] {
   const of = known.runs.get(keyOf(page.messageId, page.proposal.id))
   const flags: PageFlag[] = [
+    // SOU-2: its question alone, for the words of the other place are not everybody's to read
+    ...flagsOfProposal(page.proposal as AgentChatProposal).map((f): PageFlag => ({ kind: f.kind, reason: 'said', anchor: f.anchor, text: cut(f.question) })),
     ...rests.sources.flatMap(({ anchor, checked }): PageFlag[] => {
       const point = checked.kind === 'open_point' && checked.refId ? known.points.get(checked.refId) : undefined
       return point ? [{ kind: point.kind === 'contradiction' ? 'contradicts' : 'unclear', reason: 'point', anchor: anchor.id, text: cut(point.title) }] : []

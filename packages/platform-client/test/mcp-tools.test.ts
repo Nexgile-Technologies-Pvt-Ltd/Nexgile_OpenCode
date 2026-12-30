@@ -529,7 +529,7 @@ describe('SPECS_MCP_TOOLS', () => {
       expect(commentPlaceOf(other)).toEqual({ type, ...other } as never)
     }
     const problems = (other: Record<string, unknown>) => c.safeParse({ ...base, other }).error?.issues.map((i) => [i.path.join('.'), i.message]) ?? []
-    for (const other of [{}, { quote: 'the old text' }, { documentId: DOC, fileId: DOC }, { documentId: DOC, path: 'a.ts', line: 1 }]) expect(problems(other)).toEqual([['other', 'must name one place: documentId, fileId or path']])
+    for (const other of [{}, { quote: 'the old text' }, { documentId: DOC, fileId: DOC }, { documentId: DOC, path: 'a.ts', line: 1 }]) expect(problems(other)).toEqual([['other', 'must name one place: documentId, fileId, ticket or path']])
     expect(problems({ documentId: DOC, offer })).toEqual([['other.quote', 'needs the words it changes']])
     expect(problems({ fileId: DOC })).toEqual([['other.quote', expect.any(String)]])
     expect(problems({ path: 'src/returns.ts' })).toEqual([['other.line', expect.any(String)]])

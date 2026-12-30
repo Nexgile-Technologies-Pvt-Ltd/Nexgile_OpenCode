@@ -13874,6 +13874,7 @@
   "specs.comments.walk.end.skipped_other": "You skipped {{count}}.",
   "specs.comments.walk.failed": "That did not work. Try again.",
   "specs.comments.walk.inOther": "In {{name}}: {{what}}",
+  "specs.comments.walk.keep": "The text stays as it is",
   "specs.comments.walk.none": "The agent wrote no answers for this one.",
   "specs.comments.walk.notLoaded": "The questions could not be read.",
   "specs.comments.walk.old": "The text was changed since, and these answers do not fit it any more.",

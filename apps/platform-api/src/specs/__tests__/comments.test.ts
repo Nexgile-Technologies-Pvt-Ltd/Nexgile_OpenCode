@@ -159,6 +159,9 @@ describe('the answer', () => {
     kind: null,
     offer: null,
     other: null,
+    flag: null,
+    flagPlace: null,
+    kept: false,
     notAProblem: null,
     settledBy: null,
   }

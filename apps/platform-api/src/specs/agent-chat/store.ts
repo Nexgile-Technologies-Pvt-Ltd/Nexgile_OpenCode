@@ -26,6 +26,7 @@ import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, 
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
+import { countFlags, type WithFlags } from '../flags/stored.ts'
 import type { DraftedFrom } from './drafted-from.ts'
 import type { WithUndo } from './take-back.ts'
 import { helperJson, helpersColumn, type HelperRow } from './helpers.ts'
@@ -495,7 +496,9 @@ export function shownProposals(proposals: readonly AgentChatProposal[]): AgentCh
       return shown
     }
     if (p.kind !== 'document') return p
-    const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
+    // SOU-2: what a flag says of another place is for who may open that place (`specs.flags.proposed`): here is how many there are
+    const { sources: _sources, flags, ...rest } = p as typeof p & { sources?: unknown } & WithFlags
+    const shown = flags && flags.length > 0 ? { ...rest, flagCounts: countFlags(flags) } : rest
     // PGE-7: what a summary was made from is kept for Create
     return shown.onePage ? { ...shown, onePage: { of: shown.onePage.of, words: shown.onePage.words, sources: shown.onePage.sources } } : shown
   })
