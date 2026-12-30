@@ -6,7 +6,7 @@
  * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
- * CWK-4 `work_item_thread.tried`.
+ * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
+import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
 
@@ -205,6 +206,39 @@ export const WorkItemThreadChangedData = z.strictObject({
 })
 
 /**
+ * DOR-1: a thread that somebody started from outside the app changed, at most one every 2 seconds per thread (the latest wins).
+ * `outsideId` is the platform's id of it; platform-api checks its workspace against the runner's token, never this event's.
+ * `question` is what it waits for and `report` the last thing that it reported (texts of its model, secrets masked by the runner
+ * and once more by platform-api): what somebody outside has to read to answer. Never the task, nor any other message. The runner cuts
+ * the report so that the event keeps to `RUNNER_EVENT_DATA_MAX_BYTES`. The answers to `threads:startOutsideThread` and
+ * `threads:sendToOutsideThread` hold the same (`now`).
+ */
+export const OutsideThreadChangedData = z.strictObject({
+  outsideId: z.string().min(1).max(200),
+  projectId: z.string().min(1).max(200),
+  projectSlug: z.string().min(1).max(100),
+  threadId: z.string().min(1).max(200),
+  state: ThreadStateName,
+  question: z
+    .strictObject({
+      needs: z.enum(COWORK_THREAD_NEEDS),
+      text: z.string().max(COWORK_THREAD_LIMITS.question),
+      choices: z.array(z.string().max(COWORK_THREAD_LIMITS.choice)).max(COWORK_THREAD_LIMITS.choices),
+    })
+    .optional(),
+  report: z.string().max(COWORK_THREAD_LIMITS.report).optional(),
+  stopReason: Code.optional(),
+  pr: z
+    .strictObject({ url: z.url().max(2_000), number: z.int().positive(), state: z.enum(['open', 'draft', 'merged', 'closed']), checks: z.enum(['none', 'pending', 'passing', 'failing']) })
+    .optional(),
+  branch: z.string().min(1).max(300).optional(),
+  spentUsd: z.number().min(0).finite(),
+  /** Only once a person approved more than the budget it was started with. */
+  budgetUsd: z.number().positive().finite().optional(),
+  at: iso,
+})
+
+/**
  * CWK-2: the steps of a work item thread, for one that was started with steps: all of the round it is in, as they are now, at
  * most one event every 2 seconds per thread. What an agent says of a step is not taken over by itself: the runner counts files and
  * tests, and platform-api checks again what it can (`handoff/steps.ts`). `costUsd` is what each step of this round cost, and
@@ -290,6 +324,7 @@ export const RUNNER_EVENT_TYPES = {
   'work_item_thread.changed': WorkItemThreadChangedData,
   'work_item_thread.steps': WorkItemThreadStepsData,
   'work_item_thread.tried': WorkItemThreadTriedData,
+  'outside_thread.changed': OutsideThreadChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

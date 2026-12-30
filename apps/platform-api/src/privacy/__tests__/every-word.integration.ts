@@ -22,6 +22,7 @@ import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fix
 import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
+import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
@@ -81,6 +82,7 @@ beforeAll(async () => {
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
   registerRunChangesExportPart()
+  registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
@@ -200,6 +202,8 @@ const SHAPES: Record<string, (word: string, row: Row) => unknown> = {
   // "Many alarms at once": the title, the state and how often
   'feedback_alarms.others': (word) => ({ alarms: [{ t: word, s: 'open', n: 1 }] }),
   'studio_drafts.files': (word) => [['project.yaml', word]],
+  // the pages that an answer writes: what is no page is left out
+  'spec_agent_chat_messages.written_pages': (word) => [{ key: `card:${word}`, title: word, documentId: null, proposalId: null, unit: 'requirements', planned: [word], written: [] }],
   // a message that a member sent
   'feedback_items.submitter': (word) => ({ kind: 'member', userId: f.people.commenter.userId, name: word }),
   'spec_impact_reports.starts': (word) => [{ name: word, gitRepositoryId: null, things: [] }],

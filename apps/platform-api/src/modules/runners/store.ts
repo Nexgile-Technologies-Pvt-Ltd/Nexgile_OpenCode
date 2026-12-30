@@ -203,12 +203,25 @@ export async function countRunning(tx: OrgTx, exceptId: string | null): Promise<
   return rows[0]?.n ?? 0
 }
 
+/** What hears that a workspace is to be deleted, in the transaction that asks for it. */
+export type WorkspaceDeletedListener = (tx: OrgTx, workspaceId: string) => Promise<void>
+const deletedListeners = new Map<string, WorkspaceDeletedListener>()
+
+/** Adds a listener, once for each name; the answer takes it away again. */
+export function onWorkspaceDeleted(name: string, listener: WorkspaceDeletedListener): () => void {
+  deletedListeners.set(name, listener)
+  return () => {
+    if (deletedListeners.get(name) === listener) deletedListeners.delete(name)
+  }
+}
+
 export async function setDesiredState(tx: OrgTx, workspaceId: string, desired: WorkspaceDesiredState, reason: string, opts: { resetRestarts?: boolean; provider?: string } = {}): Promise<void> {
   await tx.named('runners.desired_set')`
     update workspaces set desired_state = ${desired}, desired_reason = ${reason}, retry_at = null, provider_errors = 0,
       provider = case when provider = 'unassigned' then coalesce(${opts.provider ?? null}::text, provider) else provider end,
       restart_count = case when ${opts.resetRestarts === true} then 0 else restart_count end
     where id = ${workspaceId}`
+  if (desired === 'deleted') for (const listener of deletedListeners.values()) await listener(tx, workspaceId)
 }
 
 export interface WorkspaceChanges {

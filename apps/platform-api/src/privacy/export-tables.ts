@@ -262,6 +262,31 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from workspace_line where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
+  // and written is in the workspace's own export of its chats
+  cowork_threads: {
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'state', 'state_at', 'question', 'report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
+      select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, sources,
+        budget_usd, spent_usd, state, state_at, question, report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
+      from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  cowork_thread_changes: {
+    columns: ['org_id', 'thread_id', 'n', 'state', 'error_code', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_thread_changes')<Row>`
+      select org_id, thread_id, n, state, error_code, at
+      from cowork_thread_changes
+      where org_id = ${tx.orgId} and (${afterId(after, 'thread_id')}::uuid is null or (thread_id, n) > (${afterId(after, 'thread_id')}::uuid, ${afterId(after, 'n')}::int))
+      order by thread_id, n limit ${limit}`,
+  },
+  cowork_thread_messages: {
+    columns: ['id', 'org_id', 'thread_id', 'n', 'door', 'sent_by', 'is_service', 'token_id', 'from_name', 'state', 'how', 'error_code', 'created_at', 'taken_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_thread_messages')<Row>`
+      select id, org_id, thread_id, n, door, sent_by, is_service, token_id, from_name, state, how, error_code, created_at, taken_at
+      from cowork_thread_messages where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   workspace_events: {
     columns: ['id', 'org_id', 'workspace_id', 'at', 'from_state', 'to_state', 'reason', 'actor_type', 'actor_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_workspace_events')<Row>`
@@ -708,6 +733,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     guest_invitations: ['project_id', 'message', 'created_at'],
     // workspace-requests.json (TIM-4's part, modules/runners/line/privacy.ts): what the person asked for that needed a workspace
     workspace_line: ['org_id', 'project_id', 'kind', 'state', 'user_id', 'asked_at', 'started_at', 'ended_at'],
+    // threads-from-outside.json (DOR-1's part, cowork/threads/privacy.ts): the threads that work for the person
+    cowork_threads: ['id', 'org_id', 'workspace_id', 'door', 'from_name', 'from_url', 'title', 'state', 'report', 'branch', 'pr_url', 'created_at', 'ended_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

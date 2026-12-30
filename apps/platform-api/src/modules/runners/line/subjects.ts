@@ -12,5 +12,7 @@ export const sessionSubject = (sessionId: string): string => `session:${sessionI
 export const studioSubject = (messageId: string): string => `studio:${messageId}`
 /** A cloud run of a work item (handoff). */
 export const cloudSubject = (runId: string): string => `cloud:${runId}`
+/** A thread that somebody started from outside the app (cowork/threads). */
+export const outsideSubject = (threadId: string): string => `outside:${threadId}`
 /** A workspace that a person or a wake asked for in Cowork. */
 export const workspaceSubject = (workspaceId: string): string => `workspace:${workspaceId}`

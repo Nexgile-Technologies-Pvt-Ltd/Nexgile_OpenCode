@@ -144,6 +144,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What keeps working**: a turn that is running finishes; reading sessions, files and the rest of the workspace.
 - **Back on**: `bun run admin flags set cloud.tasks.start --enabled true …`; scheduled runs resume with the next heartbeat.
 
+### cloud.start_outside
+
+Work in Cowork that starts outside the app: the API, other AI tools, chat programs, comments on pull requests and the terminal
+(DOR-1, [threads-from-outside.md](../cloud/threads-from-outside.md)). Off by default.
+
+- **When**: a door starts work that nobody asked for, or starts too much of it. When all agent runs are the trouble, turn
+  `cloud.tasks.start` off instead.
+- **What people see**: a start or a message from outside answers 403 `feature_disabled`, and nothing is kept. A thread that waited for
+  a place ends with that code.
+- **What keeps working**: threads that work go on, and can be read and stopped from outside. In the app nothing changes.
+- **Command and back on**: `kill cloud.start_outside` (or `set cloud.start_outside --deny-org <slug>` for one organisation), then
+  `set cloud.start_outside --enabled true --allow-org <slug>`.
+
 ### cloud.browser_tool
 
 - **When**: the agent's browser is used for abuse, or Chromium in the runner is crashing or leaking.

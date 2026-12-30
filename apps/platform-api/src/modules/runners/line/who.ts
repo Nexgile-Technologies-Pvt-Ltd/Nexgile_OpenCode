@@ -25,7 +25,8 @@ type Ref = z.infer<typeof WorkspaceWorkRef>
 /** What a request is about, for the person whose it is. */
 interface What {
   title: string | null
-  work: Ref
+  /** Null: this page has nothing to stop it with. */
+  work: Ref | null
 }
 
 const TITLE = 300
@@ -46,7 +47,7 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
     of.set(type, [...(of.get(type) ?? []), id])
   }
   const out = new Map<string, What>()
-  const read = async <R extends { id: string; title: string | null }>(type: string, query: (ids: string) => Promise<R[]>, work: (row: R) => Ref) => {
+  const read = async <R extends { id: string; title: string | null }>(type: string, query: (ids: string) => Promise<R[]>, work: (row: R) => Ref | null) => {
     const ids = of.get(type)
     if (!ids) return
     for (const row of await query(`{${ids.join(',')}}`)) out.set(`${type}:${row.id}`, { title: row.title?.trim() || null, work: work(row) })
@@ -94,6 +95,11 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
       select r.id, left(coalesce(r.story_title, w.title, r.task_title), ${TITLE}) as title, r.project_id as "projectId"
       from work_item_runs r left join work_items w on w.org_id = r.org_id and w.id = r.work_item_id where r.org_id = ${tx.orgId} and r.id = any(${ids}::uuid[])`,
     (r) => ({ type: 'cloud_run', projectId: r.projectId, runId: r.id }),
+  )
+  await read(
+    'outside',
+    (ids) => tx.named('runners.line_what_outside')<{ id: string; title: string | null }>`select id, title from cowork_threads where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`,
+    () => null,
   )
   await read(
     'workspace',

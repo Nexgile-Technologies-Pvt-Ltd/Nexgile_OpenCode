@@ -213,6 +213,18 @@ export const FLAGS = [
     enforcedIn: 'the runner, through the heartbeat (scheduled runs and automatic resumes, RUN-08)',
   },
   {
+    key: 'cloud.start_outside',
+    description:
+      'Work in Cowork that starts outside the app (DOR-1): the API, other AI tools, chat programs, comments on pull requests and the terminal program start threads, send them messages and follow them. Off: nothing starts and no message is taken; threads that work go on, and can be read and stopped.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    enforcedIn: 'cowork/threads/service.ts and dispatcher.ts (every start and every message, whatever the door), and the runner, through the heartbeat (packages/server-core/src/threads/outside.ts)',
+  },
+  {
     key: 'cloud.browser_tool',
     description: "The agent's browser tools and the Browser panel in the runner (RUN-06): every browser call is refused and Chromium closes.",
     owner: OWNER,

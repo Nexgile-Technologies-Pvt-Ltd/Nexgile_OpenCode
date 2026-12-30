@@ -277,8 +277,8 @@ describe('FlagService', () => {
     expect(flags.flagsFor({ orgId: GLOBEX })['cloud.terminal']).toBe(true)
     // each group of "Studio without gaps" is off too
     const andGaps = (keys: FlagKey[]) => [...keys, ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}` as const)].sort()
-    expect(flags.disabledKeys(ACME)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.findings', 'cloud.git_relay', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
-    expect(flags.disabledKeys(GLOBEX)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.findings', 'cloud.git_relay', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
+    expect(flags.disabledKeys(ACME)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.findings', 'cloud.git_relay', 'cloud.start_outside', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
+    expect(flags.disabledKeys(GLOBEX)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.findings', 'cloud.git_relay', 'cloud.start_outside', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
     expect(flags.firstDisabled(['cloud.signup', 'specs.mcp', 'cloud.terminal'], { orgId: ACME })).toBe('specs.mcp')
     expect(flags.firstDisabled(['cloud.signup'], { orgId: ACME })).toBeNull()
   })

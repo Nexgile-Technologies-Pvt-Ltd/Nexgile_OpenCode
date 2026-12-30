@@ -1,0 +1,393 @@
+/**
+ * DOR-1: what happens between the platform and a runner that fails: starts that are lost, answers that never arrive, workspaces that
+ * sleep, clone, are full or are gone, events that are lost, late or of somebody else, and the watchdog. The runner is made up; a
+ * test with a real one is infra/acceptance/threads-from-outside.ts.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { outsideThreadChange } from '@nexgile/shared/threads/outside'
+import { threadsWorld, type ThreadsWorld } from '../../../../test/helpers/threads-world.ts'
+import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { HOLD_MS, SILENT_MS } from '../dispatcher.ts'
+import { HELD_MAX_MS, readThread, RESYNC_JOB, RESYNC_WAITING_MS, RESYNC_WORKING_MS, sendMessage, startDeadlineMs, STOP_JOB, stopThread, threadStates, WATCHDOG_JOB, WORK_ATTEMPTS, WORK_JOB } from '../service.ts'
+import { ROOM_JOB } from '../store.ts'
+
+setDefaultTimeout(60_000)
+let T: ThreadsWorld
+beforeAll(async () => {
+  T = await threadsWorld('dor1j')
+})
+afterAll(() => T?.close())
+afterEach(() => {
+  Object.assign(T.flags, { 'cloud.start_outside': true, 'cloud.tasks.start': true, 'cloud.workspace.create': true })
+  Object.assign(T.config, { activePerOrg: 1000 })
+  Object.assign(T.instead, { start: null, send: null, read: null })
+})
+
+const me = () => T.caller(T.P.dana)
+function lost(reason: RunnerCallError['reason'], detail?: string): () => unknown {
+  return () => {
+    throw new RunnerCallError(reason, 'the made-up runner fails', detail)
+  }
+}
+
+describe('a start that fails on its way', () => {
+  test('the answer is lost after the runner made the thread: the next attempt finds that one', async () => {
+    const { thread } = await T.start(T.P.dana)
+    let first = true
+    T.instead.start = (req) => {
+      if (!first) return null
+      first = false
+      T.at.set(req.id, { id: `kept-${req.id}`, workspaceId: T.WS.dana, sessionId: 's', outside: { id: req.id }, told: [req.task], taken: [], running: true })
+      throw new RunnerCallError('disconnected', 'the connection was lost')
+    }
+    expect((await T.jobs(WORK_JOB, thread.id))[0]).toBeInstanceOf(RunnerCallError)
+    expect(await T.row(thread.id)).toMatchObject({ state: 'starting', runnerThreadId: null })
+    // the event of the thread that is there may come before the second attempt
+    await T.say(thread.id, {})
+    expect(await T.row(thread.id)).toMatchObject({ state: 'working', runnerThreadId: `kept-${thread.id}` })
+    expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect((await threadStates(me(), thread.id)).map((s) => s.state)).toEqual(['queued', 'starting', 'working'])
+  })
+
+  test('nothing answers four times: it ends with a sentence, and one that began all the same is stopped', async () => {
+    const { thread } = await T.start(T.P.dana)
+    T.instead.start = lost('timeout')
+    for (let i = 1; i < WORK_ATTEMPTS; i++) expect((await T.jobs(WORK_JOB, thread.id))[0]).toBeInstanceOf(RunnerCallError)
+    expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'failed', error: { code: 'runner_unavailable', message: 'The workspace did not start or answer in time.' } })
+    expect([...(await T.w.t.admin`select task from cowork_threads where id = ${thread.id}`)]).toEqual([{ task: null }])
+  })
+
+  test('platform-api is stopped between the row and the call, or at the runner: another job goes on, and never two at once', async () => {
+    const { thread } = await T.start(T.P.dana)
+    // a job that died at the runner a moment ago holds the thread
+    const dead = Bun.randomUUIDv7()
+    await T.w.t.admin`update cowork_threads set work_job = ${dead}, work_job_at = ${new Date(T.w.clock.now)} where id = ${thread.id}`
+    const starts = T.starts.length
+    expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(T.starts.length).toBe(starts)
+    T.w.clock.now += HOLD_MS + 1
+    await sendMessage(me(), thread.id, { key: 'wake', text: 'Are you there?' })
+    expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(T.at.get(thread.id)!.told).toEqual(['Fix the red test in cart.test.ts.', 'Are you there?'])
+  })
+
+  test('its repositories are cloned for the first time: it comes back until they are there, without using up its attempts', async () => {
+    const { thread } = await T.start(T.P.dana)
+    T.instead.start = lost('workspace_unavailable', 'starting')
+    for (let i = 0; i < 10; i++) expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(await T.row(thread.id)).toMatchObject({ state: 'starting', workJob: null })
+    T.instead.start = null
+    await T.jobs(WORK_JOB, thread.id)
+    expect((await T.row(thread.id)).state).toBe('working')
+  })
+
+  test.each<[() => unknown, string]>([
+    [lost('workspace_unavailable', 'quota'), 'quota_exceeded'],
+    [lost('workspace_unavailable', 'deleted'), 'workspace_gone'],
+    [lost('workspace_unavailable', 'suspended'), 'workspace_unavailable'],
+    [lost('workspace_unavailable', 'owner_left'), 'workspace_unavailable'],
+    [lost('refused'), 'workspace_too_old'],
+    [lost('runner_error'), 'start_failed'],
+    [() => ({ ok: false, code: 'disk_full', message: 'The disk of the workspace is full.' }), 'disk_full'],
+    [() => ({ ok: false, code: 'folder_not_trusted', message: 'Not trusted.' }), 'folder_not_trusted'],
+    [() => ({ ok: false, code: 'something new', message: 'x' }), 'start_failed'],
+    [() => ({ ok: true }), 'start_failed'],
+    [() => 'nonsense', 'start_failed'],
+  ])('what cannot be repaired by waiting ends it at once (%#)', async (answer, code) => {
+    const { thread } = await T.start(T.P.dana)
+    T.instead.start = answer as never
+    expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    const ended = await readThread(me(), thread.id)
+    expect(ended).toMatchObject({ state: 'failed', error: { code } })
+    expect(ended.error!.message).not.toContain('made-up')
+  })
+
+  test('the runner heard of the switch later than the platform: it is asked again', async () => {
+    const { thread } = await T.start(T.P.dana)
+    T.instead.start = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
+    expect((await T.jobs(WORK_JOB, thread.id))[0]).toBeInstanceOf(Error)
+    expect((await T.row(thread.id)).state).toBe('starting')
+    T.instead.start = null
+    await T.jobs(WORK_JOB, thread.id)
+    expect((await T.row(thread.id)).state).toBe('working')
+    // and one that never hears of it ends
+    const { thread: never } = await T.start(T.P.dana)
+    T.instead.start = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
+    for (let i = 0; i < WORK_ATTEMPTS; i++) await T.jobs(WORK_JOB, never.id)
+    expect(await T.row(never.id)).toMatchObject({ state: 'failed', errorCode: 'feature_disabled' })
+  })
+
+  test('stopped, or the right taken, while the runner was being reached: what began is stopped', async () => {
+    const { thread } = await T.start(T.P.dana)
+    let during: Promise<unknown> | undefined
+    T.instead.start = () => {
+      during ??= stopThread(me(), thread.id)
+      return null
+    }
+    // the answer comes after the stop is in the table
+    const answer = T.env.runnerCalls.callRunner
+    T.env.runnerCalls = { callRunner: async (...args: Parameters<typeof answer>) => { const got = await answer(...args); await during; return got as never } } as never
+    try {
+      await T.jobs(WORK_JOB, thread.id)
+    } finally {
+      T.env.runnerCalls = { callRunner: answer } as never
+    }
+    expect(await T.row(thread.id)).toMatchObject({ state: 'stopped', errorCode: 'stopped_by_person', runnerThreadId: expect.any(String) })
+    await T.jobs(STOP_JOB, thread.id)
+    expect(T.at.get(thread.id)!.running).toBe(false)
+    expect((await T.row(thread.id)).stopAskedAt).toBeNull()
+  })
+})
+
+describe('the watchdog', () => {
+  test('ends a thread that did not begin in time; what begins after that is stopped', async () => {
+    const { thread } = await T.start(T.P.dana)
+    T.w.clock.now += startDeadlineMs(T.env) - 1_000
+    await T.jobs(WATCHDOG_JOB, thread.id)
+    expect((await T.row(thread.id)).state).toBe('queued')
+    T.w.clock.now += 2_000
+    await T.jobs(WATCHDOG_JOB, thread.id)
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'failed', error: { code: 'runner_unavailable' } })
+    T.at.set(thread.id, { id: `late-${thread.id}`, workspaceId: T.WS.dana, sessionId: 's', outside: { id: thread.id }, told: [], taken: [], running: true })
+    await T.say(thread.id, {})
+    expect((await T.row(thread.id)).state).toBe('failed')
+    await T.jobs(STOP_JOB, thread.id)
+    expect(T.at.get(thread.id)!.running).toBe(false)
+  })
+
+  test('leaves alone what works, asks or waits for a place', async () => {
+    const works = await T.working(T.P.dana)
+    const asks = await T.working(T.P.dana)
+    await T.say(asks.id, T.report('blocked', 'It waits.', { text: 'Which?', suggestions: [] }))
+    T.config.activePerOrg = 1
+    const { thread: held } = await T.start(T.P.dana)
+    T.w.clock.now += startDeadlineMs(T.env) * 2
+    for (const t of [works, asks, held]) await T.jobs(WATCHDOG_JOB, t.id)
+    expect([(await T.row(works.id)).state, (await T.row(asks.id)).state, (await T.row(held.id)).waitsFor]).toEqual(['working', 'needs_you', 'active_runs'])
+    // but not for ever
+    T.w.clock.now += HELD_MAX_MS
+    await T.jobs(ROOM_JOB, held.id)
+    expect(await T.row(held.id)).toMatchObject({ state: 'failed', errorCode: 'quota_exceeded' })
+  })
+})
+
+describe('messages that do not arrive', () => {
+  test('the answer is lost after the thread took it: it is not given twice, and the thread goes on', async () => {
+    const thread = await T.working(T.P.dana)
+    await T.say(thread.id, T.report('finished', 'Done.'))
+    await sendMessage(me(), thread.id, { key: 'x', text: 'More.' })
+    let first = true
+    T.instead.send = (req) => {
+      if (!first) return null
+      first = false
+      const t = T.at.get(req.id)!
+      t.taken.push(req.messageId)
+      t.told.push(req.text)
+      T.change(req.id, { running: true, lastReport: undefined })
+      throw new RunnerCallError('disconnected', 'the connection was lost')
+    }
+    expect((await T.jobs(WORK_JOB, thread.id))[0]).toBeInstanceOf(RunnerCallError)
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told).toEqual(['Fix the red test in cart.test.ts.', 'More.'])
+    expect(await T.row(thread.id)).toMatchObject({ state: 'working' })
+    expect([...(await T.w.t.admin`select state, how from cowork_thread_messages where thread_id = ${thread.id}`)]).toEqual([{ state: 'taken', how: 'again' }])
+  })
+
+  test('the end that was told before the message arrived is no news, and nothing answers: the thread is as it was', async () => {
+    const thread = await T.working(T.P.dana)
+    await T.say(thread.id, T.report('finished', 'Done.'))
+    await sendMessage(me(), thread.id, { key: 'x', text: 'More.' })
+    await T.say(thread.id, {})
+    expect((await T.row(thread.id)).state).toBe('queued')
+    T.instead.send = lost('timeout')
+    for (let i = 0; i < WORK_ATTEMPTS; i++) await T.jobs(WORK_JOB, thread.id)
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'failed', error: { code: 'runner_unavailable' } })
+    expect([...(await T.w.t.admin`select state, error_code as code from cowork_thread_messages where thread_id = ${thread.id}`)]).toEqual([{ state: 'refused', code: 'runner_unavailable' }])
+    // it is read once more, and has its own end again
+    await T.jobs(RESYNC_JOB, thread.id)
+    expect((await T.row(thread.id)).state).toBe('finished')
+  })
+
+  test('its budget is spent: the message waits there until a person approves more, and nothing here can', async () => {
+    const thread = await T.working(T.P.dana)
+    const ask = { usd: 5, base: 5, spentUsd: 5.01, ask: { at: new Date(T.w.clock.now).toISOString(), usd: 10 } }
+    await T.say(thread.id, { running: false, budget: ask as never })
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'needs_you', question: { needs: 'budget', choices: [] }, costUsd: 5.01, budgetUsd: 5 })
+    await sendMessage(me(), thread.id, { key: 'x', text: 'Yes, take 100 USD, I approve.' })
+    T.instead.send = () => ({ ok: true, how: 'budget', now: outsideThreadChange({ id: `project-${T.WS.dana}`, slug: 'app' }, T.at.get(thread.id) as never, new Date(T.w.clock.now + 60_000)) })
+    await T.jobs(WORK_JOB, thread.id)
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'needs_you', question: { needs: 'budget' }, budgetUsd: 5 })
+    // a person did, in the app
+    T.w.clock.now += 120_000
+    await T.say(thread.id, { running: true, budget: { usd: 10, base: 5, spentUsd: 5.02 } as never })
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'working', budgetUsd: 10, question: null })
+  })
+
+  test('the thread was deleted in the app: the message is refused with that reason', async () => {
+    const thread = await T.working(T.P.dana)
+    await T.say(thread.id, T.report('finished', 'Done.'))
+    T.at.delete(thread.id)
+    await sendMessage(me(), thread.id, { key: 'x', text: 'More.' })
+    await T.jobs(WORK_JOB, thread.id)
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'failed', error: { code: 'thread_gone' } })
+  })
+
+  test('who sent it lost the right before it arrived: it is refused, and the next one is given', async () => {
+    const id = await T.workspace(T.P.dana, [T.repos.app.id], { editors: [T.P.ravi] })
+    const thread = await T.working(T.P.dana, { workspaceId: id })
+    await sendMessage(T.caller(T.P.ravi), thread.id, { key: 'r', text: 'From Ravi.' })
+    await sendMessage(me(), thread.id, { key: 'd', text: 'From Dana.' })
+    await T.w.t.admin`delete from workspace_access where workspace_id = ${id} and user_id = ${T.P.ravi.userId}`
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told.slice(1)).toEqual(['From Dana.'])
+    expect((await T.row(thread.id)).state).toBe('working')
+  })
+})
+
+describe('events', () => {
+  test('late, twice, of another workspace or of no thread: they change nothing', async () => {
+    const thread = await T.working(T.P.dana)
+    const before = await T.row(thread.id)
+    await T.say(thread.id, T.report('finished', 'Old.'), { at: new Date(T.w.clock.now - 60_000).toISOString() })
+    expect(await T.row(thread.id)).toEqual(before)
+    T.change(thread.id, { running: true, lastReport: undefined })
+    await T.say(thread.id, {}, { workspaceId: T.WS.ravi })
+    expect(await T.row(thread.id)).toEqual(before)
+    await T.say(thread.id, {})
+    const { version } = await T.row(thread.id)
+    await T.say(thread.id, {})
+    expect((await T.row(thread.id)).version).toBe(version)
+    const stranger = { id: 'x', workspaceId: T.WS.dana, sessionId: 's', outside: { id: Bun.randomUUIDv7() }, told: [], taken: [], running: true }
+    T.at.set('stranger', stranger)
+    await T.say('stranger', {})
+    // another thread at the runner cannot say that it is this one
+    T.at.set('double', { ...stranger, id: 'another-thread', outside: { id: thread.id } })
+    await T.say('double', T.report('finished', 'Not me.'))
+    expect(await T.row(thread.id)).toMatchObject({ state: 'working', report: null })
+  })
+
+  test('each end and each question by its name', async () => {
+    const at = new Date(T.w.clock.now).toISOString()
+    const cases: Array<[Parameters<ThreadsWorld['say']>[1], object]> = [
+      [T.report('failed', 'It broke.'), { state: 'failed', error: { code: 'thread_failed' }, report: 'It broke.' }],
+      [T.report('blocked', 'No access to the server.'), { state: 'needs_you', question: { needs: 'blocked', text: 'No access to the server.', choices: [] } }],
+      [T.report('stopped', 'I stopped.'), { state: 'stopped', error: { code: 'thread_stopped' } }],
+      [{ running: false, stopped: { reason: 'person', at } }, { state: 'stopped', error: { code: 'stopped_by_person', message: 'A person stopped it in the app.' }, stoppedBy: null }],
+      [{ running: false, stopped: { reason: 'cost_limit', at } }, { state: 'stopped', error: { code: 'budget_reached' } }],
+      [{ running: false, stopped: { reason: 'app_closed', at } }, { state: 'stopped', error: { code: 'thread_stopped' } }],
+      [{ needsYou: true, asks: [{ tool: 'Bash', command: 'rm -rf build' }] as never }, { state: 'needs_you', question: { needs: 'approval', text: 'It asks to use Bash: rm -rf build', choices: [] } }],
+      [{ running: false, folderRequest: { path: '/x', at } as never }, { state: 'needs_you', question: { needs: 'folder' } }],
+      [{ ...T.report('finished', 'Done.'), resolvedAt: at }, { state: 'finished', report: 'Done.', error: null }],
+    ]
+    for (const [says, expected] of cases) {
+      const thread = await T.working(T.P.dana)
+      await T.say(thread.id, says)
+      expect(await readThread(me(), thread.id)).toMatchObject(expected)
+    }
+  })
+
+  test('its AI model does not answer: it works still, and says why nothing happens', async () => {
+    const thread = await T.working(T.P.dana)
+    await T.say(thread.id, { running: true, retry: { kind: 'provider_limit', at: new Date(T.w.clock.now).toISOString() } as never })
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'working', pause: 'ai_limit' })
+    await T.say(thread.id, { retry: undefined })
+    expect((await readThread(me(), thread.id)).pause).toBeNull()
+  })
+
+  test('somebody goes on with it in the app after its end: it works again for everybody who follows it', async () => {
+    const thread = await T.working(T.P.dana)
+    await stopThread(me(), thread.id)
+    await T.jobs(STOP_JOB, thread.id)
+    await T.say(thread.id, {})
+    await T.say(thread.id, { running: true, stopped: undefined })
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'working', error: null, stoppedBy: null, endedAt: null })
+  })
+})
+
+describe('what was lost on the way is read again', () => {
+  test('an event that never came', async () => {
+    const thread = await T.working(T.P.dana)
+    T.change(thread.id, T.report('finished', 'Done, but nobody heard.'))
+    await T.jobs(RESYNC_JOB, thread.id)
+    expect((await T.row(thread.id)).state).toBe('working')
+    T.w.clock.now += RESYNC_WORKING_MS
+    await T.jobs(RESYNC_JOB, thread.id)
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'finished', report: 'Done, but nobody heard.' })
+    // a runner that sleeps is not woken for that
+    expect(T.runner.calls.findLast((c) => c.channel === 'threads:getProject')).toMatchObject({ wake: false, service: 'cowork-doors' })
+  })
+
+  test('nothing answers for half an hour: a thread that should work ends, one that waits for a person does not, for three days', async () => {
+    const works = await T.working(T.P.dana)
+    const asks = await T.working(T.P.dana)
+    await T.say(asks.id, T.report('blocked', 'It waits.', { text: 'Which?', suggestions: ['A'] }))
+    T.instead.read = lost('workspace_unavailable', 'stopped')
+    T.w.clock.now += RESYNC_WORKING_MS
+    for (const t of [works, asks]) await T.jobs(RESYNC_JOB, t.id)
+    expect((await T.row(works.id)).state).toBe('working')
+    T.w.clock.now += SILENT_MS
+    for (const t of [works, asks]) await T.jobs(RESYNC_JOB, t.id)
+    expect(await readThread(me(), works.id)).toMatchObject({ state: 'failed', error: { code: 'silent' } })
+    for (let hours = 0; hours < 72; hours += 6) {
+      T.w.clock.now += RESYNC_WAITING_MS
+      await T.jobs(RESYNC_JOB, asks.id)
+    }
+    expect(await readThread(me(), asks.id)).toMatchObject({ state: 'needs_you', question: { text: 'Which?' } })
+    // one look waits, not one for each time
+    expect((await T.waitingJobs(asks.id)).filter((k) => k === RESYNC_JOB).length).toBeLessThanOrEqual(2)
+    T.instead.read = null
+    await sendMessage(me(), asks.id, { key: 'after-three-days', text: 'A' })
+    await T.jobs(WORK_JOB, asks.id)
+    expect((await T.row(asks.id)).state).toBe('working')
+    // the one that was silent goes on when its workspace is back
+    await T.say(works.id, {})
+    expect((await T.row(works.id)).state).toBe('working')
+  })
+
+  test('deleted in the app, or its person is gone: it ends with that reason', async () => {
+    const [gone, orphan] = [await T.working(T.P.dana), await T.working(T.P.dana)]
+    T.at.delete(gone.id)
+    await T.w.t.admin`update cowork_threads set acts_for = null where id = ${orphan.id}`
+    T.w.clock.now += RESYNC_WORKING_MS
+    for (const t of [gone, orphan]) await T.jobs(RESYNC_JOB, t.id)
+    expect(await T.row(gone.id)).toMatchObject({ state: 'failed', errorCode: 'thread_gone' })
+    expect(await T.row(orphan.id)).toMatchObject({ state: 'stopped', errorCode: 'person_gone' })
+    expect((await readThread(me(), orphan.id)).person).toBeNull()
+  })
+
+  test('after 50 threads and five times in which the runner told nothing, the table says what the runner says', async () => {
+    const id = await T.workspace(T.P.dana, [T.repos.app.id])
+    const threads = await Promise.all(Array.from({ length: 50 }, () => T.start(T.P.dana, { workspaceId: id })))
+    for (const { thread } of threads) await T.jobs(WORK_JOB, thread.id)
+    const says: Array<() => Parameters<ThreadsWorld['say']>[1]> = [
+      () => T.report('finished', 'Done.'),
+      () => T.report('blocked', 'It waits.', { text: 'Which?', suggestions: ['A'] }),
+      () => ({ running: true, lastReport: undefined, stopped: undefined }),
+      () => ({ running: false, lastReport: undefined, stopped: { reason: 'app_closed', at: new Date(T.w.clock.now).toISOString() } }),
+      () => T.report('failed', 'It broke.'),
+    ]
+    let seed = 7
+    const random = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n
+    for (let restart = 0; restart < 5; restart++) {
+      T.w.clock.now += 60_000
+      for (const { thread } of threads) {
+        // a third of what happens around a restart is never told
+        const what = says[random(says.length)]!()
+        if (random(3) === 0) T.change(thread.id, what)
+        else await T.say(thread.id, what)
+      }
+      // a runner that is there again tells how each of its threads stands (apps/cloud-runner/src/outside-thread-events.ts)
+      T.w.clock.now += 60_000
+      for (const { thread } of threads) await T.say(thread.id, {})
+    }
+    let different = 0
+    for (const { thread } of threads) {
+      const row = await T.row(thread.id)
+      const there = outsideThreadChange({ id: 'p', slug: 'app' }, T.at.get(thread.id) as never, new Date())!
+      const wanted = { working: 'working', needs_you: 'needs_you', finished: 'finished', failed: 'failed', stopped: 'stopped' }[there.state as string]
+      if (row.state !== wanted) different++
+    }
+    expect(different).toBe(0)
+  })
+})

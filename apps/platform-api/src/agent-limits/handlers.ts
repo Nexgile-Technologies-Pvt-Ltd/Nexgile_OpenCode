@@ -11,6 +11,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_LIMIT_NAMES, isAgentLimitInUsd, type AgentLimitName, type AgentLimits, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import { heldThreadCount } from '../cowork/threads/store.ts'
 import { activeRuns, runSpendToday } from '../handoff/limits.ts'
 import { roomFreed } from '../handoff/service.ts'
 import { heldCount } from '../handoff/store.ts'
@@ -48,7 +49,7 @@ async function answerOf(tx: OrgTx, deps: Pick<AppDeps, 'config' | 'now'>, stored
         runsDayUsd: spent(await runSpendToday(tx, now)),
         runsAtOnce: await activeRuns(tx),
         jobsAtOnce: await activeRunningJobs(tx),
-        runsHeld: await heldCount(tx),
+        runsHeld: (await heldCount(tx)) + (await heldThreadCount(tx)),
         resetsAt: utcDay(now).end.toISOString(),
       },
       withoutPrice: [...new Set((await offerOf(tx)).models.filter((m) => m.hasNoPrice).map((m) => m.model))].sort().slice(0, 20),

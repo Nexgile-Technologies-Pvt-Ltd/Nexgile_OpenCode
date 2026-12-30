@@ -95,6 +95,14 @@ export const PLATFORM_SERVICES = {
    */
   handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject', 'threads:sendToThread'], pushes: [] },
   /**
+   * Work that starts outside the app (DOR-1): the API, other AI tools, chat programs, comments and the terminal. platform-api
+   * reads the runner's one local workspace id (`workspaces:get`), starts a thread for a person, gives it their later messages, stops
+   * it, and reads its project again when an event was lost. Nothing here answers an approval, raises a budget or merges
+   * (`threads:cardAction`, `threads:answerBudget` and `threads:prAction` are not in it): that stays with a person in the app. The
+   * thread's changes come back as the runner event `outside_thread.changed`.
+   */
+  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
    * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.

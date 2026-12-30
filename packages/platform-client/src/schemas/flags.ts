@@ -250,6 +250,8 @@ export const FLAG_KEYS = [
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',
+  // DOR-1: threads of Cowork that are started from outside the app
+  'cloud.start_outside',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
   'studio.given_projects',

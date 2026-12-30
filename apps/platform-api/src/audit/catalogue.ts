@@ -54,6 +54,10 @@ import {
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
   COMBINED_DOWNLOAD_MODULES,
+  COWORK_THREAD_DOORS,
+  COWORK_THREAD_PERMISSION_MODES,
+  COWORK_THREAD_STATES,
+  COWORK_THREAD_WORKSPACE_CHOICES,
   DOCUMENT_FILE_FORMATS,
   DOCUMENT_FILE_PARTS,
   DECIDED_DIFFERENCE_STATES,
@@ -502,6 +506,20 @@ const CloudRunDetails = z.strictObject({
   errorCode: Code.optional(),
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
+})
+/** DOR-1: a thread from outside: its door, where it works, how it stands and what it cost; never its title, task, messages or reports. */
+const CoworkThreadDetails = z.strictObject({
+  door: z.enum(COWORK_THREAD_DOORS),
+  workspaceId: Uuid,
+  repositoryId: Uuid.optional(),
+  workspaceChoice: z.enum(COWORK_THREAD_WORKSPACE_CHOICES).optional(),
+  state: z.enum(COWORK_THREAD_STATES),
+  permissionMode: z.enum(COWORK_THREAD_PERMISSION_MODES).optional(),
+  budgetUsd: z.number().min(0).max(1_000_000).optional(),
+  spentUsd: z.number().min(0).max(100_000_000).optional(),
+  /** A token of the organisation asked for it, on behalf of the person who made the token. */
+  service: z.literal(true).optional(),
+  errorCode: Code.optional(),
 })
 /** SPC-06: what a version name event says about it: ids, the version's kind and revision, and the name's length (never the name). */
 const VersionNameDetails = z.strictObject({
@@ -4573,6 +4591,45 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ runId: Uuid, item: WorkItemDetails.shape.item, previousAssigneeId: Uuid }),
     description: 'A cloud run took over a work item assigned to someone else, who was told.',
     sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-4', previousAssigneeId: '01a2273d-97a2-7000-9e62-918f72541cb4' },
+  },
+  // DOR-1: threads of Cowork that start outside the app.
+  'cowork_thread.requested': {
+    targetType: 'cowork_thread',
+    details: CoworkThreadDetails,
+    description: 'Someone started a thread in a workspace from outside the app: through the API, another AI tool, a chat program, a comment on a pull request or the terminal (door), with its workspace and how that was found, its budget and what it may do without asking.',
+    sample: {
+      door: 'api',
+      workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2',
+      repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3',
+      workspaceChoice: 'holds_repository',
+      state: 'queued',
+      permissionMode: 'guarded',
+      budgetUsd: 5,
+    },
+  },
+  'cowork_thread.message_sent': {
+    targetType: 'cowork_thread',
+    details: CoworkThreadDetails,
+    description: 'Someone sent a message to such a thread from outside the app (never the words).',
+    sample: { door: 'slack', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'queued', spentUsd: 0.42 },
+  },
+  'cowork_thread.stop_requested': {
+    targetType: 'cowork_thread',
+    details: CoworkThreadDetails,
+    description: 'Someone stopped such a thread from outside the app.',
+    sample: { door: 'api', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'stopped', errorCode: 'stopped_by_person', spentUsd: 0.42 },
+  },
+  'cowork_thread.started': {
+    targetType: 'cowork_thread',
+    details: CoworkThreadDetails,
+    description: "Such a thread works on its workspace's runner.",
+    sample: { door: 'api', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'working' },
+  },
+  'cowork_thread.ended': {
+    targetType: 'cowork_thread',
+    details: CoworkThreadDetails,
+    description: 'Such a thread ended: finished, failed or stopped, with its error code and what it spent. A message lets it go on, and then it ends once more.',
+    sample: { door: 'api', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'finished', spentUsd: 1.2345 },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {

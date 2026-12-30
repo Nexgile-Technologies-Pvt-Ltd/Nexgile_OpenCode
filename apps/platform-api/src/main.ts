@@ -216,6 +216,10 @@ import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
+import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
+import { coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
+import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
+import { configureCoworkThreads } from './cowork/threads/service.ts'
 import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
@@ -556,6 +560,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('handoff.event_sink', async () => removeHandoffSink())
   // the run of a story starts when the work it waits for is done
   watchWaitingRuns()
+  // DOR-1: the runner's `outside_thread.changed` events move the threads from outside (the sink needs `configureCoworkThreads`,
+  // below), and one stops as soon as the person whom it works for lost the workspace
+  const removeCoworkThreadHooks = registerCoworkThreadHooks()
+  deps.lifecycle.onShutdown('cowork_threads.hooks', async () => removeCoworkThreadHooks())
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -728,6 +736,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     configureTestAgent(testAgentEnvOf({ ...deps, config, tests: () => testsJobEnv(deps) }))
     // HND-02: cloud runs (created by the API, dispatched by the worker, moved by the runner's events)
     configureHandoff(handoffEnvOf(deps))
+    // DOR-1: threads that start outside the app (asked for by the API, taken to their runners by the worker)
+    configureCoworkThreads(coworkThreadsEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
     const stopComments = startComments(commentsEnv(deps))
     deps.lifecycle.onShutdown('specs.comments', async () => stopComments())
@@ -992,6 +1002,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGuestJobs(registry, () => guestExpiryEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
+    // DOR-1: cowork_threads.work, .stop, .watchdog, .resync and .room
+    registerCoworkThreadJobs(registry)
     // CWK-5: the videos of the runs whose days are over, once a day
     registerFilmJobs(registry, () => deps)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
@@ -1284,6 +1296,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeWordsExportPart()
     registerProjectWordsExportPart()
     registerRunChangesExportPart()
+    registerCoworkThreadsExportPart()
     // TIM-4: what a person asked for that needed a workspace
     registerWorkspaceLineExportPart()
     registerTestsExportPart()

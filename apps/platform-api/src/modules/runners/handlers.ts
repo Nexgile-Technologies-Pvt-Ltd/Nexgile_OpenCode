@@ -40,32 +40,22 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
 import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
-import { checkCapacity } from './capacity.ts'
 import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
-import { tokenCreatorLeftConflict } from './errors.ts'
-import { plainRequest, type WorkspacePlace } from './line/line.ts'
+import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
+import type { WorkspacePlace } from './line/line.ts'
 import { askForWorkspace, whoIsBusy } from './line/who.ts'
 import { leaveLine } from './line/store.ts'
 import { workspaceSubject } from './line/subjects.ts'
 import { projectResource, traceProject } from '../../specs/http.ts'
-import { CODE_UPLOADS_FLAG } from '../../specs/code-imports/service.ts'
-import { uploadsFor } from '../../specs/code-imports/workspaces.ts'
 import {
   countRunning,
   countWorkspaces,
   getWorkspace,
-  insertEvent,
-  insertWorkspace,
   listEvents,
   listWorkspaceViews,
-  lockOrgLimits,
   lockWorkspace,
-  orgSuspended,
-  PERSONAL_CREATED,
-  personalWorkspaceId,
-  repositoriesOf,
   setDesiredState,
   transition,
   updateWorkspace,
@@ -81,13 +71,6 @@ const OWN_AUDIT = 'the runners module writes its own audit rows (workspace.*) in
 
 /** Starts and stops of one workspace in an hour (step 11), counted together after authorization. */
 export const START_STOPS_PER_WORKSPACE_HOUR = 30
-/**
- * Workspaces one organisation may create in an hour (OPS-13's bound: 20 an hour or stricter), counted after
- * authorization from all its members, on top of each person's 10 an hour.
- */
-export const WORKSPACE_CREATES_PER_ORG_HOUR = 20
-const WORKSPACE_CREATES_WITHOUT_LIMIT = 500
-
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const CREATES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -221,24 +204,14 @@ export function workspaceHandlers(deps: AppDeps): {
     return workspaceJson(view, view.myAccess ?? access, coworkEnabled(), (await runners().line.placesOf(tx)).get(workspaceId))
   }
 
-  /** TIM-4: the start of a workspace that waits in line while all are busy. True: it starts now, with its audit row. */
-  const askInLine = async (tx: OrgTx, ctx: RequestContext, ws: WorkspaceRow): Promise<boolean> => {
-    const { actor, requestId, ip, userAgent } = auditEvent(ctx, tx.orgId, ws.id)
-    const answer = await runners().line.ask(tx, ws, { ...plainRequest(ws, 'api_start', actor), userId: actorOf(ctx).userId, from: { requestId, ip, userAgent } })
-    return answer.state === 'started' && answer.isNew
+  const askerOf = (ctx: RequestContext): WorkspaceAsker => {
+    const { userId, tokenId, requestId, ip, userAgent } = actorOf(ctx)
+    return { userId, audit: tokenId ? { type: 'api_token', id: tokenId } : { type: 'user', id: userId }, isServiceToken: ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service', requestId, ip, userAgent }
   }
 
   const startStopLimit = async (workspaceId: string) => {
     const quota = await deps.rateLimitStore.hit(`workspaces.start_stop:${workspaceId}`, START_STOPS_PER_WORKSPACE_HOUR, 3600)
     if (!quota.allowed) throw rateLimited('workspaces.start_stop', quota.resetAt)
-  }
-
-  /** As many as the organisation may have, when its plan gives it more than the hour's number for every other one. */
-  const createLimit = async (tx: OrgTx) => {
-    const most = (await deps.usage.quotas.planOf(tx)).limits['workspaces.max']
-    const given = most === null ? WORKSPACE_CREATES_WITHOUT_LIMIT : most > runners().config.maxWorkspaces ? most : 0
-    const quota = await deps.rateLimitStore.hit(`workspaces.create:${tx.orgId}`, Math.max(WORKSPACE_CREATES_PER_ORG_HOUR, given), 3600)
-    if (!quota.allowed) throw rateLimited('workspaces.create', quota.resetAt)
   }
 
   const auditEvent = (ctx: RequestContext, orgId: string, workspaceId: string) => {
@@ -258,78 +231,17 @@ export function workspaceHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const personal = body.personal === true
         if (personal && ctx.principal.kind !== 'user') throw new ApiError('forbidden')
-        const provider = personal ? runners().provider : runners().require().provider
-        const actor = actorOf(ctx)
-        const limits = runners().config
-        const id = Bun.randomUUIDv7()
-        const workspace = await deps.db.withOrg(
+        if (!personal) runners().require()
+        const made = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            // The creator's membership, held until commit: a removal in progress finishes first (access.ts). A service
-            // token whose creator left (PLT-14) would make a workspace owned by a non-member: 409, saying so.
-            if (!(await lockMembership(tx, actor.userId))) {
-              throw ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service' ? tokenCreatorLeftConflict() : new ApiError('not_found')
-            }
-            const found = new Map((await repositoriesOf(tx, body.repositoryIds, { hosts: true })).map((r) => [r.id, r]))
-            // RPO-17: uploaded code, for a person who may edit in its project
-            const others = body.repositoryIds.filter((rid) => !found.has(rid.toLowerCase()))
-            if (deps.flags.isEnabled(CODE_UPLOADS_FLAG, { orgId: params.orgId })) for (const u of await uploadsFor(tx, actor.userId, others)) found.set(u.repositoryId, { id: u.repositoryId, removed: false })
-            // Another organisation's repository answers like an unknown one: 404, naming nothing. So does an imported
-            // database (DBR-1.2), which only a project's agents read, and an upload that the person may not take.
-            if (body.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
-            const removed = body.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
-            if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
-            await lockOrgLimits(tx)
-            // A suspension that committed since the route's authorization (it takes this lock first, OPS-13).
-            if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-            if (personal) {
-              const existing = await personalWorkspaceId(tx, actor.userId)
-              if (existing) return reread(tx, ctx, existing, 'owner')
-            } else {
-              // A person's own workspace is made once, by the first chat: on the morning a company begins, by everybody at once.
-              await createLimit(tx)
-            }
-            const { line } = runners()
-            // TIM-4: while all are busy a new workspace waits in line for its first start
-            const waits = !personal && line.isOn(tx.orgId) && !(await line.hasRoom(tx))
-            // A personal workspace starts through the normal start checks on first use.
-            const starts = !personal && !waits
-            await runners().quota.beforeCreate(tx, body.resourceClass, starts)
-            if (starts) await checkCapacity(tx, limits.maxRunningRunners, deps.metrics.capacityRejected)
-            const at = new Date(deps.now())
-            const reason = personal ? PERSONAL_CREATED : 'created'
-            await insertWorkspace(tx, {
-              id,
-              name: body.name,
-              ownerUserId: actor.userId,
-              kind: 'interactive',
-              specProjectId: null,
-              resourceClass: body.resourceClass,
-              idleStopMinutes: body.idleStopMinutes,
-              timeZone: body.timeZone,
-              provider: provider?.name ?? 'unassigned',
-              initiallyStopped: !starts,
-              repositoryIds: body.repositoryIds.map((r) => r.toLowerCase()),
-              ownerAccess: true,
-              desiredReason: reason,
-              at,
-            })
-            await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', reason, { type: 'user', id: actor.userId }, at)
-            await deps.auditSink.record(
-              {
-                ...auditEvent(ctx, params.orgId, id),
-                action: 'workspace.created',
-                details: { kind: 'interactive', resource_class: body.resourceClass, repositories: body.repositoryIds.length, idle_stop_minutes: body.idleStopMinutes },
-              },
-              tx,
-            )
-            if (!personal && line.isOn(tx.orgId)) await askInLine(tx, ctx, (await getWorkspace(tx, id))!)
-            return reread(tx, ctx, id, 'owner')
+            const { id, isNew } = await createWorkspace(deps, tx, askerOf(ctx), { ...body, personal })
+            return { id, isNew, workspace: await reread(tx, ctx, id, 'owner') }
           },
-          { userId: actor.userId, name: 'workspaces.create' },
+          { userId: actorOf(ctx).userId, name: 'workspaces.create' },
         )
-        if (!personal) await runners().kick(params.orgId, id)
-        return new WithStatus(201, { workspace })
+        if (made.isNew && !personal) await runners().kick(params.orgId, made.id)
+        return new WithStatus(201, { workspace: made.workspace })
       },
     },
 
@@ -429,7 +341,7 @@ export function workspaceHandlers(deps: AppDeps): {
             let changed: boolean
             const inLine = runners().line.isOn(tx.orgId)
             try {
-              changed = inLine ? await askInLine(tx, ctx, ws) : await runners().requestRunning(tx, ws, 'api_start')
+              changed = inLine ? await askInLine(deps, tx, askerOf(ctx), ws) : await runners().requestRunning(tx, ws, 'api_start')
             } catch (err) {
               if (err instanceof WorkspaceUnavailableError) throw err.reason === 'owner_left' ? ownerLeftConflict() : deletedConflict()
               throw err

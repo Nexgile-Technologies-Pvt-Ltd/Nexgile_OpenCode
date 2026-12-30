@@ -36,7 +36,7 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff and SAG-03\'s skills', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff, DOR-1\'s cowork-doors and SAG-03\'s skills', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
@@ -73,9 +73,16 @@ describe('PLATFORM_SERVICES', () => {
       },
       'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
       handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject', 'threads:sendToThread'], pushes: [] },
+      'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
       skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
       'thread-machines': { channels: ['machine:hold', 'machine:release'], pushes: [] },
     })
+  })
+
+  test('DOR-1: nothing that a person decides in the app can be done from outside: no approval, no budget, no merge, no message as the person', () => {
+    for (const channel of ['threads:prAction', 'threads:setPrSwitch', 'threads:cardAction', 'threads:answerBudget', 'threads:sendToThread']) {
+      expect(PLATFORM_SERVICES['cowork-doors'].channels).not.toContain(channel)
+    }
   })
 
   test('HND-02: handoff has no channel that merges a pull request', () => {

@@ -149,6 +149,18 @@
   "control_states": {
     "optional": true
   },
+  "cowork_thread_changes": {
+    "optional": true
+  },
+  "cowork_thread_files": {
+    "optional": true
+  },
+  "cowork_thread_messages": {
+    "optional": true
+  },
+  "cowork_threads": {
+    "optional": true
+  },
   "cutover_entries": {
     "optional": true
   },

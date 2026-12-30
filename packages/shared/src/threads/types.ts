@@ -634,6 +634,24 @@ export const threadRecordSchema = z.object({
    */
   cloudTask: z.object({ runId: nonEmpty }).optional().catch(undefined),
   /**
+   * DOR-1: it was started from outside the app (`outside.ts`): the platform's id of it, the door, the person it works for, the
+   * token, channel or tool it came from, a page to go back to, and the words that came (cut, for its card and its pane).
+   * `taken`: the ids of the later messages from outside that it has. Its changes are sent to the platform as
+   * `outside_thread.changed`. One that cannot be read is dropped.
+   */
+  outside: z.object({
+    id: nonEmpty,
+    door: nonEmpty,
+    person: z.object({ id: nonEmpty, name: z.string() }),
+    from: z.string().optional(),
+    url: z.string().optional(),
+    service: z.boolean().optional(),
+    text: z.string(),
+    taken: z.array(nonEmpty).optional(),
+    /** The permission mode that the door asked for: it narrows what the workstream's threads do anyway. */
+    permissionMode: z.enum(['safe', 'ask', 'guarded']).optional().catch(undefined),
+  }).optional().catch(undefined),
+  /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
    * platform as `work_item_thread.steps`. One that cannot be read is dropped: the thread goes on, and its run shows the last it heard.
    */

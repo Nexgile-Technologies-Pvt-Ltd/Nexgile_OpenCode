@@ -208,7 +208,20 @@ export async function setOwner(tx: OrgTx, workspaceId: string, toUserId: string,
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${tx.orgId}, ${toUserId}, 'owner', ${addedBy}, ${at})`
 }
 
-/** The `workspace_access` notification, sent when the transaction commits. */
+/** What hears of a change of somebody's access, in the transaction of the change. */
+export type AccessListener = (tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null) => Promise<void>
+const accessListeners = new Map<string, AccessListener>()
+
+/** Adds a listener, once for each name; the answer takes it away again. */
+export function onAccessChanged(name: string, listener: AccessListener): () => void {
+  accessListeners.set(name, listener)
+  return () => {
+    if (accessListeners.get(name) === listener) accessListeners.delete(name)
+  }
+}
+
+/** The `workspace_access` notification, sent when the transaction commits; what listens here hears of it at once. */
 export async function notifyAccess(tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null): Promise<void> {
+  for (const listener of accessListeners.values()) await listener(tx, workspaceId, userId, role)
   await tx.named('runners.access_notify')`select pg_notify(${WORKSPACE_ACCESS_CHANNEL}, ${JSON.stringify({ org_id: tx.orgId, workspace_id: workspaceId, user_id: userId, role })})`
 }

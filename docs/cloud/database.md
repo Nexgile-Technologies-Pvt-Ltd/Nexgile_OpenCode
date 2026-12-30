@@ -2240,6 +2240,11 @@ The base tables:
   weakness in one repository with its state and the hashes by which it is known again; `security_finding_places`, which source sees it on which branch;
   `security_finding_events`, its history; `security_takes`, each time a source brought what it found; and `security_settings`, what an organisation chose. They go
   with the repository. Expand only: new tables.
+- `0608_cowork_threads.sql` (DOR-1, [threads that start outside the app](threads-from-outside.md)) adds four tables on the tenant convention:
+  `cowork_threads`, one row for each thread that a door started, with who it works for, its door and the key of that door (unique, so that the same
+  event starts one thread), its state, question, report, pull request and cost; `cowork_thread_changes`, each state with its time;
+  `cowork_thread_messages`, the later messages in their order; and `cowork_thread_files`, what came along. The task, the messages and the files are
+  deleted as soon as the runner has them. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
