@@ -67,8 +67,8 @@ import type { AskModel } from '../claims/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { READ_SHEET, READ_TOOL, readSheet, SHOW_SHEET, showSheet, showTool } from './sheet-step.ts'
-import { WorkbenchGone, workbenchTools } from '../workbenches/tools.ts'
-import { benchRules } from '../workbenches/words.ts'
+import { onRepositories, WorkbenchGone, workbenchTools } from '../workbenches/tools.ts'
+import { benchRules, type GitOfBench } from '../workbenches/words.ts'
 import { workOnBench } from '../workbenches/work.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, OwnTool, StepEnds, StepTool } from './types.ts'
 
@@ -336,7 +336,9 @@ class AgentStep {
       !chat && agent.output && agent.tools.some(({ documents }) => documents?.use === 'decide')
         ? new Decision({ ...services, answers: services.sources, request, output: agent.output, actor: this.actor, ask: (callKey, instructions, messages) => this.askAlone(callKey, instructions, messages) })
         : null
-    for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
+    // what it does at the servers of the repositories on its workbench, the tools of that do
+    const onBench = agent.workbench && Array.isArray(agent.repositories) ? onRepositories(agent, agent.repositories) : null
+    for (const tool of (onBench?.agent ?? agent).tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
     const tables = tablesOf(agent.tools, request)
     const lookUp = tables.some(({ onlyNamed, isGiven }) => onlyNamed.length > 0 || isGiven) ? this.freeName('look-up-tables', '-by-name') : null
@@ -350,7 +352,7 @@ class AgentStep {
     const { workbench } = agent
     // a package can have a tool of the same name: then this one gets another, and its rules speak of the old one
     const renamed: WrittenName[] = []
-    for (const tool of [...(request.own ?? []), ...(workbench ? this.benchTools(workbench) : [])]) {
+    for (const tool of [...(request.own ?? []), ...(workbench ? this.benchTools(workbench, onBench?.git ?? null) : [])]) {
       const offered = this.ownTool(tool)
       if (offered.name !== tool.name) renamed.push({ written: tool.name, name: offered.name })
       this.offer(offered)
@@ -365,7 +367,7 @@ class AgentStep {
     const opened = agent.skills.filter(({ isAlwaysRead, files }) => !isAlwaysRead || files.length > 0)
     if (opened.length > 0) this.offer(this.skillTool(skillTool, opened, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, writtenNames: [...agent.writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, writtenNames: [...(onBench?.agent ?? agent).writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null, onBench?.git ?? null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -1129,8 +1131,12 @@ class AgentStep {
 
   /** Before a model is asked: an agent that cannot do its work costs nothing. */
   private async hasNoBench(): Promise<boolean> {
-    const { agent: { workbench }, scope, key } = this.request
+    const { agent: { workbench, repositories }, scope, key } = this.request
     if (!workbench) return false
+    if (repositories && 'problem' in repositories) {
+      this.ending = { kind: 'failed', code: 'no_workbench', message: repositories.problem, attemptId: null }
+      return true
+    }
     const { ctx, workbenches } = this.services
     const why = (await ctx.step(`${key}@bench`, async () => (workbenches ? await workbenches.whyNot(scope, workbench) : 'This Runtime has no workbenches for agents.'), RECORD_OPTIONS)) as string | null
     if (why === null) return false
@@ -1139,14 +1145,14 @@ class AgentStep {
   }
 
   /** The box begins with the first call of one of them. */
-  private benchTools(bench: Workbench): OwnTool[] {
+  private benchTools(bench: Workbench, git: GitOfBench | null): OwnTool[] {
     const { ctx, workbenches } = this.services
     if (!workbenches) return []
     const { agent, files, forPerson, scope, stepTitle, until, workflowId } = this.request
-    const work = workOnBench({ stepId: this.benchKey.split('/')[0]!, workflowId, agentId: agent.id, bench, given: files.map(({ id }) => id) })
+    const work = workOnBench({ stepId: this.benchKey.split('/')[0]!, workflowId, agentId: agent.id, bench, given: files.map(({ id }) => id), ...(git && { repositories: git.repositories.map(({ folder: _folder, ...one }) => one), agent: agent.title ?? agent.id }) })
     const nothing = async (): Promise<void> => undefined
     const tools = workbenchTools({
-      ctx, desk: workbenches, scope, step: this.benchKey, actor: this.actor, of: bench, until: until ?? null, waits: nothing, works: nothing,
+      ctx, desk: workbenches, scope, step: this.benchKey, actor: this.actor, of: bench, git, until: until ?? null, waits: nothing, works: nothing,
       begins: { title: stepTitle ?? agent.title ?? agent.id, mostMs: agent.limits.activeMs, mostUsd: agent.limits.costUsd, work, forPerson },
     })
     return tools.map((tool) => ({
@@ -1165,8 +1171,13 @@ class AgentStep {
   private ownTool({ name, title, description, input, gives = 'read', call }: OwnTool): Omit<Offered, 'check'> {
     return {
       ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives, ...(gives === 'calculation' && { calculates: true as const }),
-      call: async (key, given) => {
-        const outcome = await call(key, given)
+      call: async (key, given, observationIds) => {
+        let outcome = await call(key, given)
+        if (outcome.kind === 'acts') {
+          const { ref, title: of, input: ready, after } = outcome
+          const came = await this.told(key, ref, of, (onWait) => this.callGateway(ref, key, ready, observationIds, { keepsOutput: true, onWait }))
+          outcome = { ...(await after(came)), ms: outcome.ms + came.ms }
+        }
         if (outcome.kind === 'unknown') return outcome
         const { files, ...told } = outcome
         return this.nowInFolder(told, files)

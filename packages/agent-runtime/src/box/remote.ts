@@ -36,6 +36,8 @@ const Net = z.object({
     z.object({ kind: z.enum(['reached', 'refused']), number: Count, host: Text, port: Count, why: Text.nullable() }),
     z.object({ kind: z.literal('package'), number: Count, of: z.enum(PACKAGE_KINDS), name: Text, version: Text, digest: Text, bytes: Count, because: z.enum(['listed', 'needed', 'open']) }),
     z.object({ kind: z.literal('package_refused'), number: Count, of: z.enum(PACKAGE_KINDS), name: Text, why: Text }),
+    z.object({ kind: z.literal('fetched'), number: Count, repository: Text, commits: z.array(z.object({ branch: Text, commit: z.string().max(64) })).max(1_000), bytes: Count }),
+    z.object({ kind: z.literal('repository_refused'), number: Count, repository: Text, why: Text }),
   ])).max(10_000),
 })
 const Answered = z.object({

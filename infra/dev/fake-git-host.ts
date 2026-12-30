@@ -50,7 +50,7 @@ export interface FakeGitHost {
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`)
 const page = (title: string, body: string): Response => new Response(`<!doctype html><meta charset="utf-8"><title>${escaped(title)}</title><style>body{font:16px/1.5 system-ui;margin:2rem auto;max-width:48rem;padding:0 1rem}pre{white-space:pre-wrap}</style><h1>${escaped(title)}</h1>${body}`, { headers: { 'content-type': 'text/html; charset=utf-8' } })
 
-export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories = DEV_REPOSITORIES, now = () => new Date() }: { port?: number; token?: string | null; repositories?: readonly TestRepository[]; now?: () => Date } = {}): FakeGitHost {
+export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories = DEV_REPOSITORIES, now = () => new Date(), site }: { port?: number; token?: string | null; repositories?: readonly TestRepository[]; now?: () => Date; site?: string } = {}): FakeGitHost {
   refuseOutsideDevelopment('fake-git-host')
   const log: string[] = []
   // its own address stands in what it answers, and that is known only when it listens
@@ -109,7 +109,7 @@ export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories
     },
   })
   const fake: FakeGitHost = { url: `http://127.0.0.1:${server.port}`, host, log, fault: null, stop: () => server.stop(true) }
-  host = fake.host = createGitHost(repositories, { now, site: fake.url })
+  host = fake.host = createGitHost(repositories, { now, site: site ?? fake.url })
   return fake
 }
 

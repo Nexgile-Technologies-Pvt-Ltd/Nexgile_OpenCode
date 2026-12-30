@@ -9,7 +9,8 @@
 import { type BenchAnswer, type BenchAsk, type BenchCall, type Benches, type BenchImage, type BenchNet, type BenchOpened, type BoxCall, type BoxLimits, WORKBENCH } from '../contracts/index.ts'
 import { type Frame, FrameReader, frameOf, MOST_BODY } from './frames.ts'
 import type { BoxKeeper, HeldBox } from './keeper.ts'
-import { PACKAGE_HOST, PackageDoor, type PackageFetch } from './packages.ts'
+import { PACKAGE_HOST, PackageDoor, type SourceFetch } from './packages.ts'
+import { doorOfRepository, GIT_HOST, RepositoryDoor } from './repositories.ts'
 
 /** Until the program of a new box has said hello. */
 const BEGIN_MS = 60_000
@@ -25,6 +26,7 @@ interface Kept {
   call: BenchCall
   net: BenchNet[]
   door: PackageDoor
+  repositories: RepositoryDoor
   /** Who waits for an answer, by the key of the ask. */
   waits: Map<string, { pieces: Uint8Array[]; size: number; done(answer: BenchAnswer): void }>
   timer: ReturnType<typeof setTimeout> | null
@@ -38,8 +40,8 @@ export interface BenchKeeperOptions {
   /** The most that a step may have. */
   limits: BoxLimits
   processors: number
-  /** How the service reaches a mirror. */
-  fetch: PackageFetch
+  /** How the service reaches a mirror, and the server of a repository. */
+  fetch: SourceFetch
   log: { info(event: string, details: Record<string, string | number | boolean | null>): void }
 }
 
@@ -76,6 +78,7 @@ export class BenchKeeper implements Benches {
       // what an administrator has changed meanwhile holds from now on
       kept.call = call
       kept.door.sources = call.packages
+      kept.repositories.sources = call.repositories
     }
     return { kind: 'open', isNew, startMs: isNew ? Math.round(performance.now() - from) : 0 }
   }
@@ -86,13 +89,14 @@ export class BenchKeeper implements Benches {
     if (image === undefined) return { kind: 'refused', code: 'bad_call', message: `This server has no workbench "${call.image}". It has ${this.images.join(', ')}.` }
     const { limits } = call
     if (limits.processors > processors) return { kind: 'refused', code: 'too_large', message: `A workbench has at most ${processors} processors on this server.` }
-    const kept: Kept = { box: null!, call, net: [], door: null!, waits: new Map(), timer: null, isOver: false }
+    const kept: Kept = { box: null!, call, net: [], door: null!, repositories: null!, waits: new Map(), timer: null, isOver: false }
     const tell = (one: Net) => {
       const number = (kept.net.at(-1)?.number ?? 0) + 1
       kept.net.push({ ...one, number } as BenchNet)
       if (kept.net.length > MOST_NET) kept.net.shift()
     }
     kept.door = new PackageDoor({ sources: call.packages, fetch: this.options.fetch, tell })
+    kept.repositories = new RepositoryDoor({ sources: call.repositories, fetch: this.options.fetch, tell })
     const reader = new FrameReader()
     const over = () => {
       kept.isOver = true
@@ -101,14 +105,17 @@ export class BenchKeeper implements Benches {
       kept.waits.clear()
       gone()
     }
-    const task = { limits: { memory: limits.memory, disk: limits.disk, processes: limits.processes }, network: true, packages: call.packages.map(({ kind }) => kind) }
+    const task = {
+      limits: { memory: limits.memory, disk: limits.disk, processes: limits.processes }, network: true, packages: call.packages.map(({ kind }) => kind),
+      ...(call.author && { git: { ...call.author, at: call.repositories.map((one) => [one.address, doorOfRepository(one)]) } }),
+    }
     const box: BoxCall = {
       language: WORKBENCH, program: JSON.stringify(task), files: [], sites: call.sites, never: call.never, writtenBy: 'agent', made: { image, processors: limits.processors },
       limits: { ...most, memory: limits.memory, disk: limits.disk, processes: limits.processes },
     }
     const held = await boxes.hold(box, {
       sites: {
-        readsNames: true, now: () => ({ sites: kept.call.sites, never: kept.call.never }), ownHosts: { [PACKAGE_HOST]: (say, end) => kept.door.line(say, end) },
+        readsNames: true, now: () => ({ sites: kept.call.sites, never: kept.call.never }), ownHosts: { [PACKAGE_HOST]: (say, end) => kept.door.line(say, end), [GIT_HOST]: (say, end) => kept.repositories.line(say, end) },
         asked: ({ host, port, allowed, why }) => tell({ kind: allowed && why === null ? 'reached' : 'refused', host, port, why }),
       },
       output: (piece) => {
@@ -157,7 +164,9 @@ export class BenchKeeper implements Benches {
     if (!kept || 'kind' in kept) return GONE
     if ((body?.byteLength ?? 0) > MOST_BODY) return { kind: 'said', is: 'no', why: 'This is more than 1 MB at once. Write it in parts, or with a command.', head: {}, body: new Uint8Array(0) }
     this.wait(kept)
-    return until(this.told(kept, `${key}#${Bun.randomUUIDv7()}`, { ...ask, once: key }, body, SILENT_MS), signal)
+    // Git answers when it is through with a large repository
+    const ms = SILENT_MS + (ask.do === 'git' ? ask.seconds * 1000 : 0)
+    return until(this.told(kept, `${key}#${Bun.randomUUIDv7()}`, { ...ask, once: key }, body, ms), signal)
   }
 
   private async told(kept: Kept, key: string, ask: object, body: Uint8Array | undefined, ms: number): Promise<BenchAnswer> {
