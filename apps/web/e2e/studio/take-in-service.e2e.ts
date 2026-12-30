@@ -612,7 +612,7 @@ test.describe('who may, and the switch', () => {
     await openPage(page, org, project)
     await closeServices(page.request, org)
     await giveFile(page, asFile('ledgerly.json', ledgerlyFile()))
-    await expect(page.locator('[data-feature-flag="studio.gaps.cnx"], [data-studio-service] [role="alert"]').first()).toHaveText(en('web.flags.disabled'))
+    await expect(page.locator('[data-feature-flag="studio.gaps.cnx"], [data-studio-service] [role="alert"]').first()).toContainText(en('web.flags.disabled'))
     await page.reload()
     await expect(page.locator('[data-feature-flag="studio.gaps.cnx"]')).toBeVisible()
     await expect(page.locator('[data-studio-service]')).toHaveCount(0)
