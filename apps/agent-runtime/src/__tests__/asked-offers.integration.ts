@@ -193,7 +193,7 @@ test('whoever comes while the database can take nothing hears when to come again
   }
   try {
     const { status, headers, body } = await ask('tells')
-    expect([status, headers.get('retry-after'), body.error.message]).toEqual([503, '5', 'The disk of the database or of the object store is full. Nothing was changed.'])
+    expect([status, headers.get('retry-after'), body.error.message]).toEqual([503, '5', 'The disk of the database of the Runtime is full, so this was not done, or not to its end. An operator makes room there. Then look at what holds, and do it again.'])
   } finally {
     store.inArea = inArea
   }
