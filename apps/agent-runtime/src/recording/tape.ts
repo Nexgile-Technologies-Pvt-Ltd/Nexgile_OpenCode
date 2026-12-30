@@ -5,6 +5,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asAsked, innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import type { TopicsByMeaning } from '@nexgile/agent-runtime/agent-step'
 import { AT_WORK, type CameAlong, type DurableEngine, type JsonObject, type ModelAnswer, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
@@ -215,6 +216,12 @@ export class Tape {
     const { player } = this
     return {
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.hasModel && {
+        hasModel: async ({ role, ...of }) => {
+          const { has } = await this.through(of.areaId, role, { does: 'has_model' }, {}, async () => ({ has: await client.hasModel!({ role, ...of }) }), () => ({ has: true }))
+          return has
+        },
+      }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       highestCost: async (request) => {
         const place = await this.place(request.areaId)
@@ -277,6 +284,28 @@ export class Tape {
         if (answer.kind === 'done' || answer.kind === 'failed') this.keep(place, { kind: 'function', asked, answer: withText(answer) })
         return answer
       },
+    }
+  }
+
+  /** The settings of an area and its search are others in a replay. `without`: what holds when nobody asked then, and the next call says that it is another one. */
+  private async through<T extends object>(areaId: string, connection: string, operation: JsonObject, input: JsonObject, ask: () => Promise<T>, without: () => T): Promise<T> {
+    const place = await this.place(areaId)
+    if (!place) return ask()
+    const asked = asAsked({ connection, operation, input }, place.own)
+    if (this.player) {
+      const said = this.player.askKept<T>(place, asked, JSON.stringify(input))
+      return 'refused' in said ? without() : said
+    }
+    const answer = await ask()
+    this.keep(place, { kind: 'kept', asked, answer })
+    return answer
+  }
+
+  /** Who says without a model to which topics a text belongs (GRD-5). */
+  topics(topics: TopicsByMeaning): TopicsByMeaning {
+    return {
+      has: async (areaId) => (await this.through(areaId, 'topics', { does: 'has' }, {}, async () => ({ has: await topics.has(areaId) }), () => ({ has: false }))).has,
+      judge: (of, list, before, text, signal) => this.through(of.areaId, 'topics', { does: 'judge' }, { text: inputDigest(JSON.stringify([list, before, text])) }, () => topics.judge(of, list, before, text, signal), () => ({ problem: 'no_vector' as const })),
     }
   }
 

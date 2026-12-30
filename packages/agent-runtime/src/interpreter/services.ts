@@ -2,7 +2,7 @@
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CaseFiles, CasePictures, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -379,6 +379,8 @@ export interface InterpreterServices {
   room?: CallRoom
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
+  /** Says to which topics a text belongs in an area that has no model `judge` (GRD-5). Without it, nobody does. */
+  topicsByMeaning?: TopicsByMeaning
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** What workflows keep from one run for the next one. */

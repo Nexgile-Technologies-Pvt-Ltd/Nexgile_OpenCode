@@ -651,6 +651,15 @@ package = agent_package(
         ],
         harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
         orders_wait=True,
+        only_topics=content.only_topics(
+            [
+                content.allowed("Orders", about="Orders, what they cost and when they come", examples=["Where is my order?", "Wo ist meine Bestellung?"]),
+                content.allowed("Returns", about="Sending something back"),
+            ],
+            sure="strict", several="refuse", then="ask_again", away="wait",
+            says={"de": "Ich helfe Ihnen bei Bestellungen und Rückgaben.", "any": "I can help you with orders and returns."},
+        ),
+        sense=content.sense(least="0.9", then="say", says="I did not understand that."),
     ),
     keep_files="90d",
     parts=[

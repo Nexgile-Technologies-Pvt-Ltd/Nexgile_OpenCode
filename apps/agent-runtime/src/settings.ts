@@ -16,7 +16,7 @@ import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/c
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
-import { connectionsIn, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
+import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { QUALITY_ID, type QualityOfArea, qualitySchema, twiceIn } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
@@ -884,6 +884,8 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
+    const only = isGroup(area.content) ? area.content.onlyTopics : undefined
+    if ((isGroup(only) || (Array.isArray(only) && only.length > 0)) && !(isGroup(roles) && ('judge' in roles || EMBEDDING_ROLE in roles))) problem(['areas', id, 'content', 'onlyTopics'], NEEDS_TOPICS_SORTED)
     const kindOf = (check: string) => (isGroup(checks) && isGroup(checks[check]) ? String(checks[check].kind) : null)
     for (const { path, message } of [...problemsOfChecks(isGroup(area.checks) ? area.checks : {}, kindOf), ...withoutPlaces(area.checks, kindOf)]) problem(['areas', id, 'checks', ...path], message)
     if (!isGroup(area.roles)) continue
@@ -933,9 +935,16 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 }
 
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
+export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at a text before an agent is asked'
+export const NEEDS_TOPICS_SORTED = 'needs a model that says what a text is about: "models.judge", or "models.embedding", which is less exact'
+/** Which rules of an area about its texts wait for the part `organization_rules`. */
+export const fitRulesOf = ({ onlyTopics, sense }: Pick<ContentPolicy, 'onlyTopics' | 'sense'>): Array<'onlyTopics' | 'sense'> => [...(onlyTopics.length > 0 ? ['onlyTopics' as const] : []), ...(sense ? ['sense' as const] : [])]
 /** A rule that nobody holds would be a promise. */
-function checkSources({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
-  for (const { id, features, content } of areas) if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, content } of areas) {
+    if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+    if (!features.includes('organization_rules')) for (const rule of fitRulesOf(content)) problem(['areas', id, 'content', rule], NEEDS_ORGANIZATION_RULES)
+  }
 }
 
 /** Whoever names the people waits for their page. */
@@ -1070,7 +1079,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkStudio(settings, problem)
   checkModels(settings, problem)
   checkMemory(settings, problem)
-  checkSources(settings, problem)
+  checkParts(settings, problem)
   checkChannels(settings, problem)
   checkAlerts(settings, problem)
   checkImproving(settings, problem)

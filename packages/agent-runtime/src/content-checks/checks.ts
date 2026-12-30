@@ -36,6 +36,7 @@ import {
   type HarmRule,
   type Json,
   type RevealedValue,
+  type FitRules,
   type SentencesRule,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
@@ -75,6 +76,8 @@ export interface ContentChecksOptions {
   sees?(seen: SeenText): void
   /** Whether the area has the part that holds the sentences of an answer against what was read (`answer_sources`). Without it: yes. */
   holdsSentences?(areaId: string): boolean
+  /** Whether the area has the part that holds a text against the topics of an agent, and looks whether it says anything (`organization_rules`). Without it: yes. */
+  holdsTopics?(areaId: string): boolean
 }
 
 /** What the rules did something with in one text. */
@@ -291,7 +294,7 @@ function* replaceAt(text: string, places: ReadonlyArray<{ start: number; end: nu
 const allWith = (kinds: readonly ContentShape[], rule: ContentRule): Partial<Record<ContentShape, ContentRule>> => Object.fromEntries(kinds.map((kind) => [kind, rule]))
 const LETS_ALL_THROUGH = allWith(CONTENT_SHAPES, 'let_through') as Record<ContentShape, ContentRule>
 
-export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true }: ContentChecksOptions): ContentChecks {
+export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true, holdsTopics = () => true }: ContentChecksOptions): ContentChecks {
   /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. `noNames`: nobody may be named, so each spelling counts, and what only looks like a name does not, unless the area keeps names away from here itself. */
   async function addMeanings(looked: Iterable<Looked>, asked: ReadonlySet<ContentShape>, noNames: { from: 'here' | 'nowhere' } | null, signal: AbortSignal | undefined): Promise<void> {
     const all = [...looked].filter((one) => one.toRead !== undefined)
@@ -583,6 +586,12 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return holdsSentences(of.areaId) ? (await policyOf(of.areaId, of)).sources : null
   }
 
+  async function fitRules(of: ContentOf): Promise<FitRules | null> {
+    if (!holdsTopics(of.areaId)) return null
+    const { onlyTopics, sense } = await policyOf(of.areaId, of)
+    return onlyTopics.length === 0 && sense === null ? null : { onlyTopics, sense }
+  }
+
   async function settledIn(of: ContentOf, text: string): Promise<number | null> {
     const { areaId } = of
     const policy = await policyOf(areaId, of)
@@ -606,7 +615,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return [...known].flatMap(([sign, hidden]) => signsIn(sign).slice(0, 1).flatMap(({ kind }) => (texts.some((text) => standsIn(text, { kind, value: hidden })) ? [sign] : [])))
   }
 
-  return { check, reveal, knownIn, withoutNotKept, looksAtAnswers, sourcesRule, settledTo: settledIn }
+  return { check, reveal, knownIn, withoutNotKept, looksAtAnswers, sourcesRule, fitRules, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */

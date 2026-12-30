@@ -11,14 +11,14 @@ import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, type SentencesRule, workerSignal } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
 import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
-import { agentRequest, askedOfAnswers, earlier, later, mayGoAgain, mustFit, pinnedReads, untilOf } from './attempts.ts'
+import { agentRequest, askedByRules, type AskedByRules, earlier, later, mayGoAgain, mustFit, pinnedReads, untilOf } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
 import { type ChatBefore, type ChatHistory, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
@@ -389,12 +389,12 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   const { input: takes, chat } = run.checked.pkg.agents[step.agent]!
   const history = historyOf(chat)
   const input = turn ? { value: {}, rests: [] } : run.input(work, takes)
-  const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null; sourcesRule: SentencesRule | null }> => {
-    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await withWriter(run, turn, history), ...(await askedOfAnswers(run)) }
+  const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null } & AskedByRules> => {
+    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await withWriter(run, turn, history), ...(await askedByRules(run)) }
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedOfAnswers(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedByRules(run)) }
   })
   if (begun === null) return OVERDUE
   const { before } = begun.value
@@ -413,10 +413,10 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   // after that. Nothing: it waited for no repair. `true`: a version that knew the first two
   const { waitsForRepair: toRepair } = begun.value as unknown as { waitsForRepair?: ToRepair[] | true }
   const waitsForRepair = !waitsForModel || !toRepair ? [] : toRepair === true ? TO_REPAIR.slice(0, 2) : toRepair
-  let { retries, sourcesRule } = begun.value
+  let { retries, ...asks }: { retries: number } & AskedByRules = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = agentRequest(run, step, key, value, rests, sourcesRule)
+    const request = agentRequest(run, step, key, value, rests, asks)
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
@@ -436,11 +436,14 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
       // whoever has written it hears where help is, and not that something has failed. What a document or a system brought is not theirs
       const theirs = turn && result.kind === 'failed' ? (result.harms ?? []).filter(({ harm }) => start.content?.harms?.some((one) => one.harm === harm)) : []
       if (turn && theirs.length > 0) return run.writeDone(work, await answerOfArea(run, turn, theirs, result.use.tokens), [])
+      // so does whoever has written about something else, or nothing that anybody understands (GRD-5): what the agent is there for
+      if (turn && result.kind === 'failed' && result.says !== undefined)
+        return run.writeDone(work, await chatsOf(run).answer(scope, turn, { answer: { text: result.says, sources: [], by: 'area', why: result.code as 'off_topic' | 'no_sense' }, tokens: result.use.tokens }), [])
       const said = turn && (await chatsOf(run).answer(scope, turn, { answer: result.kind === 'done' ? (result.output as unknown as ChatAnswer) : null, tokens: result.use.tokens }))
       if (result.kind === 'done') return run.writeDone(work, turn ? said! : result.output, result.observationIds)
       const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
       // A person let this step go again: the agent begins anew, because its last answer would only fail again
-      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedOfAnswers(run)) }
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedByRules(run)) }
       throw new StepProblem(result.code, result.attemptId === null ? result.message : `${result.message} (attempt ${result.attemptId})`)
     })
     if ('output' in kept) {
@@ -448,7 +451,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
       if (result.kind === 'done') await proposeAfter(asked, result, { ctx, ...services })
       return { kind: 'done', ...kept }
     }
-    ;({ retries, sourcesRule } = kept)
+    ;({ retries, ...asks } = kept)
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), lengthOf(step.retry!.wait) * 2 ** (failures - 1)))
   }

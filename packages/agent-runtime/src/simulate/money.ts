@@ -50,6 +50,7 @@ export class RoundMoney {
   around(client: ModelClient): ModelClient {
     return {
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.hasModel && { hasModel: (request) => client.hasModel!(request) }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       ...(client.takeRepair && { takeRepair: (run) => client.takeRepair!(run) }),
       highestCost: (request) => client.highestCost(request),

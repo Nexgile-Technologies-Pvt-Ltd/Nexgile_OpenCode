@@ -264,6 +264,8 @@ export default agentPackage({
     ],
     topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
     harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),
+    onlyTopics: { topics: [{ name: 'Parts', about: 'Parts, boxes and shelves' }], sure: 'loose', several: 'allowed_part', then: 'note', says: 'I can help you with parts.', away: 'go_on' },
+    sense: { then: 'refuse', says: { en: 'Pardon?', any: '?' } },
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },

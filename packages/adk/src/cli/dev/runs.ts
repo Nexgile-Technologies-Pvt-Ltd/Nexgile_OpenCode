@@ -40,6 +40,11 @@ interface Listed {
   endedAt: string | null
 }
 /** Which sentences of an answer have a source. */
+interface CheckedFit {
+  sense: { sure: string; why: string } | null
+  topics: { is: string; sure: string | null; names: string[]; by: string | null; without: string | null } | null
+  became: string
+}
 interface CheckedAnswer {
   claims: number
   held: number
@@ -340,6 +345,14 @@ export class Runs {
         const next = { enough: 'that is enough', said: 'the answer goes on and says so', again: 'it has to answer once more', asks: 'a person is asked', let_go: 'a person lets it go', taken_out: 'a person has taken sentences out', stopped: 'nobody lets it go' }[became] ?? became
         const missing = linesOf(output).filter(({ is }) => is === 'none' || is === 'unknown').map(({ text }) => JSON.stringify(text))
         return `${held} of ${claims} sentences have a source (${percent} %): ${next}${without === null ? '' : `. The model that compares the meaning was not there (${without})`}${missing.length === 0 ? '' : `. No source says ${missing.join(', ')}`}`
+      }
+      case 'fit.checked': {
+        const { sense, topics, became } = event as unknown as CheckedFit
+        const next = became === 'held' ? 'the agent does not begin' : became === 'part' ? 'the agent answers this part alone' : 'the agent works on it'
+        if (sense && !topics) return `what came in says nothing (${sense.why}, ${sense.sure}): ${next}`
+        if (!topics) return next
+        const about = { talk: 'is about the talk itself', all: `is about ${topics.names.join(', ')}`, part: `is only in part about ${topics.names.join(', ')}`, none: 'is about none of its topics', unknown: topics.without === 'only_in_file' ? 'is only in a file that nobody could read here' : `could not be looked at (${topics.without})` }[topics.is] ?? topics.is
+        return `what came in ${about}${topics.sure === null ? '' : ` (${topics.sure}, by ${topics.by})`}: ${next}`
       }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box${event.writtenBy === 'agent' ? `, which it wrote itself: ${valueText(event.program)}` : ''}`

@@ -20,6 +20,7 @@ interface Part extends Texts {
 
 const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data', 'What the text holds'] },
+  content: { about: 'what the texts of a package may hold, "content_rules" in agent-package.yaml: personal data, own words, subjects that agents keep away from, the only subjects that they speak about, and texts without sense', headings: [] },
   agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents'] },
   skills: { about: 'a skill: a text that an agent reads always, or only when a case needs it', headings: ['Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
@@ -56,7 +57,7 @@ const OF_TABLES: ReadonlySet<StudioFormatPart> = new Set(['questions', 'numbers'
 const OF_COMPUTERS: ReadonlySet<StudioFormatPart> = new Set(['computers', 'workbenches'])
 const OF_JUDGES: ReadonlySet<StudioFormatPart> = new Set(['judges', 'talks'])
 /** The parts and what each is about. What came with a new part of Studio, such as steps with code or judges, only where Studio offers it. */
-export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false, hasBases = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean; hasBases?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || !OF_COMPUTERS.has(part)) && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasBases || part !== 'keeping') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
+export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false, hasBases = false, hasContentRules = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean; hasBases?: boolean; hasContentRules?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || !OF_COMPUTERS.has(part)) && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasBases || part !== 'keeping') && (hasContentRules || part !== 'content') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')
@@ -71,6 +72,8 @@ const OF_WORKBENCHES = /^\| `workbench\..*\n/gm
 const OF_FILES = /^\| `write_files\..*\n/gm
 /** How groups of people are compared: a part of its own says it. */
 const OF_GROUPS = /^\| `expect\.alike\..*\n/gm
+/** What the texts of a package may hold: a part of its own says it, and most packages never write it. */
+const OF_CONTENT = /^\| `content_rules\..*\n/gm
 const APART = Object.values(PARTS).flatMap(({ kinds = [] }) => kinds)
 
 /** A sentence that only leads to another page, which a model cannot open. */
@@ -114,9 +117,9 @@ export function formatHelp(part: StudioFormatPart): string {
   const { kinds = [], also, ...own } = PARTS[part]
   const steps = textUnder(KINDS, 'package-format')
   const fields = kinds.map((kind) => fieldsOf(kind).exec(steps)![0].trim())
-  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '')
+  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '').replace(OF_CONTENT, '')
   const texts = [own, ...(also ? [also] : [])].flatMap(({ headings, page = 'package-format' }) => headings.map((heading) => withoutOthers(textUnder(heading, page))))
   const below = (heading: string, rows: RegExp, of: string) => `The fields below ${of}:\n\n| Field | Needed | What stands there | Meaning |\n| --- | --- | --- | --- |\n${textUnder(heading, 'package-format').match(rows)!.join('').trim()}`
-  const apart = part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : []
+  const apart = part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : part === 'content' ? [below('The head', OF_CONTENT, '`content_rules` of the head')] : []
   return [...fields, ...apart, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n')
 }

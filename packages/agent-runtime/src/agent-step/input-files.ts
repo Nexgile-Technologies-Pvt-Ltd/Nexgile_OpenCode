@@ -108,9 +108,9 @@ export function filesOf(takes: ObjectData | undefined, input: Json): InputFile[]
 
 /** What the agent reads about a file, in at most `most` characters of its text. It hears when there is more, and when there is nothing to read. */
 export function textOfFile(of: InputFile, file: FileOfCase | null, most: number): SourceText {
-  if (file === null) return { source: `the file ${placeOf(of)}`, text: typeof of.field === 'string' ? '[This case has no such file, so nobody can read it here. The field holds something else than a file that a person gave with an answer.]' : '[This file is not here any more.]' }
+  if (file === null) return { source: `the file ${placeOf(of)}`, text: typeof of.field === 'string' ? '[This case has no such file, so nobody can read it here. The field holds something else than a file that a person gave with an answer.]' : '[This file is not here any more.]', unread: true }
   const source = `the file "${file.name}" ${placeOf(of)}`
-  if (file.kind === 'no_text') return { source, text: noText(file) }
+  if (file.kind === 'no_text') return { source, text: noText(file), unread: true }
   const texts: string[] = file.notes.map((note) => `[${note}]`)
   const parts = withPlaces(file.parts)
   let from = 0
@@ -133,9 +133,9 @@ const EMAIL = /\.(?:eml|msg)$/i
 export function onBench(of: InputFile, file: FileOfCase | null): SourceText | null {
   if (file === null) return null
   const source = `the file "${file.name}" ${placeOf(of)}`
-  if (file.kind === 'no_text') return file.why === 'lost' ? null : { source, text: '[Its text is not here. The file itself lies in the folder /work/given of your workbench.]' }
+  if (file.kind === 'no_text') return file.why === 'lost' ? null : { source, text: '[Its text is not here. The file itself lies in the folder /work/given of your workbench.]', unread: true }
   if (file.files === undefined || EMAIL.test(file.name)) return null
-  return { source, text: `[An archive with ${file.about?.holds.files ?? file.files.length} files. It lies in the folder /work/given of your workbench: unpack it there.]` }
+  return { source, text: `[An archive with ${file.about?.holds.files ?? file.files.length} files. It lies in the folder /work/given of your workbench: unpack it there.]`, unread: true }
 }
 
 const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${why === 'lost' ? 'It is lost.' : WHY_UNREADABLE[why]} When you need it, say so. Do not guess what stands in it.]`

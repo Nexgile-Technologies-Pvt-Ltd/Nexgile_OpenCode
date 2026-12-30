@@ -92,7 +92,7 @@ async function program(runtime: Runtime, more: Partial<OrganizationRulesOptions>
   const said: StudioSaying[] = []
   const errors: unknown[] = []
   const store = storeOf(runtime)
-  const rules = new OrganizationRules({ store, clock, keys, trusted: [key.trusted], servers: [], fileTakes: null, hasJudge: () => true, holdsSentences: () => true, log: { info: () => {}, warn: () => {} }, ...more })
+  const rules = new OrganizationRules({ store, clock, keys, trusted: [key.trusted], servers: [], fileTakes: null, hasJudge: () => true, sortsTopics: () => true, holdsSentences: () => true, holdsTopics: () => true, log: { info: () => {}, warn: () => {} }, ...more })
   await rules.look()
   // checking a signature takes a moment of the real clock, and more on a busy machine
   const take = rules.take.bind(rules)

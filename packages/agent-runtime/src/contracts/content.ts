@@ -1,5 +1,6 @@
 import type { Json, JsonObject } from './json.ts'
 import type { ToolRef } from './scope.ts'
+import type { FitRules } from './fit.ts'
 import type { SentencesRule } from './sentences.ts'
 
 /**
@@ -297,6 +298,16 @@ export interface ContentChecks {
    * - Cancel: there is nothing to end. It reads settings.
    */
   sourcesRule?(of: ContentOf): Promise<SentencesRule | null>
+
+  /**
+   * What the text of a person has to be before an agent works on it, by the rules of the area, of the organisation and of the package: about its topics,
+   * and not without sense (GRD-5). Null: anything. Without this method: null. Whoever asks keeps the answer for one attempt of a step.
+   *
+   * - Repeat: the same answer, until somebody changes one of these rules.
+   * - Restart: nothing is kept here.
+   * - Cancel: there is nothing to end. It reads settings.
+   */
+  fitRules?(of: ContentOf): Promise<FitRules | null>
 
   /**
    * How many characters of a text for a person nothing can change any more, while a model is still writing it (`forPerson`, `isBeginning`). A

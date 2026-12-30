@@ -1,0 +1,22 @@
+# Short words that nobody can spell out loud and that everybody understands. The model hears them more often than they stand in the open texts.
+# chat: English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Turkish, Russian, Nordic
+ok okay okey okie thx thnx tnx ty tysm tyvm thanx np nvm idk idc ttyl brb btw lol lmao rofl omg omfg wtf wth imo imho afaik fyi asap tbh ngl smh irl jk dm pm hmu ikr iirc tldr ftw gg wp glhf afk bff bbl cya cu gtg g2g ttyt hbu wbu wyd wdym yw yolo pls plz plss pleaaase kk k kthx kthxbye kthxbai xoxo xx xd xdd hmm hmmm hmmmm hm mhm mhmm uhm uhh umm ummm erm ehm ah aah aaah ahh ahhh oh ooh oooh ohh uh ugh argh arrgh grr grrr brr brrr pfft pff psst pst shh shhh tsk meh nah nope yep yup yeah yea aha oha oho huh phew oops ups whoa wow yay hehe haha hihi muhaha
+mfg vlg lg glg hdl hdgdl vg bg wg kp ka kb gn8 n8 cu bb hbf plz tel str nr bzw ggf usw etc evtl inkl exkl zzgl zzt zb za dh ua uam vgl sog bspw mwst ust gmbh kg ohg ag ev gbr co inh hrsg pkw lkw kfz wlan lan usb pc tv hd dvd cd edv sms mms sim pin tan iban bic vpn dns dhcp tcp ip http https ftp ssh ssl tls sql html css php xml json yaml csv pdf docx xlsx pptx jpg jpeg png gif svg mp3 mp4 zip exe iso cpu gpu ram ssd hdd hdmi vga dvi nfc gps rfid lcd led qr ups fedex dhl dpd gls hermes
+mdr ptdr stp svp slt bjr bsr cdt cdlt rdv tkt jsp jpp qqn qqch pcq dsl bcp tjrs tjs vrmt auj càd cad pr ds ns vs
+xq tqm grax gcias porfa pq tmb tb vdd blz vlw flw obg obrigadx msg cmg ctz qnt dps fds nn cmq tvb tvtb ke xke nnt grz prg
+gr mvg aub svp ivm mbt dwz enz bv ipv tav tnv
+pzdr dzk nwm wgl spk nara dzieki zw jj jw cb
+slm tşk tsk sn nbr byb tmm evt hyr krdş
+спс пж пжл пжлст прив мб хз лс ттн тк тд тп др км кг см мм руб коп шт гг млн млрд чтд ок норм щас мск спб рф гост ооо зао ндс инн кпп снилс
+mvh vh hej tjena tja hei hejsan pga dvs osv bla mfl ca ifm iht jf jfr fx tlf
+# titles, units, countries, months
+dr prof ing dipl mag phd msc bsc mba mr mrs ms jr sr hr fr st ste mt ft rd ave blvd apt bldg dept corp inc ltd llc plc pty pvt srl spa sarl sas gbr oy ab as aps nv kft zrt sro doo ooo jsc
+kg g mg km m cm mm nm ml cl dl l hl kwh mwh kw mw gw hz khz mhz ghz mb gb tb kb kbit mbit gbit psi bar db lbs oz ft sq cbm qm ccm rpm mph kmh
+eur usd gbp chf pln czk huf sek nok dkk rub try jpy cny inr aud cad nzd brl zar bgn ron
+de at ch uk gb us usa eu uae pl cz sk hu nl be fr es pt gr tr ua ru cn jp kr
+jan feb mar apr jun jul aug sep sept oct okt nov dec dez
+mo di mi do fr sa so mon tue wed thu fri sat sun
+# keys, commands, departments
+ctrl alt del esc tab pgup pgdn cmd fn strg entf einfg bildschirm qwerty qwertz azerty ls cd mkdir chmod grep npm git hr crm erp sap kpi roi b2b b2c ceo cfo cto coo hq it qa r&d
+# Czech, Slovak, Croatian and Slovene words without a vowel
+prst smrt vlk krk trh srst chrt tvrz brk drn vrt krt mrk hrst plst vrh škrt blb plž prsk krb hrb hrnk strk skrz smrk trn drb hrdlo srna vrba krv trg brz grm grb crn crv tvrd čvrst vrč krč strm žrd štvrť vŕba hŕba stĺp vĺk dlh pln chvm rt hrt vrsta smrť

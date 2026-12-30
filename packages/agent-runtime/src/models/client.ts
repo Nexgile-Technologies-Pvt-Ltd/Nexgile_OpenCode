@@ -176,7 +176,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** The requests that went out with their pictures. */
   const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, takesPictures, call, levelsFor, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+  return { highestCost, takesPictures, call, hasModel, levelsFor, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+
+  async function hasModel(about: Parameters<NonNullable<ModelClient['hasModel']>>[0]): Promise<boolean> {
+    return (await chosenFor({ ...about, releaseDigest: '', instructions: '', messages: [], tools: [], maxOutputTokens: 1 }, about.role)) !== null
+  }
 
   async function levelsFor({ agentId, ...about }: Parameters<NonNullable<ModelClient['levelsFor']>>[0]): Promise<{ hasHard: boolean; sureFrom: number } | null> {
     const request: ModelRequest = { ...about, instructions: '', messages: [], tools: [], maxOutputTokens: 1 }

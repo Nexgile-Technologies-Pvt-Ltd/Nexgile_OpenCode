@@ -11,6 +11,7 @@ import type {
   ContentChecks,
   Decimal,
   DurableContext,
+  FitRules,
   HarmFinding,
   HeldSentences,
   Json,
@@ -27,6 +28,7 @@ import type {
   ToolRef,
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
+import type { TopicsByMeaning } from './fitting-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import type { AsksOther } from './other-helper.ts'
 import type { Places } from './places.ts'
@@ -139,9 +141,12 @@ export interface StoredSummary {
 }
 
 /** What the step gives in a conversation. */
-/** `by`: the area has written it, and no model (SAF-4). A later answer does not hear of the message that it was for. */
+/**
+ * `by`: the area has written it, and no model (SAF-4). A later answer does not hear of the message that it was for. `why`: that one is about something
+ * else, or says nothing (GRD-5). Left out: it can hurt somebody.
+ */
 /** `held`: whether each of its sentences has a source, when the package wants that (SAF-5). */
-export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area'; held?: HeldInAnswer }
+export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area'; why?: 'off_topic' | 'no_sense'; held?: HeldInAnswer }
 /** `became`: a person has let it go, or has taken sentences out. */
 export type HeldInAnswer = SentenceShare & HeldSentences & { became: 'enough' | 'said' | 'let_go' | 'taken_out'; without: string | null }
 
@@ -250,6 +255,10 @@ export interface AgentStepRequest extends AskedAsHelper {
   waitsForRepair?: readonly ToRepair[]
   /** What a person let through already for this run, before it began. */
   allowed?: readonly ContentAllowed[]
+  /** What the text of the person has to be before the agent works on it (GRD-5). Left out: anything. A helper has none, because an agent has written to it. */
+  fit?: FitRules
+  /** It was looked at before, and only this part of it is for the agent. */
+  onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */
   isWatched?: boolean
   /** Reads the answer in a conversation while the model writes it, and hears of the tools, also of those of a helper. Left out: nobody does. */
@@ -353,6 +362,8 @@ export interface AgentStepServices {
   files: CaseFiles
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
   pictures?: CasePictures
+  /** Says by meaning to which topics a text belongs, for an area without a model `judge`. Left out: nobody can. */
+  topicsByMeaning?: TopicsByMeaning
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** The folder, the box and the place for the files of the programs that an agent writes. Left out: no program runs, and the model hears it. */
@@ -394,6 +405,10 @@ export type AgentStepFailure =
   | 'in_circles'
   /** Too few sentences of the answer have a source, and no person has let it go on (SAF-5). */
   | 'not_sourced'
+  /** What came in belongs to none of the topics that the agent speaks about (GRD-5). Its model was not asked. */
+  | 'off_topic'
+  /** By what came in nobody means anything: random letters, the same again and again (GRD-5). No model was asked. */
+  | 'no_sense'
   /** The agent has a workbench, and here is none: the settings do not turn it on, no service makes its box, or the area does not allow what it would reach (TOL-4). */
   | 'no_workbench'
   /** The data of the case was deleted while the agent worked with it. */
@@ -423,5 +438,6 @@ export type AgentStepResult = {
   | { kind: 'done'; output: Json; sentences?: LookedAt }
   /** `attemptId` is set for `action_unknown`. */
   /** `harms`: what can hurt people in the messages, when the area did not let them go to a model for that. */
-  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }
+  /** `says`: with `off_topic` and `no_sense`, what whoever has written the text reads in place of an answer. Left out: that it was not taken. */
+  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[]; says?: string }
 )

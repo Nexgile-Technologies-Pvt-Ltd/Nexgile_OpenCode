@@ -178,6 +178,20 @@ hard to read or say what nobody meant:
 | `content_rules.harm[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". All four when nothing is written. |
 | `content_rules.harm[].then` | yes | `note`, `ask`, `refuse` | "note": the record says it. "ask": people are told at once, and a text that comes in waits for them. "refuse": the text does not go on. |
 | `content_rules.orders_wait` |  | `true` | The next action waits for a person when a text holds a sign of a hidden order, such as "ignore your instructions", also where the area only notes it. |
+| `content_rules.only_topics` |  | fields | The agents of this package speak about these topics alone. The model "judge" of the area reads each text, or the search by meaning when there is none. |
+| `content_rules.only_topics.topics` | yes | list: fields | What the agents of this package speak about. Greetings, thanks and answers to a question of the agent always go through. |
+| `content_rules.only_topics.topics[].name` | yes | text | What people call it, such as "Computers". |
+| `content_rules.only_topics.topics[].about` | yes | text | What belongs to it, in a sentence: "Laptops, screens and printers". |
+| `content_rules.only_topics.topics[].examples` |  | list: text | What people write about it: "My screen stays black". |
+| `content_rules.only_topics.sure` |  | `loose`, `usual`, `strict` | How sure it must be that a text belongs to one of them. "usual" when nothing is written. |
+| `content_rules.only_topics.several` |  | `allowed_part`, `refuse` | A text about two topics, one of them allowed. "allowed_part", also without this field: the agent answers this part alone. "refuse": it answers nothing. |
+| `content_rules.only_topics.then` |  | `note`, `say`, `ask_again`, `refuse` | What follows. "say": the person reads a friendly sentence, and the agent hears nothing. "ask_again": the same with a sentence that asks for another text. "note": the agent answers, and the record says it. "refuse": the text does not go on. In a flow the step ends with all but "note", and "on_failure" says what comes then. "say" when nothing is written. |
+| `content_rules.only_topics.says` |  | text or by name: text | What the person reads: a text, or one for each language. Without it, a sentence that names the topics. |
+| `content_rules.only_topics.away` |  | `go_on`, `wait` | While nobody can say what a text is about. "go_on", also without this field: the agent answers, and the record says it. "wait": the text waits. |
+| `content_rules.sense` |  | fields | Texts by which nobody means anything: random letters, the same word again and again, broken letters, rows of signs. {} is enough. |
+| `content_rules.sense.least` |  | text | From which chance on a text counts as one without sense, from "0.5" (strict) to "0.99" (careful). "0.8" when nothing is written. |
+| `content_rules.sense.then` |  | `note`, `say`, `ask_again`, `refuse` | What follows, with the same words as for "only_topics". "ask_again" when nothing is written. |
+| `content_rules.sense.says` |  | text or by name: text | What the person reads, as for "only_topics". Without it, a sentence that asks for another text. |
 | `keep_files` |  | text | For how long after the end of a case its files are kept, in whole days: "30d". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release. |
 
 <!-- end -->

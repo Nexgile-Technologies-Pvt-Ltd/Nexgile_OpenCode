@@ -93,9 +93,11 @@ describe('what a new session of the assistant is told', () => {
     const [on, off] = [PROJECT, without('saf')].map((project) => assistantPrompt(project, [person('Write to the customer.')])) as [string, string]
     expect(on).toContain('gets the field "sources" with "every_sentence: true"')
     expect(on).toContain('what the agent reads has to say it.\n- A decision about people')
-    expect(on).toContain('Never ask for the group of a real person, and never let an agent guess it.\n- Each action')
+    expect(on).toContain('Never ask for the group of a real person, and never let an agent guess it.\n- When agents shall speak about their work alone')
+    expect(on).toContain('so they are no topics.\n- Each action')
     expect(on).toContain('  - groups: a test that compares groups of people')
-    for (const words of ['every_sentence', 'expect.alike', '  - groups: ']) expect([words, off.includes(words)]).toEqual([words, false])
+    expect(on).toContain('  - content: what the texts of a package may hold')
+    for (const words of ['every_sentence', 'expect.alike', '  - groups: ', '  - content: ', '"only_topics"']) expect([words, off.includes(words)]).toEqual([words, false])
     expect(off).toContain('- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.\n- This organisation cannot use some parts of the format yet.')
   })
 

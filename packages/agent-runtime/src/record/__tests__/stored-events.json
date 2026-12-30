@@ -2799,6 +2799,41 @@
       },
       "private": null,
       "digest": "2bc4b28910396eb46cec5de67506a8aa1e34d2548a2818350106eae08bb25562"
+    },
+    {
+      "number": 105,
+      "key": "example-105",
+      "at": "2026-12-04T10:01:45.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "fit.checked",
+      "v": 1,
+      "previousDigest": "2bc4b28910396eb46cec5de67506a8aa1e34d2548a2818350106eae08bb25562",
+      "details": {
+        "type": "fit.checked",
+        "v": 1,
+        "step": "answer",
+        "sense": {
+          "sure": "0.97",
+          "why": "random",
+          "then": "note"
+        },
+        "topics": {
+          "is": "part",
+          "sure": "0.94",
+          "names": [
+            "Network"
+          ],
+          "by": "model",
+          "then": "say",
+          "without": null
+        },
+        "became": "part"
+      },
+      "private": null,
+      "digest": "5b2a2db54f699bc001486d89b33da690aae8d0b0c595c43d09a6ececd9a09a38"
     }
   ]
 }

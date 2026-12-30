@@ -55,6 +55,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'memory.proposed', v: 1, step: 'decide', memory: 'memory-1', without: null, facts: [{ as: 'waits', proposal: 'proposal-1', against: '3.1' }, { as: 'left_out', why: 'no_sentence' }], output: { facts: [{ kind: 'How they want to be reached', text: 'Ada Example wants parcels on Mondays.', sentence: 'Please send my parcels on Mondays. Ada Example' }, { kind: 'How they want to be reached', text: 'Ada Example is deaf.', sentence: '' }] } },
   { type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found: ['customers'], values: { customers: ['Ada Example'] } },
   { type: 'knowledge.kept', v: 1, step: 'keep', base: 'solutions', what: 'put', count: 1, change: 7, documents: [{ key: 'ticket-42', title: 'What helped Ada Example', wasThere: true }] },
+  { type: 'fit.checked', v: 1, step: 'answer', sense: { sure: '0.97', why: 'random', then: 'note' }, topics: { is: 'part', sure: '0.94', names: ['Network'], by: 'model', then: 'say', without: null }, became: 'part' },
   {
     type: 'sentences.checked', v: 1, step: 'answer', answer: 1, claims: 3, held: 2, percent: 67, least: '0.8', below: 'person', became: 'asks', person: null, without: null,
     output: {

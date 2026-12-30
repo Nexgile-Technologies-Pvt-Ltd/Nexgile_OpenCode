@@ -231,6 +231,14 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "one",
     "null",
   ],
+  "manifest content_rules.only_topics.says": [
+    "one",
+    "map",
+  ],
+  "manifest content_rules.sense.says": [
+    "one",
+    "map",
+  ],
   "notes at": [
     "step",
     "x",

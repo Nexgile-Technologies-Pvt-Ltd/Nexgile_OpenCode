@@ -226,6 +226,11 @@ export const PACKAGE_LIMITS = {
   contentRuleWords: 500,
   contentRuleWord: 200,
   contentRulePattern: 500,
+  /** Topics that an agent speaks about, what people write about one of them, and what everybody else reads. */
+  onlyTopics: 20,
+  onlyTopicExamples: 10,
+  onlyTopicExample: 300,
+  fitWords: 2_000,
   /** Messages of a person in a test of a conversation. */
   talk: 50,
   /** Simulated users of one package, its wishes, and what one of them has: the characters of a text and of a line, and how many lines. */

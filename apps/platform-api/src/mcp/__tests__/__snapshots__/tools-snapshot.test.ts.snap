@@ -36079,6 +36079,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "items": {
             "enum": [
               "basics",
+              "content",
               "agents",
               "skills",
               "workflows",
@@ -36132,6 +36133,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "items": {
                 "enum": [
                   "basics",
+                  "content",
                   "agents",
                   "skills",
                   "workflows",

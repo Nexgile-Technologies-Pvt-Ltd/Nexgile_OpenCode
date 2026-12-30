@@ -110,6 +110,16 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
+  // what an agent is there for, and texts without sense (GRD-5)
+  ['content_rules.only_topics', { as: v.topicNames }],
+  ['content_rules.sense', {}],
+  ['only_topics.topics', { as: v.topic }],
+  ['only_topics.sure', { as: v.word('sureness') }],
+  ['only_topics.several', { as: v.word('severalTopics') }],
+  ['only_topics.away', { as: v.word('fitAway') }],
+  ...all('only_topics.then sense.then', { as: v.word('fitThen') }),
+  ...all('only_topics.says sense.says', { below: 'text', shown: v.saidByLanguage }),
+  ['sense.least', PLAIN],
   ...all('call.whole_table call.given_tables read.needs_all', {}),
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],

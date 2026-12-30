@@ -57,7 +57,7 @@ A try is **the same work** as the first run: the same release, input, starter an
 | A system was away | A system, a model or a service of ours gave no answer, or had no room | With `system_away` or `any` |
 | The time was up | The deadline of a step or of the run | With `time_up` or `any` |
 | Something else | A system said no to a value, a step has a mistake | With `any` |
-| A refusal | [A rule](policies.md), an approval that was not given, [content](content-rules.md), a limit, [a stop](stops.md) | **Never** |
+| A refusal | [A rule](policies.md), an approval that was not given, [content](content-rules.md), [a text about another topic or without sense](only-these-topics.md), a limit, [a stop](stops.md) | **Never** |
 | Canceled | A person has ended it | Never |
 
 The kind is that of the step that failed by itself, also when it stands in a list, in a branch or in a run that this run has started. When several items of a list failed, the one that is least likely to go better counts: when one was refused and another one's system was away, the run counts as refused.

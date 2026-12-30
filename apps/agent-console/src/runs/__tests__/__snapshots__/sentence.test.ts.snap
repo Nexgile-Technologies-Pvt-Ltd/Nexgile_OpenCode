@@ -1715,6 +1715,82 @@ exports[`every event has a sentence in every language en 1`] = `
     Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
 ,
   
+"fit.checked: What came in is about the talk itself, such as a greeting or a yes, so “Letter reader” answers it.
+    (plain)
+    Who said it: A program, which knows the usual short words"
+,
+  
+"fit.checked: What came in is about a topic of “Letter reader”: Network.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: Only a part of what came in is about a topic of “Letter reader”: Network and Rights. The agent answers this part alone.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: What came in is about none of the topics of “Letter reader”, so “Letter reader” did not begin.
+    (plain)
+    How sure: 94 %
+    Who said it: The search by meaning, which is less exact
+    Why the model for it did not say it: It did not answer (model_unavailable)."
+,
+  
+"fit.checked: What came in is about something else than the topics of “Letter reader”. The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: Nobody could say what the text is about. The rule lets “Letter reader” answer it all the same.
+    (plain)
+    Why the model for it did not say it: The settings of the area name no model “judge”."
+,
+  
+"fit.checked: Nobody could say what came in is about. The rule wants to know it, so “Letter reader” did not begin.
+    (plain)
+    Why the model for it did not say it: Only a file says what it is about, and nobody could read that one here."
+,
+  
+"fit.checked: What came in says nothing (random letters), so “Letter reader” did not begin.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (the same again and again). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (letters broken by a wrong encoding). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (only signs). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (only little pictures). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in is about a topic of “Letter reader”: Network.
+    (plain)
+    What it says: random letters
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: What came in is something for “Letter reader”.
+    (plain)"
+,
+  
 "sentences.checked: The answer of “Letter reader” claims nothing that needs a source.
     (plain)
     No source says this: “It comes in 2 days.” (no source says: 2 days)
@@ -4688,6 +4764,82 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
     Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
+,
+  
+"fit.checked: Was hereinkam, gehört zum Gespräch selbst, wie ein Gruß oder ein Ja, deshalb antwortet „Letter reader“ darauf.
+    (plain)
+    Wer es gesagt hat: Ein Programm, das die üblichen kurzen Worte kennt"
+,
+  
+"fit.checked: Was hereinkam, handelt von einem Thema von „Letter reader“: Network.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Nur ein Teil von dem, was hereinkam, handelt von einem Thema von „Letter reader“: Network und Rights. Der Agent beantwortet nur diesen Teil.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Was hereinkam, handelt von keinem Thema von „Letter reader“, deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Die Suche nach der Bedeutung, die weniger genau ist
+    Warum das Modell dafür es nicht gesagt hat: Es hat nicht geantwortet (model_unavailable)."
+,
+  
+"fit.checked: Was hereinkam, handelt von etwas anderem als den Themen von „Letter reader“. Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Niemand konnte sagen, wovon der Text handelt. Die Regel lässt „Letter reader“ trotzdem antworten.
+    (plain)
+    Warum das Modell dafür es nicht gesagt hat: Die Einstellungen des Bereichs nennen kein Modell „judge“."
+,
+  
+"fit.checked: Niemand konnte sagen, worum es in der Eingabe geht. Die Regel will das wissen, deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Warum das Modell dafür es nicht gesagt hat: Nur eine Datei sagt, worum es geht, und die konnte hier niemand lesen."
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (zufällige Buchstaben), deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (immer wieder dasselbe). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (Buchstaben, die eine falsche Kodierung zerstört hat). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (nur Zeichen). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (nur kleine Bilder). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, handelt von einem Thema von „Letter reader“: Network.
+    (plain)
+    Was es sagt: zufällige Buchstaben
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Was hereinkam, ist etwas für „Letter reader“.
+    (plain)"
 ,
   
 "sentences.checked: Die Antwort von „Letter reader“ behauptet nichts, was eine Quelle braucht.

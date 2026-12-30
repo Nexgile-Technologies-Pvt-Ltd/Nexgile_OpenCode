@@ -114,6 +114,7 @@ export const LATE = [
   'runs.fact',
   'runs.files',
   'runs.find',
+  'runs.fit',
   'runs.head',
   'runs.kept',
   'runs.memory',

@@ -22,6 +22,7 @@ import { fitData, type Workbench } from '@nexgile/agent-spec/schema'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
+import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
@@ -45,9 +46,10 @@ import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { FILE, fileTool, openFile } from './file-step.ts'
+import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
-import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText, type WrittenName } from './prompt.ts'
+import { buildFirstMessage, buildInstructions, chatMessage, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { ofDocuments, ofFile, ofInput, ofMemory, ofPackage, ofPerson, partsOf, type ReadThing } from './read-here.ts'
@@ -156,13 +158,23 @@ interface ReadInput {
 
 type Ending =
   | { kind: 'done'; output: Json; sentences?: LookedAt }
-  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }
+  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[]; says?: string }
+
+type Failed = Extract<AgentStepResult, { kind: 'failed' }>
 
 const whyNoAnswer = (result: Exclude<ModelStepResult, { kind: 'answered' }>): string =>
   result.kind === 'limit' ? result.hit.code : result.kind === 'held' ? 'content_refused' : result.kind === 'failed' ? result.answer.code : result.kind
 
 export async function runAgentStep(request: AgentStepRequest, services: AgentStepServices): Promise<AgentStepResult> {
   return new AgentStep(request, services).run()
+}
+
+/**
+ * Whether what came in is something for the agent (GRD-5), for a step whose agent works on it more than once: a plan, or several answers. Whoever gets
+ * `goes` hands `only` to each of them as `AgentStepRequest.onlyPart`.
+ */
+export async function fitsBefore(request: AgentStepRequest, services: AgentStepServices): Promise<Extract<Fitting, { kind: 'goes' }> | Failed> {
+  return new AgentStep(request, services).looksBefore()
 }
 
 /**
@@ -372,13 +384,14 @@ class AgentStep {
   async run(): Promise<AgentStepResult> {
     const serverPrompts = (await this.hasNoBench()) ? null : await this.readPrompts()
     const files = serverPrompts && (await this.readFiles())
-    const older = files && (await this.hearOlder())
+    const fits = files && (await this.looksWhetherItFits(files))
+    const older = files && fits ? await this.hearOlder() : null
     if (files) this.read = files.texts
     if (serverPrompts && files && older !== null) {
       const draws = await this.offerPictures()
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
-      this.system = buildInstructions(parts)
+      this.system = fits!.only ? `${buildInstructions(parts)}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : buildInstructions(parts)
       this.messages.push(...this.first(parts, files, older))
       if (this.hearsAll) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
       await this.findLevel()
@@ -391,8 +404,19 @@ class AgentStep {
     if (this.usedBench) await this.services.ctx.step(`${this.request.key}@bench-end`, async () => (await this.services.workbenches!.end(this.request.scope, this.benchKey), null), RECORD_OPTIONS)
     if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
     if (this.ending.kind === 'done') await this.passOn(this.ending.output)
+    return this.endedWith(this.ending)
+  }
+
+  /** Looks only at what came in, for a step whose agent works on it more than once. */
+  async looksBefore(): Promise<Extract<Fitting, { kind: 'goes' }> | Failed> {
+    const files = await this.readFiles()
+    const fits = files && (await this.looksWhetherItFits(files))
+    return fits ?? this.endedWith(this.ending as Extract<Ending, { kind: 'failed' }>)
+  }
+
+  private endedWith<Of extends Ending>(ending: Of): Of & Omit<AgentStepResult, keyof Ending> {
     return {
-      ...this.ending,
+      ...ending,
       use: this.use,
       costUsd: asMoney(this.use.cost),
       messages: this.messages,
@@ -500,7 +524,7 @@ class AgentStep {
     let left = MOST_OF_ALL_FILES
     for (const [index, file] of named.entries()) {
       if (index === MOST_FILES || left <= 0) {
-        texts.push({ source: 'the other files', text: `[${named.length - index} more ${named.length - index === 1 ? 'file is' : 'files are'} not here, because there are too many or they are too long together. When you need them, say so.]` })
+        texts.push({ source: 'the other files', text: `[${named.length - index} more ${named.length - index === 1 ? 'file is' : 'files are'} not here, because there are too many or they are too long together. When you need them, say so.]`, unread: true })
         break
       }
       const free = left
@@ -519,7 +543,7 @@ class AgentStep {
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
-          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
         },
         TOOL_OPTIONS,
       )
@@ -558,6 +582,42 @@ class AgentStep {
     }
     this.given = told as unknown as GivenTold | null
     return true
+  }
+
+  /** What the person has sent has to say something, and to belong to the topics of the agent (GRD-5). Null: it does not go on, and `ending` says so. */
+  private async looksWhetherItFits({ texts }: ReadInput): Promise<Extract<Fitting, { kind: 'goes' }> | null> {
+    const { fit, chat, key, scope, input, until = null, waitsForModel = false } = this.request
+    if (!fit) return { kind: 'goes', only: this.request.onlyPart ?? null }
+    const { ctx, record, models, topicsByMeaning } = this.services
+    const text = chat ? { text: chat.text, sense: chat.text, before: chat.history.map(({ by, text }) => ({ by, text })), ...besideOf(texts) } : textOfInput(input, texts)
+    const fitting = await fitText({
+      ctx, record, scope, actor: this.actor, step: key, labels: this.request.agent.modelLabels ?? [], models, meaning: topicsByMeaning, ask: (nth, question, waits) => this.askToFit(`${key}/fits/model-${nth}`, question, waits), waitsUntil: waitsForModel ? until : null,
+      fails: (code, message) => {
+        this.ending = { kind: 'failed', code, message, attemptId: null }
+        return null
+      },
+    }, fit, text)
+    if (fitting?.kind !== 'held') return fitting
+    const { code, message, says } = fitting
+    this.ending = { kind: 'failed', code, message, attemptId: null, ...(says !== null && { says }) }
+    return null
+  }
+
+  /** The model that says what the text is about. `waits`: without its word the agent does not begin. */
+  private async askToFit(key: string, { instructions, text, before, mostTokens }: Parameters<AskModel>[1], waits: boolean): Promise<{ text: string } | { problem: string } | null> {
+    const { agent: { limits }, chat } = this.request
+    const { temperature: _temperature, topP: _topP, level: _level, ...asked } = this.modelRequest()
+    const messages: ModelMessage[] = [{ role: 'user', text }, ...(before ? [{ role: 'assistant' as const, text: before.answer, toolCalls: [], vendor: null }, { role: 'user' as const, text: before.message }] : [])]
+    const calls = this.use.modelCalls
+    const result = await this.call(key, { ...asked, role: JUDGE_ROLE, instructions, messages, tools: [], maxOutputTokens: mostTokens }, { messages: 0, tokens: 0 }, {
+      limits: { ...limits, modelCalls: Number.MAX_SAFE_INTEGER, ...(chat && { activeMs: Math.min(limits.activeMs, this.use.activeMs + LONGEST_LOOK_IN_CHAT_MS) }) },
+      ...(!waits && { waitsForModel: false, waitsForRepair: [], ...(chat && { isAskedOnce: true as const }) }),
+    })
+    this.readingCalls += this.use.modelCalls - calls
+    if (result.kind === 'answered') return { text: result.answer.message.text }
+    // the model of the agent would not get the text either
+    if (waits || result.kind === 'held' || result.kind === 'not_wanted' || result.kind === 'overdue') return this.endWith(result)
+    return { problem: whyNoAnswer(result) }
   }
 
   /** What lies in the folder of its programs before the first one, as the first message says it. Null: nothing does, or it writes no programs. */

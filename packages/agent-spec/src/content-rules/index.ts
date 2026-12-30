@@ -11,6 +11,7 @@ export { allowsMemoryService, allowsModel, type HeldRules, OrganizationCheckSche
 export { changesOfRules, RULES_PARTS, type RulesChange, type RulesPart, type ShownOwnRule, type ShownRules, withoutSecrets } from './changes.ts'
 export { KNOWN_MEMORY_SERVICES } from './memory-services.ts'
 export { BELOW_ORDER, joinSourcesRules, looserSources, type SourcesRule, sourcesRuleOf, underSourcesRule } from './sources.ts'
+export * from './fit.ts'
 export * from './examples.ts'
 export * from './tried.ts'
 export * from './tried-sentences.ts'

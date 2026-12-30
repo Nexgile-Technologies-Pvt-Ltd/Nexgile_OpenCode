@@ -2,6 +2,7 @@ import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } 
 import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { TextFits } from './fit.ts'
 import type { BenchImage, PackageKind } from './benches.ts'
 import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
@@ -56,6 +57,7 @@ export type RunEvent =
   | KnowledgeKept
   | SourcesCompared
   | SentencesChecked
+  | FitChecked
   | CodeAsked
   | CodeEnded
   | CodeKept
@@ -714,6 +716,18 @@ interface SentencesChecked extends SentenceShare {
   /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
   without: string | null
   output: CheckedSentences
+}
+
+/**
+ * The text of a person was held against the topics of an agent, or says nothing at all (GRD-5). It is written each time when somebody had to look at the
+ * topics, and otherwise when something was found.
+ */
+interface FitChecked extends TextFits {
+  type: 'fit.checked'
+  v: 1
+  step: string
+  /** `goes_on`: the agent works on it. `part`: only on what belongs to its topics. `held`: the text does not go on, and the agent never hears of it. */
+  became: 'goes_on' | 'part' | 'held'
 }
 
 /**
@@ -1639,6 +1653,7 @@ export const RUN_EVENTS = {
   'knowledge.kept': [1],
   'sources.compared': [1],
   'sentences.checked': [1],
+  'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1],
   'code.kept': [1],

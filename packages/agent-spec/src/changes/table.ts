@@ -3,6 +3,7 @@
  * `__tests__/table.test.ts` fails until it has one.
  */
 import { looserAt } from '../judges/severity.ts'
+import { USUAL_SENSE_LEAST } from '../content-rules/fit.ts'
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import type { JudgeSeverity } from '../schema/judges.ts'
@@ -991,6 +992,25 @@ const asksForMore: Compare = (before, after) => {
 const contentRules = (covers: readonly string[], like: (rule: JsonObject) => string): Field => ({ as: 'items', covers, like, one: less(asksForMore), optional: true })
 const byKind = (rule: JsonObject): string => String((rule.kinds as Json[])[0])
 const byName = (rule: JsonObject): string => String(rule.name)
+/** What a person reads instead of an answer is for a person to look at, and nothing gets looser by it. */
+const saysToPerson = value(unclear, optional)
+const fitRule = less(level((then) => ['note', 'say', 'refuse'].indexOf(then === 'ask_again' ? 'say' : String(then))))
+const ONLY_TOPICS: Shape = {
+  name: 'only_topics',
+  fields: {
+    // one more topic is more to speak about, and nobody can say of two sentences which one means more
+    topics: { as: 'items', covers: ['name', 'about', 'examples'], like: byName, one: gives() },
+    sure: value(less(level((sure) => ['loose', 'usual', 'strict'].indexOf(String(sure)))), absent('usual')),
+    several: value(less(level((several) => (several === 'refuse' ? 1 : 0))), absent('allowed_part')),
+    then: value(fitRule, absent('say')),
+    says: saysToPerson,
+    away: value(less(level((away) => (away === 'wait' ? 1 : 0))), absent('go_on')),
+  },
+}
+const SENSE: Shape = {
+  name: 'sense',
+  fields: { least: value(more(level((least) => Number(least))), { ...absent(USUAL_SENSE_LEAST), ...sameAmount }), then: value(fitRule, absent('ask_again')), says: saysToPerson },
+}
 const CONTENT_RULES: Shape = {
   name: 'content_rules',
   fields: {
@@ -999,6 +1019,8 @@ const CONTENT_RULES: Shape = {
     topics: contentRules(['name', 'about', 'places', 'then'], byName),
     harm: contentRules(['kinds', 'level', 'places', 'then'], byKind),
     orders_wait: value(guards(), { ...optional, only: true }),
+    only_topics: { as: 'group', shape: ONLY_TOPICS, risk: guards(), optional: true },
+    sense: { as: 'group', shape: SENSE, risk: guards(), optional: true },
   },
 }
 const MANIFEST: Shape = {

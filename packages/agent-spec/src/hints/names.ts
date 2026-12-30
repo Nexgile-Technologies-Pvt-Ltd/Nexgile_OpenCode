@@ -308,12 +308,16 @@ function valuesOfCall(here: Here): Name[] | null {
   })
 }
 
+/** A sentence for each language. Other languages can be written too, by their two or three letters. */
+const SAID_TO_PEOPLE: ReadonlySet<string> = new Set(['content_rules.only_topics.says', 'content_rules.sense.says'])
+
 /** The names of the fields of a group that belongs to something else: the input of what a step uses. Null when the names are free. */
 export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
   const { file } = here
   const where = patternOf(path)
   const last = path.at(-1)
   switch (here.part) {
+    case 'manifest': return SAID_TO_PEOPLE.has(where) ? [{ name: 'en', title: 'English' }, { name: 'de', title: 'German' }, { name: 'any', title: 'Every other language' }] : null
     case 'agents': return where === 'prompts.*.with' ? inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read'])) : null
     case 'workflows': {
       if (where === 'triggers.*.input') return fieldsOf(at(file, ['input']))

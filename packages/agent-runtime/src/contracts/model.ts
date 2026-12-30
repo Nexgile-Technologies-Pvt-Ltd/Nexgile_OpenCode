@@ -289,6 +289,15 @@ export interface ModelClient {
   takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null>
 
   /**
+   * Whether the settings name a model for this role. Without this method: yes, and a call says when there is none.
+   *
+   * - Repeat: the same answer, until somebody changes the settings.
+   * - Restart: nothing is kept.
+   * - Cancel: does not concern it.
+   */
+  hasModel?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<boolean>
+
+  /**
    * The levels of a role that this agent may use (MDL-3). Null: all of its requests go to the model of the role, because the settings name no others,
    * its release has not proved that its answers stay as good, or one of the models may not work for it. Without this method: null.
    *

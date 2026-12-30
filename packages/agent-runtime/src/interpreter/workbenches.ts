@@ -5,13 +5,13 @@
  */
 import { PACKAGE_LIMITS, type WorkbenchStep } from '@nexgile/agent-spec/schema'
 import { type AgentStepResult, memoryProblem, outOfTime, proposeAfter, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
-import type { Actor, Json, JsonObject, SentencesRule } from '../contracts/index.ts'
+import type { Actor, Json, JsonObject } from '../contracts/index.ts'
 import { limitsWithin } from '../plans/requests.ts'
 import type { StoredWorkbenches } from '../workbenches/desk.ts'
 import { workbenchTools } from '../workbenches/tools.ts'
 import { benchRules } from '../workbenches/words.ts'
 import { workOnBench } from '../workbenches/work.ts'
-import { agentRequest, askedOfAnswers, mustFit } from './attempts.ts'
+import { agentRequest, askedByRules, type AskedByRules, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { StepProblem } from './problems.ts'
@@ -31,10 +31,10 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
   const mostMs = lengthOf(step.timeout)
 
   /** The workbench is there for this attempt, or nobody begins. */
-  const begins = async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; sourcesRule: SentencesRule | null }> => {
+  const begins = async (): Promise<{ retries: number; waitsForRepair: ToRepair[] } & AskedByRules> => {
     const why = workbenches ? await workbenches.whyNot(scope, step.workbench) : 'This Runtime has no workbenches for agents.'
     if (why !== null) throw new StepProblem('no_workbench', why)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedOfAnswers(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run)) }
   }
   const begun = await run.first(work, input, async () => {
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
@@ -46,13 +46,13 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
   const { value, rests } = input as { value: JsonObject; rests: readonly string[] }
   const budgets = sharedBudgets(budgetsOver(start, pkg, ctx.retries), pkg, agents)
   const actor: Actor = { kind: 'agent', id: step.agent }
-  let { retries, sourcesRule } = begun.value
+  let { retries, ...asks }: { retries: number } & AskedByRules = begun.value
   let waited = 0
   const waiting = (what: 'waits' | 'works') => () => run.durable(`${name.key}@${what}-${++waited}`, async () => (await (what === 'waits' ? journal.stepWaits(scope, name) : journal.stepWorks(scope, name)), null))
 
   for (let attempt = 1; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const { agent: { team: _team, workbench: _own, ...agent }, ...request } = agentRequest(run, step, key, value, rests, sourcesRule)
+    const { agent: { team: _team, workbench: _own, ...agent }, ...request } = agentRequest(run, step, key, value, rests, asks)
     const begins1 = {
       title: step.title, mostMs, mostUsd: ofStep.costUsd, forPerson: start.forPerson,
       work: workOnBench({ stepId: step.id, workflowId: start.workflow, agentId: step.agent, bench: step.workbench, given: request.files.map(({ id }) => id) }),
@@ -73,7 +73,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
       return OVERDUE
     }
     const seen = retries
-    const kept = await run.durable(`${key}@end`, async (): Promise<{ output: Json; rests: string[] } | { again: true; retries: number; sourcesRule: SentencesRule | null }> => {
+    const kept = await run.durable(`${key}@end`, async (): Promise<{ output: Json; rests: string[] } | ({ again: true; retries: number } & AskedByRules)> => {
       await workbenches!.end(scope, name.key)
       if (result.kind === 'done') {
         const files = await workbenches!.filesOf(scope, name.key)
@@ -89,7 +89,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
       if (result.kind === 'done') await proposeAfter(asked, result, { ctx, ...services })
       return { kind: 'done', ...kept }
     }
-    ;({ retries, sourcesRule } = kept)
+    ;({ retries, ...asks } = kept)
   }
 }
 

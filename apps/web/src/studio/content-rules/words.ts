@@ -75,6 +75,12 @@ function ownNumberWords(t: TFunction, what: string, value: string): string {
   return wanted ? factWords(t, wordsOfBound(wanted.fact, withNumber(wanted.bound, Number(value)))) : value
 }
 
+// ── only these topics, and texts without sense ──────────────────────────────
+type FitWords = 'sure' | 'several' | 'then' | 'away'
+export const fitWord = (t: TFunction, group: FitWords, value: string): string => t(`studio.contentRules.fit.${group}.${value}`, { defaultValue: value })
+/** The chance from which on a text has no sense, as a percentage. */
+export const chanceWord = (t: TFunction, least: string): string => (Number.isFinite(Number(least)) ? t('studio.contentRules.fit.from', { least: formatPercent(Number(least) * 100) }) : least)
+
 // ── what is different ────────────────────────────────────────────────────────
 
 export interface Difference { key: string; what: string; before: string; after: string }
@@ -99,6 +105,12 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'memory_service': return t('studio.contentRules.difference.allowed')
     case 'sources': return leastWord(t, value)
     case 'sources_below': return belowWord(t, value)
+    case 'only_topic': return t('studio.contentRules.difference.allowed')
+    case 'only_topics': case 'sense': return fitWord(t, 'then', value)
+    case 'only_topics_sure': return fitWord(t, 'sure', value)
+    case 'only_topics_several': return fitWord(t, 'several', value)
+    case 'only_topics_away': return fitWord(t, 'away', value)
+    case 'sense_least': return chanceWord(t, value)
     case 'topic': return t(`studio.contentRules.topics.then.${value}`, { defaultValue: value })
     case 'check': return t(`studio.contentRules.checks.away.${value}`, { defaultValue: value })
     case 'shown': return t('studio.contentRules.difference.shown')
@@ -130,6 +142,7 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     }
     case 'own': return t('studio.contentRules.difference.own', { name: written(what) })
     case 'topic': return t('studio.contentRules.difference.topic', { name: written(what) })
+    case 'only_topic': return t('studio.contentRules.difference.onlyTopic', { name: written(what) })
     case 'shown': return t('studio.contentRules.difference.shownKind', { kind: kindWord(t, what) })
     case 'check': return t('studio.contentRules.difference.check', { name: checkName(t, what) })
     case 'model': return t('studio.contentRules.difference.model', { name: written(what) })
@@ -198,7 +211,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
     else if (first!.after === null) words.push(t('studio.contentRules.summary.kindGone', { name }))
     else words.push(t('studio.contentRules.summary.kind', { name, before: inSentence(ruleWord(t, first!.before)), after: inSentence(ruleWord(t, first!.after)) }))
   }
-  for (const part of ['topic', 'own', 'check', 'model'] as const) {
+  for (const part of ['topic', 'own', 'check', 'model', 'only_topic'] as const) {
     const of = changes.filter((change) => change.part === part)
     const count = { added: of.filter(({ before }) => before === null).length, removed: of.filter(({ after }) => after === null).length, changed: of.filter(({ before, after }) => before !== null && after !== null).length }
     for (const how of ['added', 'changed', 'removed'] as const) if (count[how] > 0) words.push(t(`studio.contentRules.summary.${part}.${how}`, { count: count[how], number: formatNumber(count[how]) }))
@@ -210,6 +223,8 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
     words.push(t('studio.contentRules.summary.setAnswers', { count, number: formatNumber(count) }))
   }
   if (has('set_lawyer')) words.push(t('studio.contentRules.summary.setLawyer'))
+  if (has('only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says')) words.push(t('studio.contentRules.summary.onlyTopics'))
+  if (has('sense', 'sense_least', 'sense_says')) words.push(t('studio.contentRules.summary.sense'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
@@ -235,7 +250,7 @@ export function reachWords(t: TFunction, { reach, lastSeenAt, problem }: StudioC
 }
 
 const WHYS = ['not_known', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
-const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', memory: 'studio.contentRules.memory.title' }
+const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', memory: 'studio.contentRules.memory.title' }
 export function notHeldWords(t: TFunction, { what, why }: StudioContentRulesRuntime['notHeld'][number]): string {
   const check = /^checks\.(.+)$/.exec(what)?.[1]
   const name = check === undefined ? (PARTS[what] ? t(PARTS[what]) : written(what)) : checkName(t, check)

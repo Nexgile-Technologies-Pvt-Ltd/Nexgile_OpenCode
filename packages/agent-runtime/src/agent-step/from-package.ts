@@ -38,7 +38,7 @@ import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
-import type { Decimal, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
+import type { Decimal, FitRules, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
@@ -98,6 +98,8 @@ export interface AgentRequestInput {
   sources?: AnswerSources
   /** What the rules of the area and of the organisation ask of each answer. What a helper says goes to the agent that asks it, and not on: so not of helpers. */
   sourcesRule?: SentencesRule | null
+  /** What the text of a person has to be. Not for helpers: an agent writes to them. */
+  fitRules?: FitRules | null
 }
 
 export interface AgentRequestOptions {
@@ -138,6 +140,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     packageName: pkg.manifest.name,
     forPerson: input.forPerson,
     ...(input.person && { person: input.person }),
+    ...(input.fitRules && { fit: input.fitRules }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -180,7 +183,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },

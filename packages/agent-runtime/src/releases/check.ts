@@ -70,6 +70,9 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
 
+/** Whether it names the topics that its agents speak about alone. The model `judge` sorts the texts, or the search by meaning, so an area needs one of the two. */
+export const sortsTopics = ({ manifest }: Pick<AgentPackage, 'manifest'>): boolean => manifest.content_rules?.only_topics !== undefined
+
 /**
  * The agents whose answers come from this role, or for whom it stands in, and that cannot do their work with a model that calls no tools: they read, act, ask
  * a rule or another agent, remember, open a skill or a file, calculate, or write files. All of these are tools for a model.
@@ -123,6 +126,8 @@ export function onWith(names: readonly string[]): string {
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
   // the sentences of an answer are held against what was read (docs/agents/sources-of-answers.md)
   answer_sources: (pkg) => holdsSentences(pkg),
+  // its agents speak about their topics alone, or nobody asks them with a text without sense (docs/agents/only-these-topics.md)
+  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined,
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area

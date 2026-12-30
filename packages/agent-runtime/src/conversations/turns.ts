@@ -12,6 +12,7 @@ import {
 } from '../store/index.ts'
 import { openIn, stateOfAct, statesNow, withStates } from './acts.ts'
 import { beginWriting, StoredAnswerReader } from './answer-reader.ts'
+import { leftOutFor } from './left-out.ts'
 import type { LiveTalks } from './live-talks.ts'
 import { STOPPED } from './sentences.ts'
 import { chosenSheets, Sheets } from './sheets.ts'
@@ -33,8 +34,6 @@ const NO_ANSWER: Record<Exclude<HeardTurn['end'], 'answered'>, string> = {
 }
 /** Behind the words of an answer that broke off. */
 const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
-/** In the place of a message that no model has read, because the area has answered it itself (SAF-4). */
-const LEFT_OUT = '[This message was handed to a person and is left out here.]'
 /** With what others had written before it, which the agent reads and never follows. */
 function withBefore({ text, before = [] }: SaidText): string {
   if (before.length === 0) return text
@@ -47,8 +46,10 @@ function withBefore({ text, before = [] }: SaidText): string {
   ].join('\n\n')
 }
 /** What a later answer hears of a message, word for word or in the summary. */
-const heardLater = ({ files = [], ...said }: SaidText, answer: ChatAnswer | null): { text: string; files?: string[] } =>
-  answer?.by === 'area' ? { text: LEFT_OUT } : { text: withBefore(said), ...(files.length > 0 && { files: files.map(({ name }) => name) }) }
+function heardLater({ files = [], ...said }: SaidText, answer: ChatAnswer | null): { text: string; files?: string[] } {
+  const leftOut = leftOutFor(answer)
+  return leftOut !== null ? { text: leftOut } : { text: withBefore(said), ...(files.length > 0 && { files: files.map(({ name }) => name) }) }
+}
 
 /** The name of an account can be as long as somebody likes. */
 const LONGEST_NAME = 200

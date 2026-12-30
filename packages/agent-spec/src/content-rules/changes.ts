@@ -1,10 +1,11 @@
 /** What is different between two versions of an organisation's rules, line by line, for whoever has to approve one. */
+import { onlyTopicsOf, senseRuleOf, type WrittenOnlyTopics } from './fit.ts'
 import type { OrganizationRules } from './rules.ts'
 import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'outside', 'sources', 'sources_below', 'check', 'model', 'label', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'check', 'model', 'label', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
@@ -79,6 +80,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   const [asked, asks] = [a.sources && sourcesRuleOf(a.sources), b.sources && sourcesRuleOf(b.sources)]
   if (Number(asked?.least) !== Number(asks?.least)) line({ part: 'sources' }, asked?.least, asks?.least)
   line({ part: 'sources_below' }, asked?.below, asks?.below)
+  changesOfFit(a, b, line, changes)
 
   const ids = [...new Set([...Object.keys(before.checks ?? {}), ...Object.keys(after.checks ?? {})])]
   for (const what of ids) {
@@ -97,6 +99,25 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   for (const what of new Set([...(stays ?? []), ...(goes ?? [])])) line({ part: 'memory_service', what }, stays?.includes(what) ? 'yes' : null, goes?.includes(what) ? 'yes' : null)
   return changes
 }
+type Line = (change: Omit<RulesChange, 'before' | 'after'>, old: string | null | undefined, now: string | null | undefined) => void
+/** The topics that an agent speaks about, and texts without sense (GRD-5). */
+function changesOfFit(before: Content, after: Content, line: Line, changes: RulesChange[]): void {
+  const [old, now] = [before, after].map(({ onlyTopics }) => onlyTopics && onlyTopicsOf(onlyTopics as WrittenOnlyTopics))
+  line({ part: 'only_topics' }, old?.then, now?.then)
+  for (const [what, was, is] of pairs([...(old?.topics ?? [])], [...(now?.topics ?? [])])) {
+    const fields = was && is ? [was.about === is.about || 'about', same(was.examples, is.examples) || 'examples'].filter((one) => one !== true) : []
+    if (!was || !is || fields.length > 0) changes.push({ part: 'only_topic', what, before: was ? 'yes' : null, after: is ? 'yes' : null, ...(fields.length > 0 && { fields }) })
+  }
+  line({ part: 'only_topics_sure' }, old?.sure, now?.sure)
+  line({ part: 'only_topics_several' }, old?.several, now?.several)
+  line({ part: 'only_topics_away' }, old?.away, now?.away)
+  if (!same(old?.says ?? {}, now?.says ?? {})) changes.push({ part: 'only_topics_says', before: null, after: null })
+  const [knew, knows] = [before, after].map(({ sense }) => sense && senseRuleOf(sense as Parameters<typeof senseRuleOf>[0]))
+  line({ part: 'sense' }, knew?.then, knows?.then)
+  if (Number(knew?.least) !== Number(knows?.least)) line({ part: 'sense_least' }, knew?.least, knows?.least)
+  if (!same(knew?.says ?? {}, knows?.says ?? {})) changes.push({ part: 'sense_says', before: null, after: null })
+}
+
 const whereOf = (services: readonly string[] | undefined): string | null => (services === undefined ? null : services.length === 0 ? 'nowhere' : 'some')
 
 type Harm = NonNullable<Content['harm']>

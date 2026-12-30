@@ -498,7 +498,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     // what the package of a case asks for holds beside the rules of the area
     const policies = new StoredPolicies({ store, ofArea: policyOf, load: (...args) => releases.load(...args) })
     const topics = topicCheck({ models: { call: askModel }, labelsOf: (area) => labelsOfAgents(releases)(area) })
-    const contentRules = { policyOf: (...args: Parameters<StoredPolicies['of']>) => policies.of(...args), outside: [topics, ...companyChecks.outside], meanings, holdsSentences: (area: string) => hasFeature(settings, area, 'answer_sources') }
+    const contentRules = { policyOf: (...args: Parameters<StoredPolicies['of']>) => policies.of(...args), outside: [topics, ...companyChecks.outside], meanings, holdsSentences: (area: string) => hasFeature(settings, area, 'answer_sources'), holdsTopics: (area: string) => hasFeature(settings, area, 'organization_rules') }
     /** For a text that belongs to no case. */
     const rulesOutside = { ...contentRules, policyOf: (area: string, { release }: { release?: string }) => policies.of(area, release === undefined ? {} : { release }) }
     const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }) })

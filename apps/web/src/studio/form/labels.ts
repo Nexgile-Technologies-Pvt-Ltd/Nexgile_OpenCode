@@ -42,6 +42,7 @@ const SAID_ALREADY: Readonly<Record<string, string>> = {
   access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
   approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
   data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
+  only_topics_sure: 'sureness', only_topics_several: 'severalTopics', only_topics_then: 'fitThen', only_topics_away: 'fitAway', sense_then: 'fitThen',
 }
 
 /** What a package asks of texts (SAF-1): the words of the page about the content rules. */

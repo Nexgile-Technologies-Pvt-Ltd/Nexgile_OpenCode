@@ -19,7 +19,7 @@ import { modelOptions, RECORD_OPTIONS } from './steps.ts'
  * Waiting times before a call is tried again, when the provider names none. The client has tried for a short time
  * already; these are the longer ones, in which the run waits in the engine.
  */
-const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
+export const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
 /** While somebody looks at the page and waits for the answer. Then they hear that there is none, and can ask for it again. */
 const WATCHED_RETRY_AFTER_MS = [3_000, 10_000]
 /** A provider that wants a longer pause than this gives no answer to somebody who waits. */
@@ -396,7 +396,7 @@ export function highestTokens(request: ModelRequest, counted: { messages: number
 }
 
 /** How long a step waits before it asks a model again that has been away for so long. */
-const awayPauseMs = (awayMs: number): number => Math.min(Math.max(Math.round(awayMs / 4), AWAY_PAUSE_MS.least), AWAY_PAUSE_MS.most)
+export const awayPauseMs = (awayMs: number): number => Math.min(Math.max(Math.round(awayMs / 4), AWAY_PAUSE_MS.least), AWAY_PAUSE_MS.most)
 
 export function retryWait(waitMs: number, askedMs: number | null): number {
   return Math.min(Math.max(waitMs, askedMs ?? 0), LONGEST_WAIT_MS)

@@ -149,6 +149,10 @@ describe('as what a run failed', () => {
     expect(failedAs('failed', 'unavailable')).toBe('away')
   })
 
+  test('a text that belongs to no topic of the agent, or means nothing, is as foreign the next time', () => {
+    expect([failedAs('failed', 'off_topic'), failedAs('failed', 'no_sense'), failedAs('failed', 'content_refused')]).toEqual(['refused', 'refused', 'refused'])
+  })
+
   test('the time of a run or of a step was up', () => {
     expect([failedAs('overdue', null), failedAs('failed', 'timeout')]).toEqual(['time_up', 'time_up'])
   })

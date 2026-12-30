@@ -101,6 +101,15 @@ export const textRule: Phrase = (value, say) => {
     then: word('textRule')(then, say),
   })
 }
+/** A topic that an agent speaks about: "Computers": Laptops, screens and printers. */
+export const topic: Phrase = (value, say) => {
+  const { name, about } = fieldsOf(value)
+  return say.t('studio.changes.value.topic', { name: raw(name), about: raw(about) })
+}
+export const topicNames: Phrase = (value) => formatList(itemsOf(fieldsOf(value).topics).map((one) => `“${raw(fieldsOf(one).name)}”`))
+/** What a person reads, one text for all or one for each language. */
+export const saidByLanguage = (value: Json | undefined, say: Speaker): string | null =>
+  value === undefined ? null : typeof value === 'string' ? value : Object.entries(fieldsOf(value)).map(([language, text]) => say.t('studio.changes.value.inLanguage', { language, text: raw(text) })).join('\n')
 const isHarm = (value: Json): value is string => typeof value === 'string' && (CONTENT_HARMS as readonly string[]).includes(value)
 
 /** Whatever stands there: a text with values in it, a number, a list, or fields with their values. */

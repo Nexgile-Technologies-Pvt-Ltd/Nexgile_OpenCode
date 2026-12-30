@@ -255,6 +255,40 @@ test('a program that people wrote and one of an agent are told in words, with wh
   ])
 })
 
+test('whether what came in was something for the agent is told with the topics, who said so and what follows', async () => {
+  const fits = (topics: object | null, became: string, sense: object | null = null) => ({ type: 'fit.checked', step: 'answer', sense, topics: topics && { is: 'all', sure: '0.94', names: ['Network'], by: 'model', then: null, without: null, ...topics }, became })
+  const random = { sure: '0.97', why: 'random', then: 'ask_again' }
+  const events = [
+    began({}),
+    fits({}, 'goes_on'),
+    fits({ is: 'part' }, 'part'),
+    fits({ is: 'none', names: [], by: 'meaning' }, 'held'),
+    fits({ is: 'talk', names: [], sure: null, by: 'program' }, 'goes_on'),
+    fits({ is: 'unknown', names: [], sure: null, by: null, without: 'rate_limited' }, 'goes_on'),
+    fits({ is: 'unknown', names: [], sure: null, by: null, without: 'only_in_file' }, 'held'),
+    fits(null, 'held', random),
+    { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
+  ]
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'plan', parent: null, state: 'done', events }]), (line) => lines.push(line.replace(/, after [\d.]+ s/, '')), new Map(), () => {})
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < events.length) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines).toEqual([
+    'INV-1: plan begins with {}',
+    'INV-1 answer: what came in is about Network (0.94, by model): the agent works on it',
+    'INV-1 answer: what came in is only in part about Network (0.94, by model): the agent answers this part alone',
+    'INV-1 answer: what came in is about none of its topics (0.94, by meaning): the agent does not begin',
+    'INV-1 answer: what came in is about the talk itself: the agent works on it',
+    'INV-1 answer: what came in could not be looked at (rate_limited): the agent works on it',
+    'INV-1 answer: what came in is only in a file that nobody could read here: the agent does not begin',
+    'INV-1 answer: what came in says nothing (random, 0.97): the agent does not begin',
+    'INV-1: done',
+  ])
+})
+
 test('a rule is told with the row that decided, with all rows that fit, and without one', async () => {
   const decided = (more: object) => ({ type: 'rule.decided', step: 'points', rule: 'delay-points', by: 'table', person: null, ...more })
   const events = [

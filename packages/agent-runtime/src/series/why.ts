@@ -21,6 +21,8 @@ const BY_THE_GATEWAY: Readonly<Record<Refusal, FailedAs>> = {
 const REFUSED: ReadonlySet<string> = new Set([
   'content_refused', 'refused_by_owner', 'plan_refused', 'not_wanted', 'agent_refused', 'rule_not_in_use', 'needs_person', 'no_person_access', 'person_needed', 'action_not_allowed', 'value_not_allowed', 'read_only', 'right_missing',
   'rights_missing', 'too_many_rights', 'prompt_refused', 'site_not_allowed', 'filtered', 'approval_missed',
+  // the same text is about the same thing the next time (GRD-5)
+  'off_topic', 'no_sense',
   // a limit is a rule of the area or of the package, and there is no more room for the next try
   'budget_over', 'budget_reached', 'too_many_tokens', 'too_expensive', 'price_unknown', 'run_too_large',
 ])

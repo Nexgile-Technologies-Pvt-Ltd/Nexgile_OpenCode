@@ -14,6 +14,7 @@ import { replacedText } from './replaced.ts'
 import { someAct, someWork } from './act-words.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
+import { fitFacts, fitText } from './fitted.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
@@ -304,6 +305,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'sentences.checked':
       return say(event.became === 'asks' ? 'waiting' : event.became === 'stopped' ? 'bad' : 'plain', sentencesText(event, words.agent('id' in actor ? actor.id : ''), words), ...sentenceFacts(event, words))
+    case 'fit.checked':
+      return say('plain', fitText(event, words.agent('id' in actor ? actor.id : ''), words), ...fitFacts(event, words))
     case 'sources.compared': {
       const texts = { decided: 'runs.story.sourcesDecided', not_known: 'runs.story.sourcesNotKnown', conflict: 'runs.story.sourcesConflict', not_compared: 'runs.story.sourcesNotCompared' } as const
       const text = event.result === 'decided' && event.person !== null ? sentence('runs.story.sourcesByPerson', { who: words.person(event.person) }) : sentence(texts[event.result])

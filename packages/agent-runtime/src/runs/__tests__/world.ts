@@ -90,6 +90,8 @@ export interface Outside {
   /** The knowledge bases into which steps put documents. Left out: some that nobody looks at. */
   bases?: BaseDesk
   content: ContentChecks['check']
+  /** Which topics an agent speaks about, and whether a text has to say something (GRD-5). Left out: no rule. */
+  fitRules?: NonNullable<ContentChecks['fitRules']>
   reveal: ContentChecks['reveal']
   settledTo: NonNullable<ContentChecks['settledTo']>
   shownToPeople?: readonly ContentKind[]
@@ -179,7 +181,7 @@ export class RunsWorld {
       databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry), onNotice: notice => void this.notices.push(notice),
       ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
-    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args) }
+    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args), fitRules: async (...args) => (await this.outside.fitRules?.(...args)) ?? null }
     const people = { store, record, engine, clock, content, log: { warn: () => {} } }
     this.engine = engine
     this.live = this.newLive(content)

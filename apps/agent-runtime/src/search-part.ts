@@ -5,7 +5,7 @@
  * remember in areas that have the part `memory` (#2081).
  */
 import { MemoryReader, MemorySearch, type MemoryServices } from '@nexgile/agent-runtime/agent-memory'
-import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
+import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck, TopicsInSearch } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -87,6 +87,8 @@ export interface SearchInProgram {
   questions: QuestionVectors
   /** Reads the best parts again. */
   second: SecondReader
+  /** Says to which topics a text belongs where the area has no model that judges (GRD-5). */
+  topics: TopicsInSearch
   /** There is another release: look now, and not only at the next round. */
   ring(): void
   part: Part
@@ -189,6 +191,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     forSystem: (areaId, what, release) => forOther('to_system', areaId, what, release),
     questions,
     second,
+    topics: new TopicsInSearch({ modelOf, questions }),
     documents: {
       async ask({ release, ...question }) {
         return isOn(question.areaId) ? search.ask({ ...question, shelf: { kind: 'release', owner: release } }) : null

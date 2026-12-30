@@ -119,6 +119,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'rule.decided':
     case 'answer.scored':
     case 'sentences.checked':
+    // its topics are what they talked about
+    case 'fit.checked':
     case 'memory.used':
     case 'memory.proposed':
     case 'kept.found':

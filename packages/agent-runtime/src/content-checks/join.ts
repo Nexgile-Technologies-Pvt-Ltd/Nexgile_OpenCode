@@ -2,7 +2,7 @@
  * Two sets of content rules for the same texts (BAS-2, #1981): what the settings file of the installation says, and what somebody has written on
  * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
  */
-import { joinSourcesRules, looserSources, MARK_RULES, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
+import { asksAsMuch, joinOnlyTopics, joinSenseRules, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
 import { joinHarm, looserHarm, writeHarmPolicy } from './harm/rules.ts'
@@ -59,6 +59,8 @@ export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentP
     harm: joinHarm(one.harm, other.harm),
     outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
     sources: joinSourcesRules(one.sources, other.sources),
+    onlyTopics: joinOnlyTopics(one.onlyTopics, other.onlyTopics),
+    sense: joinSenseRules(one.sense, other.sense),
   }
 }
 
@@ -106,6 +108,11 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
     if (part === 'all') say(['sources'], 'is missing, so an answer would no longer need a source for each sentence')
     else say(['sources', part], `is "${to.sources![part]}", and "${from.sources![part]}" asks for more`)
   }
+  for (const [index, list] of from.onlyTopics.entries()) if (!to.onlyTopics.some((one) => asksAsMuch(list, one))) say(['onlyTopics', index], 'is missing, or lets the agents speak about more than before')
+  for (const part of looserSense(from.sense, to.sense)) {
+    if (part === 'all') say(['sense'], 'is missing, so nobody would look for texts without sense')
+    else say(['sense', part], `is "${to.sense![part]}", and "${from.sense![part]}" asks for more`)
+  }
   for (const rule of from.own) if (!to.own.some((one) => findsAsMuch(rule, one))) say(['own', rule.name], 'is missing, or finds less than before')
   for (const topic of from.topics) if (!to.topics.some((one) => keepsAsMuch(topic, one))) say(['topics', topic.name], 'is missing, or keeps out less than before')
   const [stayed, seen] = [mayStay(from), maySee(from)]
@@ -123,7 +130,7 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, outsideCheckFails, sources }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, outsideCheckFails, sources, onlyTopics, sense }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
@@ -135,5 +142,10 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     ...(notKept.length === 0 ? {} : { notKept: [...notKept] }),
     outsideCheckFails,
     ...(sources === null ? {} : { sources: { ...sources } }),
+    ...(onlyTopics.length === 0 ? {} : { onlyTopics: onlyTopics.length === 1 ? writeOnlyTopics(onlyTopics[0]!) : onlyTopics.map(writeOnlyTopics) }),
+    ...(sense === null ? {} : { sense: { least: sense.least, then: sense.then, ...(sense.says && { says: { ...sense.says } }) } }),
   }
 }
+const writeOnlyTopics = ({ topics, says, ...rule }: OnlyTopics): { [name: string]: Json } => ({
+  topics: topics.map(({ name, about, examples }) => ({ name, about, ...(examples.length > 0 && { examples: [...examples] }) })), ...rule, ...(says && { says: { ...says } }),
+})

@@ -56,7 +56,7 @@ export async function rulesCommand(command: RulesCommand, settings: Settings, ou
       if (event === 'organization_rules_not_ours' || event === 'studio_trust_not_ours') output.err(`A row in the database is not of this Runtime and counts for nothing: ${String(details.why)}.`)
     }
     const { studioTrust: pageKeys } = await createStudioTrust({ settings, store, clock: systemClock, log: { info: () => {}, warn: (event, fields = {}) => say(event, fields as Record<string, string | number | null>) } })
-    const rules = new OrganizationRules({ store, clock: systemClock, keys: settings.encryptionKeys, trusted: settings.releases.keys, pageKeys, servers: settings.checks, fileTakes: settings.studio?.contentRules ?? null, hasJudge: () => true, holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'), log: { info: () => {}, warn: say } })
+    const rules = new OrganizationRules({ store, clock: systemClock, keys: settings.encryptionKeys, trusted: settings.releases.keys, pageKeys, servers: settings.checks, fileTakes: settings.studio?.contentRules ?? null, hasJudge: () => true, sortsTopics: () => true, holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'), holdsTopics: (area) => hasFeature(settings, area, 'organization_rules'), log: { info: () => {}, warn: say } })
     await rules.look()
     if (command.what === 'status') return status(rules, settings, output)
     await useKeyOfPrograms(store, settings.encryptionKeys)

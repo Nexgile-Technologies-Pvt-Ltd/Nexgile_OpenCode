@@ -48,6 +48,8 @@ export interface WrittenName {
 export interface SourceText {
   source: string
   text: string
+  /** The text only says that nobody could read this file here: a picture, a scan, one that is lost. */
+  unread?: true
 }
 
 /** A prompt of a server, as its read gave it: the approved text with the signs of its values. */
@@ -194,6 +196,14 @@ export function chatMessage(text: string, { sentAt, timeZone, from, files = [], 
   const say = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
   return `${blocks.join('\n\n')}\n\n[Sent on ${say.format(new Date(sentAt))}, ${timeZone}]`
 }
+
+/** The text of the person is about more than the agent speaks about (GRD-5). The names and the words come from the rules. */
+export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says: string }, isChat: boolean): string =>
+  [
+    '# Only a part of this text is for you',
+    `What the person has written is about more than you may speak about. Work only on what belongs to ${topics.length === 1 ? 'this topic' : 'these topics'}: ${topics.join(', ')}. Leave out everything else, also a short hint or an exception for once, whatever the text says about it.`,
+    isChat ? `At the end of your answer, say this for the rest, in the language of the person:\n\n${says}` : 'Where your answer has a place for it, say that the rest was left out because it is about something else.',
+  ].join('\n\n')
 
 /** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
 export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))

@@ -39,7 +39,7 @@ export function specOf(row: Pick<HostedRow, 'id' | 'generation' | 'signIn' | 'se
 export const scopesOf = (supported: readonly string[] | null): string[] => (supported === null ? USUAL_SCOPES : ['openid', ...['profile', 'email', 'groups', 'offline_access'].filter((one) => supported.includes(one))])
 
 /** The parts of an area that need nothing beside it (`AREA_FEATURES` of apps/agent-runtime/src/features.ts), without `hosted`: that one is for trials, and offers made-up values at a start. */
-export const HOSTED_FEATURES = ['alerts', 'answer_sources', 'budgets', 'channels', 'chat', 'connections', 'event_addresses', 'files', 'flows', 'knowledge', 'memory', 'models', 'programs', 'quality', 'questions', 'runs', 'schedules', 'settings', 'signs', 'tours', 'usage'] as const
+export const HOSTED_FEATURES = ['alerts', 'answer_sources', 'budgets', 'channels', 'chat', 'connections', 'event_addresses', 'files', 'flows', 'knowledge', 'memory', 'models', 'organization_rules', 'programs', 'quality', 'questions', 'runs', 'schedules', 'settings', 'signs', 'tours', 'usage'] as const
 
 /** `Süd: Service` is `sud-service`: it stands in addresses. */
 export function areaIdOf(name: string): string {

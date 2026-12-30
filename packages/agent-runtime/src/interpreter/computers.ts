@@ -8,9 +8,9 @@ import { type AgentStepRequest, type AgentStepResult, memoryProblem, outOfTime, 
 import { fieldOfComputer, type StoredComputers, type WorkOfPackage } from '../computers/desk.ts'
 import { ComputerGone, computerTools } from '../computers/tools.ts'
 import { rulesOf } from '../computers/words.ts'
-import type { Actor, Json, JsonObject, SentencesRule } from '../contracts/index.ts'
+import type { Actor, Json, JsonObject } from '../contracts/index.ts'
 import { limitsWithin } from '../plans/requests.ts'
-import { agentRequest, askedOfAnswers, mustFit } from './attempts.ts'
+import { agentRequest, askedByRules, type AskedByRules, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { StepProblem } from './problems.ts'
@@ -35,12 +35,12 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
   const about: WorkOfPackage = { stepId: step.id, workflowId: start.workflow, agentId: step.agent, browser: step.browser, files: step.files === true, ask: ask ?? null, reads }
 
   /** The computer is there for this attempt, or nobody begins. */
-  const begins = async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; sourcesRule: SentencesRule | null }> => {
+  const begins = async (): Promise<{ retries: number; waitsForRepair: ToRepair[] } & AskedByRules> => {
     if (first !== null && 'problem' in first) throw first.problem
     const why = computers ? await computers.whyNot(scope, step.browser) : 'This Runtime has no computers for agents.'
     if (why !== null) throw new StepProblem('no_computer', why)
     await computers!.begin(scope, name.key, { title: step.title, mostMs: lengthOf(step.timeout), mostUsd: ofStep.costUsd, work: about, forPerson: start.forPerson })
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedOfAnswers(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run)) }
   }
   const begun = await run.first(work, input, async () => {
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
@@ -53,7 +53,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
   const budgets = sharedBudgets(budgetsOver(start, pkg, ctx.retries), pkg, agents)
   const actor: Actor = { kind: 'agent', id: step.agent }
   const rules = rulesOf(step, { sends: ask !== undefined && !reads, writes: step.files === true })
-  let { retries, sourcesRule } = begun.value
+  let { retries, ...asks }: { retries: number } & AskedByRules = begun.value
   let waited = 0
   const waiting = (what: 'waits' | 'works') => () => run.durable(`${name.key}@${what}-${++waited}`, async () => (await (what === 'waits' ? journal.stepWaits(scope, name) : journal.stepWorks(scope, name)), null))
   const keys: string[] = []
@@ -62,7 +62,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
     keys.push(key)
     const own = computerTools({ ctx, desk: computers!, scope, step: name.key, actor, of: step, until: frame.deadline, waits: waiting('waits'), works: waiting('works') })
-    const request = withFolder(agentRequest(run, step, key, value, rests, sourcesRule), step)
+    const request = withFolder(agentRequest(run, step, key, value, rests, asks), step)
     let result: AgentStepResult | Failed
     let asked: AgentStepRequest | null = null
     try {
@@ -84,7 +84,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
       return OVERDUE
     }
     const seen = retries
-    const kept = await run.durable(`${key}@end`, async (): Promise<{ output: Json; rests: string[] } | { again: true; retries: number; sourcesRule: SentencesRule | null }> => {
+    const kept = await run.durable(`${key}@end`, async (): Promise<{ output: Json; rests: string[] } | ({ again: true; retries: number } & AskedByRules)> => {
       if ('output' in result && result.kind === 'done') {
         await computers!.end(scope, name.key, false)
         const files = step.files ? await computers!.filesOf(scope, fieldOfComputer(name.key), keys) : []
@@ -102,7 +102,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
       if (asked && 'output' in result && result.kind === 'done') await proposeAfter(asked, result, { ctx, ...services })
       return { kind: 'done', ...kept }
     }
-    ;({ retries, sourcesRule } = kept)
+    ;({ retries, ...asks } = kept)
   }
 }
 

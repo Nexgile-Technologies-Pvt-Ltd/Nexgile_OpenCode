@@ -569,6 +569,7 @@ export class ProgramBench implements Bench {
     return {
       highestCost: (request) => client.highestCost(request),
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.hasModel && { hasModel: (request) => client.hasModel!(request) }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       call: async (request, signal, watch) => {
         // a run that is still open would hear so from its tools, and ask what to do now

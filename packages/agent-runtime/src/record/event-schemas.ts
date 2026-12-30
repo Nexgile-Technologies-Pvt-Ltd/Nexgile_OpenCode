@@ -8,6 +8,7 @@
  * later. Who decided, when and by which rule is never marked: it stays as long as the record.
  */
 
+import { FIT_BY, FIT_RULES, SENSELESS, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
@@ -408,6 +409,16 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
           })),
         }),
       ),
+    }),
+  },
+  'fit.checked': {
+    1: z.strictObject({
+      type: z.literal('fit.checked'),
+      v: v1,
+      step: name,
+      sense: z.strictObject({ sure: decimal, why: z.enum(SENSELESS), then: z.enum(FIT_RULES) }).nullable(),
+      topics: z.strictObject({ is: z.enum(TOPIC_FITS), sure: decimal.nullable(), names: z.array(name), by: z.enum(FIT_BY).nullable(), then: z.enum(FIT_RULES).nullable(), without: name.nullable() }).nullable(),
+      became: z.enum(['goes_on', 'part', 'held']),
     }),
   },
   'code.asked': {
