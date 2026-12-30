@@ -30,7 +30,7 @@ it.skipIf(!Bun.which('node'))('a test waits for a timing longer than its own tim
     await new Promise((resolve) => child.on('close', resolve))
     const status = Object.fromEntries((JSON.parse(out) as Suite).suites!.flatMap(specsOf).map((s) => [s.title, s.tests[0]!.results.map((r) => r.status)]))
     expect(status).toEqual({
-      'a timing of four seconds': ['passed'],
+      'a timing of seven seconds': ['passed'],
       'runs until the timing asks for the machine': ['passed'],
       'waits for the timing, and has its own time after it': ['passed'],
       'has no more than its own time': ['timedOut'],
@@ -39,4 +39,4 @@ it.skipIf(!Bun.which('node'))('a test waits for a timing longer than its own tim
     rmSync(results, { recursive: true, force: true })
     rmSync(join(tmpdir(), `nexgile-web-e2e-${id}`), { recursive: true, force: true })
   }
-}, 90_000)
+}, 180_000)

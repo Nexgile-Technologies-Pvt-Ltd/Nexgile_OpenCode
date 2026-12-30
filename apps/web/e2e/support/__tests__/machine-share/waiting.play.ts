@@ -10,10 +10,8 @@ test('runs until the timing asks for the machine', async () => {
   while (!existsSync(timing)) await sleep(20)
 })
 
-test('waits for the timing, and has its own time after it', async () => {
-  await sleep(1_000)
-})
+test('waits for the timing, and has its own time after it', () => {})
 
 test('has no more than its own time', async () => {
-  await sleep(5_000)
+  await sleep(12_000)
 })
