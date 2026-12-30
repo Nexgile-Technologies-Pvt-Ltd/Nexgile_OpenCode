@@ -234,6 +234,15 @@ export function useSetFlag(key: FlagKey, orgId: string | null, store: FlagsStore
   return store.isSetOn(scope, key)
 }
 
+/** After a switch was turned here: the menu and the pages follow at once, not with the next look a minute later. The answer may come from an instance that has not heard it yet. */
+export async function followUntil(orgId: string, isSo: () => boolean, store: Pick<FlagsStore, 'load'> = flagsStore, pause = 300): Promise<void> {
+  for (let i = 0; i < 10; i++) {
+    await store.load(orgId)
+    if (isSo()) return
+    await new Promise((resolve) => setTimeout(resolve, pause))
+  }
+}
+
 /** `readOffByDefault` of `key` for the person, loaded and kept fresh while the component shows. */
 export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
   const scope: FlagScope = orgId ?? 'me'

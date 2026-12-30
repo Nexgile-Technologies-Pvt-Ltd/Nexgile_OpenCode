@@ -53,6 +53,8 @@ export const loadStudioStrings = (i18n: I18n, source: AppStringsSource = studioB
  * `SPECS_BOUNDARIES` too (`build/locale-split.ts`), and a test holds the two together.
  */
 export const withSpecsStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadSpecsStrings(i18n)]))[0]
+/** The same for a page of Studio that stands at another address (`STUDIO_BOUNDARIES`). */
+export const withStudioStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadStudioStrings(i18n)]))[0]
 
 /** Forgets the loads (tests). */
 export function resetAppStrings(): void {
