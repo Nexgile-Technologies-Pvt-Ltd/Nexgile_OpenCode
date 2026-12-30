@@ -854,6 +854,7 @@
   "agents.change.judge.ready": "Der fertige Bewerter, der er ist",
   "agents.change.judge.scale": "Wie er zählt",
   "agents.change.judge.sees": "Was er neben der Antwort sieht",
+  "agents.change.judge.severity": "Wie schlimm ein schlechtes Ergebnis ist",
   "agents.change.judge.title": "Name",
   "agents.change.judge.version": "Version in der Bibliothek",
   "agents.change.kept": "Behaltener Wert",

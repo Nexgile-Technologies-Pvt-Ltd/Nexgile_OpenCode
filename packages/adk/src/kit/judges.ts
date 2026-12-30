@@ -1,12 +1,12 @@
 /** Judges in code: who says whether what an agent wrote is good, where no business system can show it (docs/agents/judges.md). */
-import type { JudgeCheck, JudgeLanguage, JudgePersonal, JudgeSees, ReadyJudgeId } from '@nexgile/agent-spec/schema'
+import type { JudgeCheck, JudgeLanguage, JudgePersonal, JudgeSees, ReadyJudgeId, Severity } from '@nexgile/agent-spec/schema'
 import { dataOf, type DecimalText, type FieldSpec } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
 import { describing, expressionText, passedOn, root, touch, type AnyExpr, type ReferenceText, type UnknownExpr } from './expr.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 
-export const JUDGE_FIELDS = ['title', 'description', 'version', 'ready', 'question', 'check', 'sees', 'scale', 'goodFrom', 'model', 'judges', 'ownModel', 'examples', 'of', 'for'] as const
-export const JUDGE_PARTS = { scale: ['points', 'levels'], example: ['answer', 'result', 'because'] } as const
+export const JUDGE_FIELDS = ['title', 'description', 'version', 'ready', 'question', 'check', 'sees', 'scale', 'goodFrom', 'severity', 'model', 'judges', 'ownModel', 'examples', 'of', 'for'] as const
+export const JUDGE_PARTS = { scale: ['points', 'levels'], severity: ['critical', 'high', 'medium', 'low'], example: ['answer', 'result', 'because'] } as const
 /** The fields of each check by a program. */
 export const JUDGE_CHECK_FIELDS = {
   contains: ['words', 'how'], equals: ['value'], pattern: ['pattern', 'found'], shape: ['shape'], length: ['of', 'min', 'max'], language: ['language'], number: ['min', 'max'], tool: ['tool', 'min', 'max'], order: ['tools'],
@@ -71,6 +71,11 @@ interface JudgeBase {
   description?: string
   /** Which version of a ready judge, or of one in the library of the organisation, this is. Without it, the judge is one of this package alone. */
   version?: number
+  /**
+   * How bad a result is that is not good: `{ critical: 2, high: 3 }` says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. A program gives 0 when something is
+   * not right. A critical finding holds a release back until a second person says why it goes out all the same.
+   */
+  severity?: { readonly [word in Severity]?: number }
   /** What is judged. The whole output when nothing is written. */
   of?: Judged
   /** "every_test": every test in which an agent works. "named": only the tests that name this judge, as when nothing is written. */
@@ -134,8 +139,9 @@ export function judge(id: string, spec: JudgeSpec): JudgeEntry {
   return makeEntry('judges', id, {}, (compiler: Compiler) => {
     needs(spec)
     only(spec, 'A judge', JUDGE_FIELDS)
-    const { title, description, version, ready, question, check, sees, scale, goodFrom, model, judges, ownModel, examples } = spec as JudgeSpec & Partial<Extract<JudgeSpec, { question: string }>>
+    const { title, description, version, ready, question, check, sees, scale, goodFrom, severity, model, judges, ownModel, examples } = spec as JudgeSpec & Partial<Extract<JudgeSpec, { question: string }>>
     if (isGroup(scale)) only(scale, '"scale"', JUDGE_PARTS.scale)
+    if (severity !== undefined) only(severity, '"severity"', JUDGE_PARTS.severity)
     return said({
       id,
       title: title ?? titleOf(id),
@@ -147,6 +153,7 @@ export function judge(id: string, spec: JudgeSpec): JudgeEntry {
       sees: sees && [...sees],
       scale: isGroup(scale) ? said({ points: scale.points && [...scale.points], levels: scale.levels && [...scale.levels] }) : scale,
       good_from: goodFrom,
+      severity: severity && said({ ...severity }),
       model,
       judges,
       own_model: ownModel,

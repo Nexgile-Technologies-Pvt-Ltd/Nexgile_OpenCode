@@ -515,6 +515,11 @@ deadline`)),
     changes: [write('judges/number.yaml', NUMBER.replace('[0-9]', '[0-9'))],
     repair: [write('judges/number.yaml', NUMBER)],
   },
+  {
+    code: 'JUDGE_SEVERITY', name: 'a-result-that-is-good-is-critical', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'severity.critical' },
+    changes: [write('judges/polite.yaml', `${POLITE}severity: { critical: 1 }\n`)],
+    repair: [write('judges/polite.yaml', `${POLITE}severity: { critical: 0 }\n`)],
+  },
   // --- tests that compare groups of people ---
   {
     code: 'ALIKE_PERSON', name: 'the-name-is-written-another-way-in-the-case', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.cases[1].person' },

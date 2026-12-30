@@ -14,6 +14,10 @@ function onScale(t: TFunction, result: number, { least, most }: { least: number;
   return most === 100 ? formatPercent(result) : t('studio.releases.report.judges.of', { number: formatNumber(result), most: formatNumber(most) })
 }
 
+/** An average on its scale, short enough for a table: "4.7", "97 %". The best result of a scale stands in its title. */
+export const pointsOf = (t: TFunction, average: number | null, { least, most }: { least: number; most: number }): string =>
+  average === null ? t('studio.releases.report.judges.dash') : least === 0 && most === 1 ? formatPercent(Math.round(average * 100)) : most === 100 ? formatPercent(Math.round(average)) : formatNumber(Math.round(average * 10) / 10)
+
 export function ReportJudges({ orgId, report: { judges, notGood, counts: { locked } } }: { orgId: string; report: Pick<StudioTestReport, 'judges' | 'notGood' | 'counts'> }) {
   const { t } = useTranslation()
   if (!useGap('qua', orgId) || judges.length === 0) return null

@@ -6,7 +6,7 @@
  * a number and the results, and nothing that says what the case is about: whoever gets the release gets this file too.
  */
 import { FAIRNESS_VERDICTS } from '../fairness/compare.ts'
-import { IdSchema, PersonSchema, ToolRefSchema, VersionSchema } from '../schema/index.ts'
+import { IdSchema, PersonSchema, SEVERITIES, ToolRefSchema, VersionSchema } from '../schema/index.ts'
 import { z } from 'zod'
 
 export const REPORT_FORMAT = 'nexgile.test-report/v1'
@@ -38,6 +38,8 @@ export const RULES = [
   'must_pass',
   /** Nothing was done that must not be done. */
   'nothing_forbidden',
+  /** No judge found something critical (EVA-2). Only in a report in which a judge says how bad its results are. */
+  'no_critical',
   /** Each case ran often enough. */
   'enough_runs',
   /** Not worse than the active version, also not in the locked cases alone. */
@@ -59,6 +61,8 @@ export const ExceptionSchema = z.strictObject({
 })
 export type GateException = z.infer<typeof ExceptionSchema>
 
+/** How bad a finding is. Null: a judge says how bad its results are, and there was none that is not good. */
+const SeveritySchema = z.enum(SEVERITIES).nullable()
 const JudgedSchema = z.strictObject({
   judge: IdSchema.nullable().describe('The file of the judge, or null for a check that stands in the test.'),
   title: words(1_000),
@@ -67,6 +71,7 @@ const JudgedSchema = z.strictObject({
   least: z.int().min(0).max(100),
   most: z.int().min(1).max(100),
   good_from: z.int().min(0).max(100),
+  severity: SeveritySchema.describe('How bad this result is, as the file of the judge says. Null: it is good, or there is none. Left out: the judge does not say how bad a result is.').optional(),
   reason: words(LONGEST_MESSAGE),
   asked: z.int().min(0).max(100).describe('How many models were asked. 0: a program looked at it, or there was nothing to judge.'),
   cost_usd: Cost,
@@ -120,10 +125,24 @@ const RunSchema = z.strictObject({
     .optional(),
   problem: z.strictObject({ code: words(64), message: words(LONGEST_MESSAGE).nullable() }).describe('Why it could not run.').optional(),
   judges: z.array(JudgedSchema).min(1).max(1_000).describe('What the judges said. Left out when nothing was judged, and for a locked case.').optional(),
+  severity: SeveritySchema.describe('The worst that a judge found in this run, also of a locked case. Null: nothing. Left out: no judge says how bad its results are.').optional(),
   alike: AlikeSchema.describe('How groups of people were treated. Only in the first run of the case, since they are compared once. Left out for a locked case.').optional(),
 })
 export type ReportRun = z.infer<typeof RunSchema>
 const BareRunSchema = RunSchema.omit({ failures: true, problem: true, judges: true, alike: true })
+
+/** What one judge said about the active version in all runs (EVA-2), so that a page can say what is new. Nothing here is about a locked case. */
+const JudgedBeforeSchema = z.strictObject({
+  judge: IdSchema.nullable(),
+  title: words(1_000),
+  version: z.int().min(1).optional(),
+  least: z.int().min(0).max(100),
+  most: z.int().min(1).max(100),
+  judged: z.int().min(0).describe('Answers with a result.'),
+  average: z.number().min(0).max(100).nullable().describe('On the scale of the judge. Null: nothing was judged.'),
+  found: z.array(z.strictObject({ case: IdSchema, severity: z.enum(SEVERITIES).describe('The worst in this case.'), runs: z.int().min(1).describe('In so many runs something was not good.') })).max(100_000),
+})
+export type ReportJudgedBefore = z.infer<typeof JudgedBeforeSchema>
 
 const CaseSchema = z.strictObject({
   id: CaseId,
@@ -174,6 +193,7 @@ const PartSchema = z.strictObject({
       version: VersionSchema,
       digest: Digest,
       cases: z.array(z.strictObject({ id: CaseId, runs: z.array(BareRunSchema).max(1_000) })).max(100_000),
+      judges: z.array(JudgedBeforeSchema).min(1).max(1_000).describe('What the same judges said about it. Left out: none of them says how bad its results are.').optional(),
     })
     .nullable()
     .describe('The active version on the same cases. Null: there was none.'),

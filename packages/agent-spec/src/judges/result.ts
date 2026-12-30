@@ -1,5 +1,5 @@
 /** What came of a judgement: a whole number on the scale of the judge, or that there is none. */
-import { rangeOfScale, type JudgeScale } from '../schema/index.ts'
+import { rangeOfScale, type JudgeScale, type Severity } from '../schema/index.ts'
 import { type JudgePoint, type SeenWork, titleOfCall } from './seen.ts'
 
 /** What a judge points at, with its place in the record of a run: `event` is the number of the line there. */
@@ -19,6 +19,8 @@ export interface JudgeResult {
   most: number
   goodFrom: number
   good: boolean | null
+  /** How bad it is. Null: it is good, or there is no result. Left out: the judge does not say how bad a result is. */
+  severity?: Severity | null
   reason: string
   /** How many models were asked. 0: a program judged, or there was nothing to judge. */
   asked: number

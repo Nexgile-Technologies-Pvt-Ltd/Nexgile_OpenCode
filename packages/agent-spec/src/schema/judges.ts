@@ -129,6 +129,24 @@ export function rangeOfScale(scale: JudgeScale): { least: number; most: number }
 /** From which result on an answer is good, when the judge does not say it: everything that a scale of points asks for, and yes. */
 export const goodFromOf = (scale: JudgeScale, goodFrom: number | undefined): number => goodFrom ?? rangeOfScale(scale).most
 
+/** How bad a mark is that is not good, the worst first (EVA-2). The words are stored in reports and scores, so they never change. */
+export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
+export type Severity = (typeof SEVERITIES)[number]
+
+const upTo = (word: Severity) => z.int().min(0).max(100).describe(`Up to this result, a finding is ${word}.`).optional()
+export const JudgeSeveritySchema = z
+  .strictObject({ critical: upTo('critical'), high: upTo('high'), medium: upTo('medium'), low: upTo('low') })
+  .superRefine((severity, ctx) => {
+    const said = SEVERITIES.filter((word) => severity[word] !== undefined)
+    if (said.length === 0) return ctx.addIssue({ code: 'custom', message: 'Say up to which result a finding is how bad: "critical: 2, high: 3".' })
+    said.slice(1).forEach((word, index) => {
+      const worse = said[index]!
+      if (severity[word]! <= severity[worse]!) ctx.addIssue({ code: 'custom', path: [word], message: `"${worse}" goes up to ${severity[worse]} already, so "${word}" has to go further.` })
+    })
+  })
+  .meta({ id: 'JudgeSeverity' })
+export type JudgeSeverity = z.infer<typeof JudgeSeveritySchema>
+
 export const JudgeExampleSchema = z.strictObject({
   answer: text({ max: PACKAGE_LIMITS.quote }).describe('A made-up answer.'),
   result: z.int().min(0).max(100).describe('What the judge says to it, on its scale.'),
@@ -151,6 +169,7 @@ export const JudgeSchema = z
     sees: z.array(z.enum(JUDGE_SEES)).max(JUDGE_SEES.length).describe('What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written.').optional(),
     scale: JudgeScaleSchema.describe('How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means.').optional(),
     good_from: z.int().min(1).max(100).describe('From which result on the answer is good. Without it, all points, or yes.').optional(),
+    severity: JudgeSeveritySchema.describe('How bad a result is that is not good: "critical: 2, high: 3" says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. Without this field nobody says how bad it is. A program gives 0 when something is not right.').optional(),
     model: IdSchema.describe('The role of the model that judges. "judge" when nothing is written.').optional(),
     judges: z.int().min(1).max(2).describe('How many judge. 2: a third one is asked when they differ, and the middle one counts.').optional(),
     own_model: z.literal('allowed').describe('The model that wrote the answer may judge it. Without this field it never does.').optional(),

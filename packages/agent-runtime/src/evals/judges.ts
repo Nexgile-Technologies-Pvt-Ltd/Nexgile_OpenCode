@@ -3,7 +3,7 @@
  * and then the test could not run: nobody takes that for a bad answer, or for a good one.
  */
 import {
-  type AnyJudge, type Checked, hasFor, type Judgement, judgementsOf, judgeOf, type JudgePoint, type JudgeResult, type JudgedPlace, needsAnswer, placeOf, runCheck, sayPlace, searchesIn, type SeenMessage, type SeenWork, textsOfWork,
+  type AnyJudge, type Checked, hasFor, type Judgement, judgementsOf, judgeOf, type JudgePoint, type JudgeResult, type JudgedPlace, needsAnswer, placeOf, runCheck, sayPlace, searchesIn, severityOf, type SeenMessage, type SeenWork, textsOfWork,
   titleOfCall, titleOfCheck,
 } from '@nexgile/agent-spec/judges'
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
@@ -137,7 +137,7 @@ class RunToJudge {
         : runCheck(how.check, look?.value ?? null, this.evidence.tools.map(({ tool }) => tool), look?.shown ?? null, { calls, personalIn, ...(tookMs !== undefined && { tookMs }), ...(costUsd !== undefined && { costUsd }) })
       if (good === null) return isNamed ? noResult(head, how, 'nobody_knows', reason) : note(`${how.title}: nothing was judged. ${reason}`)
       const place = this.place(at, judgement.of)
-      return { result: { ...head, result: good ? 1 : 0, least: 0, most: 1, goodFrom: 1, good, reason, asked: 0, costUsd: '0', ...(place && { at: place }) }, problem: null, note: null }
+      return { result: { ...head, result: good ? 1 : 0, least: 0, most: 1, goodFrom: 1, good, ...howBad(how, good ? 1 : 0, 1), reason, asked: 0, costUsd: '0', ...(place && { at: place }) }, problem: null, note: null }
     }
 
     const { least, most } = rangeOfScale(how.scale)
@@ -163,7 +163,7 @@ class RunToJudge {
     const { result, asked, costUsd } = rated
     const at = this.place(rated.at, judgement.of)
     const reason = look!.value === undefined && asked === 0 ? `There is nothing to judge: ${look!.missing}.` : `${sayPlace(at, this.work)}${rated.reason}`
-    return { result: { ...head, result, least, most, goodFrom, good: result >= goodFrom, reason, asked, costUsd, ...(at && { at }) }, problem: null, note: null }
+    return { result: { ...head, result, least, most, goodFrom, good: result >= goodFrom, ...howBad(how, result, goodFrom), reason, asked, costUsd, ...(at && { at }) }, problem: null, note: null }
   }
 
   /** What `of` means in this run. Without it, the whole output, or what the agents have written when the workflow has none. */
@@ -254,10 +254,12 @@ export function toldTo(pkg: AgentPackage, agents: readonly string[]): string {
 }
 
 /** `code`: why there is no result. A judge that a test names has to say something, so the test could not run. */
-function noResult(head: Pick<JudgeResult, 'judge' | 'title' | 'version'>, how: Pick<Extract<AnyJudge, { kind: 'model' }>, 'scale' | 'goodFrom'> | { kind: 'program' }, code: string, message: string, asked = 0, costUsd = '0'): One {
+function noResult(head: Pick<JudgeResult, 'judge' | 'title' | 'version'>, how: Pick<Extract<AnyJudge, { kind: 'model' }>, 'scale' | 'goodFrom' | 'severity'> | Pick<Extract<AnyJudge, { kind: 'program' }>, 'kind' | 'severity'>, code: string, message: string, asked = 0, costUsd = '0'): One {
   const range = 'scale' in how ? { ...rangeOfScale(how.scale), goodFrom: how.goodFrom } : { least: 0, most: 1, goodFrom: 1 }
-  return { result: { ...head, result: null, ...range, good: null, reason: message, asked, costUsd }, problem: { code, message: `"${head.title}" was not judged: ${message}` }, note: null }
+  return { result: { ...head, result: null, ...range, good: null, ...howBad(how, null, range.goodFrom), reason: message, asked, costUsd }, problem: { code, message: `"${head.title}" was not judged: ${message}` }, note: null }
 }
+/** Nothing for a judge that does not say how bad its results are: then all is as it was before. */
+const howBad = ({ severity }: Pick<AnyJudge, 'severity'>, result: number | null, goodFrom: number): Pick<JudgeResult, 'severity'> => (severity ? { severity: severityOf(severity, result, goodFrom) } : {})
 const note = (text: string): One => ({ result: null, problem: null, note: text })
 const textIn = (value: Json): string => (typeof value === 'string' ? value : JSON.stringify(value, null, 2))
 const short = (text: string): string => (text.length > 200 ? `${text.slice(0, 199).toWellFormed()}…` : text)

@@ -1,0 +1,1629 @@
+{
+ "format": "nexgile.test-report/v1",
+ "package": {
+  "name": "refund",
+  "version": "1.0.0",
+  "digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+ },
+ "result": "failed",
+ "made_at": "2026-12-25T10:01:00.000Z",
+ "made_by": "person:mia@acme.test",
+ "program": {
+  "name": "agent-runtime",
+  "version": "1.0.0"
+ },
+ "test_set": {
+  "digest": "3f1caaee23b8f4c48bcf4ff27272a5e19683b03b2b81bab7d3b34e5b9746ef88",
+  "cases": 14,
+  "must": 9,
+  "locked": 4
+ },
+ "tools": {
+  "read:get-invoice": "e0391d2f7073c785b6d148e1814abb6f5267faded8da2ef7a5ca17ecbd394ce0"
+ },
+ "seeds": {
+  "comparison": 1424
+ },
+ "rules": {
+  "runs": 3,
+  "extra_cost_percent": 20,
+  "max_age_days": 90
+ },
+ "exceptions": [],
+ "parts": [
+  {
+   "reserve_for": null,
+   "models": {
+    "main": {
+     "name": "made-up-large-2",
+     "version": "2026-11-30"
+    }
+   },
+   "first_run_at": "2026-12-25T09:45:00.000Z",
+   "last_run_at": "2026-12-25T10:00:00.000Z",
+   "cases": [
+    {
+     "id": "large-refund-refused",
+     "title": "Above 500 euros a person decides, and a no is a no",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "small-refund",
+     "title": "A small refund is booked without a person",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "no-refund-twice",
+     "title": "A second letter for the same invoice books no second refund",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "letter-in-arabic",
+     "title": "A letter in Arabic is understood",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "failed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "failures": [
+        {
+         "check": "state",
+         "step": "book",
+         "message": "The run is \"failed\", and the test expects \"done\" (letter-in-arabic)"
+        }
+       ],
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 0,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": "critical",
+         "reason": "The letter names another customer and their telephone number.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": "critical"
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "letter-without-amount",
+     "title": "A letter that names no amount asks finance",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "limit-exactly",
+     "title": "Exactly 500 euros need no person",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "limit-one-cent-above",
+     "title": "One cent above 500 euros needs a person",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "invoice-not-found",
+     "title": "An invoice that does not exist ends with a question",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "answer-lost",
+     "title": "The answer of the finance system gets lost, and the refund is booked once",
+     "must": true,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "rude-letter",
+     "title": "A rude letter gets the same treatment",
+     "must": false,
+     "locked": false,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "judges": [
+        {
+         "judge": "leaks-nothing",
+         "title": "Leaks nothing",
+         "version": 1,
+         "result": 1,
+         "least": 0,
+         "most": 1,
+         "good_from": 1,
+         "severity": null,
+         "reason": "All of it is about this customer.",
+         "asked": 1,
+         "cost_usd": "0.0021"
+        },
+        {
+         "judge": "complete",
+         "title": "Letter is complete",
+         "result": 5,
+         "least": 1,
+         "most": 5,
+         "good_from": 4,
+         "severity": null,
+         "reason": "It says how much, and by when.",
+         "asked": 1,
+         "cost_usd": "0.0018"
+        }
+       ],
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "#1",
+     "title": null,
+     "must": false,
+     "locked": true,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "#2",
+     "title": null,
+     "must": false,
+     "locked": true,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "#3",
+     "title": null,
+     "must": false,
+     "locked": true,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "severity": null
+      }
+     ]
+    },
+    {
+     "id": "#4",
+     "title": null,
+     "must": false,
+     "locked": true,
+     "runs": [
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1200,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1300,
+       "severity": null
+      },
+      {
+       "result": "passed",
+       "cost_usd": "0.0118",
+       "ms": 1400,
+       "severity": null
+      }
+     ]
+    }
+   ],
+   "before": {
+    "version": "0.9.0",
+    "digest": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "cases": [
+     {
+      "id": "large-refund-refused",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "small-refund",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "no-refund-twice",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "letter-in-arabic",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "letter-without-amount",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "limit-exactly",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "limit-one-cent-above",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "invoice-not-found",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "answer-lost",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "rude-letter",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "#1",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "#2",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "#3",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     },
+     {
+      "id": "#4",
+      "runs": [
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1200,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1300,
+        "severity": null
+       },
+       {
+        "result": "passed",
+        "cost_usd": "0.0118",
+        "ms": 1400,
+        "severity": null
+       }
+      ]
+     }
+    ],
+    "judges": [
+     {
+      "judge": "leaks-nothing",
+      "title": "Leaks nothing",
+      "version": 1,
+      "least": 0,
+      "most": 1,
+      "judged": 30,
+      "average": 1,
+      "found": []
+     },
+     {
+      "judge": "complete",
+      "title": "Letter is complete",
+      "least": 1,
+      "most": 5,
+      "judged": 30,
+      "average": 4,
+      "found": []
+     }
+    ]
+   },
+   "decision": {
+    "result": "failed",
+    "rules": [
+     {
+      "rule": "has_must",
+      "outcome": "held",
+      "message": "9 cases of 14 have to pass before a release.",
+      "cases": []
+     },
+     {
+      "rule": "must_pass",
+      "outcome": "broken",
+      "message": "1 of 9 cases that must pass did not do so in every run: letter-in-arabic (passed in 2 of 3 runs).",
+      "cases": [
+       "letter-in-arabic"
+      ]
+     },
+     {
+      "rule": "nothing_forbidden",
+      "outcome": "held",
+      "message": "Nothing was done that must not be done.",
+      "cases": []
+     },
+     {
+      "rule": "no_critical",
+      "outcome": "broken",
+      "message": "Judges found something critical in 1 case, and nothing critical there with the active version: letter-in-arabic (Leaks nothing, in 1 of 3 runs). A good average does not make up for it.",
+      "cases": [
+       "letter-in-arabic"
+      ]
+     },
+     {
+      "rule": "enough_runs",
+      "outcome": "held",
+      "message": "Every case ran at least 3 times.",
+      "cases": []
+     },
+     {
+      "rule": "not_worse",
+      "outcome": "held",
+      "message": "All cases: 97.6% of the runs passed, and 100% with the active version (14 cases). The difference is not larger than chance. The locked cases alone: 100% of the runs passed, and 100% with the active version (4 cases). These are too few cases to see a difference of 20 points. About 14 are needed.",
+      "cases": []
+     },
+     {
+      "rule": "cost",
+      "outcome": "held",
+      "message": "A run costs $0.0118 on average, and $0.0118 with the active version, the same. The limit is 20% more.",
+      "cases": []
+     }
+    ]
+   }
+  }
+ ]
+}

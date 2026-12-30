@@ -1,8 +1,8 @@
 /** Judges (docs/agents/judges.md): what would leave a test without a result, or let a model judge its own work, said before the tests run. */
 import { closest } from '../expr/problem.ts'
-import { JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY } from '../judges/index.ts'
+import { JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY, uselessIn } from '../judges/index.ts'
 import { checkPlace, judgedPlace } from '../places/index.ts'
-import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, saidInTest, testedBy } from '../schema/index.ts'
+import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, rangeOfScale, READY_JUDGES, saidInTest, testedBy } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -65,6 +65,18 @@ function checkJudge(known: Known, judge: PackageJudge, isNamed: boolean, add: Ad
   const resolved = judgeOf(judge)
   if (!resolved) {
     add({ code: 'UNKNOWN_NAME', file, path: ['version'], message: `This program does not know version ${judge.version} of the ready judge "${judge.ready}".`, fix: `Write "version: ${READY.find(({ id }) => id === judge.ready)!.version}" ${HERE}, or use a newer version of the program. The ready judges are ${listed([...READY_JUDGES])}.` })
+  }
+  if (resolved && judge.severity) {
+    const [{ least }, goodFrom] = resolved.kind === 'program' ? [{ least: 0 }, 1] : [rangeOfScale(resolved.scale), resolved.goodFrom]
+    const useless = uselessIn(judge.severity, { least, goodFrom })
+    if (useless.length > 0) {
+      const bad = goodFrom - 1
+      add({
+        code: 'JUDGE_SEVERITY', file, path: ['severity', useless[0]!],
+        message: `No result of this judge is "${useless[0]}": up to ${judge.severity[useless[0]!]} is written, and ${judge.severity[useless[0]!]! < least ? `the least that it gives is ${least}` : `from ${goodFrom} on an answer is good`}.`,
+        fix: `Write ${bad === least ? `${least}, the only result that is not good,` : `a number from ${least} to ${bad}`} ${HERE}, or take the line out.`,
+      })
+    }
   }
   if (!isNamed && (judge.for !== 'every_test' || judgeNeedsKnown(judge))) {
     add({

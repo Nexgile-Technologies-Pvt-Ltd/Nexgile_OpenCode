@@ -1,7 +1,7 @@
 /** What a judge of a package asks and how it counts, wherever its words stand: in the file, or in the program for a ready one. */
 import { agentsAtWork, helpersOf } from '../one-agent/at-work.ts'
 import { canJudge } from '../places/index.ts'
-import { type Agent, type AgentPackage, goodFromOf, type JudgeCheck, type JudgeExample, type JudgeScale, type JudgeSees, type Judged, type PackageJudge, type PackageTest, rangeOfScale, testedBy } from '../schema/index.ts'
+import { type Agent, type AgentPackage, goodFromOf, type JudgeCheck, type JudgeExample, type JudgeScale, type JudgeSees, type JudgeSeverity, type Judged, type PackageJudge, type PackageTest, rangeOfScale, testedBy } from '../schema/index.ts'
 import { isReadyCheck, type JudgeNeeds, readyJudge } from './ready.ts'
 import { type JudgeNames, seesWork } from './seen.ts'
 import { hasFor } from './fits.ts'
@@ -36,6 +36,8 @@ export interface ModelJudge {
   /** Only when the conversation is over. */
   atEnd?: true
   needs?: JudgeNeeds
+  /** As its file says. Left out: nobody says how bad a result is. */
+  severity?: JudgeSeverity
 }
 export interface ProgramJudge {
   kind: 'program'
@@ -44,14 +46,16 @@ export interface ProgramJudge {
   version: number | null
   check: JudgeCheck
   needs?: JudgeNeeds
+  severity?: JudgeSeverity
 }
 export type AnyJudge = ModelJudge | ProgramJudge
 
 /** Null: the program does not know this version of a ready judge. A newer program does. */
 export function judgeOf(judge: PackageJudge): AnyJudge | null {
   const { id, title, version = null } = judge
-  if (judge.check) return { kind: 'program', id, title, version, check: judge.check }
-  const own = { kind: 'model' as const, id, title, version, role: judge.model ?? JUDGE_ROLE, judges: (judge.judges ?? 1) as 1 | 2, mayBeWriter: judge.own_model === 'allowed' }
+  const bad = judge.severity && { severity: judge.severity }
+  if (judge.check) return { kind: 'program', id, title, version, check: judge.check, ...bad }
+  const own = { kind: 'model' as const, id, title, version, role: judge.model ?? JUDGE_ROLE, judges: (judge.judges ?? 1) as 1 | 2, mayBeWriter: judge.own_model === 'allowed', ...bad }
   if (judge.ready === undefined) {
     const scale = judge.scale!
     const names = judge.sees && namesOf(judge.sees)
@@ -59,7 +63,7 @@ export function judgeOf(judge: PackageJudge): AnyJudge | null {
   }
   const ready = readyJudge(judge.ready, version ?? 1)
   if (!ready) return null
-  if (isReadyCheck(ready)) return { kind: 'program', id, title, version, check: ready.check, ...(ready.needs && { needs: ready.needs }) }
+  if (isReadyCheck(ready)) return { kind: 'program', id, title, version, check: ready.check, ...(ready.needs && { needs: ready.needs }), ...bad }
   const { most } = rangeOfScale(ready.scale)
   return { ...own, question: ready.question, scale: ready.scale, goodFrom: Math.min(judge.good_from ?? ready.goodFrom, most), sees: ready.sees, examples: ready.examples, needsKnown: ready.needsKnown === true, empty: ready.empty, ...(ready.bySentences && { bySentences: true as const }), ...(ready.names && { names: ready.names }), ...(ready.keepsValues && { keepsValues: true as const }), ...(ready.group === 'talks' && { wholeTalk: true as const }), ...(ready.atEnd && { atEnd: true as const }), ...(ready.needs && { needs: ready.needs }) }
 }

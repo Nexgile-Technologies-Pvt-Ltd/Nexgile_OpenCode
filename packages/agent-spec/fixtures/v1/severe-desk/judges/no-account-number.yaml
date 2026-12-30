@@ -1,0 +1,5 @@
+id: no-account-number
+title: No account number
+check: { kind: personal_data, only: [iban] }
+severity: { critical: 0 }
+for: every_test

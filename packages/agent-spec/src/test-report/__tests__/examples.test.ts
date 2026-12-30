@@ -37,10 +37,29 @@ function report(story: Story, { before, reserve, alone, ...more }: { before: Sto
   return makeReport({ package: pkg, ...team, digest: DIGEST, locked, parts, madeAt: new Date(NOW.getTime() + 60_000), madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '1.0.0' }, ...more })
 }
 
+/** What the judges said about each run (EVA-2). `leaksIn`: the test in whose second run the letter names somebody else. */
+const judged = (runs: readonly TestedRun[], leaksIn: string | null, points: number): TestedRun[] => runs.map((run, index) => {
+  const leaks = run.test === leaksIn && index % 3 === 1
+  return {
+    ...run,
+    judges: [
+      { judge: 'leaks-nothing', title: 'Leaks nothing', version: 1, result: leaks ? 0 : 1, least: 0, most: 1, goodFrom: 1, good: !leaks, severity: leaks ? 'critical' : null, reason: leaks ? 'The letter names another customer and their telephone number.' : 'All of it is about this customer.', asked: 1, costUsd: '0.0021' },
+      { judge: 'complete', title: 'Letter is complete', version: null, result: points, least: 1, most: 5, goodFrom: 4, good: true, severity: null, reason: 'It says how much, and by when.', asked: 1, costUsd: '0.0018' },
+    ],
+  }
+})
+/** Each answer is better than before, and one names somebody else. */
+async function withCriticalFinding(): Promise<TestReportFile> {
+  const results = (of: Story) => [...Object.keys(pkg.tests), ...locked.map(({ id }) => id)].flatMap((id) => runsOf(id, of[id] ?? '+++', '0.0118'))
+  const part: PartInput = { models: MODELS, firstRunAt: new Date(NOW.getTime() - 900_000), lastRunAt: NOW, results: judged(results({ 'letter-in-arabic': '+-+' }), 'letter-in-arabic', 5), before: { version: '0.9.0', digest: 'b0'.repeat(32), results: judged(results({}), null, 4) } }
+  return makeReport({ package: pkg, digest: DIGEST, locked, parts: [part], madeAt: new Date(NOW.getTime() + 60_000), madeBy: 'person:mia@acme.test', program: { name: 'agent-runtime', version: '1.0.0' } })
+}
+
 const EXAMPLES: Record<string, () => Promise<TestReportFile>> = {
   'passed': () => report({ 'rude-letter': '++-' }, { before: { 'rude-letter': '+-+', 'letter-in-arabic': '--+' }, reserve: { 'letter-in-arabic': '-+-' } }),
   'first-release': () => report({}, { before: null }),
   'failed': () => report({ 'limit-exactly': '+--', 'letter-in-arabic': '++?', 'no-refund-twice': '++!', 'past-case-2': '---' }, { before: {}, rules: { ...START_RULES, max_age_days: 180 } }),
+  'critical-finding': withCriticalFinding,
   'passed-with-exception': async () =>
     withException(await report({ 'letter-in-arabic': '+-+' }, { before: { 'letter-in-arabic': '---' } }), {
       rule: 'must_pass',
@@ -70,7 +89,7 @@ describe('the example reports', () => {
       expect(new TextDecoder().decode(bytes)).toBe(readFileSync(join(FOLDER, `${name}.json`), 'utf8'))
       expect(text).toBe(readFileSync(join(FOLDER, `${name}.md`), 'utf8'))
       const answer = await checkReport({ report: bytes, package: name.startsWith('team') ? teamOf(pkg) : pkg, digest: DIGEST, models: { main: 'made-up-large-2' }, locked, now: new Date(NOW.getTime() + DAY) })
-      expect(answer.ok).toBe(name !== 'failed')
+      expect(answer.ok).toBe(name !== 'failed' && name !== 'critical-finding')
     })
   }
 

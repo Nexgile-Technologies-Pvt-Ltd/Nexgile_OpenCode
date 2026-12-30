@@ -230,6 +230,11 @@ export const CODES = codes({
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
   },
+  JUDGE_SEVERITY: {
+    group: 'judges', severity: 'error',
+    says: 'A judge says how bad a result is that it never gives, or that is good.',
+    why: 'Nobody would ever hear of it: a critical finding would be shown as a small one, or not at all.',
+  },
   ALIKE_PERSON: {
     group: 'groups', severity: 'error',
     says: 'A test compares groups of people, and the words of its person do not stand in a case, or one that a comparison needs is missing.',

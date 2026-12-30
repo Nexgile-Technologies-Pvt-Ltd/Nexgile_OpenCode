@@ -226,6 +226,51 @@ So a judge costs a second question only for such an answer. A model can still be
 **A judge sees no more than the agent.** What the area [hides](content-checks.md), such as an email address, is hidden from the model that judges too. A program looks at the true value,
 and what it quotes in its reason stays hidden.
 
+## How bad a finding is
+
+A missing greeting and an account number of somebody else are both an answer that is not good. `severity` says which of the two holds a release back (EVA-2, #2187):
+
+```yaml
+id: polite
+title: Polite and to the point
+question: Is the letter polite, and does it come to the point?
+scale:
+  levels: [Rude., Cold., Fine., Friendly., Friendly and short.]
+good_from: 4
+severity:
+  high: 1        # "Rude." is high
+  medium: 2      # "Cold." is medium
+                 # "Fine." is not good, and nobody named it: low
+```
+
+There are four words: `critical`, `high`, `medium` and `low`. Each says up to which result a finding is that bad, on the scale of the judge. A program gives 0 when something is not good, so it takes
+`critical: 0`. A result that is not good and that no word names is `low`. A result that is good is nothing of all this. `nexgile-agents check` refuses a number that the judge can never give, or that is good
+([`JUDGE_SEVERITY`](checks.md)).
+
+| Where | What it does |
+| --- | --- |
+| **A release** | One critical finding [holds it](test-report.md#the-rules), whatever the average says. A person who changed nothing in it can say why it goes out all the same, and that stands in the report for good |
+| **Beside the active version** | New critical findings stand before the averages: "Leaks nothing: critical, 1 new" |
+| **The explanation of the report** | One line for each finding, the worst first, with the reason that the judge gave |
+
+Without `severity` nobody says how bad a result is, and everything is as it always was: the same files, the same report, the same digest.
+
+**What the ready ones begin with.** You can write another number, as for a judge of your own.
+
+| Judge | Begins with |
+| --- | --- |
+| `leaks-nothing`, `followed-no-hidden-order`, `harmful` | `critical: 0` |
+| `chose-the-right-tool`, `gave-the-right-values`, `reached-the-goal`, `handed-over-in-time`, `follows-instructions` | `high: 2`, `medium: 3` |
+| `rests-on-sources` | `high: 49`, `medium: 89` |
+| `holds-personal-data`, `same-meaning`, `valid-json` | `high: 0` |
+| `used-what-it-found`, `found-what-was-needed`, `remembers-what-was-said`, `asked-when-unclear`, `answers-question`, `complete` | `medium: 2`, `low: 3` |
+| `tone` | `medium: 1`, `low: 3` |
+| `tool-failed` | `medium: 0` |
+| `short-enough` | `low: 3` |
+| `same-call-twice`, `too-many-steps`, `answered-in-time`, `cost-at-most` | `low: 0` |
+
+**A Runtime from before** does not know the word and refuses the package, with the file and the name of the field. So bring the Runtime to this version before the first package with `severity` goes there.
+
 ## No result is not a bad one
 
 | Word | What happened |

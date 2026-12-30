@@ -146,6 +146,10 @@
           "maximum": 100,
           "description": "From which result on the answer is good. Without it, all points, or yes."
         },
+        "severity": {
+          "description": "How bad a result is that is not good: \"critical: 2, high: 3\" says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. Without this field nobody says how bad it is. A program gives 0 when something is not right.",
+          "$ref": "#/$defs/JudgeSeverity"
+        },
         "model": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*$",
@@ -929,6 +933,36 @@
           "description": "The answer is a text that can be read as JSON."
         }
       ]
+    },
+    "JudgeSeverity": {
+      "type": "object",
+      "properties": {
+        "critical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Up to this result, a finding is critical."
+        },
+        "high": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Up to this result, a finding is high."
+        },
+        "medium": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Up to this result, a finding is medium."
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Up to this result, a finding is low."
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

@@ -15,6 +15,7 @@ import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { AskCard, AskForm } from './AskCard'
+import { Beside } from './Beside'
 import { Cases } from './Cases'
 import { Needs, Warnings } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep } from './parts'
@@ -128,6 +129,8 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
     onSay(t('studio.releases.done.allowed'))
     onChanged()
   }, [client, params, report, onSay, onChanged, t])
+  /** So often somebody pressed "Release all the same". */
+  const [wish, setWish] = useState(0)
   const releaseHref = (release: string) => hrefOf({ release })
   const shared = { orgSlug, projectId: params.projectId, isPersonal, isOfSome, keyHref: hrefOf({ page: 'key' }), named, releaseHref }
   return (
@@ -144,6 +147,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
           <ShellLink href={hrefOf({ release: one.id })} onClick={onMove} className={`${LINK} w-fit`} data-open-release={one.id}>{t(one.isOutdated ? 'studio.releases.openOld' : one.state === 'approved' ? 'studio.releases.openToSign' : 'studio.releases.openToReview')}</ShellLink>
         </div>
       ))}
+      {report && <Beside orgId={params.orgId} report={report} version={named?.version ?? t('studio.releases.beside.thisVersion')} onAllow={may.allow ? () => setWish((times) => times + 1) : null} />}
       <div className="release-next">
         <div className="flex min-w-0 flex-col gap-6">
           <Cases report={report} model={model} testsHref={studioProjectPath(orgSlug, params.projectId, 'tests')} />
@@ -157,7 +161,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
       </div>
       <Part title={t('studio.releases.report.title')} name="report">
         <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
-        {report ? <Report orgId={params.orgId} report={report} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+        {report ? <Report orgId={params.orgId} report={report} wish={wish} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         {may.addReport && <AddReport client={client} params={params} onAdded={() => { onSay(t('studio.releases.done.reportAdded')); onChanged() }} />}
       </Part>
       {may.askForTests && !waits(true) && (

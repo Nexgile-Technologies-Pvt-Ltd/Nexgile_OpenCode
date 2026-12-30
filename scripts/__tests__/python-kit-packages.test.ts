@@ -61,6 +61,8 @@ test.skipIf(!uv).each([
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
   ['judged-desk', 'tests/packages/judged_desk.py'],
+  // how bad each result of a judge is
+  ['severe-desk', 'tests/packages/severe_desk.py'],
   // simulated users, what they want, and a test with several messages
   ['talks', 'tests/packages/talks.py'],
   // a test that compares groups of people

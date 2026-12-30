@@ -41,7 +41,7 @@ from nexgile_adk.resources import Model
 
 __all__ = [
     "Check", "Example", "Judge", "Scale", "contains", "cost", "equals", "example", "failures", "json", "judge", "language", "length", "levels", "number", "order", "pattern",
-    "personal_data", "points", "repeats", "shape", "steps", "time", "tool",
+    "personal_data", "points", "repeats", "severity", "shape", "steps", "time", "tool",
 ]  # fmt: skip
 
 Tool: TypeAlias = Read | Action | Rule | str
@@ -171,6 +171,20 @@ def levels(*texts: str) -> Scale:
 
 
 @dataclass(frozen=True, slots=True)
+class Severity:
+    value: Mapping[str, Json]
+
+
+def severity(*, critical: int | None = None, high: int | None = None, medium: int | None = None, low: int | None = None) -> Severity:
+    """How bad a result is that is not good: ``judging.severity(critical=2, high=3)`` says that 1 and 2 are critical, and 3 is high.
+
+    A bad result above all of them is low. A program gives 0 when something is not right. A critical finding holds a release back until a
+    second person says why it goes out all the same.
+    """
+    return Severity(written(critical=critical, high=high, medium=medium, low=low))
+
+
+@dataclass(frozen=True, slots=True)
 class Example:
     value: Mapping[str, Json]
 
@@ -199,6 +213,7 @@ def judge(
     sees: Sequence[Sees] | None = None,
     scale: Literal["yes_no", "percent"] | Scale | None = None,
     good_from: int | None = None,
+    severity: Severity | None = None,
     model: Model | str | None = None,
     judges: Literal[1, 2] | None = None,
     own_model: Literal["allowed"] | None = None,
@@ -209,8 +224,9 @@ def judge(
     """One judge. Exactly one of ``ready``, ``question`` and ``check`` says how it judges.
 
     ``ready`` is a judge that comes with the program, with its ``version``. A ``question`` is for a model and needs a ``scale``: ``yes_no``,
-    ``percent``, ``judging.points(...)`` or ``judging.levels(...)``. ``good_from`` says from which result on the answer is good. With two
-    ``judges``, a third one is asked when they differ. The model that wrote the answer never judges it, unless ``own_model="allowed"``.
+    ``percent``, ``judging.points(...)`` or ``judging.levels(...)``. ``good_from`` says from which result on the answer is good, and
+    ``severity=judging.severity(critical=2)`` how bad a result is that is not. With two ``judges``, a third one
+    is asked when they differ. The model that wrote the answer never judges it, unless ``own_model="allowed"``.
 
     ``of`` is what is judged: ``lambda c: c.output.letter``, or ``"${steps.write.output.letter}"`` for what an agent wrote in the middle of a
     workflow. A test names the judge, or with ``for_="every_test"`` it judges every test in which an agent works.
@@ -219,7 +235,8 @@ def judge(
     value = written(
         id=checked_id(id, "a judge"), title=title_from(id, title), description=description, version=version, ready=ready, question=question,
         check=None if check is None else check.value, sees=sees, scale=scale.value if isinstance(scale, Scale) else scale, good_from=good_from,
-        model=used.id(model), judges=judges, own_model=own_model, examples=None if examples is None else [one.value for one in examples],
+        severity=None if severity is None else severity.value, model=used.id(model), judges=judges, own_model=own_model,
+        examples=None if examples is None else [one.value for one in examples],
         of=maybe_expression(of, Found()), for_=for_,
     )  # fmt: skip
     return Judge(id, value, place_of_caller(), (*used.parts, *(() if check is None else check.uses)))

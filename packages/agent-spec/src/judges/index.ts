@@ -13,6 +13,7 @@ export { PAGES, type JudgePage } from './pages.ts'
 export { type AnyReady, isReadyCheck, JUDGE_GROUPS, type JudgeGroup, type JudgeNeeds, READY, type ReadyCheck, readyJudge, type ReadyJudge, readyModelJudges } from './ready.ts'
 export { JUDGE_ROLE, judgementsOf, judgeNeedsKnown, judgeOf, missingFor, type AnyJudge, type Judgement, type ModelJudge, type ProgramJudge } from './resolve.ts'
 export { judgedAlike, type JudgedPlace, judgeText, middleOf, placeOf, sayPlace, sayResult, type JudgeResult } from './result.ts'
+export { looserAt, rangesOf, rankOf, READY_SEVERITIES, severityOf, type SeverityScale, uselessIn, worstOf } from './severity.ts'
 export {
   cut, isSearch, JUDGE_NAMES, type JudgeNames, type JudgePoint, OF_WORK_SEEN, searchesIn, type SeenCall, type SeenFact, type SeenMessage, type SeenOfWork, type SeenState, seenText, type SeenText, type SeenTool, type SeenWork, seesWork, textsOfWork, titleOfCall,
 } from './seen.ts'

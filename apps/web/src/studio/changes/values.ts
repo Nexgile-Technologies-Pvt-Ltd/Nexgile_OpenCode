@@ -633,6 +633,13 @@ export const judgeScale: Phrase = (value, say) => {
   return raw(value)
 }
 
+const SEVERITY_WORDS = { critical: 'studio.judges.severity.critical', high: 'studio.judges.severity.high', medium: 'studio.judges.severity.medium', low: 'studio.judges.severity.low' } as const
+/** "critical up to 2, high up to 3" */
+export const judgeSeverity: Phrase = (value, say) => {
+  const upTo = fieldsOf(value)
+  return formatList(Object.entries(SEVERITY_WORDS).flatMap(([word, key]) => (has(upTo[word]) ? [say.t('studio.judges.severity.upTo', { severity: say.t(key), number: number(upTo[word], say) })] : [])))
+}
+
 /** A made-up answer with what the judge says to it, and why. */
 export const judgeExample: Phrase = (value, say) => {
   const { answer, result, because } = fieldsOf(value)

@@ -1798,6 +1798,21 @@ The pattern of a judge cannot be read. The test could never have a result.
 - **The check says:** This pattern cannot be read. A "[" is not closed. Write "\\[" for the sign itself.
 - **Repair:** Write a pattern as in "matches" of an expression in line 3 of judges/number.yaml, such as "^INV-[0-9]{4}$".
 
+### JUDGE_SEVERITY
+
+A judge says how bad a result is that it never gives, or that is good. Nobody would ever hear of it: a critical finding would be shown as a small one, or not at all.
+
+`judges/polite.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ for: every_test
+-severity: { critical: 1 }
++severity: { critical: 0 }
+```
+
+- **The check says:** No result of this judge is "critical": up to 1 is written, and from 1 on an answer is good.
+- **Repair:** Write 0, the only result that is not good, in line 7 of judges/polite.yaml, or take the line out.
+
 <!-- end -->
 
 ## Tests that compare groups of people

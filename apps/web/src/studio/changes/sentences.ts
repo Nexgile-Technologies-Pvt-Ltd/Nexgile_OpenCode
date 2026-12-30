@@ -301,7 +301,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['judge.for', { as: v.word('judgedFor') }],
   ['judge.of', { as: v.any }],
   ['judge.ready', { as: v.word('readyJudge') }],
-  ['judge.scale', { as: v.judgeScale }],
+  ['judge.scale', { as: v.judgeScale }], ['judge.severity', { as: v.judgeSeverity }],
   ['judge.sees', { as: v.word('judgeSees') }],
 ])
 /** What they say of a value is not all of it, so there is a sentence for the rest of it too. */

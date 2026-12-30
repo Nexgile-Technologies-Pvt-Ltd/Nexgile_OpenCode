@@ -315,7 +315,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
       <Different client={client} params={params} orgSlug={orgSlug} details={details} newest={newest} onRead={onCompared} />
       {!forTests && (
         <Part title={t('studio.releases.report.title')} name="report">
-          {report ? <Report orgId={params.orgId} report={report} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+          {report ? <Report orgId={params.orgId} report={report} version={release.version} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         </Part>
       )}
       {isLive && !forTests && <NotTested client={client} params={params} report={report} onRead={onTestsRead} />}

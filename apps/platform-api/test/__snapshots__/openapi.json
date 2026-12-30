@@ -96910,7 +96910,7 @@
                               }
                             },
                             "rules": {
-                              "maxItems": 7,
+                              "maxItems": 8,
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -96921,6 +96921,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -96968,6 +96969,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -97376,6 +97378,174 @@
                                 "additionalProperties": false
                               }
                             },
+                            "beside": {
+                              "anyOf": [
+                                {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "least": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "most": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "average": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "before": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "average": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "average"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "counts": {
+                                        "maxItems": 8,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "cases": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "severity",
+                                            "cases",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "found": {
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "caseId": {
+                                              "type": "string"
+                                            },
+                                            "caseTitle": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "of": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "reason": {
+                                              "type": "string"
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "caseId",
+                                            "caseTitle",
+                                            "severity",
+                                            "runs",
+                                            "of",
+                                            "reason",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "title",
+                                      "version",
+                                      "least",
+                                      "most",
+                                      "average",
+                                      "before",
+                                      "counts",
+                                      "found"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "compared": {
                               "maxItems": 100,
                               "type": "array",
@@ -97543,6 +97713,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "beside",
                             "compared",
                             "ranIn"
                           ],
@@ -98286,6 +98457,36 @@
                       }
                     ],
                     "notGood": [],
+                    "beside": [
+                      {
+                        "title": "Refunds",
+                        "version": 13,
+                        "least": 1,
+                        "most": 1,
+                        "average": 1,
+                        "before": {
+                          "average": 1
+                        },
+                        "counts": [
+                          {
+                            "severity": "critical",
+                            "cases": 12,
+                            "isNew": false
+                          }
+                        ],
+                        "found": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "severity": "critical",
+                            "runs": 42,
+                            "of": 1,
+                            "reason": "The auditors read it until Friday.",
+                            "isNew": false
+                          }
+                        ]
+                      }
+                    ],
                     "compared": [
                       {
                         "testId": "refund",
@@ -100636,7 +100837,7 @@
                               }
                             },
                             "rules": {
-                              "maxItems": 7,
+                              "maxItems": 8,
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -100647,6 +100848,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -100694,6 +100896,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -101102,6 +101305,174 @@
                                 "additionalProperties": false
                               }
                             },
+                            "beside": {
+                              "anyOf": [
+                                {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "least": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "most": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "average": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "before": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "average": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "average"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "counts": {
+                                        "maxItems": 8,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "cases": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "severity",
+                                            "cases",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "found": {
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "caseId": {
+                                              "type": "string"
+                                            },
+                                            "caseTitle": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "of": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "reason": {
+                                              "type": "string"
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "caseId",
+                                            "caseTitle",
+                                            "severity",
+                                            "runs",
+                                            "of",
+                                            "reason",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "title",
+                                      "version",
+                                      "least",
+                                      "most",
+                                      "average",
+                                      "before",
+                                      "counts",
+                                      "found"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "compared": {
                               "maxItems": 100,
                               "type": "array",
@@ -101269,6 +101640,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "beside",
                             "compared",
                             "ranIn"
                           ],
@@ -101576,6 +101948,36 @@
                       }
                     ],
                     "notGood": [],
+                    "beside": [
+                      {
+                        "title": "Refunds",
+                        "version": 13,
+                        "least": 1,
+                        "most": 1,
+                        "average": 1,
+                        "before": {
+                          "average": 1
+                        },
+                        "counts": [
+                          {
+                            "severity": "critical",
+                            "cases": 12,
+                            "isNew": false
+                          }
+                        ],
+                        "found": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "severity": "critical",
+                            "runs": 42,
+                            "of": 1,
+                            "reason": "The auditors read it until Friday.",
+                            "isNew": false
+                          }
+                        ]
+                      }
+                    ],
                     "compared": [
                       {
                         "testId": "refund",
@@ -108841,7 +109243,7 @@
                       }
                     },
                     "rules": {
-                      "maxItems": 7,
+                      "maxItems": 8,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -108852,6 +109254,7 @@
                               "has_must",
                               "must_pass",
                               "nothing_forbidden",
+                              "no_critical",
                               "enough_runs",
                               "not_worse",
                               "cost",
@@ -108899,6 +109302,7 @@
                               "has_must",
                               "must_pass",
                               "nothing_forbidden",
+                              "no_critical",
                               "enough_runs",
                               "not_worse",
                               "cost",
@@ -109307,6 +109711,174 @@
                         "additionalProperties": false
                       }
                     },
+                    "beside": {
+                      "anyOf": [
+                        {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "least": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "most": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "average": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "before": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "average": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "average"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "counts": {
+                                "maxItems": 8,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "severity": {
+                                      "type": "string",
+                                      "enum": [
+                                        "critical",
+                                        "high",
+                                        "medium",
+                                        "low"
+                                      ]
+                                    },
+                                    "cases": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "isNew": {
+                                      "type": [
+                                        "boolean",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "severity",
+                                    "cases",
+                                    "isNew"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "found": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "caseId": {
+                                      "type": "string"
+                                    },
+                                    "caseTitle": {
+                                      "type": "string"
+                                    },
+                                    "severity": {
+                                      "type": "string",
+                                      "enum": [
+                                        "critical",
+                                        "high",
+                                        "medium",
+                                        "low"
+                                      ]
+                                    },
+                                    "runs": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "of": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    },
+                                    "isNew": {
+                                      "type": [
+                                        "boolean",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "caseId",
+                                    "caseTitle",
+                                    "severity",
+                                    "runs",
+                                    "of",
+                                    "reason",
+                                    "isNew"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "version",
+                              "least",
+                              "most",
+                              "average",
+                              "before",
+                              "counts",
+                              "found"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "compared": {
                       "maxItems": 100,
                       "type": "array",
@@ -109474,6 +110046,7 @@
                     "oneAgent",
                     "judges",
                     "notGood",
+                    "beside",
                     "compared",
                     "ranIn"
                   ],
@@ -109561,6 +110134,36 @@
                     }
                   ],
                   "notGood": [],
+                  "beside": [
+                    {
+                      "title": "Refunds",
+                      "version": 13,
+                      "least": 1,
+                      "most": 1,
+                      "average": 1,
+                      "before": {
+                        "average": 1
+                      },
+                      "counts": [
+                        {
+                          "severity": "critical",
+                          "cases": 12,
+                          "isNew": false
+                        }
+                      ],
+                      "found": [
+                        {
+                          "caseId": "small-refund",
+                          "caseTitle": "A small refund",
+                          "severity": "critical",
+                          "runs": 42,
+                          "of": 1,
+                          "reason": "The auditors read it until Friday.",
+                          "isNew": false
+                        }
+                      ]
+                    }
+                  ],
                   "compared": [
                     {
                       "testId": "refund",
@@ -110417,7 +111020,7 @@
                               }
                             },
                             "rules": {
-                              "maxItems": 7,
+                              "maxItems": 8,
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -110428,6 +111031,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -110475,6 +111079,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -110883,6 +111488,174 @@
                                 "additionalProperties": false
                               }
                             },
+                            "beside": {
+                              "anyOf": [
+                                {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "least": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "most": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "average": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "before": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "average": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "average"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "counts": {
+                                        "maxItems": 8,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "cases": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "severity",
+                                            "cases",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "found": {
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "caseId": {
+                                              "type": "string"
+                                            },
+                                            "caseTitle": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "of": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "reason": {
+                                              "type": "string"
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "caseId",
+                                            "caseTitle",
+                                            "severity",
+                                            "runs",
+                                            "of",
+                                            "reason",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "title",
+                                      "version",
+                                      "least",
+                                      "most",
+                                      "average",
+                                      "before",
+                                      "counts",
+                                      "found"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "compared": {
                               "maxItems": 100,
                               "type": "array",
@@ -111050,6 +111823,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "beside",
                             "compared",
                             "ranIn"
                           ],
@@ -111232,6 +112006,36 @@
                       }
                     ],
                     "notGood": [],
+                    "beside": [
+                      {
+                        "title": "Refunds",
+                        "version": 13,
+                        "least": 1,
+                        "most": 1,
+                        "average": 1,
+                        "before": {
+                          "average": 1
+                        },
+                        "counts": [
+                          {
+                            "severity": "critical",
+                            "cases": 12,
+                            "isNew": false
+                          }
+                        ],
+                        "found": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "severity": "critical",
+                            "runs": 42,
+                            "of": 1,
+                            "reason": "The auditors read it until Friday.",
+                            "isNew": false
+                          }
+                        ]
+                      }
+                    ],
                     "compared": [
                       {
                         "testId": "refund",
@@ -111961,7 +112765,7 @@
                               }
                             },
                             "rules": {
-                              "maxItems": 7,
+                              "maxItems": 8,
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -111972,6 +112776,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -112019,6 +112824,7 @@
                                       "has_must",
                                       "must_pass",
                                       "nothing_forbidden",
+                                      "no_critical",
                                       "enough_runs",
                                       "not_worse",
                                       "cost",
@@ -112427,6 +113233,174 @@
                                 "additionalProperties": false
                               }
                             },
+                            "beside": {
+                              "anyOf": [
+                                {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "least": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "most": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "average": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "before": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "average": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "average"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "counts": {
+                                        "maxItems": 8,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "cases": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "severity",
+                                            "cases",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "found": {
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "caseId": {
+                                              "type": "string"
+                                            },
+                                            "caseTitle": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "critical",
+                                                "high",
+                                                "medium",
+                                                "low"
+                                              ]
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "of": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "reason": {
+                                              "type": "string"
+                                            },
+                                            "isNew": {
+                                              "type": [
+                                                "boolean",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "caseId",
+                                            "caseTitle",
+                                            "severity",
+                                            "runs",
+                                            "of",
+                                            "reason",
+                                            "isNew"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "title",
+                                      "version",
+                                      "least",
+                                      "most",
+                                      "average",
+                                      "before",
+                                      "counts",
+                                      "found"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "compared": {
                               "maxItems": 100,
                               "type": "array",
@@ -112594,6 +113568,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "beside",
                             "compared",
                             "ranIn"
                           ],
@@ -112715,6 +113690,36 @@
                       }
                     ],
                     "notGood": [],
+                    "beside": [
+                      {
+                        "title": "Refunds",
+                        "version": 13,
+                        "least": 1,
+                        "most": 1,
+                        "average": 1,
+                        "before": {
+                          "average": 1
+                        },
+                        "counts": [
+                          {
+                            "severity": "critical",
+                            "cases": 12,
+                            "isNew": false
+                          }
+                        ],
+                        "found": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "severity": "critical",
+                            "runs": 42,
+                            "of": 1,
+                            "reason": "The auditors read it until Friday.",
+                            "isNew": false
+                          }
+                        ]
+                      }
+                    ],
                     "compared": [
                       {
                         "testId": "refund",

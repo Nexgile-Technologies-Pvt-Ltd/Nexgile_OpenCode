@@ -1,11 +1,12 @@
 /** Makes a report from what the runs gave (EVL-1), and adds an exception to one. */
 import { type GroupsOfTest, sayCompared } from '../fairness/index.ts'
-import type { JudgeResult } from '../judges/index.ts'
+import { type JudgeResult, worstOf } from '../judges/index.ts'
 import { teamsOf } from '../one-agent/index.ts'
 import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, testSetDigest, toolDigests } from './digests.ts'
+import { judgedBefore } from './judges.ts'
 import { COMPARED_KEPT, type GateException, type GateRules, type LevelsPart, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportAlike, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
 
 /** One run of one case, as `runTests` gives it. */
@@ -95,9 +96,10 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
   }
   const partOf = ({ reserveFor, models, firstRunAt, lastRunAt, results, before }: PartInput): ReportPart => {
     const old = before && runsOf(before.results)
+    const judges = before ? judgedBefore(casesWith(before.results)) : undefined
     const part = {
       cases: casesWith(results),
-      before: before && { version: before.version, digest: before.digest, cases: set.map(({ test }) => ({ id: names.get(test.id)!, runs: (old!.get(test.id) ?? []).map(bare) })) },
+      before: before && { version: before.version, digest: before.digest, cases: set.map(({ test }) => ({ id: names.get(test.id)!, runs: (old!.get(test.id) ?? []).map(bare) })), ...(judges && { judges }) },
     }
     return { reserve_for: reserveFor ?? null, models, first_run_at: firstRunAt.toISOString(), last_run_at: lastRunAt.toISOString(), ...part, decision: decide(part, rules, [], seed, reserveFor === undefined ? alone : undefined) }
   }
@@ -125,7 +127,12 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
 }
 
 /** What a run was, without what failed in it. */
-const bare = ({ result, costUsd, ms }: TestedRun) => ({ result, cost_usd: costUsd, ms })
+const bare = ({ result, costUsd, ms, judges }: TestedRun) => ({ result, cost_usd: costUsd, ms, ...worstIn(judges) })
+/** Only where a judge says how bad its results are: a report without one is what it always was. */
+function worstIn(judges: readonly JudgeResult[] = []): { severity?: ReportRun['severity'] } {
+  const said = judges.flatMap(({ severity }) => (severity === undefined ? [] : [severity]))
+  return said.length === 0 ? {} : { severity: worstOf(said) }
+}
 
 function runOf({ result, costUsd, ms, failures, problem, judges = [], alike }: TestedRun, isLocked: boolean): ReportRun {
   const said = (message: string): string | null => (isLocked ? null : short(message))
@@ -137,12 +144,13 @@ function runOf({ result, costUsd, ms, failures, problem, judges = [], alike }: T
     ...(problem && { problem: { code: problem.code, message: said(problem.message) } }),
     // the name of a judge and its reason say what a locked case is about. What came out of the run stands there anyway
     ...(judges.length > 0 && !isLocked && { judges: judges.map(judgedOf) }),
+    ...worstIn(judges),
     ...(alike && !isLocked && { alike: alikeOf(alike) }),
   }
 }
 
-const judgedOf = ({ judge, title, version, result, least, most, goodFrom, reason, asked, costUsd }: JudgeResult): ReportJudged => ({
-  judge, title, ...(version !== null && { version }), result, least, most, good_from: goodFrom, reason: short(reason), asked, cost_usd: costUsd,
+const judgedOf = ({ judge, title, version, result, least, most, goodFrom, severity, reason, asked, costUsd }: JudgeResult): ReportJudged => ({
+  judge, title, ...(version !== null && { version }), result, least, most, good_from: goodFrom, ...(severity !== undefined && { severity }), reason: short(reason), asked, cost_usd: costUsd,
 })
 
 function alikeOf({ runs, costUsd, compared }: GroupsOfTest): ReportAlike {

@@ -854,6 +854,7 @@
   "agents.change.judge.ready": "The ready judge that it is",
   "agents.change.judge.scale": "How it counts",
   "agents.change.judge.sees": "What it sees beside the answer",
+  "agents.change.judge.severity": "How bad a low result is",
   "agents.change.judge.title": "Name",
   "agents.change.judge.version": "Version in the library",
   "agents.change.kept": "Kept value",

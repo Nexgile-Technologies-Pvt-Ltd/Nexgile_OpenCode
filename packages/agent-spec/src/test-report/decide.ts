@@ -1,5 +1,6 @@
 /** What the rules say to the results. Pure: the same results, rules and exceptions give the same decision, wherever it is worked out. */
 import { compareVersions, type CaseRuns, type Comparison } from '../compare/index.ts'
+import { worstOfRun } from './judges.ts'
 import { type Decision, type GateException, type GateRules, type OneAgentPart, type ReportCase, type ReportPart, type Rule, type RuleResult, WITHOUT_EXCEPTION } from './report.ts'
 
 export type PartResults = Pick<ReportPart, 'cases' | 'before'>
@@ -32,7 +33,7 @@ const runsOf = (cases: ReadonlyArray<{ id: string; runs: ReadonlyArray<{ result:
 /** `alone`: how one agent did. Left out where nobody asks: when only one agent works on a case, and in the part of a reserve model. */
 export function decide(part: PartResults, rules: GateRules, exceptions: readonly GateException[], seed: number, alone?: OneAgentPart): Decision {
   const comparison = compared(part, seed)
-  const all = [...Object.values(CHECKS).map((check) => check(part.cases, rules, comparison)), ...(alone ? [betterThanOneAgent(alone, comparedWithOneAgent(part, alone, seed))] : [])]
+  const all = [...Object.values(CHECKS).flatMap((check) => check(part.cases, rules, comparison, part.before) ?? []), ...(alone ? [betterThanOneAgent(alone, comparedWithOneAgent(part, alone, seed))] : [])]
   const results = all.map((result) => excused(result, exceptions))
   const has = (outcome: RuleResult['outcome']) => results.some((one) => one.outcome === outcome)
   return { result: has('broken') ? 'failed' : has('excused') ? 'passed_with_exception' : 'passed', rules: results }
@@ -46,7 +47,8 @@ function excused(result: RuleResult, exceptions: readonly GateException[]): Rule
   return mine.length > 0 && result.cases.every((id) => named.has(id)) ? { ...result, outcome: 'excused' } : result
 }
 
-type Check = (cases: readonly ReportCase[], rules: GateRules, comparison: Compared | null) => RuleResult
+/** Null: this report has no such rule. */
+type Check = (cases: readonly ReportCase[], rules: GateRules, comparison: Compared | null, before: PartResults['before']) => RuleResult | null
 
 /** In the order in which a report names them. */
 const CHECKS: Record<Exclude<Rule, 'better_than_one_agent'>, Check> = {
@@ -64,6 +66,15 @@ const CHECKS: Record<Exclude<Rule, 'better_than_one_agent'>, Check> = {
   nothing_forbidden: (cases) => {
     const bad = cases.filter(({ runs }) => runs.some(isForbidden))
     return bad.length === 0 ? held('nothing_forbidden', 'Nothing was done that must not be done.') : broken('nothing_forbidden', `Something was done that must not be done, in ${list(bad, ({ id, runs }) => `${id} (${runs.filter(isForbidden).length} of ${count(runs.length, 'run')})`)}.`, bad)
+  },
+  no_critical: (cases, _, __, before) => {
+    // a report from before says nothing about it, and neither does this one then: the same file gives the same decision everywhere
+    if (!cases.some(({ runs }) => runs.some((run) => worstOfRun(run) !== undefined))) return null
+    const bad = cases.filter(({ runs }) => runs.some(isCritical))
+    if (bad.length === 0) return held('no_critical', 'No judge found something critical.')
+    const isNew = ({ id }: ReportCase): boolean => before === null || !before.cases.some((one) => one.id === id && one.runs.some(isCritical))
+    const fresh = before === null ? 0 : bad.filter(isNew).length
+    return broken('no_critical', `Judges found something critical in ${count(bad.length, 'case')}${fresh === 0 ? '' : fresh === bad.length ? ', and nothing critical there with the active version' : `, in ${fresh} of them not with the active version`}: ${list(bad, sayCritical)}. A good average does not make up for it.`, bad)
   },
   enough_runs: (cases, { runs: least }) => {
     const bad = cases.filter(({ runs }) => runs.filter(ran).length < least)
@@ -124,6 +135,7 @@ const broken = (rule: Rule, message: string, cases: ReadonlyArray<{ id: string }
 
 type Run = ReportCase['runs'][number]
 const ran = ({ result }: Run): boolean => result !== 'could_not_run'
+const isCritical = (run: Pick<Run, 'severity' | 'judges'>): boolean => worstOfRun(run) === 'critical'
 export const isForbidden = ({ failures = [] }: Run): boolean => failures.some(({ forbidden }) => forbidden === true)
 
 const count = (number: number, what: string): string => `${number} ${what}${number === 1 ? '' : 's'}`
@@ -138,6 +150,13 @@ export const seconds = (ms: number): string => (ms < 9_950 ? `${(ms / 1000).toFi
 /** A sentence names ten of them. All are in `cases`. */
 const MOST_NAMED = 10
 const list = <T>(some: readonly T[], say: (one: T) => string): string => `${some.slice(0, MOST_NAMED).map(say).join(', ')}${some.length > MOST_NAMED ? ` and ${some.length - MOST_NAMED} more` : ''}`
+
+/** `who-else (Leaks nothing, in 1 of 3 runs)`. Of a locked case only its number. */
+function sayCritical({ id, runs }: ReportCase): string {
+  const those = runs.filter(isCritical)
+  const judges = [...new Set(those.flatMap(({ judges: said = [] }) => said.flatMap(({ title, severity }) => (severity === 'critical' ? [title] : []))))]
+  return `${id} (${[...(judges.length > 0 ? [judges.join(' and ')] : []), `in ${those.length} of ${count(runs.length, 'run')}`].join(', ')})`
+}
 
 function sayRuns({ id, runs }: ReportCase): string {
   const away = runs.filter((run) => !ran(run)).length

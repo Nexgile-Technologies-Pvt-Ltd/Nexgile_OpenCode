@@ -2,8 +2,10 @@
  * How each field of the format is compared: the one list that `describeChanges` follows. A new field of PKG-1 needs a line here, and
  * `__tests__/table.test.ts` fails until it has one.
  */
+import { looserAt } from '../judges/severity.ts'
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
+import type { JudgeSeverity } from '../schema/judges.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import { PICTURE_KIND } from '../schema/written-files.ts'
@@ -126,6 +128,15 @@ const rights: Compare = (before, after) => {
   const [was, is] = [before, after].map((may) => (Array.isArray(may) ? may : [])) as [Json[], Json[]]
   const [gone, come] = [was.some((right) => !is.includes(right)), is.some((right) => !was.includes(right))]
   return gone && come ? null : come ? 1 : gone ? -1 : 0
+}
+
+/** How bad the results are that are not good: a finding that becomes a smaller one holds nothing back any more. */
+const strictness: Compare = (before, after) => {
+  const [was, is] = [before, after].map((severity) => (typeof severity === 'object' && severity !== null ? (severity as JudgeSeverity) : undefined))
+  // on whatever scale, so all results count
+  const all = { least: 0, goodFrom: 101 }
+  const [looser, stricter] = [looserAt(is, was, all).length > 0, looserAt(was, is, all).length > 0]
+  return looser && stricter ? null : stricter ? 1 : looser ? -1 : 0
 }
 
 const OBJECT_FIELD: Shape = {
@@ -975,6 +986,7 @@ const JUDGE: Shape = {
     sees: { as: 'set', one: unclear, ...absent(['input']) },
     scale: value(unclear, { ...optional, covers: ['points', 'levels'] }),
     good_from: value(less(level((from) => (from === undefined ? Infinity : (from as number)))), optional),
+    severity: value(less(strictness), { ...optional, covers: ['critical', 'high', 'medium', 'low'] }),
     model: value(unclear, absent('judge')),
     judges: value(less(level((count) => count as number)), absent(1)),
     own_model: value(more(level((allowed) => (allowed === undefined ? 0 : 1))), { ...optional, only: true }),

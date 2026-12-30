@@ -2586,6 +2586,11 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `scale.points` | yes | list: text | One point for each of these that is true. |
 | `scale.levels` | yes | list: text | What each level means, the worst one first. The first one is 1. |
 | `good_from` |  | whole number | From which result on the answer is good. Without it, all points, or yes. |
+| `severity` |  | fields | How bad a result is that is not good: "critical: 2, high: 3" says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. Without this field nobody says how bad it is. A program gives 0 when something is not right. |
+| `severity.critical` |  | whole number | Up to this result, a finding is critical. |
+| `severity.high` |  | whole number | Up to this result, a finding is high. |
+| `severity.medium` |  | whole number | Up to this result, a finding is medium. |
+| `severity.low` |  | whole number | Up to this result, a finding is low. |
 | `model` |  | text | The role of the model that judges. "judge" when nothing is written. |
 | `judges` |  | whole number | How many judge. 2: a third one is asked when they differ, and the middle one counts. |
 | `own_model` |  | `allowed` | The model that wrote the answer may judge it. Without this field it never does. |

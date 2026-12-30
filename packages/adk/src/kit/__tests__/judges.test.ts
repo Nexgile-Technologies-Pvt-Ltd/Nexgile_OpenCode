@@ -9,9 +9,10 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_CHECKS } from '@nexgile/agent-spec/schema'
 import { JUDGE_CHECK_FIELDS } from '../judges.ts'
 import judgedDesk from './packages/judged-desk.ts'
+import severeDesk from './packages/severe-desk.ts'
 import judges, { complete, letters } from './packages/judges.ts'
 
-test.each([['judges', judges], ['judged-desk', judgedDesk]] as const)('%s: every judge, every scale and every check is the same in TypeScript and in YAML', (name, inCode) => {
+test.each([['judges', judges], ['judged-desk', judgedDesk], ['severe-desk', severeDesk]] as const)('%s: every judge, every scale and every check is the same in TypeScript and in YAML', (name, inCode) => {
   const YAML = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1', name)
   const built = build(inCode)
   if (!built.ok) throw new Error(built.problems.map(({ file, path, message }) => `${file} ${path.join('.')}: ${message}`).join('\n'))
