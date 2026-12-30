@@ -322,8 +322,12 @@ package = agent_package(
                 }
             },
             expect=testing.expect(
-                result="ready", output=[lambda c: c.output.is_repaired == True, lambda c: length(c.output.repositories) == 1]
-            ),  # noqa: E712
+                result="ready",
+                output=[
+                    lambda c: c.output.is_repaired == True,  # noqa: E712
+                    lambda c: length(c.output.repositories) == 1,
+                ],
+            ),
         ),
         policy("repair", FOLDER / "policies/repair.cedar"),
     ],
