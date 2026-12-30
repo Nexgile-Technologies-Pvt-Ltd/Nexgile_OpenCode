@@ -153,6 +153,13 @@ test('Work: 230 items, more than one call of the server takes, changed at once a
   await openShown(page, team, `${path}/items`, rows.first())
   await rows.first().hover()
   await boxes.first().click()
+  // the last ones of the 200 that are read get other names from somebody else, and are not lost for it
+  const readAgain = page.waitForResponse((r) => /\/work-items\?.*\bid=/.test(r.url()) && r.ok())
+  await many(8, async (n) => {
+    const { version } = await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: `${KEY}-${192 + n}` } })
+    await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: `${KEY}-${192 + n}` }, body: { version, title: `Renamed ${n}` } })
+  })
+  await readAgain
   // the rows come while somebody goes down, and only those near the window are drawn
   await expect(async () => {
     await page.locator('main').evaluate((main) => main.scrollTo(0, main.scrollHeight))

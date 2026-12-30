@@ -137,6 +137,16 @@ describe('sections', () => {
     // with every row read, the new one is added at the end
     const all = { ...partial, cursor: null, complete: true }
     expect(keys(mergeChanged(all, new Set(['id-9']), [item(9, { dueDate: '2027-01-05' })], sort).items)).toEqual(['NEX-1', 'NEX-2', 'NEX-3', 'NEX-9'])
+    // the last rows read, changed by somebody, come back too: the next page begins after them, so nothing else would bring them
+    const rows = (merged: typeof partial) => keys(merged.items)
+    expect(rows(mergeChanged(partial, new Set(['id-3']), [item(3, { dueDate: '2027-01-04', title: 'Another name' })], sort))).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(rows(mergeChanged(partial, new Set(['id-2', 'id-3']), [item(3, { dueDate: '2027-01-04' }), item(2, { dueDate: '2027-01-02' })], sort))).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(rows(mergeChanged(partial, new Set(['id-1', 'id-2', 'id-3']), [item(1, { dueDate: '2027-01-01' }), item(2, { dueDate: '2027-01-02' }), item(3, { dueDate: '2027-01-04' })], sort))).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    // the last one moved up, and then another one to where it had been, or behind that, where the next page has it
+    const moved = mergeChanged(partial, new Set(['id-3']), [item(3, { dueDate: '2026-12-31' })], sort)
+    expect(rows(moved)).toEqual(['NEX-3', 'NEX-1', 'NEX-2'])
+    expect(rows(mergeChanged(moved, new Set(['id-1']), [item(1, { dueDate: '2027-01-03' })], sort))).toEqual(['NEX-3', 'NEX-2', 'NEX-1'])
+    expect(rows(mergeChanged(moved, new Set(['id-1']), [item(1, { dueDate: '2027-01-05' })], sort))).toEqual(['NEX-3', 'NEX-2'])
     // an item the read did not name is not added (another section's)
     expect(keys(mergeChanged(all, new Set(['id-1']), [item(7)], sort).items)).toEqual(['NEX-2', 'NEX-3'])
   })

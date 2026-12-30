@@ -73,6 +73,68 @@ describe('reading', () => {
     expect(calls).toHaveLength(2)
   })
 
+  test('the last rows of a page that somebody changes stay in the list, also while the next page is read', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    const { client } = fakeClient((c) => {
+      const ids = c.input.query?.id as string[] | undefined
+      if (ids) return { items: ids.map((id) => item(Number(id.slice(3)), { title: 'New name', version: 2 })), nextCursor: null }
+      return c.input.query?.cursor ? held.then(() => ({ items: [item(4), item(5)], nextCursor: null })) : { items: [item(1), item(2), item(3)], nextCursor: 'c2' }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    await store.recheck(new Set(['id-2', 'id-3']))
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    const more = store.loadMore('')
+    await store.recheck(new Set(['id-3']))
+    release()
+    await more
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3', 'NEX-4', 'NEX-5'])
+  })
+
+  test('an item that goes to the next page while that page is on its way is read again when the page is there', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    const by = { ...Q, sort: ['due_date'], fields: ['due_date', 'title'] } as TableQuery
+    const { client, calls } = fakeClient((c) => {
+      const ids = c.input.query?.id as string[] | undefined
+      if (ids) return { items: ids.map(() => item(2, { dueDate: '2027-01-08', version: 2 })), nextCursor: null }
+      // the server read the second page before item 2 got its new day
+      if (c.input.query?.cursor) return held.then(() => ({ items: [item(4, { dueDate: '2027-01-07' }), item(5, { dueDate: '2027-01-09' })], nextCursor: null }))
+      return { items: [item(1, { dueDate: '2027-01-01' }), item(2, { dueDate: '2027-01-02' }), item(3, { dueDate: '2027-01-03' })], nextCursor: 'c2' }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(by, new Set())
+    await flush()
+    const more = store.loadMore('')
+    await store.recheck(new Set(['id-2']))
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-3'])
+    release()
+    await more
+    await flush()
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-3', 'NEX-4', 'NEX-2', 'NEX-5'])
+    // once more, and not for ever
+    expect(calls.filter((c) => c.input.query?.id)).toHaveLength(2)
+    await store.recheck(new Set(['id-2']))
+    await flush()
+    expect(calls.filter((c) => c.input.query?.id)).toHaveLength(3)
+  })
+
+  test('an item that changes while the first page is on its way is read again when the page is there', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    const { client, calls } = fakeClient((c) => (c.input.query?.id ? { items: [item(1, { title: 'New name', version: 2 })], nextCursor: null } : held.then(() => ({ items: [item(1), item(2)], nextCursor: null }))))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await store.recheck(new Set(['id-1']))
+    release()
+    await flush()
+    await flush()
+    expect(store.getSnapshot().sections[0]!.items.map((i) => i.title)).toEqual(['New name', 'Item 2'])
+    expect(calls.filter((c) => c.input.query?.id)).toHaveLength(2)
+  })
+
   test('grouped: counts first, then the open groups with their value; folded and empty groups read nothing until opened', async () => {
     const { client, calls } = fakeClient((c) => {
       if (c.id === 'specs.workItems.groups') return { groupBy: 'assignee', total: 5, truncated: false, groups: [{ value: 'u1', name: 'Ann', count: 2 }, { value: 'u2', name: 'Bo', count: 0 }, { value: null, name: null, count: 3 }] }

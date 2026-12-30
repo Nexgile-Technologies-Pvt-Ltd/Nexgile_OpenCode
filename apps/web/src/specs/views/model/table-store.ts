@@ -175,6 +175,9 @@ export class TableStore {
   private query: TableQuery | null = null
   private collapsed: ReadonlySet<string> = new Set()
   private held: string | null = null
+  /** The first pages are on their way (`refresh`). */
+  private isReadingAll = false
+  private changedMeanwhile = new Set<string>()
   /** The page's question before Done (none: nothing is asked). */
   confirmDone: ConfirmDone | null = null
   /** WRK-3: it is asked for lines of Done when without a test, or with a failed one, too. */
@@ -264,6 +267,8 @@ export class TableStore {
     const q = this.query
     if (!q) return
     const mine = ++this.round
+    this.isReadingAll = true
+    this.changedMeanwhile.clear()
     try {
       let sections: Section[]
       let total: number | null = null
@@ -292,10 +297,13 @@ export class TableStore {
         const now = s.collapsed === folded.has(s.id) ? s : { ...s, collapsed: folded.has(s.id) }
         return page ? withPage(now, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, now)) : now
       })
+      this.isReadingAll = false
       this.set({ status: 'ready', error: null, ...this.readAgain(sections), total, truncated, cutOff: false })
+      this.recheckMeanwhile()
       if (this.opts.readAll) await this.readRest(mine)
     } catch (error) {
       if (mine !== this.round) return
+      this.isReadingAll = false
       // a quiet read again that fails keeps the rows shown
       if (this.state.status === 'ready') return
       this.set({ status: 'error', error })
@@ -325,10 +333,23 @@ export class TableStore {
       // The held item that stands somewhere else goes there when the person goes on
       const isElsewhere = (item: WorkItemListItem) => this.state.stray !== null && item.id === this.held
       this.updateSection(sectionId, (s) => withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s) && !isElsewhere(item)))
+      this.recheckMeanwhile()
     } catch (error) {
       if (mine !== this.round) return
       this.updateSection(sectionId, (s) => ({ ...s, status: 'error', error }))
     }
+  }
+
+  /** The items that changed while a page was on its way: the server may have read that page before the change, so they are read once more. */
+  private recheckMeanwhile(): void {
+    if (this.changedMeanwhile.size === 0 || this.isOnItsWay()) return
+    const ids = new Set(this.changedMeanwhile)
+    this.changedMeanwhile.clear()
+    void this.recheck(ids)
+  }
+
+  private isOnItsWay(): boolean {
+    return this.isReadingAll || this.state.sections.some((s) => s.status === 'loading')
   }
 
   /**
@@ -339,6 +360,7 @@ export class TableStore {
     const q = this.query
     if (!q || (ids.size === 0 && !q.group)) return
     if (ids.size > LIVE_MAX_IDS) return this.refresh()
+    if (this.isOnItsWay()) for (const id of ids) this.changedMeanwhile.add(id)
     const mine = this.round
     try {
       const [page, groups] = await Promise.all([

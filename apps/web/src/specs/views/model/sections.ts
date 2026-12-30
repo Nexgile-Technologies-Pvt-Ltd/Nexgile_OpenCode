@@ -9,7 +9,7 @@
  * as long as that place is among the rows already read.
  */
 import type { WorkItemGroup, WorkItemGroupField, WorkItemListItem, WorkItemViewQuery } from '@nexgile/platform-client'
-import { placeOf } from './order'
+import { compareItems, placeOf } from './order'
 import type { ViewFilters } from './query-url'
 import { isStatusId } from '../../items/statuses'
 
@@ -24,6 +24,8 @@ export interface Section {
   items: WorkItemListItem[]
   /** The cursor of the next page; null once every item is read (`complete`). */
   cursor: string | null
+  /** The last item of the pages read, as it was then: the next page begins after it, wherever it is now. */
+  end: WorkItemListItem | null
   complete: boolean
   status: 'idle' | 'loading' | 'error'
   error: unknown
@@ -34,7 +36,7 @@ export interface Section {
 export const NONE = '∅'
 
 export function emptySection(id = '', value: string | null = null, name: string | null = null, count: number | null = null, collapsed = false): Section {
-  return { id, value, name, count, items: [], cursor: null, complete: false, status: 'idle', error: null, collapsed }
+  return { id, value, name, count, items: [], cursor: null, end: null, complete: false, status: 'idle', error: null, collapsed }
 }
 
 /** The sections of a grouped table, from the groups route's answer: a group already open keeps its rows. */
@@ -161,20 +163,21 @@ export function withProjectRows(rows: readonly Row[], sort: readonly string[], p
 export function withPage(section: Section, items: readonly WorkItemListItem[], nextCursor: string | null, keep: (item: WorkItemListItem) => boolean = () => true): Section {
   const have = new Set(section.items.map((i) => i.id))
   const added = items.filter((i) => !have.has(i.id) && keep(i))
-  return { ...section, items: [...section.items, ...added], cursor: nextCursor, complete: nextCursor === null, status: 'idle', error: null }
+  return { ...section, items: [...section.items, ...added], cursor: nextCursor, end: items.at(-1) ?? section.end, complete: nextCursor === null, status: 'idle', error: null }
 }
 
 /**
  * The items an event or an edit named, read again with the section's query (`fresh`: those that still match): the
  * named items leave, and each fresh one goes back in its place when that place is among the rows read (or every row
- * is read). Rows the section had not read stay unread; scrolling reads them.
+ * is read): not after `end`, where the next page begins. Rows the section had not read stay unread; scrolling reads them.
  */
 export function mergeChanged(section: Section, named: ReadonlySet<string>, fresh: readonly WorkItemListItem[], sort: readonly string[]): Section {
   const items = section.items.filter((i) => !named.has(i.id))
+  const { end, complete } = section
   for (const item of fresh) {
     if (!named.has(item.id)) continue
     const at = placeOf(items, item, sort)
-    if (at < items.length || section.complete) items.splice(at, 0, item)
+    if (at < items.length || complete || (end && compareItems(item, end, sort) <= 0)) items.splice(at, 0, item)
   }
   return { ...section, items }
 }
