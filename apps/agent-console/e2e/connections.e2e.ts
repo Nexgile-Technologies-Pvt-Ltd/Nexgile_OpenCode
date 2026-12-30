@@ -116,9 +116,9 @@ test('an action in full: its fields, its limits, what a second request does, and
   const chosen = (name: string) => main(page).getByRole('region', { name, exact: true })
   await expect(chosen('Find tasks')).toContainText('text, up to 1,024 · has to be there')
   await expect(row(page, 'Read a task').getByRole('cell').nth(2)).toHaveText(/–$/)
-  await expect(row(page, 'Make a task').getByRole('cell').nth(1)).toHaveText(/Yes, can be undone$/)
+  await expect(row(page, 'Make a task').getByRole('cell').nth(1)).toHaveText(/ChangesCan be put back$/)
   await expect(row(page, 'Make a task').getByRole('cell').nth(2)).toHaveText(/Nobody is asked$/)
-  await expect(row(page, 'Delete a task').getByRole('cell').nth(1)).toHaveText(/Yes, for good$/)
+  await expect(row(page, 'Delete a task').getByRole('cell').nth(1)).toHaveText(/ChangesFor good$/)
   await expect(row(page, 'Finish a task').getByRole('cell').nth(2)).toHaveText(/Asks a person$/)
   await expect(row(page, 'Delete a task').getByRole('cell').nth(3)).toHaveText(/data:delete$/)
   await expect(row(page, 'Comment on a task').getByRole('cell').nth(2)).toHaveText(/No agent uses it yet$/)
@@ -339,7 +339,7 @@ test('an area without a connection to the system gets the lines for its settings
     await expect(main(page)).toContainText('No connection of this area leads to Todoist yet.')
   }
   await page.getByRole('link', { name: 'Actions', exact: true }).click()
-  await expect(main(page).getByRole('columnheader')).toHaveText(['Action', 'Changes something', 'Right in the system', 'Something that happens', 'How the Runtime learns of it', 'Right in the system'])
+  await expect(main(page).getByRole('columnheader')).toHaveText(['Action', 'What it does', 'Right in the system', 'Something that happens', 'How the Runtime learns of it', 'Right in the system'])
 
   await page.getByRole('link', { name: 'Ready connections' }).click()
   await page.getByRole('button', { name: 'Ask for another system' }).click()
@@ -406,11 +406,48 @@ test('Microsoft 365: a person signs in and works in a shared mailbox too, and a 
   // an action says which other right it needs for a shared mailbox
   await page.getByRole('link', { name: 'Actions', exact: true }).click()
   await expect(row(page, 'Send a mail')).toContainText('Mail.ReadWrite')
-  await expect(row(page, 'Send a mail')).toContainText('With “Mailbox, when it is not the own one”:')
-  await expect(row(page, 'Send a mail')).toContainText('Mail.Send.Shared')
+  await main(page).getByRole('link', { name: 'Send a mail' }).click()
+  await expect(account(page, 'Send a mail')).toContainText('With “Mailbox, when it is not the own one”:')
+  await expect(account(page, 'Send a mail')).toContainText('Mail.Send.Shared')
   // to this right a person cannot agree alone
   await expect(row(page, 'Find a room')).toContainText('Place.Read.All an administrator agrees over there')
   await looksRight(page)
+})
+
+test('a system with many actions shows them under headings, and the list can be held to what it is about, to reading or changing, and to what is new', async ({ page, context, bench }) => {
+  const { actions } = SUMMARIES.find(({ id }) => id === 'microsoft-365')!
+  await asAdministrator(bench, context, 'chandlery')
+  await open(page, bench, 'chandlery', '/ready/microsoft-365')
+  const table = main(page).getByRole('table', { name: 'Actions' })
+  const links = table.getByRole('link')
+  const show = (name: string) => main(page).getByRole('group', { name: 'Which actions' }).getByRole('button', { name, exact: true })
+  await expect(links).toHaveCount(actions.length)
+  await expect(show('All')).toHaveAttribute('aria-pressed', 'true')
+  await expect(row(page, 'Delete a file').getByRole('cell').nth(1)).toHaveText(/ChangesFor good$/)
+  await expect(row(page, 'Find mails').getByRole('cell').nth(1)).toHaveText(/Reads$/)
+  // a heading is no action, and stands before what belongs to it
+  await expect(row(page, /^Teams$/)).toHaveCount(1)
+  await looksRight(page)
+
+  await show('Changes').press('Enter')
+  await expect(links).toHaveCount(actions.filter(({ changes }) => changes).length)
+  await expect(row(page, 'Find mails')).toHaveCount(0)
+  await expect(main(page).getByRole('table', { name: 'Starts a run' })).toHaveCount(0)
+  await main(page).getByLabel('What it is about').selectOption('Lists in SharePoint')
+  await expect(links).toHaveText(['Add an entry to a list', 'Change an entry of a list', 'Delete an entry of a list'])
+  await expect(row(page, /^Teams$/)).toHaveCount(0)
+  await main(page).getByLabel('Find an action').fill('refund a payment')
+  await expect(main(page)).toContainText('No action does that.')
+  await main(page).getByLabel('Find an action').fill('')
+  await show('Reads').click()
+  await expect(links).toHaveText(['List the lists of a site', 'Find entries of a list', 'Read an entry of a list'])
+  await looksRight(page)
+
+  await main(page).getByLabel('What it is about').selectOption('Everything')
+  await show('All').click()
+  await german(page)
+  await expect(row(page, 'Eine Datei löschen')).toContainText('Endgültig')
+  await fits(page)
 })
 
 test('Microsoft 365: every action and the start in full on a small phone, with an example, and nothing is cut in either language', async ({ page, context, bench }) => {
@@ -444,7 +481,7 @@ test('Slack, Discord, Telegram and Calendly: what each one can do, that it is fo
     ['calendly', 'Cancel a date', 'the guest has to book again'],
   ] as const) {
     await open(page, bench, 'chandlery', `/ready/${app}`)
-    await expect(row(page, action)).toContainText('Yes, for good')
+    await expect(row(page, action)).toContainText('For good')
     await row(page, action).getByRole('link', { name: action }).click()
     await expect(main(page)).toContainText(about)
     if (app !== 'calendly') await expect(main(page)).toContainText('Nothing goes out before an administrator has listed')

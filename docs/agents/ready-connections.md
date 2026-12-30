@@ -358,6 +358,18 @@ finish-task:
 
 **Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
 
+**A system with many actions puts them under headings.** `parts` of the system names them in their order, and `part` of each action names one of them:
+
+```yaml
+parts:
+  files: { en: Files, de: Dateien }
+  tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
+actions:
+  make-folder: { part: files, added: 2027-01-15, ... }
+```
+
+`added` is the day on which an action came into the catalogue. The pages mark it as new for 90 days.
+
 **Null empties a field.** An optional field that a package does not give, or gives as `null`, counts as not there, and the change leaves it alone. When a package can empty it, the field says `nullable: true`, and the action has a function that takes `null` for "empty this".
 
 **What a request can name.** `${input.x}` is a field of the input, `${settings.x}` one of the settings, and `{x}` in a path a field of the input, written so that it cannot climb out of its part. `${run.key}` is our key against repeats, `${run.uuid}` the same as a UUID, `${run.uuid4}` as a UUID of the kind that is drawn by chance, for a system that takes no other, `${run.attempt}` the number of the attempt, and `${run.version}` the version that the record must still have. `${made.x}` is a value that [a function has made](#when-http-cannot-say-it) from the input. A field whose value is only a reference to something missing is left out. Nothing that comes from an input or a model can stand in a header. `headers_else` says what a header says when there is no value for it: `{ If-Match: "*" }` for a system that would otherwise make a new record with a change.

@@ -130,6 +130,11 @@ const REFUSED: Array<[string, Change, string]> = [
   ['an undo that would not know what to undo', (a) => { a.actions['make-task'].output = { type: 'object', properties: { id: { type: 'string' } } }; a.actions['make-task'].answer.fields = {} }, '"delete-task" needs "task"'],
   ['a request and a function', (a) => { a.actions['make-task'].code = 'make' }, 'It has either a request or a function in "code".'],
   ['neither of them', (a) => { delete a.actions['read-task'].request }, 'It has either a request or a function in "code".'],
+  ['an action without a heading beside others with one', (a) => { inParts(a); delete a.actions['read-task'].part }, 'actions.read-task.part: Say under which heading of "parts" it stands.'],
+  ['a heading that is not there', (a) => { a.actions['read-task'].part = 'tasks' }, 'actions.read-task.part: "parts" of the system has no "tasks".'],
+  ['a heading over nothing', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks' }, 'parts.projects: No action stands under it.'],
+  ['one heading over everything', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks'; delete a.parts.projects }, 'One heading over everything says nothing.'],
+  ['a day that is none', (a) => { a.actions['read-task'].added = 'yesterday' }, 'actions.read-task.added'],
   ['a change with GET', (a) => { a.actions['make-task'].request = { method: 'GET', path: '/x' }; a.actions['make-task'].repeat = 'never' }, 'A "GET" changes nothing.'],
   ['a change that nobody can see, and that is found again', (a) => { Object.assign(a.actions['make-task'], { repeat: 'look', unseen: true }) }, 'What is found again leaves something to see.'],
   ['a read that nobody can see', (a) => { a.actions['read-task'].unseen = true }, 'there is nothing to see'],
@@ -282,6 +287,11 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
   expect(said(change)).toContain(words)
 })
 
+const inParts = (a: Record<string, any>): void => {
+  a.parts = { tasks: { en: 'Tasks', de: 'Aufgaben' }, projects: { en: 'Projects', de: 'Projekte' } }
+  for (const [id, action] of Object.entries<Record<string, any>>(a.actions)) action.part = id === 'find-projects' ? 'projects' : 'tasks'
+}
+
 const TAKEN: Array<[string, Change]> = [
   ['a service account', (a) => { withServiceAccount(a) }],
   ['mailboxes beside the own one, and rights with other names for a program', (a) => { withMailboxes(a) }],
@@ -325,6 +335,7 @@ const TAKEN: Array<[string, Change]> = [
   ['a program that says for which company it asks, beside a key that does without', (a) => { withProgram(a, { kind: 'company', of: '${settings.company}' }); withCompany(a) }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['a key that is a part of the address, and the bot of a channel, which never gets what only a person can have', (a) => { a.sign_in.key.as = { path: '/bot' }; a.sign_in.channel = true; a.rights['data:read'].of_program = null }],
+  ['headings over the actions, and the day on which one came', (a) => { inParts(a); a.actions['delete-task'].added = '2026-12-30' }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {

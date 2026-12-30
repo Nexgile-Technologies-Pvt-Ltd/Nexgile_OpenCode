@@ -144,10 +144,20 @@ refusals:
     MaximumUsersSharedWithProject: not_possible
     MaximumChecklistItemsOnTask: not_possible
 
+parts:
+  mail: { en: Mail, de: E-Mail }
+  calendar: { en: Calendar and people, de: Kalender und Personen }
+  files: { en: Files in OneDrive and SharePoint, de: Dateien in OneDrive und SharePoint }
+  tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
+  lists: { en: Lists in SharePoint, de: Listen in SharePoint }
+  tasks: { en: Tasks in Planner and To Do, de: Aufgaben in Planner und To Do }
+  teams: { en: Teams, de: Teams }
+
 actions:
   # ── Mail ──────────────────────────────────────────────────────────────────────────────────
   find-mails:
     version: "1"
+    part: mail
     title: { en: Find mails, de: E-Mails finden }
     about:
       en: "The newest first. Without a folder it looks in all of them but the deleted and the junk mails."
@@ -195,6 +205,7 @@ actions:
 
   read-mail:
     version: "1"
+    part: mail
     title: { en: Read a mail, de: Eine E-Mail lesen }
     about:
       en: "With its whole text, and with its files unless you say no: at most 20 at once. An encrypted mail gives no text."
@@ -236,6 +247,7 @@ actions:
 
   read-conversation:
     version: "1"
+    part: mail
     title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
     about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
     words:
@@ -260,6 +272,7 @@ actions:
 
   find-folders:
     version: "1"
+    part: mail
     title: { en: List the folders of a mailbox, de: Die Ordner eines Postfachs auflisten }
     about: { en: "One that lies in another has both names: Invoices/2026.", de: "Einer, der in einem anderen liegt, hat beide Namen: Rechnungen/2026." }
     words:
@@ -285,6 +298,7 @@ actions:
 
   draft-mail:
     version: "1"
+    part: mail
     title: { en: Write a draft, de: Einen Entwurf schreiben }
     about: { en: "It lies among the drafts of the mailbox, and a person sends it or not.", de: "Er liegt bei den Entwürfen des Postfachs, und eine Person sendet ihn oder nicht." }
     words:
@@ -314,6 +328,7 @@ actions:
 
   delete-draft:
     version: "1"
+    part: mail
     title: { en: Delete a draft, de: Einen Entwurf löschen }
     about: { en: "It goes to the deleted mails. A mail that was sent, or that came from somebody, stays.", de: "Er kommt zu den gelöschten E-Mails. Eine gesendete oder empfangene E-Mail bleibt." }
     words:
@@ -331,6 +346,7 @@ actions:
 
   send-mail:
     version: "1"
+    part: mail
     title: { en: Send a mail, de: Eine E-Mail senden }
     about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
     words:
@@ -359,6 +375,7 @@ actions:
 
   answer-mail:
     version: "1"
+    part: mail
     title: { en: Answer a mail, de: Eine E-Mail beantworten }
     about:
       en: "It goes out at once and stands in the same conversation, with the same subject. The old mail is not written below it. Say to whom, so everybody sees it before it goes."
@@ -382,6 +399,7 @@ actions:
 
   move-mail:
     version: "1"
+    part: mail
     title: { en: Move a mail to a folder, de: Eine E-Mail in einen Ordner verschieben }
     about: { en: "It keeps its number.", de: "Sie behält ihre Nummer." }
     words:
@@ -405,6 +423,7 @@ actions:
 
   return-mail:
     version: "1"
+    part: mail
     title: { en: Put a mail back into its folder, de: Eine E-Mail in ihren Ordner zurücklegen }
     words:
       en: [take back the move of an email]
@@ -421,6 +440,7 @@ actions:
 
   mark-mail:
     version: "1"
+    part: mail
     title: { en: Mark a mail, de: Eine E-Mail markieren }
     about: { en: "As read or unread, with a flag, or with categories. What you leave out stays as it is.", de: "Als gelesen oder ungelesen, mit einer Kennzeichnung oder mit Kategorien. Was du weglässt, bleibt, wie es ist." }
     words:
@@ -451,6 +471,7 @@ actions:
 
   put-marks-back:
     version: "1"
+    part: mail
     title: { en: Put the marks of a mail back, de: Die Markierungen einer E-Mail zurücksetzen }
     about: { en: "It writes what another change has found there.", de: "Es schreibt, was eine andere Änderung dort vorgefunden hat." }
     words:
@@ -469,6 +490,7 @@ actions:
   # ── Calendar ──────────────────────────────────────────────────────────────────────────────
   find-free-times:
     version: "1"
+    part: calendar
     title: { en: Find free times, de: Freie Zeiten finden }
     about:
       en: "The times at which all of them are free, for as long as you need. A room is asked like a person. It looks at Monday to Friday unless you name other days."
@@ -501,6 +523,7 @@ actions:
 
   find-events:
     version: "1"
+    part: calendar
     title: { en: Find events, de: Termine finden }
     about: { en: "In the order of time. Each date of a series is an event of its own.", de: "In der Reihenfolge der Zeit. Jeder Termin einer Serie steht für sich." }
     words:
@@ -547,6 +570,7 @@ actions:
 
   read-event:
     version: "1"
+    part: calendar
     title: { en: Read an event, de: Einen Termin lesen }
     about: { en: "With the answers of the guests and of the room. Of an event that was cancelled it says so.", de: "Mit den Antworten der Gäste und des Raums. Von einem abgesagten Termin sagt es, dass er abgesagt ist." }
     words:
@@ -564,6 +588,7 @@ actions:
 
   make-event:
     version: "1"
+    part: calendar
     title: { en: Make an event and invite people, de: Einen Termin anlegen und einladen }
     about: { en: "Every guest gets an invitation at once. A room says by itself whether it is free.", de: "Jeder Gast bekommt sofort eine Einladung. Ein Raum sagt selbst zu oder ab." }
     words:
@@ -598,6 +623,7 @@ actions:
 
   change-event:
     version: "1"
+    part: calendar
     title: { en: Change an event, de: Einen Termin ändern }
     about:
       en: "Every guest is told at once. What you leave out stays. The number of a series changes all of it, and that of one date only this one. Only whoever has invited can change it."
@@ -633,6 +659,7 @@ actions:
 
   cancel-event:
     version: "1"
+    part: calendar
     title: { en: Cancel an event, de: Einen Termin absagen }
     about: { en: "Every guest is told at once. Only whoever has invited can cancel it.", de: "Jeder Gast erfährt es sofort. Nur wer eingeladen hat, kann ihn absagen." }
     words:
@@ -653,6 +680,7 @@ actions:
   # ── Rooms and people ──────────────────────────────────────────────────────────────────────
   find-rooms:
     version: "1"
+    part: calendar
     title: { en: Find a room, de: Einen Raum finden }
     about: { en: "The rooms of the company, with their mail addresses. Whether one is free, the free times say.", de: "Die Räume des Unternehmens mit ihren E-Mail-Adressen. Ob einer frei ist, sagen die freien Zeiten." }
     words:
@@ -682,6 +710,7 @@ actions:
 
   find-people:
     version: "1"
+    part: calendar
     title: { en: Find a person, de: Eine Person finden }
     about: { en: "Among the people and mailboxes of the company.", de: "Unter den Personen und Postfächern des Unternehmens." }
     words:
@@ -700,6 +729,7 @@ actions:
   # ── Files ─────────────────────────────────────────────────────────────────────────────────
   find-libraries:
     version: "1"
+    part: files
     title: { en: List the libraries of a site, de: Die Bibliotheken einer Website auflisten }
     about:
       en: "The files of a team lie in the libraries of its site in SharePoint. Whoever looks after the site has to say yes to this connection first."
@@ -726,6 +756,7 @@ actions:
 
   find-files:
     version: "1"
+    part: files
     title: { en: Find files, de: Dateien finden }
     about:
       en: "In the own OneDrive or in a library of a site. Without words it lists one folder. With words it searches in the files too, and in a library only in their names."
@@ -767,6 +798,7 @@ actions:
 
   read-file-facts:
     version: "1"
+    part: files
     title: { en: Look who has a file, de: "Nachsehen, wer eine Datei hat" }
     about:
       en: "Who changed it last, and who can open it: some people, the whole company, or everybody who has the link."
@@ -802,6 +834,7 @@ actions:
 
   read-file:
     version: "1"
+    part: files
     title: { en: Read a file, de: Eine Datei lesen }
     about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
     words:
@@ -824,6 +857,7 @@ actions:
 
   make-folder:
     version: "1"
+    part: files
     title: { en: Make a folder, de: Einen Ordner anlegen }
     words:
       en: [create a folder, new folder in sharepoint, folder for a customer]
@@ -848,6 +882,7 @@ actions:
 
   put-file:
     version: "1"
+    part: files
     title: { en: Put a file into OneDrive or SharePoint, de: Eine Datei in OneDrive oder SharePoint ablegen }
     about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
     words:
@@ -869,6 +904,7 @@ actions:
 
   replace-file:
     version: "1"
+    part: files
     title: { en: Put a new version of a file, de: Eine neue Fassung einer Datei ablegen }
     about: { en: "It takes the place of what is there. The old version stays among the versions of the file, where a person can take it back.", de: "Sie tritt an die Stelle dessen, was dort liegt. Die alte Fassung bleibt im Versionsverlauf der Datei, aus dem eine Person sie zurückholen kann." }
     words:
@@ -892,6 +928,7 @@ actions:
 
   delete-file:
     version: "1"
+    part: files
     title: { en: Delete a file, de: Eine Datei löschen }
     about:
       en: "It goes to the bin, where a person can take it out again for 93 days. A folder has to be empty."
@@ -914,6 +951,7 @@ actions:
 
   share-file:
     version: "1"
+    part: files
     title: { en: Share a file with somebody, de: Eine Datei für jemanden freigeben }
     about: { en: "They get a mail about it. Only addresses of the domains that the settings of the area list.", de: "Sie bekommen eine E-Mail darüber. Nur Adressen der Domains, die in den Einstellungen des Bereichs stehen." }
     words:
@@ -935,6 +973,7 @@ actions:
 
   share-file-with-company:
     version: "1"
+    part: files
     title: { en: Share a file with the whole company, de: Eine Datei für die ganze Firma freigeben }
     about: { en: "It gives a link. Everybody who signs in to the company and has the link can open the file, and nobody else.", de: "Es gibt einen Link. Jeder, der sich in der Firma anmeldet und den Link hat, kann die Datei öffnen, und sonst niemand." }
     words:
@@ -953,6 +992,7 @@ actions:
 
   unshare-file:
     version: "1"
+    part: files
     title: { en: Take back who may open a file, de: Eine Freigabe zurücknehmen }
     words:
       en: [stop sharing, revoke access to a file, remove somebody from a document]
@@ -972,6 +1012,7 @@ actions:
   # it takes no program, and wants the larger right for reading too: https://learn.microsoft.com/en-us/graph/api/table-list-rows#permissions
   list-tables:
     version: "1"
+    part: tables
     title: { en: List the tables of a workbook, de: Die Tabellen einer Arbeitsmappe auflisten }
     about: { en: "With the names of their columns, and with the sheets that have no table.", de: "Mit den Namen ihrer Spalten und mit den Blättern, die keine Tabelle haben." }
     words:
@@ -998,6 +1039,7 @@ actions:
 
   read-rows:
     version: "1"
+    part: tables
     title: { en: Read rows of a workbook, de: Zeilen einer Arbeitsmappe lesen }
     about:
       en: "The values, also where cells calculate, written the same in every language: 1234.5, 2027-03-30, true. The first row has the names of the columns. Empty rows are left out."
@@ -1025,6 +1067,7 @@ actions:
 
   add-rows:
     version: "1"
+    part: tables
     title: { en: Add rows to a table in Excel, de: Zeilen an eine Tabelle in Excel anfügen }
     about:
       en: "At the end of the table. A column is named by its head or by its letter. One that calculates is left out, and Excel fills it in."
@@ -1076,6 +1119,7 @@ actions:
   # ── Lists of SharePoint ───────────────────────────────────────────────────────────────
   find-lists:
     version: "1"
+    part: lists
     title: { en: List the lists of a site, de: Die Listen einer Website auflisten }
     about:
       en: "Lists such as open approvals or suppliers, without the libraries with files. Whoever looks after the site has to say yes to this connection first."
@@ -1103,6 +1147,7 @@ actions:
 
   find-list-items:
     version: "1"
+    part: lists
     title: { en: Find entries of a list, de: Einträge einer Liste finden }
     about:
       en: "All conditions have to hold. In a list with more than 5,000 entries, SharePoint may want an index for the column that is asked for."
@@ -1150,6 +1195,7 @@ actions:
 
   read-list-item:
     version: "1"
+    part: lists
     title: { en: Read an entry of a list, de: Einen Eintrag einer Liste lesen }
     words:
       en: [look up an entry in a sharepoint list, details of an entry, one row of a list]
@@ -1166,6 +1212,7 @@ actions:
 
   make-list-item:
     version: "1"
+    part: lists
     title: { en: Add an entry to a list, de: Einen Eintrag zu einer Liste hinzufügen }
     words:
       en: [new entry in a sharepoint list, add a row to a list, record in a list]
@@ -1183,6 +1230,7 @@ actions:
 
   change-list-item:
     version: "1"
+    part: lists
     title: { en: Change an entry of a list, de: Einen Eintrag einer Liste ändern }
     about: { en: "Fields that are left out stay as they are.", de: "Felder, die fehlen, bleiben, wie sie sind." }
     words:
@@ -1209,6 +1257,7 @@ actions:
 
   delete-list-item:
     version: "1"
+    part: lists
     title: { en: Delete an entry of a list, de: Einen Eintrag einer Liste löschen }
     words:
       en: [remove a row from a sharepoint list, take an entry out of a list]
@@ -1228,6 +1277,7 @@ actions:
   # ── Planner ───────────────────────────────────────────────────────────────────────────
   find-plans:
     version: "1"
+    part: tasks
     title: { en: List plans in Planner, de: Pläne in Planner auflisten }
     about: { en: "Those of the account, or those of one team.", de: "Die des Kontos oder die eines Teams." }
     words:
@@ -1252,6 +1302,7 @@ actions:
 
   find-plan-tasks:
     version: "1"
+    part: tasks
     title: { en: Find tasks in Planner, de: Aufgaben in Planner finden }
     about:
       en: "Without a plan, those that are assigned to the account, from all of its plans."
@@ -1292,6 +1343,7 @@ actions:
 
   read-plan-task:
     version: "1"
+    part: tasks
     title: { en: Read a task in Planner, de: Eine Aufgabe in Planner lesen }
     words:
       en: [details of a task, checklist of a task, notes of a task]
@@ -1316,6 +1368,7 @@ actions:
 
   make-plan-task:
     version: "1"
+    part: tasks
     title: { en: Make a task in Planner, de: Eine Aufgabe in Planner anlegen }
     about: { en: "Whoever it is assigned to is told by Planner.", de: "Wem sie zugewiesen ist, sagt Planner Bescheid." }
     words:
@@ -1345,6 +1398,7 @@ actions:
 
   change-plan-task:
     version: "1"
+    part: tasks
     title: { en: Change a task in Planner, de: Eine Aufgabe in Planner ändern }
     about: { en: "What you leave out stays.", de: "Was du weglässt, bleibt." }
     words:
@@ -1378,6 +1432,7 @@ actions:
 
   delete-plan-task:
     version: "1"
+    part: tasks
     title: { en: Delete a task in Planner, de: Eine Aufgabe in Planner löschen }
     about: { en: "It is gone for good.", de: "Sie ist endgültig weg." }
     words:
@@ -1397,6 +1452,7 @@ actions:
   # ── To Do ─────────────────────────────────────────────────────────────────────────────
   find-to-dos:
     version: "1"
+    part: tasks
     title: { en: Find to-dos, de: Aufgaben in To Do finden }
     about:
       en: "The own ones in Microsoft To Do, from all lists or from one. Tasks that a team has assigned are in Planner."
@@ -1437,6 +1493,7 @@ actions:
 
   make-to-do:
     version: "1"
+    part: tasks
     title: { en: Make a to-do, de: Eine Aufgabe in To Do anlegen }
     about: { en: "In the own list of the person.", de: "In der eigenen Liste der Person." }
     words:
@@ -1463,6 +1520,7 @@ actions:
 
   change-to-do:
     version: "1"
+    part: tasks
     title: { en: Change a to-do, de: Eine Aufgabe in To Do ändern }
     about: { en: "What you leave out stays.", de: "Was du weglässt, bleibt." }
     words:
@@ -1491,6 +1549,7 @@ actions:
 
   delete-to-do:
     version: "1"
+    part: tasks
     title: { en: Delete a to-do, de: Eine Aufgabe in To Do löschen }
     words:
       en: [remove from my to-do list, take a to-do back]
@@ -1509,6 +1568,7 @@ actions:
   # ── Teams ─────────────────────────────────────────────────────────────────────────────
   find-channels:
     version: "1"
+    part: teams
     title: { en: Find channels of Teams, de: Kanäle von Teams finden }
     about: { en: "Those of all teams in which the account is.", de: "Die aller Teams, in denen das Konto ist." }
     words:
@@ -1536,6 +1596,7 @@ actions:
 
   find-chats:
     version: "1"
+    part: teams
     title: { en: Find chats of Teams, de: Chats von Teams finden }
     about: { en: "Who is in them, and not what is written.", de: "Wer darin ist, und nicht, was geschrieben steht." }
     words:
@@ -1562,6 +1623,7 @@ actions:
 
   post-in-channel:
     version: "1"
+    part: teams
     title: { en: Write into a channel of Teams, de: In einen Kanal von Teams schreiben }
     about: { en: "In the name of the account. It goes once.", de: "Im Namen des Kontos. Es geht einmal hinaus." }
     words:
@@ -1594,6 +1656,7 @@ actions:
 
   write-in-chat:
     version: "1"
+    part: teams
     title: { en: Write into a chat of Teams, de: In einen Chat von Teams schreiben }
     about: { en: "Into a chat that is there, or to one person of the company. In the name of the account. It goes once.", de: "In einen Chat, den es gibt, oder an eine Person der Firma. Im Namen des Kontos. Es geht einmal hinaus." }
     words:

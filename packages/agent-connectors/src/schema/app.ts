@@ -264,6 +264,8 @@ export const ActionDescriptionSchema = z
     title: WordsSchema,
     about: WordsSchema.describe('What somebody has to know before they use it.').optional(),
     words: SearchWordsSchema,
+    part: IdSchema.describe('The heading of "parts" under which it stands on the pages. Where the system has parts, each action names one.').optional(),
+    added: DateSchema.describe('The day on which it came into the catalogue. The pages mark it as new for 90 days.').optional(),
     docs: link.describe('The page of the vendor about this call.'),
     changes: z.boolean().describe('True when it changes something over there. Only then it can be an action of a package, and else a read.'),
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
@@ -517,6 +519,7 @@ export const AppDescriptionSchema = z
       )
       .describe('What a company has set up over there and what the input of an action names: its projects, its states. Whoever builds an agent chooses among them in place of typing a word. Never people, and never records. The functions are in src/run/<app>.ts.')
       .optional(),
+    parts: z.record(IdSchema, WordsSchema).refine((value) => Object.keys(value).length > 1, { error: 'One heading over everything says nothing. Write two or more, or none.' }).describe('The headings under which the pages show the actions, in this order: { cells: { en: Cells, de: Zellen } }. For a system with many actions.').optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
     starts: z.record(IdSchema, StartDescriptionSchema).optional(),
@@ -669,6 +672,10 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   if (app.account.is_setting !== undefined) requests(['account', 'is_setting'], `\${settings.${app.account.is_setting}}`)
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
+  if (app.parts) {
+    const named = new Set(Object.values(app.actions).map(({ part }) => part))
+    for (const id of Object.keys(app.parts)) if (!named.has(id)) say(['parts', id], 'No action stands under it.')
+  }
   const offered = new Set<string>()
   const choicesAreThere = (path: Array<string | number>, { choices = {}, input }: Pick<ActionDescription, 'choices' | 'input'>) => {
     for (const [field, choice] of Object.entries(choices)) {
@@ -681,6 +688,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]
+    if (action.part === undefined ? app.parts !== undefined : !Object.hasOwn(app.parts ?? {}, action.part)) say([...path, 'part'], action.part === undefined ? 'Say under which heading of "parts" it stands.' : `"parts" of the system has no "${action.part}".`)
     rights(path, action.right)
     rightsWith(path, action)
     choicesAreThere(path, action)
