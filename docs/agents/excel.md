@@ -58,6 +58,29 @@ A hidden sheet is found by its name. Without a name, an action takes one that ca
 | `merge-cells`, `split-cells` | Merges cells into one, and splits them again. It merges nothing when a value would be lost | Each other |
 | `format-cells` | Changes how numbers, letters, colours and columns look | Nothing: Excel does not tell how each cell looked before |
 
+## Sheets
+
+| Action | What it does | Taken back by |
+| --- | --- | --- |
+| `list-sheets` | Lists the sheets in their order: which cells are in use, what is hidden, what is protected and what is allowed there all the same | |
+| `make-sheet` | Makes an empty sheet, or with `like` one like a sheet that is there | `delete-sheet` |
+| `rename-sheet`, `move-sheet` | Gives a sheet another name or place. Excel changes the formulas that name it | `put-sheet-back` |
+| `delete-sheet` | Deletes a sheet with everything on it | Nothing. A person is asked first, and sees what is on it |
+| `protect-sheet` | Protects a sheet. `allow` says what everybody can do there all the same, such as `sort` | `unprotect-sheet` |
+| `unprotect-sheet` | Takes the protection away. It cannot open one that has a password | `protect-sheet` |
+
+**A sheet like another one** gets its texts, numbers, formulas and formats of numbers. Microsoft has no call that copies a sheet, so colours, widths, charts, merged cells and tables stay behind, and the answer says so. A formula that names a column of a table, such as `=SUM(Costs[Plan])`, names the cells of the new sheet in place of it.
+
+**Before a sheet goes**, the person who is asked sees its first rows and which cells are in use. `used` has to say the same, so nobody deletes more than they have read. When somebody writes into the sheet between the question and the yes, the question comes again with what is there now. The last sheet that can be seen is never deleted.
+
+**A password for a sheet** cannot be set from here, because Microsoft takes none. A protection keeps people from changing something by mistake. It is no lock.
+
+## Names and comments
+
+`list-named-ranges` lists the names in a workbook with the cells or the value behind each one. A name that belongs to one sheet says which one.
+
+`list-notes-in-workbook` lists the comments and the answers to them. Microsoft gives only their text: neither the cell in which a comment stands, nor who wrote it. Notes of the old kind (without answers) are not in this list.
+
 ## Once, and never half
 
 All changes of one action go through one [session of Excel](https://learn.microsoft.com/en-us/graph/workbook-best-practice). When the line breaks or Excel ends the session, the next try with the same key looks what is there already, and does the rest. For that, what stood in the cells before is kept with the action, and is deleted with the values of its run.

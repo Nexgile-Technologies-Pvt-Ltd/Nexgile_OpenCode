@@ -1117,6 +1117,285 @@ actions:
     bounds: &bound_book { library: { of: values }, file: { of: paths } }
     code: add-rows
 
+  # Sheets: https://learn.microsoft.com/en-us/graph/api/resources/worksheet
+  list-sheets:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: List the sheets of a workbook, de: Blätter einer Arbeitsmappe auflisten }
+    about:
+      en: "In their order, also the hidden ones: which cells are in use, whether a sheet is protected, and what may be done there all the same."
+      de: "In ihrer Reihenfolge, auch die ausgeblendeten: welche Zellen benutzt sind, ob ein Blatt geschützt ist und was dort trotzdem erlaubt ist."
+    words:
+      en: [which sheets are in this excel file, tabs of a workbook, is there a sheet for may, hidden sheets, how large is a sheet]
+      de: [welche Blätter hat diese Excel-Datei, Register einer Mappe, gibt es ein Blatt für Mai, ausgeblendete Blätter, wie groß ist ein Blatt]
+    docs: https://learn.microsoft.com/en-us/graph/api/workbook-list-worksheets
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: { type: string, title: "Only this sheet, by its name", maxLength: 100 }, library: *library }, required: [file] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          sheet: { type: string, title: Name of the sheet }
+          position: { type: integer, title: "Its place. The first one is 1" }
+          hidden: { type: boolean, title: Whether it is hidden }
+          used: { type: string, title: 'Which cells are in use, such as "A1:F20". An empty text means an empty sheet' }
+          protected: { type: boolean, title: Whether it is protected }
+          allow: { type: array, title: What may be done there although it is protected, items: { type: string } }
+        required: [sheet, position, hidden]
+    code: list-sheets
+    answer: { list: sheets }
+
+  list-named-ranges:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: List the names in a workbook, de: Namen in einer Arbeitsmappe auflisten }
+    about:
+      en: 'Names that somebody has given to cells or to a value, such as "Total" for "April!B12". Each name of cells can stand wherever an action wants a range.'
+      de: "Namen, die jemand Zellen oder einem Wert gegeben hat, etwa „Total“ für „April!B12“. Jeder Name von Zellen kann überall stehen, wo eine Aktion einen Bereich will."
+    words:
+      en: [named ranges in excel, which names does the workbook use, name manager, what does this name refer to]
+      de: [benannte Bereiche in Excel, welche Namen hat die Mappe, Namens-Manager, worauf zeigt dieser Name]
+    docs: https://learn.microsoft.com/en-us/graph/api/workbook-list-names
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, library: *library }, required: [file] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          name: { type: string, title: Name }
+          range: { type: string, title: 'Which cells, such as "April!B12"' }
+          value: { type: string, title: "What it stands for, when these are no cells of one place" }
+          sheet: { type: string, title: "The sheet where it counts, when it does not count everywhere" }
+          hidden: { type: boolean, title: Whether Excel hides it }
+          about: { type: string, title: What somebody has written about it }
+        required: [name, hidden]
+    code: list-named-ranges
+    answer: { list: names }
+
+  list-notes-in-workbook:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: List the comments in a workbook, de: Kommentare in einer Arbeitsmappe auflisten }
+    about:
+      en: "The comments with their answers. Excel does not say over the internet in which cell one stands, and not who wrote it."
+      de: "Die Kommentare mit ihren Antworten. Excel sagt über das Internet nicht, in welcher Zelle einer steht, und nicht, wer ihn geschrieben hat."
+    words:
+      en: [comments in excel, what did colleagues remark in the workbook, notes at cells, open questions in a spreadsheet]
+      de: [Kommentare in Excel, was haben Kollegen in der Mappe angemerkt, Notizen an Zellen, offene Fragen in einer Tabelle]
+    docs: https://learn.microsoft.com/en-us/graph/api/workbook-list-comments
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, library: *library }, required: [file] }
+    output: { type: array, items: { type: object, properties: { text: { type: string, title: Comment }, answers: { type: array, title: Answers to it, items: { type: string } } }, required: [text, answers] } }
+    code: list-notes-in-workbook
+    answer: { list: notes }
+
+  make-sheet:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Make a sheet, de: Ein Blatt anlegen }
+    about:
+      en: 'A new sheet, empty or like another one of the workbook: with its values, its formulas and its formats of numbers. Colours, merged cells and charts are not copied.'
+      de: "Ein neues Blatt, leer oder wie ein anderes der Mappe: mit seinen Werten, Formeln und Zahlenformaten. Farben, verbundene Zellen und Diagramme kommen nicht mit."
+    words:
+      en: [new tab in excel, sheet for the next month, copy a sheet, duplicate a tab, add a worksheet]
+      de: [neues Register in Excel, Blatt für den nächsten Monat, Blatt kopieren, Register duplizieren, Arbeitsblatt hinzufügen]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheetcollection-add
+    changes: true
+    undo: delete-sheet
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        name: &sheet_name { type: string, title: "Name of the sheet, with at most 31 signs", minLength: 1, maxLength: 100 }
+        like: { type: string, title: "Sheet whose content it gets. Without it, it is empty", maxLength: 100 }
+        position: &sheet_position { type: integer, title: "Its place. The first one is 1. Without it, behind the sheet that it is like, or at the end", minimum: 1 }
+        library: *library
+      required: [file, name]
+    output:
+      type: object
+      properties:
+        sheet: { type: string, title: Name of the sheet }
+        position: { type: integer, title: Its place }
+        used: { type: string, title: Which cells are in use }
+        state: { type: string, title: Check number of what is on it now }
+      required: [sheet, position, used, state]
+    bounds: *bound_book
+    code: make-sheet
+
+  rename-sheet:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Rename a sheet, de: Ein Blatt umbenennen }
+    about:
+      en: "Formulas that look into it get the new name by themselves."
+      de: "Formeln, die hineinsehen, bekommen den neuen Namen von selbst."
+    words:
+      en: [new name for a tab, change the name of a worksheet, call the sheet may]
+      de: [neuer Name für ein Register, Arbeitsblatt umbenennen, das Blatt Mai nennen]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-update
+    changes: true
+    undo: put-sheet-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: &which_sheet { type: string, title: Name of the sheet, minLength: 1, maxLength: 100 }, name: { type: string, title: "New name, with at most 31 signs", minLength: 1, maxLength: 100 }, library: *library }, required: [file, sheet, name] }
+    output: { type: object, properties: { sheet: { type: string, title: Its name now }, before: { type: string, title: Its name before } }, required: [sheet, before] }
+    bounds: *bound_book
+    code: rename-sheet
+
+  move-sheet:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Move a sheet, de: Ein Blatt verschieben }
+    about:
+      en: "To another place among the sheets of its workbook."
+      de: "An eine andere Stelle unter den Blättern seiner Mappe."
+    words:
+      en: [order of tabs, put the sheet first, move a tab to the end, sort the sheets of a workbook]
+      de: [Reihenfolge der Register, Blatt nach vorn stellen, Register ans Ende verschieben, Blätter einer Mappe ordnen]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-update
+    changes: true
+    undo: put-sheet-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: *which_sheet, position: { type: integer, title: "New place. The first one is 1", minimum: 1 }, library: *library }, required: [file, sheet, position] }
+    output: { type: object, properties: { sheet: { type: string, title: Name of the sheet }, position: { type: integer, title: Its place now }, positionBefore: { type: integer, title: Its place before } }, required: [sheet, position, positionBefore] }
+    bounds: *bound_book
+    code: move-sheet
+
+  put-sheet-back:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Give a sheet its old name or place, de: Einem Blatt Namen oder Platz zurückgeben }
+    about:
+      en: "Takes back a new name or a new place of a sheet. When somebody has moved the sheets since, nothing is put back."
+      de: "Nimmt einen neuen Namen oder einen neuen Platz eines Blattes zurück. Hat seither jemand die Blätter verschoben, ändert sich nichts."
+    words:
+      en: [undo the renaming of a tab, take back the move of a sheet]
+      de: [Umbenennen eines Registers rückgängig machen, Verschieben eines Blattes zurücknehmen]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-update
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        sheet: *which_sheet
+        before: { type: string, title: Name that it had before, maxLength: 100 }
+        position: { type: integer, title: "Its place now, as the action that moved it has said", minimum: 1 }
+        positionBefore: { type: integer, title: Place that it had before, minimum: 1 }
+        library: *library
+      required: [file, sheet]
+    output: { type: object, properties: { sheet: { type: string, title: Name of the sheet }, position: { type: integer, title: Its place } }, required: [sheet, position] }
+    bounds: *bound_book
+    code: put-sheet-back
+
+  delete-sheet:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Delete a sheet, de: Ein Blatt löschen }
+    about:
+      en: "Shows what is on it first. Nothing brings it back, and formulas in other sheets that look into it show an error then."
+      de: "Zeigt vorher, was darauf steht. Nichts bringt es zurück, und Formeln in anderen Blättern, die hineinsehen, zeigen dann einen Fehler."
+    words:
+      en: [remove a tab from excel, throw away a worksheet, delete the old sheet]
+      de: [Register aus Excel entfernen, Arbeitsblatt wegwerfen, das alte Blatt löschen]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: sheet-that-goes
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        sheet: *which_sheet
+        used: { type: string, title: 'Which cells of it are in use, as "list-sheets" says it, such as "A1:F20". An empty text means an empty sheet', maxLength: 100 }
+        state: { type: string, title: "The check number of its content, when an action has given one", maxLength: 100 }
+        library: *library
+      required: [file, sheet]
+    output: { type: object, properties: { sheet: { type: string, title: Name of the sheet that is gone } }, required: [sheet] }
+    bounds: *bound_book
+    code: delete-sheet
+
+  protect-sheet:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Protect a sheet, de: Ein Blatt schützen }
+    about:
+      en: "Nobody can change its cells then, only what is allowed here. It has no password, so it holds back mistakes and no bad will."
+      de: "Dann kann niemand seine Zellen ändern, nur was hier erlaubt wird. Es hat kein Kennwort, hält also Versehen auf und keine böse Absicht."
+    words:
+      en: [lock a sheet in excel, make a tab read only, nobody may change the formulas]
+      de: [Blatt in Excel sperren, Register nur zum Lesen, niemand darf die Formeln ändern]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheetprotection-protect
+    changes: true
+    undo: unprotect-sheet
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        sheet: *which_sheet
+        allow: &sheet_allows { type: array, title: What may be done there all the same, maxItems: 11, items: { type: string, enum: [format_cells, format_columns, format_rows, insert_columns, insert_rows, insert_links, delete_columns, delete_rows, sort, filter, pivot_tables] } }
+        library: *library
+      required: [file, sheet]
+    output: &protected_sheet { type: object, properties: { sheet: { type: string, title: Name of the sheet }, allow: *sheet_allows }, required: [sheet, allow] }
+    bounds: *bound_book
+    code: protect-sheet
+
+  unprotect-sheet:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Take the protection of a sheet away, de: Den Schutz eines Blattes aufheben }
+    about:
+      en: "Everybody who may write into the workbook can change the sheet then. A protection with a password stays: only a person who knows it can take it away."
+      de: "Dann kann jeder, der in die Mappe schreiben darf, das Blatt ändern. Ein Schutz mit Kennwort bleibt: Nur eine Person, die es kennt, kann ihn aufheben."
+    words:
+      en: [unlock a sheet in excel, open a protected tab, allow changes again]
+      de: [Blatt in Excel entsperren, geschütztes Register öffnen, Änderungen wieder erlauben]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheetprotection-unprotect
+    changes: true
+    undo: protect-sheet
+    repeat: key
+    asks_first: [{ because: rights }]
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: *which_sheet, library: *library }, required: [file, sheet] }
+    output: *protected_sheet
+    bounds: *bound_book
+    code: unprotect-sheet
+
   # Cells: https://learn.microsoft.com/en-us/graph/api/resources/range
   read-cells:
     version: "1"

@@ -194,10 +194,9 @@ export function readWorkbook(bytes: Uint8Array): Workbook | null {
       }
     }
   }
-  const names = [...book.matchAll(/<definedName\s([^>]*)>(.*?)<\/definedName>/gs)].flatMap(([tag, , value]): Name[] => {
-    const name = attribute(tag, 'name') ?? ''
+  const names = [...book.matchAll(/<definedName\s([^>]*)>(.*?)<\/definedName>/gs)].map(([tag, , value]): Name => {
     const only = attribute(tag, 'localSheetId')
-    return name.startsWith('_xlnm.') ? [] : [{ name, sheet: only === null ? null : (out.sheets[Number(only)] ?? null), value: `=${plain(value!)}`, comment: attribute(tag, 'comment') ?? '', hidden: attribute(tag, 'hidden') === '1' }]
+    return { name: attribute(tag, 'name') ?? '', sheet: only === null ? null : (out.sheets[Number(only)] ?? null), value: `=${plain(value!)}`, comment: attribute(tag, 'comment') ?? '', hidden: attribute(tag, 'hidden') === '1' }
   })
   if (names.length > 0) out.names = names
   return out.sheets.length === 0 ? null : out

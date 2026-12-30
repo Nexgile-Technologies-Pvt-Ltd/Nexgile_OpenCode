@@ -16,6 +16,7 @@ import { columnName, columnNumber, FIRST_DAY, givenIn, numberOf, type ShownAs } 
 import { dateOf, dayAt, dayOf, minuteAt, momentAt, written } from '../clock.ts'
 import { isText } from '../common.ts'
 import type { AskedAnswer, AskHow, FunctionParts } from '../index.ts'
+import type { ShowParts } from '../shown.ts'
 import { listed } from './common.ts'
 import { below, type Place, placeIn } from './files.ts'
 
@@ -77,6 +78,9 @@ export async function bookIn(parts: Pick<FunctionParts, 'input' | 'ask' | 'known
   }
   return { ask: parts.ask, place, known: parts.known, writeDown: parts.writeDown }
 }
+
+/** The workbook for what a person sees before they say yes. It is only read. */
+export const bookShown = ({ input, ask }: Pick<ShowParts, 'input' | 'ask'>): Promise<Book> => bookIn({ input, ask, known: null, writeDown: () => Promise.reject(new TypeError('Nothing is written down here.')) })
 
 const SESSION = 'workbook-session-id'
 class SessionLost extends Error {}

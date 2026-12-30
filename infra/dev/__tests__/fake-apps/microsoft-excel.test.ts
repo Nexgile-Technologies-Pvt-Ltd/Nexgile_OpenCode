@@ -306,6 +306,13 @@ describe('charts', () => {
 })
 
 describe('the rest of a workbook', () => {
+  it('has names that count only in one sheet, and hides those of Excel itself', async () => {
+    id = (await make({ path: 'Names.xlsx', names: { Rate: 'April!$G$1', 'April!Head': 'April!$A$1:$D$1', '_xlnm.Print_Area': 'April!$A$1:$B$2' } })).id
+    expect((await done('GET', '/names')).value).toMatchObject([{ name: 'Rate', visible: true }, { name: '_xlnm.Print_Area', visible: false }])
+    expect((await done('GET', '/worksheets/April/names')).value).toMatchObject([{ name: 'Head', scope: 'Worksheet', value: '=April!$A$1:$D$1', visible: true }])
+    expect((await done('GET', '/worksheets/Old/names')).value).toEqual([])
+    await expect(make({ path: 'Wrong.xlsx', names: { 'May!Head': 'April!$A$1' } })).rejects.toThrow('names: there is no sheet "May"')
+  })
   it('has names and comments with their answers, and keeps them when it is written', async () => {
     id = (await make({ comments: [{ sheet: 'April', at: 'B2', by: 'Nora Nord', text: 'Too <high>?', replies: ['No', 'Yes'] }] })).id
     const { value: [comment] } = await done('GET', '/comments')

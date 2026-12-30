@@ -39,7 +39,8 @@ export interface ShownBefore {
 
 /** It may ask, and only to read. A `BadInput` says what is wrong with the input, before anybody is asked. */
 export type Show = (parts: ShowParts) => Promise<ShownBefore>
-export type ShowParts = PrepareParts & Pick<FunctionParts, 'file'>
+/** `known`: nobody was asked, and the action is tried again. What it has written down may say that it was done, and then nothing can be shown any more. */
+export type ShowParts = PrepareParts & Pick<FunctionParts, 'file' | 'known'>
 /** By the id of the system and the name in `shows`. */
 export type AppShows = Readonly<Record<string, Readonly<Record<string, Show>>>>
 

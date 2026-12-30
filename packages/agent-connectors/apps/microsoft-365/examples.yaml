@@ -4351,6 +4351,1002 @@ actions:
           takes: [404]
           tidies: true
       output: {range: April!A1:C1}
+  list-sheets:
+    - input: {file: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value:
+          - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
+          - {id: "{00000000-0001-0000-0001-000000000000}", name: Notes, visibility: Hidden}
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/usedRange(valuesOnly=true), query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B3}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Notes/usedRange(valuesOnly=true), query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Notes!A1}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection}
+          answer: {id: "", protected: false, options: null}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Notes/range(address='A1%3AA1')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", values: [[x]], formulas: [[x]], numberFormat: [[General]], valueTypes: [[String]]}
+          takes: [404]
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Notes/protection}
+          answer: {id: "", protected: false, options: null}
+          takes: [404]
+      output: [{sheet: April, position: 1, hidden: false, used: A1:B3, protected: false}, {sheet: Notes, position: 2, hidden: true, used: A1, protected: false}]
+    - title: one that is protected
+      input: {file: Finance/Budget.xlsx, sheet: April}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/usedRange(valuesOnly=true), query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B3}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection}
+          answer:
+            id: ""
+            protected: true
+            options:
+              allowAutoFilter: false
+              allowDeleteColumns: false
+              allowDeleteRows: false
+              allowFormatCells: false
+              allowFormatColumns: false
+              allowFormatRows: false
+              allowInsertColumns: false
+              allowInsertHyperlinks: false
+              allowInsertRows: false
+              allowPivotTables: false
+              allowSort: true
+          takes: [404]
+      output: [{sheet: April, position: 1, hidden: false, used: A1:B3, protected: true, allow: [sort]}]
+    - title: a workbook with nothing but a chart on a page of its own
+      input: {file: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: []
+      output: []
+  list-named-ranges:
+    - input: {file: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/names}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {name: Total, comment: "", scope: Workbook, type: Range, value: =April!$B$3, visible: true}
+              - {name: Rate, comment: "", scope: Workbook, type: Double, value: 0.19, visible: true}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/names}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{name: Head, comment: "", scope: Worksheet, type: Range, value: =April!$A$1:$B$1, visible: true}]
+      output: [{name: Total, range: April!B3, hidden: false}, {name: Rate, value: "0.19", hidden: false}, {name: Head, range: April!A1:B1, sheet: April, hidden: false}]
+    - title: none
+      input: {file: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/names}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/names}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+      output: []
+  list-notes-in-workbook:
+    - input: {file: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/comments}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{4DECF887-15BA-422B-AF61-35751707AF8B}", content: Is this the new rent?, contentType: plain}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/comments/%7B4DECF887-15BA-422B-AF61-35751707AF8B%7D/replies}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{F4CF2596-F264-4C46-A85B-CBF276ADC177}", content: "Yes, from April.", contentType: plain}]
+      output: [{text: Is this the new rent?, answers: ["Yes, from April."]}]
+    - title: none
+      input: {file: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/comments}
+      answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+      output: []
+  make-sheet:
+    - input: {file: Finance/Budget.xlsx, name: May, like: April}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/usedRange(valuesOnly=true)
+            query: {$select: address}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B3}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AB3')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            valueTypes: [[String, String], [String, Double], [Empty, Double]]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/tables
+            query: {$select: "name,showHeaders,showTotals"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/add
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {name: May}
+          status: 201
+          answer: {id: "{00000000-0001-0000-0001-000000000000}", name: May, position: 1, visibility: Visible}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AB3')
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {values: [["'Item", "'Plan"], ["'Rent", 1200], [null, =SUM(B2:B2)]], numberFormat: [[null, null], [null, "#,##0.00"], [null, "#,##0.00"]]}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            address: May!A1:B3
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            text: [[Item, Plan], [Rent, "1,200.00"], ["", "1,200.00"]]
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AB3')/format/autofitColumns
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/usedRange(valuesOnly=true)
+            query: {$select: address}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: May!A1:B3}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AB3')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            valueTypes: [[String, String], [String, Double], [Empty, Double]]
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {begun: true}
+      output: {sheet: May, position: 2, used: A1:B3, state: bde9d88eeecd4efb96aeda30a0b3e425}
+    - input: {file: Finance/Budget.xlsx, name: May, like: April}
+      known: {begun: true}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
+              - {id: "{00000000-0001-0000-0001-000000000000}", name: May, visibility: Visible}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/usedRange(valuesOnly=true)
+            query: {$select: address}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B3}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AB3')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            valueTypes: [[String, String], [String, Double], [Empty, Double]]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/tables
+            query: {$select: "name,showHeaders,showTotals"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AB3')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            valueTypes: [[String, String], [String, Double], [Empty, Double]]
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AB3')/format/autofitColumns
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/usedRange(valuesOnly=true)
+            query: {$select: address}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: May!A1:B3}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AB3')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            valueTypes: [[String, String], [String, Double], [Empty, Double]]
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: May, position: 2, used: A1:B3, state: bde9d88eeecd4efb96aeda30a0b3e425}
+    - title: an empty one
+      input: {file: Finance/Budget.xlsx, name: May}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/add
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {name: May}
+          status: 201
+          answer: {id: "{00000000-0001-0000-0001-000000000000}", name: May, position: 1, visibility: Visible}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/usedRange(valuesOnly=true)
+            query: {$select: address}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: May!A1}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AA1')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", values: [[""]], formulas: [[""]], numberFormat: [[General]], valueTypes: [[Empty]]}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {begun: true}
+      output: {sheet: May, position: 2, used: "", state: "055539df4a0b804c58caf46c0cd2941a"}
+    - input: {file: Finance/Budget.xlsx, name: May}
+      known: {begun: true}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
+              - {id: "{00000000-0001-0000-0001-000000000000}", name: May, visibility: Visible}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/usedRange(valuesOnly=true)
+            query: {$select: address}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: May!A1}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May/range(address='A1%3AA1')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", values: [[""]], formulas: [[""]], numberFormat: [[General]], valueTypes: [[Empty]]}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: May, position: 2, used: "", state: "055539df4a0b804c58caf46c0cd2941a"}
+  rename-sheet:
+    - input: {file: Finance/Budget.xlsx, sheet: April, name: May}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {name: May}
+          answer: {id: "{00000000-0001-0000-0000-000000000000}", name: May, position: 0, visibility: Visible}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {sheet: April}
+      output: {sheet: May, before: April}
+    - input: {file: Finance/Budget.xlsx, sheet: April, name: May}
+      known: {sheet: April}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: May, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: May, before: April}
+  move-sheet:
+    - input: {file: Finance/Budget.xlsx, sheet: April, position: 2}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
+              - {id: "{00000000-0001-0000-0001-000000000000}", name: May, visibility: Visible}
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {position: 1}
+          answer: {id: "{00000000-0001-0000-0001-000000000000}", name: April, position: 1, visibility: Visible}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {before: 0}
+      output: {sheet: April, position: 2, positionBefore: 1}
+    - input: {file: Finance/Budget.xlsx, sheet: April, position: 2}
+      known: {before: 0}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000000-0001-0000-0000-000000000000}", name: May, visibility: Visible}
+              - {id: "{00000000-0001-0000-0001-000000000000}", name: April, visibility: Visible}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, position: 2, positionBefore: 1}
+  put-sheet-back:
+    - input: {file: Finance/Budget.xlsx, sheet: May, before: April}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: May, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/May
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {name: April}
+          answer: {id: "{00000000-0001-0000-0000-000000000000}", name: April, position: 0, visibility: Visible}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {begun: true}
+      output: {sheet: April, position: 1}
+    - input: {file: Finance/Budget.xlsx, sheet: May, before: April}
+      known: {begun: true}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, position: 1}
+    - title: to its place
+      input: {file: Finance/Budget.xlsx, sheet: April, position: 2, positionBefore: 1}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000000-0001-0000-0000-000000000000}", name: May, visibility: Visible}
+              - {id: "{00000000-0001-0000-0001-000000000000}", name: April, visibility: Visible}
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {position: 0}
+          answer: {id: "{00000000-0001-0000-0000-000000000000}", name: April, position: 0, visibility: Visible}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {begun: true}
+      output: {sheet: April, position: 1}
+    - input: {file: Finance/Budget.xlsx, sheet: April, position: 2, positionBefore: 1}
+      known: {begun: true}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
+              - {id: "{00000000-0001-0000-0001-000000000000}", name: May, visibility: Visible}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, position: 1}
+  delete-sheet:
+    - input: {file: Finance/Budget.xlsx, sheet: April, used: A1:B3}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value:
+          - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
+          - {id: "{00000000-0001-0000-0001-000000000000}", name: May, visibility: Visible}
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/usedRange(valuesOnly=true), query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B3}
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AB3')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            valueTypes: [[String, String], [String, Double], [Empty, Double]]
+          takes: [404]
+        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+          status: 201
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+            persistChanges: true
+          prepares: true
+          repeats: true
+          takes: [409, 423]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
+              - {id: "{00000000-0001-0000-0001-000000000000}", name: May, visibility: Visible}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/usedRange(valuesOnly=true)
+            query: {$select: address}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B3}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AB3')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
+            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
+            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
+            valueTypes: [[String, String], [String, Double], [Empty, Double]]
+          takes: [404]
+        - request:
+            method: DELETE
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {sheet: April}
+      output: {sheet: April}
+    - input: {file: Finance/Budget.xlsx, sheet: April, used: A1:B3}
+      known: {sheet: April}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: May, visibility: Visible}]
+      then:
+        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+          status: 201
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+            persistChanges: true
+          prepares: true
+          repeats: true
+          takes: [409, 423]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: May, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April}
+  protect-sheet:
+    - input: {file: Finance/Budget.xlsx, sheet: April, allow: [sort]}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {id: "", protected: false, options: null}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection/protect
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body:
+              options:
+                allowFormatCells: false
+                allowFormatColumns: false
+                allowFormatRows: false
+                allowInsertColumns: false
+                allowInsertRows: false
+                allowInsertHyperlinks: false
+                allowDeleteColumns: false
+                allowDeleteRows: false
+                allowSort: true
+                allowAutoFilter: false
+                allowPivotTables: false
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {begun: true}
+      output: {sheet: April, allow: [sort]}
+    - input: {file: Finance/Budget.xlsx, sheet: April, allow: [sort]}
+      known: {begun: true}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            id: ""
+            protected: true
+            options:
+              allowAutoFilter: false
+              allowDeleteColumns: false
+              allowDeleteRows: false
+              allowFormatCells: false
+              allowFormatColumns: false
+              allowFormatRows: false
+              allowInsertColumns: false
+              allowInsertHyperlinks: false
+              allowInsertRows: false
+              allowPivotTables: false
+              allowSort: true
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, allow: [sort]}
+  unprotect-sheet:
+    - input: {file: Finance/Budget.xlsx, sheet: April}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            id: ""
+            protected: true
+            options:
+              allowAutoFilter: false
+              allowDeleteColumns: false
+              allowDeleteRows: false
+              allowFormatCells: false
+              allowFormatColumns: false
+              allowFormatRows: false
+              allowInsertColumns: false
+              allowInsertHyperlinks: false
+              allowInsertRows: false
+              allowPivotTables: false
+              allowSort: true
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection/unprotect
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {allow: [sort]}
+      output: {sheet: April, allow: [sort]}
+    - input: {file: Finance/Budget.xlsx, sheet: April}
+      known: {allow: [sort]}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/protection
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {id: "", protected: false, options: null}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, allow: [sort]}
   find-lists:
     - input: {site: https://fabrikam.sharepoint.com/sites/finance}
       request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
@@ -6771,6 +7767,16 @@ tasks:
   - {language: en, text: Unmerge these cells, finds: split-cells}
   - {language: en, text: Sort the list in Excel by amount, finds: sort-cells}
   - {language: en, text: Show the numbers in Excel as euros and make the heading bold, finds: format-cells}
+  - {language: en, text: Which sheets does this Excel file have?, finds: list-sheets}
+  - {language: en, text: Which named ranges are in the workbook?, finds: list-named-ranges}
+  - {language: en, text: What did my colleagues comment in the Excel file?, finds: list-notes-in-workbook}
+  - {language: en, text: Make a sheet for May like the one for April, finds: make-sheet}
+  - {language: en, text: Rename the sheet to Budget 2027, finds: rename-sheet}
+  - {language: en, text: Move the sheet with the totals to the front, finds: move-sheet}
+  - {language: en, text: Give the sheet its old name again, finds: put-sheet-back}
+  - {language: en, text: Delete the old sheet from the workbook, finds: delete-sheet}
+  - {language: en, text: Protect the sheet so that nobody changes the formulas, finds: protect-sheet}
+  - {language: en, text: Unlock the protected sheet, finds: unprotect-sheet}
   - {language: de, text: Welche Dokumentbibliotheken hat die Website der Buchhaltung?, finds: find-libraries}
   - {language: de, text: Wo liegt das Angebot für Müller in SharePoint?, finds: find-files}
   - {language: de, text: Wer kann dieses Dokument sehen?, finds: read-file-facts}
@@ -6796,6 +7802,16 @@ tasks:
   - {language: de, text: Trenn diese verbundenen Zellen wieder, finds: split-cells}
   - {language: de, text: Sortier die Liste in Excel nach Betrag, finds: sort-cells}
   - {language: de, text: Zeig die Zahlen in Excel in Euro an und mach die Überschrift fett, finds: format-cells}
+  - {language: de, text: Welche Blätter hat diese Excel-Datei?, finds: list-sheets}
+  - {language: de, text: Welche benannten Bereiche gibt es in der Mappe?, finds: list-named-ranges}
+  - {language: de, text: Was haben meine Kollegen in der Excel-Datei kommentiert?, finds: list-notes-in-workbook}
+  - {language: de, text: Leg ein Blatt für Mai an wie das für April, finds: make-sheet}
+  - {language: de, text: Benenn das Blatt in Budget 2027 um, finds: rename-sheet}
+  - {language: de, text: Verschieb das Blatt mit den Summen nach vorn, finds: move-sheet}
+  - {language: de, text: Gib dem Blatt seinen alten Namen zurück, finds: put-sheet-back}
+  - {language: de, text: Lösch das alte Blatt aus der Mappe, finds: delete-sheet}
+  - {language: de, text: Schütz das Blatt damit niemand die Formeln ändert, finds: protect-sheet}
+  - {language: de, text: Entsperr das geschützte Blatt, finds: unprotect-sheet}
   - {language: en, text: Which lists does the site of the finance team have?, finds: find-lists}
   - {language: en, text: Which approvals are still open in the SharePoint list?, finds: find-list-items}
   - {language: en, text: Show me this entry of the SharePoint list, finds: read-list-item}

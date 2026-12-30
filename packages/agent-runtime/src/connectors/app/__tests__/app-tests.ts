@@ -212,8 +212,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const all = exchangesOf(example)
-    // a function may ask for five records at the same time, and nobody knows which question arrives first
-    const one = action.request || !all[count - 1] || isAsked(seen, all[count - 1]!) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
+    // a function may ask for five records at the same time, and nobody knows which question arrives first. One that got no answer comes again beside the others
+    const one = action.request || (all[count - 1] && isAsked(seen, all[count - 1]!)) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
     const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)

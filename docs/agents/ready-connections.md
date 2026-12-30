@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 670 actions, of which 305 only read and 365 change something, and 84 starts.
+31 systems with 680 actions, of which 308 only read and 372 change something, and 84 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
-| [Microsoft 365](microsoft-365.md) | 26 | 39 | 1 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 29 | 46 | 1 | A made-up service |
 | [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
 | [Salesforce](customer-systems.md#salesforce) | 29 | 35 | 9 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
@@ -423,7 +423,7 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 
 - **It is asked when a person is**, before they are. A `BadInput` of it refuses the action, and nobody is asked about something that cannot be done. When the system does not answer, the action waits for it.
 - **The yes is for exactly this.** After the yes, the gateway asks the function again. When something is different, a person is asked again, and the page says what changed. So the same question gives the same answer: no time of now, and no number that is new each time. When it is the same, the function in `code` gets it as `agreed` and sends `agreed.parts` as they are. A repeated call after a lost answer gets what the yes was given for.
-- **Without a person** the function in `code` gets it all the same, made in that moment. So there is one place that says who is left out.
+- **Without a person** the function in `code` gets it all the same, made in that moment. So there is one place that says who is left out. When such an action is tried again after a lost answer, the function in `shows` gets what the action has written down as `known`: what it would show may be gone already.
 - It is a read: it counts against the limits of the system, and what it gives goes through the check of the content.
 
 The page of the approval, the card in a conversation, the cards in Teams and Slack and a try in Studio show it before the input, and the decision keeps it with a sum of all of it. An action that was there without `shows` can get it at any time, because it does the same with the same input.

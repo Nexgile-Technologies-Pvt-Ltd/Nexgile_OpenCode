@@ -7,7 +7,7 @@ import { addressOf, cellKey, placeOf, PROTECTED, type Cell, type Sheet, type Val
 export const TAKES = [
   '`{ in: "mia" \\| "Finance", path: "Payments.xlsx", tables: { "Payments": [["Invoice", "Amount"], ["4711", 120]] } }` a person puts a workbook there, with one sheet and one table for each name; the first row holds the names of the columns.',
   'In place of `tables`: `sheets: { "April": { rows: [["Item", "Plan"], ["Rent", 1200]], cells: { "D1": "=SUM(B2:B9)" }, formats: { "B2:B9": "#,##0.00" }, tables: { "Costs": "A1:B2" }, totals: ["Costs"], merged: ["D3:E3"], hidden: true, protected: true \\| "password", allows: ["sort"] } }`,',
-  '`names: { "Rate": "April!$G$1" }`, `comments: [{ sheet: "April", at: "B2", by: "Nora Nord", text: "Too high?", replies: ["No"] }]`',
+  '`names: { "Rate": "April!$G$1", "April!Head": "April!$A$1:$C$1" }` (the second one counts only in its sheet), `comments: [{ sheet: "April", at: "B2", by: "Nora Nord", text: "Too high?", replies: ["No"] }]`',
 ].join(' ')
 
 const texts = (value: unknown, what: string): string[] => {
@@ -63,7 +63,13 @@ export function madeUp(input: Record<string, unknown>, now: () => string): Workb
     if (said.protected) sheet.protection = { hash: typeof said.protected === 'string' ? 'CC1A' : null, allows }
   }
   const names = Object.entries(isRecord(input.names) ? input.names : {})
-  if (names.length > 0) book.names = names.map(([name, value]) => ({ name, sheet: null, value: `=${String(value).replace(/^=/, '')}`, comment: '', hidden: false }))
+  if (names.length > 0) book.names = names.map(([full, value]) => {
+    // "April!Rate" counts only in this sheet, and Excel hides the names that it makes itself
+    const [name, of] = [full.slice(full.indexOf('!') + 1), full.includes('!') ? full.slice(0, full.indexOf('!')) : null]
+    const sheet = of === null ? null : (book.sheets.find(one => one.name === of) ?? null)
+    if (of !== null && sheet === null) throw new BadCommand(`names: there is no sheet ${JSON.stringify(of)}`)
+    return { name, sheet, value: `=${String(value).replace(/^=/, '')}`, comment: '', hidden: name.startsWith('_xl') }
+  })
   if (Array.isArray(input.comments)) book.comments = input.comments.map(one => {
     if (!isRecord(one)) throw new BadCommand('comments is a list of records')
     const sheet = book.sheets.find(other => other.name === (one.sheet ?? book.sheets[0]!.name))

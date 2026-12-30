@@ -343,12 +343,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What would come of a change, in the words of the function in `shows`. It asks and changes nothing. */
-  async function shownBy(system: System, call: Asker & Pick<ToolCall, 'files'>, name: string, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', notes: Set<string>): Promise<ShownBefore> {
+  async function shownBy(system: System, call: Asker & Pick<ToolCall, 'files' | 'memory'>, name: string, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', notes: Set<string>): Promise<ShownBefore> {
     const { app } = system.settings
     const show = Object.hasOwn(shows, app.id) && Object.hasOwn(shows[app.id]!, name) ? shows[app.id]![name]! : null
     if (!show) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${name}" for ${app.name}.`)
     try {
-      const shown = await show({ ...partsFor(system, call, given, own, notes), ask: readsOnly(system, given), file: (id) => appFileOf(call.files, id, system.signal, badOf(kind)) })
+      const shown = await show({ ...partsFor(system, call, given, own, notes), ask: readsOnly(system, given), file: (id) => appFileOf(call.files, id, system.signal, badOf(kind)), known: (kind === 'write' && call.memory?.known) || null })
       if (JSON.stringify(shown).length > MOST_SHOWN) throw new BadInput('That is more than a person can look at before they say yes. Do it in parts.')
       return shown
     } catch (error) {
