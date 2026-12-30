@@ -301,11 +301,8 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
       }
     }
     const current = state
-    for (const path of wanted) {
-      if (current.watchers.has(path)) continue
+    const watchPath = (path: string): void => {
       try {
-        // Watch the file itself; editors and agents often replace files (rename over), which
-        // ends a file watch, so the client re-sends its set after reloading a changed file.
         const watcher = watch(path, { persistent: false }, () => {
           current.pending.add(path)
           if (current.timer) clearTimeout(current.timer)
@@ -313,23 +310,28 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
             const changed = [...current.pending]
             current.pending.clear()
             current.timer = null
-            // Drop watchers whose file was replaced so the next WATCH_FILES re-attaches them.
+            // Editors and agents often replace files (rename over), which ends a file watch: watch the path anew, and
+            // before the client hears of the change, or it misses the one that comes while it reads the file.
             for (const p of changed) {
-              current.watchers.get(p)?.close()
+              const ended = current.watchers.get(p)
+              if (!ended) continue
+              ended.close()
               current.watchers.delete(p)
+              watchPath(p)
             }
             pushTyped(server, RPC_CHANNELS.workbench.FILES_CHANGED, { to: 'client', clientId }, changed)
           }, 120)
         })
         watcher.on('error', () => {
           watcher.close()
-          current.watchers.delete(path)
+          if (current.watchers.get(path) === watcher) current.watchers.delete(path)
         })
         current.watchers.set(path, watcher)
       } catch {
-        // File does not exist (yet): nothing to watch.
+        // File does not exist (yet): nothing to watch. The client sends its set again after reading a changed file.
       }
     }
+    for (const path of wanted) if (!current.watchers.has(path)) watchPath(path)
   })
 
   // Explorer: list one folder of the tree.

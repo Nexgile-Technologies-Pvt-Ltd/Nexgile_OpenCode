@@ -92,3 +92,52 @@ describe('open files that nobody watched: a lost connection (#1123), a closed ed
     }
   })
 })
+
+describe('files that the watcher says have changed', () => {
+  const typed = (store: InstanceType<typeof FileModelStore>, text: string) => (store.get(PATH)!.model as unknown as ReturnType<typeof textModel>).setText(text)
+
+  it("the editor's own save is no change on disk: who goes on typing is not told of one", async () => {
+    const { store, set, file } = setup()
+    await store.open(PATH)
+    typed(store, 'mine')
+    expect(await store.save(PATH)).toEqual({ status: 'saved' })
+    set(file('mine', 9))
+    typed(store, 'mine and more')
+    await store.handleDiskChanges([PATH])
+    expect(store.get(PATH)!.changedOnDisk).toBe(false)
+    expect(store.get(PATH)!.model!.getValue()).toBe('mine and more')
+    // The agent writes it after the save: that one is said
+    set(file("the agent's", 10))
+    await store.handleDiskChanges([PATH])
+    expect(store.get(PATH)!.changedOnDisk).toBe(true)
+    expect(store.get(PATH)!.model!.getValue()).toBe('mine and more')
+  })
+
+  it('what is typed while the changed file is being read is not overwritten', async () => {
+    const { store, set, file } = setup()
+    await store.open(PATH)
+    set(file('two', 2))
+    const reading = store.handleDiskChanges([PATH])
+    typed(store, 'one, and mine')
+    await reading
+    expect(store.get(PATH)!.model!.getValue()).toBe('one, and mine')
+    expect(store.get(PATH)!.changedOnDisk).toBe(true)
+    expect(store.isDirty(PATH)).toBe(true)
+  })
+
+  it('a clean file takes the change over, also one within the same tick of the clock, and one that comes after a failed read', async () => {
+    const { store, set, file } = setup()
+    await store.open(PATH)
+    set(file('two', 1))
+    await store.handleDiskChanges([PATH])
+    expect(store.get(PATH)!.model!.getValue()).toBe('two')
+    set(new Error('ENOENT: no such file or directory'))
+    await store.handleDiskChanges([PATH])
+    expect(store.get(PATH)!.status).toBe('error')
+    set(file('three', 3))
+    await store.handleDiskChanges([PATH])
+    expect(store.get(PATH)).toMatchObject({ status: 'ready', changedOnDisk: false })
+    expect(store.get(PATH)!.model!.getValue()).toBe('three')
+    expect(store.isDirty(PATH)).toBe(false)
+  })
+})
