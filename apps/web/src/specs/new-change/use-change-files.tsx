@@ -43,12 +43,12 @@ export interface ChangeFiles {
   parts: ReactNode
 }
 
-export function useChangeFiles({ client, orgId, projectId, before, locale, onSay }: { client: SpecsClient; orgId: string; projectId: string; before: readonly KeptFile[]; locale: string; onSay(words: string): void }): ChangeFiles {
+export function useChangeFiles({ client, orgId, projectId, before, onSay }: { client: SpecsClient; orgId: string; projectId: string; before: readonly KeptFile[]; onSay(words: string): void }): ChangeFiles {
   const [files, setFiles] = useState<readonly ChangeFile[]>(() => before.map((file) => ({ ...file, state: 'reading' })))
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const upload = useKnowledgeUpload({
-    client, scope: { orgId, projectId }, folderId: null, locale, onSay, onProblem: setProblem,
-    onAdded: (added) => setFiles((now) => [...now.filter((one) => !added.some((file) => file.id === one.id)), ...added.map((file) => ({ id: file.id, name: file.name, ...seenAs(file) }))]),
+    client, scope: { orgId, projectId }, folderId: null, isOfPage: true, onSay, onProblem: setProblem,
+    onAdded: (_, added) => setFiles((now) => [...now.filter((one) => !added.some((file) => file.id === one.id)), ...added.map((file) => ({ id: file.id, name: file.name, ...seenAs(file) }))]),
   })
   const waiting = files.filter((file) => file.state === 'reading')
   const latest = useRef(waiting)

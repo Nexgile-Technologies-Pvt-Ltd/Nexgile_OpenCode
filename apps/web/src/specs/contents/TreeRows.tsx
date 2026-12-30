@@ -65,7 +65,7 @@ export interface TreeRowsProps<R extends TreeLine> {
   /** What an action of a row's menu begins; the row keeps the focus afterwards. */
   onAction(action: RowAction): void
   /** Files from the computer, dropped on a row that takes them. */
-  files?: { isTaker(row: R): boolean; onDrop(row: R, files: File[]): void }
+  files?: { isTaker(row: R): boolean; onDrop(row: R, files: DataTransfer): void }
 }
 
 export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey, lookOf, isMovable, actionsOf, onToggle, onOpen, onArrow, dropOf, onSay, onAction, files }: TreeRowsProps<R>) {
@@ -218,7 +218,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
         event.preventDefault()
         // the page around takes files too
         event.stopPropagation()
-        files!.onDrop(row, [...event.dataTransfer.files])
+        files!.onDrop(row, event.dataTransfer)
         return
       }
       if (!to || to.refused !== null) return

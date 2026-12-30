@@ -11,7 +11,8 @@ import { FileRow, StatusBadge, type FileRowProps } from '../FileRow'
 import { KEEP_RECORDINGS_WORDS } from '../KeepRecordingsPanel'
 import { canRetry, KNOWLEDGE_ACCEPT, reasonWords } from '../model'
 import { changedNames, hasSpeakers, isBeingWrittenDown, minutesOf, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, speakersOnceRead, speakersProblem, unusableNames } from '../recordings-model'
-import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type PickedFile } from '../upload'
+import { reasonAgainst } from '../adding/line'
+import type { PickedFile } from '../upload'
 
 const none = () => undefined
 const picked = (name: string, type = '', size = 10) => ({ name, type, size, slice: () => new Blob([]) }) as unknown as PickedFile
@@ -40,43 +41,10 @@ describe('picking recordings', () => {
     for (const part of RECORDINGS_ACCEPT.split(',')) expect(KNOWLEDGE_ACCEPT.split(',')).not.toContain(part)
   })
 
+  // that none is sent without the word that everyone agreed is in `adding-line.test.ts`
   test('is a type like any other that is not taken, while recordings are off', () => {
-    const reason = (files: PickedFile[], recordings?: boolean) => {
-      try {
-        checkPick(files, recordings === undefined ? {} : { recordings })
-        return null
-      } catch (error) {
-        return error instanceof KnowledgePickError ? [error.reason, error.index] : error
-      }
-    }
-    const files = [picked('a.pdf'), picked('b.mp3')]
-    expect(reason(files)).toEqual(['type', 1])
-    expect(reason(files, true)).toBeNull()
-    expect(reason([picked('b.mp3', '', 0)], true)).toEqual(['empty', 0])
-    expect(reason([picked('b.ogg')], true)).toEqual(['type', 0])
-  })
-
-  test('nothing is sent without the word that everyone agreed; with it only the recording says so', async () => {
-    const bodies: unknown[] = []
-    const client = {
-      call: async (_route: string, input: { body?: unknown }) => {
-        bodies.push(input.body)
-        return { files: [], uploads: [] }
-      },
-    } as never
-    const deps = { client, hash: async () => 'ab', newKey: () => 'k' }
-    const files = [picked('a.pdf'), picked('b.mp3')]
-    await expect(uploadKnowledgeFiles(deps, { orgId: 'o', projectId: 'p' }, files)).rejects.toBeInstanceOf(KnowledgePickError)
-    expect(bodies).toEqual([])
-    await uploadKnowledgeFiles(deps, { orgId: 'o', projectId: 'p' }, files, { recordingsAgreed: true })
-    expect(bodies).toEqual([
-      {
-        files: [
-          { name: 'a.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'ab' },
-          { name: 'b.mp3', contentType: 'audio/mpeg', sizeBytes: 10, sha256: 'ab', recordingAgreed: true },
-        ],
-      },
-    ])
+    expect([picked('a.pdf'), picked('b.mp3')].map((file) => reasonAgainst(file, false))).toEqual([null, 'type'])
+    expect([picked('a.pdf'), picked('b.mp3'), picked('b.mp3', '', 0), picked('b.ogg')].map((file) => reasonAgainst(file, true))).toEqual([null, null, 'empty', 'type'])
   })
 })
 

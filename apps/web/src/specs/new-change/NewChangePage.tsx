@@ -132,7 +132,7 @@ function NewChange({ org, project, client }: OfProject) {
   const [typed, setTyped] = useState<string | null>(before.text || null)
   const [spoken, setSpoken] = useState('')
   const { store, state } = useOwnChat({ org, project, client }, search.get('chat') ?? back, (chat) => navigateShell(startChangePath(org.slug, project.key, { folderId, chatId: chat }), { replace: true }))
-  const files = useChangeFiles({ client, orgId: org.orgId, projectId: project.id, before: before.files, locale: i18n.language || 'en', onSay: setSpoken })
+  const files = useChangeFiles({ client, orgId: org.orgId, projectId: project.id, before: before.files, onSay: setSpoken })
   const specs = useProjectSpecs(org.orgId, project.id, client)
   const { state: contents } = useContents(client, org.orgId, project.id)
   const readiness = useAgentReadiness(client, org.orgId, project.id)

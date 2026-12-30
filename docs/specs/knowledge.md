@@ -49,14 +49,16 @@ of this guide holds for both; only the places of the buttons are others, and wha
 
 ## Adding files
 
-- **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
+- **Add files** takes up to 100 files at once, chosen or dropped anywhere on the page, and **Add a folder of files** a folder with everything in
+  it ([Many files at once](#many-files-at-once)). They can be PDF, Word (`.docx`),
   PowerPoint (`.pptx`), Excel (`.xlsx`), [old Office files](#how-an-old-office-file-is-read) (`.doc`, `.xls`, `.ppt`,
   `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), the
   [transcript of a meeting](#recorded-meetings) (`.vtt`, `.srt`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
   file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
   a script). A file that cannot be added, because it is empty, too large or of another type, is named with the reason, and the others are
-  added. Files dropped on the page while others are still uploading are not added, and the page says so: add them again when
-  those are done.
+  added. Files dropped on the page while others are still uploading join them.
+- **A file with the same content** as one that is here is not added again, whatever its name is. The page says so, with a link to the one that is
+  here; **Add it anyway** adds it all the same.
 - **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
   the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
@@ -82,6 +84,27 @@ of this guide holds for both; only the places of the buttons are others, and wha
 - The row says who added the version the file has now, and when. Another folder, owner or state changes neither.
 - A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
   files together, every version counted, hold up to 5 GB.
+
+### Many files at once
+
+Add up to 100 files at once. Of more than that, the page asks whether to begin with the first 100; the next ones can follow with one press.
+With more than five files it opens **the list of the files that are being added**, and a line above every page of Knowledge leads there later
+(**Show the list**).
+
+- **A folder** keeps its folders: they are made in Knowledge, up to 5 levels deep. Of a folder that is deeper than that, the
+  fifth level has the names of all the others in its name, such as `2026 - Letters - Old`. What a computer keeps for itself, such as `.DS_Store`, `Thumbs.db` and hidden folders, is left out and counted. When two
+  folders have a file of the same name, the second is here as `Overview (2).md`. A folder that you add again adds what is new or changed.
+- **Before anything is sent** the page looks at every file. One that is empty, too large, of another type or here already is named, and is not sent.
+  When there is not enough room for all of them, you decide once: the first ones that fit, or none.
+- **The list** says how many files are ready, being read, waiting, or need you, about how long it takes, and what was read of each file:
+  84 pages, 12 slides, 48 minutes. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
+  of them at once, try them all again, or leave them out.
+- **Go on working** meanwhile. Other pages of the app can be opened in the same tab, and a message says when all files are read. Keep the tab
+  open until everything is sent: your browser asks before it closes it. What was sent stays, and is read also when no page is open.
+  After closing it too early, add the same folder again: what is here already is not sent twice, and a large file goes on where it stopped.
+- **Without a connection** nothing is lost. The page says that it waits, and goes on by itself when the connection is back, also after you had to sign in
+  again. **Stop** ends it, and **Go on** begins again where it ended.
+- **Other people** do not wait for your hundred files: a single file of theirs is read between them.
 
 ## Notes in the editor
 

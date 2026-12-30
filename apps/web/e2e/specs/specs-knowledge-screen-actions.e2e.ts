@@ -34,7 +34,7 @@ test('folders: made, named, moved and deleted from the row and from their page',
   await expect(dialogOf(page, 'knowledge-note')).toHaveCount(0)
 
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
+  expect(await menuOf(page)).toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
   await page.locator('[data-tree-add="folder"]').click()
   // a name that cannot be is told at the field
   await giveName(page, 'a/b')
@@ -53,7 +53,7 @@ test('folders: made, named, moved and deleted from the row and from their page',
     }
     await expectLines(page, ['Ours', '  Research', '    Two', '      Three', '        Four', '          Five'])
     await page.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(page)).toEqual(['New page', 'Rename', 'Move…', 'Make a copy', 'Delete'])
+    expect(await menuOf(page)).toEqual(['Add a folder of files', 'New page', 'Rename', 'Move…', 'Make a copy', 'Delete'])
     await page.keyboard.press('Escape')
     await openRowMenu(page, 'Five')
     expect(await menuOf(page)).toEqual(expect.arrayContaining(['Add files', 'New page', 'Rename']))

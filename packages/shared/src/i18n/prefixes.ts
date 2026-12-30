@@ -599,6 +599,16 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.controls.result.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
   // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
   'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
+  // EAS-4: what becomes of a file that is being added, how many are how far, why one waits for somebody, and what is decided for many.
+  'specs.knowledge.adding.counts.*': 'apps/web/src/specs/knowledge/adding/AddingList.tsx',
+  'specs.knowledge.adding.decide.how.*': 'apps/web/src/specs/knowledge/adding/DecideForAllDialog.tsx',
+  'specs.knowledge.adding.decide.what.*': 'apps/web/src/specs/knowledge/adding/DecideForAllDialog.tsx',
+  'specs.knowledge.adding.group.*': 'apps/web/src/specs/knowledge/adding/AddingList.tsx',
+  'specs.knowledge.adding.head.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
+  'specs.knowledge.adding.heads.*': 'apps/web/src/specs/knowledge/adding/AddingList.tsx',
+  'specs.knowledge.adding.short.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
+  'specs.knowledge.adding.state.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
+  'specs.knowledge.adding.why.*': 'apps/web/src/specs/knowledge/adding/entry-words.ts',
   // KNW-2: how much is deleted or copied together, by its kind, and why it stays, by the server's word.
   'specs.knowledge.pages.counted.*': 'apps/web/src/specs/knowledge/pages-model.ts',
   'specs.knowledge.pages.delete.refused.*': 'apps/web/src/specs/knowledge/PageWindows.tsx',
