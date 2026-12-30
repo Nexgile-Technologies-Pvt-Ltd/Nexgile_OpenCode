@@ -71,8 +71,8 @@ function After({ release: { plan, projectId, releaseId }, orgSlug }: { release: 
         </details>
       )}
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-        <ShellLink href={studioRuntimesPath(orgSlug)} className={LINK} data-way-runtimes="">{t('studio.trial.way.after.runtimes')}</ShellLink>
-        <ShellLink href={studioProjectPath(orgSlug, projectId, 'releases', queryOf({ release: releaseId }))} className={LINK} data-way-release="">{t('studio.trial.way.after.release')}</ShellLink>
+        <ShellLink href={studioRuntimesPath(orgSlug)} className={`${LINK} min-h-6`} data-way-runtimes="">{t('studio.trial.way.after.runtimes')}</ShellLink>
+        <ShellLink href={studioProjectPath(orgSlug, projectId, 'releases', queryOf({ release: releaseId }))} className={`${LINK} min-h-6`} data-way-release="">{t('studio.trial.way.after.release')}</ShellLink>
       </p>
     </div>
   )
