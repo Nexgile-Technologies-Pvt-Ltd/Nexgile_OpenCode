@@ -359,6 +359,10 @@ export interface HttpMetrics {
   driftChecks: Counter
   driftCheckSeconds: Histogram
   driftGithubRequests: Counter
+  /** PRQ-1: automatic reviews of pull requests that ended, what they found, and their time. */
+  pullRequestReviews: Counter
+  pullRequestReviewSeconds: Histogram
+  pullRequestReviewFindings: Counter
   /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
   feedbackItems: Counter
   feedbackFormRejected: Counter
@@ -661,6 +665,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
     driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),
+    pullRequestReviews: registry.counter('pull_request_reviews_total', 'Automatic reviews of pull requests that ended, by status (completed, failed, canceled, skipped) and reason (PRQ-1).', ['status', 'reason']),
+    pullRequestReviewSeconds: registry.histogram('pull_request_review_seconds', 'Seconds from the event of a pull request to the end of its automatic review (PRQ-1).', [], DRIFT_CHECK_BUCKETS),
+    pullRequestReviewFindings: registry.counter('pull_request_review_findings_total', 'Findings of automatic reviews, by severity (must, should, note) of those that were written, and dropped for those that the second look did not confirm (PRQ-1).', ['severity']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),

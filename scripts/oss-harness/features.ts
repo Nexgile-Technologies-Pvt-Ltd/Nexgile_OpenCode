@@ -142,10 +142,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/work-items', 'specs/work-item-views', 'specs/jira', 'specs/azure-boards', 'specs/github-gitlab-issues', 'specs/connect-jira', 'specs/connect-azure-boards',
       'specs/connect-github-issues', 'specs/connect-gitlab-issues', 'specs/run-in-cloud',
-      'specs/pull-requests', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
+      'specs/pull-requests', 'cloud/automatic-review', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
     ],
     routes: [
-      'specs.workItems', 'specs.programWork', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'specs.drift', 'specs.differences', 'specs.alerts',
+      'specs.workItems', 'specs.programWork', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'reviews', 'specs.drift', 'specs.differences', 'specs.alerts',
       'specs.releases', 'specs.releaseFixes', 'specs.urgentFixes', 'specs.scope', 'specs.impact', 'specs.overlaps',
     ],
     channels: ['prWatch', 'review'],

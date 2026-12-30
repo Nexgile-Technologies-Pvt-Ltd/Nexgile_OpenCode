@@ -907,6 +907,12 @@
   "publish_targets": {
     "optional": true
   },
+  "pull_request_review_findings": {
+    "optional": true
+  },
+  "pull_request_reviews": {
+    "optional": true
+  },
   "published_page_edits": {
     "optional": true
   },
@@ -1023,6 +1029,9 @@
     "optional": true
   },
   "restricted_findings": {
+    "optional": true
+  },
+  "review_repositories": {
     "optional": true
   },
   "rule_check_answers": {

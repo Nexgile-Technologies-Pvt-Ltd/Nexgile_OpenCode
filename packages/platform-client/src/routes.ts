@@ -48,6 +48,7 @@ import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
+import { REVIEW_ROUTES } from './schemas/reviews.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_AREA_ROUTES } from './studio-routes.ts'
@@ -231,6 +232,7 @@ export const ROUTES = {
   ...GIT_CONNECTION_ROUTES,
   ...GIT_IDENTITY_ROUTES,
   ...REPOSITORY_ROUTES,
+  ...REVIEW_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...CODE_INDEX_ROUTES,

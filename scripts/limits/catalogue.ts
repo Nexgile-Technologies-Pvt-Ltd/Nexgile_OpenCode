@@ -250,6 +250,9 @@ import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packa
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { agentLimitBounds } from '../../apps/platform-api/src/agent-limits/limits.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
+import { REVIEW_MAX_FINDINGS } from '../../packages/spec-model/src/agent-jobs-review.ts'
+import { REVIEW_LIMITS } from '../../apps/platform-api/src/review/env.ts'
+import { READING_FILE_MAX_CHARS, READING_MAX_CHARS } from '../../apps/platform-api/src/review/reading.ts'
 import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { OWNER_LOOK_UP_LIMITS } from '../../apps/platform-api/src/knowledge/owners/look-up.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
@@ -555,6 +558,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.find', 'CWK-5'],
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
+  ['reviews.*', 'PRQ-1'],
   ['specs.knowledge.*', 'SAG-02'],
   ['specs.knowledge.completeUpload', 'SRC-1'],
   ['specs.knowledge.personalData.*', 'DSI-6'],
@@ -2897,6 +2901,11 @@ function agentRows(c: PlatformConfig): Limit[] {
       variables: ['DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR'],
     },
     { what: 'Drift checks', key: 'pull request head commit', limit: '1', window: '—', over: 'a second delivery for the same commit adds nothing; a newer commit cancels the older check', owner: 'SAG-06' },
+    // PRQ-1's automatic review of pull requests
+    { what: 'Cost of an automatic review', key: 'review', limit: `US$${num(REVIEW_LIMITS.maxCostUsd)}`, window: '—', over: 'the check ends neutral and says so; what was found before stays', owner: 'PRQ-1' },
+    { what: 'Automatic reviews that work at the same time', key: 'organisation', limit: num(REVIEW_LIMITS.atOnce), window: 'at once', over: 'the others wait as `queued`', owner: 'PRQ-1' },
+    { what: 'Characters of a change that a review reads, and of one file', key: 'review', limit: `${num(READING_MAX_CHARS)}; ${num(READING_FILE_MAX_CHARS)}`, window: '—', over: 'the parts where a mistake costs most are read first; the summary names the files that were not read', owner: 'PRQ-1' },
+    { what: 'Findings', key: 'review', limit: num(REVIEW_MAX_FINDINGS), window: '—', over: 'the agent is asked for the most important ones; the rest is left out', owner: 'PRQ-1' },
   ]
 }
 

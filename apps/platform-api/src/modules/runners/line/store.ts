@@ -317,7 +317,7 @@ export async function quietAgentWorkspaces(db: Db, before: Date): Promise<Array<
     async (tx: Tx) => {
       const rows = await tx.named('runners.line_quiet')<{ org_id: string }>`
         select org_id, min(greatest(last_active_at, state_changed_at)) as quiet from workspaces
-        where kind in ('specs_agent', 'studio_agent') and state = 'running' and desired_state = 'running' and greatest(last_active_at, state_changed_at) <= ${before}
+        where kind <> 'interactive' and state = 'running' and desired_state = 'running' and greatest(last_active_at, state_changed_at) <= ${before}
         group by org_id order by quiet, org_id limit 20`
       return rows.map((r) => ({ orgId: r.org_id }))
     },

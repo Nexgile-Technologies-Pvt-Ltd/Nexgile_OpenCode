@@ -68,9 +68,9 @@ and reach platform-api as the variables of [Configuration](#configuration).
 |---|---|---|
 | Metadata | read | mandatory; repository listing |
 | Contents | read and write | agents clone, commit and push branches (RUN-03); the spec export (SPC-13) |
-| Pull requests | read and write | agents open and update pull requests; SPC-12 links them to work items |
+| Pull requests | read and write | agents open and update pull requests; SPC-12 links them to work items; the [automatic review](automatic-review.md) writes beside the lines (PRQ-1) |
 | Issues | read and write | pull request conversation comments go through the issues comments endpoint (GitHub's "Create an issue comment" accepts Issues write or Pull requests write); agents can also work on issues. It can be dropped if no consumer needs issues |
-| Checks | read and write | SAG-06 creates and completes the "Nexgile drift check" check run from platform-api (and gets `rerequested`, which GitHub sends only to an App with Checks write). Runner tokens still get Checks **read** only |
+| Checks | read and write | SAG-06 creates and completes the "Nexgile drift check" check run from platform-api (and gets `rerequested`, which GitHub sends only to an App with Checks write), and PRQ-1 the "Nexgile review" one. Runner tokens still get Checks **read** only |
 | Commit statuses | read | CI results for agents and SPC-12 |
 | Actions | read | agents read workflow runs and logs |
 | **Workflows** | **none** | agents cannot change `.github/workflows/`: GitHub refuses a push that touches workflow files without this permission. That is intended: an agent cannot give itself CI secrets or run code in the customer's CI |
@@ -286,6 +286,8 @@ expires, and concurrent requests for one key share one call. It is never written
 |---|---|---|
 | `runner` | contents, pull requests and issues write; checks, statuses, actions and metadata read | PLT-15, a workspace runner. The only set a runner may get (`purpose: 'runner'`) |
 | `drift_check` | checks and issues write; contents, pull requests and metadata read | SAG-06, inside platform-api only |
+| `review` | checks, pull requests and issues write; contents and metadata read | PRQ-1, the [automatic review](automatic-review.md), inside platform-api only: comments, summary and check. It cannot write code |
+| `review_resolve` | contents and pull requests write, metadata read | PRQ-1, for one call only: GitHub asks for contents write to close or open a conversation of a pull request |
 | `spec_export` | contents and pull requests write, metadata read | SPC-13 |
 | `spec_pr_sync` / `spec_pr_sync_comment` | pull requests (read / write), checks, statuses and metadata read; `spec_pr_sync` also contents read, without which GitHub does not show the commits of a private repository's pull request, and so its checks | SPC-12 |
 | `spec_link_check` | contents and metadata read | SPC-09 |

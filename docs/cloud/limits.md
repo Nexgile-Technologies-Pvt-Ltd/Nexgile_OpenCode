@@ -269,6 +269,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `repositories.branches.list` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/branches) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `reviews.again` (POST /api/v1/orgs/:orgId/review/pull-request/again) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-1 |
+| `reviews.findings.update` (PATCH /api/v1/orgs/:orgId/review/findings/:findingId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
+| `reviews.get` (GET /api/v1/orgs/:orgId/review/pull-request) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
+| `reviews.repositories.list` (GET /api/v1/orgs/:orgId/review/repositories) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
+| `reviews.repositories.update` (PUT /api/v1/orgs/:orgId/review/repositories/:repositoryId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
 | `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `runner.codeIndex.report` (POST /internal/v1/runner/code-index) | runner instance | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `runner.events` (POST /internal/v1/runner/events) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -3032,6 +3037,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | Drift checks a repository starts (a re-run on GitHub does not count again) | repository | 20 (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`) | 1 h | the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts | SAG-06 |
 | Drift checks | pull request head commit | 1 | — | a second delivery for the same commit adds nothing; a newer commit cancels the older check | SAG-06 |
+| Cost of an automatic review | review | US$2 | — | the check ends neutral and says so; what was found before stays | PRQ-1 |
+| Automatic reviews that work at the same time | organisation | 3 | at once | the others wait as `queued` | PRQ-1 |
+| Characters of a change that a review reads, and of one file | review | 180,000; 60,000 | — | the parts where a mistake costs most are read first; the summary names the files that were not read | PRQ-1 |
+| Findings | review | 25 | — | the agent is asked for the most important ones; the rest is left out | PRQ-1 |
 | MCP requests (`POST /mcp`), every app together | person | 1,200 (`MCP_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls of one app | OAuth grant | 600 (`MCP_CALLS_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3) | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |

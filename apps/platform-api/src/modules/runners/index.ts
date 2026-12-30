@@ -37,6 +37,7 @@ import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
 import { createAgentWorkspace, createStudioWorkspace, retireAccessWorkspaces, retireWorkspacesOfGoneProjects, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
+import { createReviewWorkspace, retireReviewWorkspaces, retireUnusedReviewWorkspaces } from './review-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
@@ -157,6 +158,12 @@ export interface RunnerServices {
   transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
   /** STU-3: the workspace in which Studio's assistant works for the organisation, made when there is none (agent-workspace.ts). */
   createStudioWorkspace(orgId: string): Promise<WorkspaceRow>
+  /** PRQ-1: the workspace in which this repository's pull requests are read, made when there is none (review-workspace.ts). */
+  createReviewWorkspace(orgId: string, repositoryId: string): Promise<WorkspaceRow>
+  /** PRQ-1: delete it: the repository's review was switched off, by a person or (null) with the repository. */
+  retireReviewWorkspaces(orgId: string, repositoryId: string, by: { userId: string; requestId?: string | null } | null): Promise<number>
+  /** PRQ-1: delete those of every organisation that no review used since then. */
+  retireUnusedReviewWorkspaces(unusedSince: Date): Promise<number>
   /** Make a project agent workspace's repositories its spec project's connected ones (SAG-01; agent-workspace.ts). */
   setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[], readingIds?: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
   /**
@@ -180,7 +187,7 @@ export interface RunnerServices {
  * for: a guest of a project sees no workspace of the organisation (the policy `guest_limit`). Asked as the guest, each of their
  * questions to the project's agent made another workspace with a machine, which nobody found again.
  */
-const PLATFORM_WORK = ['kick', 'ensureRunning', 'wake', 'runningEndpoint', 'createAgentWorkspace', 'transferAgentWorkspace', 'createStudioWorkspace', 'setAgentWorkspaceRepositories', 'renewAgentNetwork', 'retireAccessWorkspaces', 'retireWorkspacesOfGoneProjects'] as const satisfies readonly (keyof RunnerServices)[]
+const PLATFORM_WORK = ['kick', 'ensureRunning', 'wake', 'runningEndpoint', 'createAgentWorkspace', 'transferAgentWorkspace', 'createStudioWorkspace', 'createReviewWorkspace', 'retireReviewWorkspaces', 'retireUnusedReviewWorkspaces', 'setAgentWorkspaceRepositories', 'renewAgentNetwork', 'retireAccessWorkspaces', 'retireWorkspacesOfGoneProjects'] as const satisfies readonly (keyof RunnerServices)[]
 
 /**
  * How often `ensureRunning` reads the workspace while it waits. It also wakes early on the workspace's
@@ -558,6 +565,15 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     createStudioWorkspace(orgId) {
       return createStudioWorkspace(agentDeps, orgId)
+    },
+    createReviewWorkspace(orgId, repositoryId) {
+      return createReviewWorkspace(agentDeps, orgId, repositoryId)
+    },
+    retireReviewWorkspaces(orgId, repositoryId, by) {
+      return retireReviewWorkspaces(agentDeps, orgId, repositoryId, by)
+    },
+    retireUnusedReviewWorkspaces(unusedSince) {
+      return retireUnusedReviewWorkspaces(agentDeps, unusedSince)
     },
     setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds, readingIds) {
       return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds, readingIds)

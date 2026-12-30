@@ -17,6 +17,11 @@
  *   commit.
  * - `person_access` (BRN-4, person-access.ts): metadata read, to ask GitHub which permission a person's linked
  *   account has on a private repository (`GET /repos/{owner}/{name}/collaborators/{login}/permission`).
+ * - `review` (PRQ-1, inside platform-api only): checks write for its check run, pull requests write for the comments beside the
+ *   lines, issues write for the one summary, contents and metadata read. `review_resolve`: pull requests and contents write, for
+ *   the one call that closes a conversation of its own as solved (`resolveReviewThread`): GitHub's page about it names no
+ *   permission, and Apps with pull requests write alone were refused. A token of its own, so that nothing else runs with it, and
+ *   when it is refused the comment says "Solved" all the same.
  * - `repository_create` (BLD-8, new-repository.ts): makes one repository in an organisation, and nothing else there. Its right,
  *   "Repository creation", is optional (`OPTIONAL_PERMISSIONS`): the App works without it, and says that it is missing.
  *
@@ -61,6 +66,8 @@ export const PERMISSION_SETS = {
   repository_read: { contents: 'read', metadata: 'read' },
   change_reason: { pull_requests: 'read', issues: 'read', metadata: 'read' },
   person_access: { metadata: 'read' },
+  review: { checks: 'write', pull_requests: 'write', issues: 'write', contents: 'read', metadata: 'read' },
+  review_resolve: { pull_requests: 'write', contents: 'write', metadata: 'read' },
   repository_create: { repository_creation: 'write', metadata: 'read' },
 } as const satisfies Record<string, PermissionMap>
 

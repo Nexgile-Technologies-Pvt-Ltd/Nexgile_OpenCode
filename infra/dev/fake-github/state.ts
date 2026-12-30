@@ -46,6 +46,8 @@ export interface Pull {
   frozenHeadSha: string | null
   frozenBaseSha: string | null
   autoMerge: 'MERGE' | 'SQUASH' | 'REBASE' | null
+  /** PRQ-1: whose fork the branch is in (the commits are here all the same, as `refs/pull/<n>/head` has them at GitHub). */
+  fork?: string
   comments: PullComment[]
   reviews: PullReview[]
   reviewComments: ReviewComment[]
@@ -55,8 +57,28 @@ export interface Pull {
 export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; labels?: string[]; createdAt: string }
 
 export interface PullComment { id: number; author: string; body: string; createdAt: string }
-export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string }
-export interface ReviewComment { id: number; author: string; body: string; path: string; line: number; createdAt: string; resolved: boolean }
+export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string; commitId?: string }
+export interface ReviewComment {
+  id: number
+  author: string
+  body: string
+  path: string
+  /** At `commitId`, in the file of `side`. */
+  line: number
+  createdAt: string
+  /** The conversation is closed (of its first comment). */
+  resolved: boolean
+  resolvedBy?: string
+  updatedAt?: string
+  side?: 'LEFT' | 'RIGHT'
+  startLine?: number | null
+  /** `file`: at the whole file. */
+  subject?: 'line' | 'file'
+  commitId?: string
+  reviewId?: number
+  /** The first comment of the conversation that this one answers in. */
+  answers?: number
+}
 
 export interface CheckRun {
   id: number

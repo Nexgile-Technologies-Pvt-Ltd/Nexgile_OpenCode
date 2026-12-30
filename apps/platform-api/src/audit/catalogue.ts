@@ -1151,6 +1151,33 @@ export const AUDIT_ACTIONS = {
     description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice).',
     sample: { agent_reads_person_access: true },
   },
+  // PRQ-1: the automatic review of pull requests. Never what was found, nor the text of the pull request.
+  'review.repository_changed': {
+    targetType: 'repository',
+    details: z.strictObject({ is_on: z.boolean(), forks: z.boolean(), was_on: z.boolean(), had_forks: z.boolean() }),
+    description: 'An owner or admin switched the automatic review of pull requests on or off for a repository, or said whether it reads pull requests from forks (PRQ-1).',
+    sample: { is_on: true, forks: false, was_on: false, had_forks: false },
+  },
+  'review.requested': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count }),
+    description: 'A person asked for a new review of a pull request in Nexgile (PRQ-1).',
+    sample: { pr_number: 214 },
+  },
+  'review.finding_changed': {
+    targetType: 'pull_request_review_finding',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, status: z.enum(['open', 'closed']) }),
+    description: 'A person said that a finding of an automatic review is no problem (closed), or is one after all (open; PRQ-1).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, status: 'closed' },
+  },
+  'review.finished': {
+    targetType: 'pull_request_review',
+    details: z.strictObject({
+      repository_id: Uuid, pr_number: Count, status: z.enum(['completed', 'failed', 'canceled', 'skipped']), reason: Code.optional(), must: Count.optional(), should: Count.optional(), note: Count.optional(), cost_usd: z.number().min(0),
+    }),
+    description: 'An automatic review of a pull request is over (actor system): how it ended, how many findings are open, and what it cost (PRQ-1).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, status: 'completed', must: 1, should: 1, note: 2, cost_usd: 0.34 },
+  },
   'git.installation.detached': {
     targetType: 'git_installation',
     details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, repositories_removed: Count }),

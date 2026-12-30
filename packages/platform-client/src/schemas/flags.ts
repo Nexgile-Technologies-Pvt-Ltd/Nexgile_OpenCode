@@ -250,6 +250,8 @@ export const FLAG_KEYS = [
   'specs.run_check',
   // CWK-7: Recommended, Strong and Quick in place of the names of models
   'specs.model_words',
+  // PRQ-1: pull requests are reviewed by themselves, in the repositories that an owner or admin chose
+  'cloud.auto_review',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',

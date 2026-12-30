@@ -287,6 +287,20 @@ in their own network, and a new workspace can run on one. Do not turn it on for 
 - **What keeps working**: every workspace in our cloud. On the machines nothing is stopped or deleted: the programs ask again every 5 minutes.
 - **Back on**: the programs connect by themselves, and their workspaces go on.
 
+### cloud.auto_review
+
+Not a kill switch: the rollout of the automatic review of pull requests (PRQ-1, [the guide](../cloud/automatic-review.md)), off by default. While it is on
+for an organisation, its Owners and Admins choose the repositories in Settings, Git; nothing is reviewed before that.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.auto_review --allow-org <slug> …`. The organisation needs an AI connection.
+- **When to take it away**: reviews cost much more than expected, write nonsense or twice on pull requests, or hold up other agents.
+  `bun run admin flags kill cloud.auto_review …`, or `--remove-allow-org <slug>` for one organisation. To stop it for one repository only, an Owner or Admin
+  switches that repository off in Settings, Git.
+- **What people see**: a review that runs is stopped within seconds, and its check on GitHub ends as cancelled. New commits get no review. The switches in
+  Settings and the findings on the cards of pull requests are gone. Comments that stand on GitHub stay there.
+- **What keeps working**: `/review` in a chat, the drift checks of Specs, and everything else of pull requests.
+- **Back on**: `--allow-org <slug>` again. Pull requests are reviewed from their next commit on, or when somebody asks for it (Re-run on the check).
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

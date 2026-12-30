@@ -79,6 +79,7 @@ const KINDS: Readonly<Record<WorkspaceWorkKind, string>> = {
   cloud: 'cloud.line.kind.cloud',
   cowork: 'cloud.line.kind.cowork',
   reading: 'cloud.line.kind.reading',
+  pull_request: 'cloud.line.kind.pullRequest',
 }
 /** What a newer platform names and this page has no words for is work of an agent. */
 export const kindWords = (kind: WorkspaceWorkKind, t: Translate): string => t(KINDS[kind] ?? 'cloud.line.kind.other')

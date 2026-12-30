@@ -9,6 +9,7 @@
  * - secrets and their name rules (`SECRET_ROUTES`, `secretNameProblem`) and the platform's public keys (`Jwks`, PLT-09);
  * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05);
  * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07), and the line for a free one (`WORKSPACE_LINE_ROUTES`, TIM-4);
+ * - the automatic review of pull requests (`REVIEW_ROUTES`, PRQ-1);
  * - the code index of a workspace's repositories (`CODE_INDEX_ROUTES`, `CODE_INDEX_STATES`, SAG-07);
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
@@ -209,6 +210,7 @@ export * from './schemas/orgs.ts'
 export * from './schemas/personal-data.ts'
 export * from './schemas/privacy.ts'
 export * from './schemas/repositories.ts'
+export * from './schemas/reviews.ts'
 export * from './schemas/roles.ts'
 export * from './schemas/secrets.ts'
 export * from './schemas/source-sign-ins.ts'

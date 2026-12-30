@@ -324,6 +324,32 @@ async function aInstallation(ctx: TwoOrgContext): Promise<{ id: string; login: s
   return { id, login, repoId, fullName, externalId }
 }
 
+/** PRQ-1: a reviewed pull request of A's repository with one finding, and the review switched on for it. */
+async function aReview(ctx: TwoOrgContext): Promise<{ repoId: string; fullName: string; findingId: string; ids: string[] }> {
+  const c = await aInstallation(ctx)
+  const org = ctx.orgA.id
+  const [reviewId, findingId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const at = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`insert into review_repositories (org_id, repository_id, is_on, forks, changed_by, changed_at) values (${org}, ${c.repoId}, true, false, ${ctx.members.A.admin.userId}, ${at})`
+  await ctx.world.t.admin`
+    insert into pull_request_reviews (id, org_id, repository_id, pr_number, head_sha, base_ref, is_private, trigger, status, step, summary, max_cost_usd, created_at, started_at, finished_at)
+    values (${reviewId}, ${org}, ${c.repoId}, 7, ${'a'.repeat(40)}, 'main', true, 'host', 'completed', 'write', 'A secret summary', 1, ${at}, ${at}, ${at})`
+  await ctx.world.t.admin`
+    insert into pull_request_review_findings (id, org_id, review_id, repository_id, pr_number, path, side, line, said_line, code, anchor, severity, category, certainty, title, reason, failure, status, status_at, created_at)
+    values (${findingId}, ${org}, ${reviewId}, ${c.repoId}, 7, 'a-secret/file.ts', 'new', 3, 3, 'a secret line', ${'a'.repeat(16)}, 'must', 'security', 'sure', 'A secret finding', 'r', 'f', 'open', ${at}, ${at})`
+  return { repoId: c.repoId, fullName: c.fullName, findingId, ids: [c.repoId, c.fullName, reviewId, findingId, 'A secret summary', 'A secret finding', 'a-secret/file.ts'] }
+}
+
+function reviewFixture(make: (r: { repoId: string; findingId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aReview(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /**
  * A generic token connection of A (PLT-06) with one repository: the rows the create route writes, with ciphertext that
  * is never decrypted here (B's calls are refused before the token is read).
@@ -5855,6 +5881,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  // PRQ-1: the automatic review
+  'reviews.repositories.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids }) },
+  'reviews.repositories.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { isOn: false } })),
+  'reviews.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, query: { repositoryId: r.repoId, number: '7' } })),
+  'reviews.again': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, number: 7 } })),
+  'reviews.findings.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId }, body: { status: 'closed' } })),
   'repositories.list': {
     setup: async (ctx) => {
       const inst = await aInstallation(ctx)

@@ -10,7 +10,7 @@
  *   own workspace always (`isOfPerson`).
  */
 
-export const LINE_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading'] as const
+export const LINE_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading', 'pull_request'] as const
 export type LineKind = (typeof LINE_KINDS)[number]
 /** What goes on in the workspace of a person. It is never put to sleep for somebody else, so once it runs nobody gains when its work waits. */
 const OF_A_PERSON: ReadonlySet<LineKind> = new Set(['cowork', 'cloud'])

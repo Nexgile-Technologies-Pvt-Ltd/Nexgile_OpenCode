@@ -67,7 +67,7 @@ import {
   type WorkspaceControl,
 } from './workspaces-model'
 
-/** Two kinds of agents work in workspaces of their own: the Specs agent, and Studio's assistant where Studio is on. */
+/** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, and the automatic review of pull requests where it is on. */
 type AgentKind = Exclude<WorkspaceKind, 'interactive'>
 
 const AGENT_WORKSPACES: Record<AgentKind, { view: string; help: string; caption: string; empty: string }> = {
@@ -82,6 +82,12 @@ const AGENT_WORKSPACES: Record<AgentKind, { view: string; help: string; caption:
     help: 'web.settings.workspaces.studioAgentHelp',
     caption: 'web.settings.workspaces.studioAgentCaption',
     empty: 'web.settings.workspaces.studioAgentEmpty',
+  },
+  review_agent: {
+    view: 'web.settings.workspaces.viewReviewAgent',
+    help: 'web.settings.workspaces.reviewAgentHelp',
+    caption: 'web.settings.workspaces.reviewAgentCaption',
+    empty: 'web.settings.workspaces.reviewAgentEmpty',
   },
 }
 
@@ -111,7 +117,8 @@ export default function WorkspacesPage() {
   const org = useCurrentOrg()
   const specsAllowed = canSeeSpecsAgentWorkspaces(org.role)
   const studioOn = useSetFlag('studio.enabled', org.orgId)
-  const views: readonly WorkspaceKind[] = ['interactive', 'specs_agent', ...(studioOn ? ['studio_agent' as const] : [])]
+  const reviewOn = useSetFlag('cloud.auto_review', org.orgId)
+  const views: readonly WorkspaceKind[] = ['interactive', 'specs_agent', ...(studioOn ? ['studio_agent' as const] : []), ...(reviewOn ? ['review_agent' as const] : [])]
   const [view, setView] = useState<WorkspaceKind>('interactive')
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -307,7 +314,7 @@ function AgentWorkspaces({ kind, onProblem, onOpen }: ListProps & { kind: AgentK
     <>
       <p className="mb-4 text-label-sm text-secondary">{t(AGENT_WORKSPACES[kind].help)}</p>
       <WorkspacesTable
-        name={kind === 'specs_agent' ? 'specs-agent-workspaces' : 'studio-agent-workspaces'}
+        name={`${kind.replace('_', '-')}-workspaces`}
         caption={t(AGENT_WORKSPACES[kind].caption, { org: org.name })}
         snapshot={snapshot}
         emptyText={t(AGENT_WORKSPACES[kind].empty)}

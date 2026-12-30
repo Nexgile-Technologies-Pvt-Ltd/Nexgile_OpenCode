@@ -129,6 +129,7 @@ import { registerDrawingJobs, registerDrawingResolver } from './specs/drawings/r
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
+import { handOnReviews, registerReviewJobs, reviewEnv, subscribeReviewDeliveries } from './review/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSpecsOrgExportPart } from './specs/org-export.ts'
@@ -803,6 +804,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const drift = driftEnv(deps)
     const stopDrift = startDrift(() => drift, config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.drift', async () => stopDrift())
+    // PRQ-1: the automatic review of pull requests starts from the same deliveries
+    if (config.roles.has('worker')) {
+      const review = reviewEnv(deps)
+      const stopReviewDeliveries = subscribeReviewDeliveries(deps.git.bus, () => review)
+      deps.lifecycle.onShutdown('review.deliveries', async () => stopReviewDeliveries())
+    }
     // DOC-1.2: a spec's activity that finishes it queues the update of each feature it changes (both roles enqueue
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
     const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
@@ -998,6 +1005,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPrSyncJobs(registry)
     // SAG-06: drift.pull_request (one pull request head) and drift.github_write (one check run or comment write); SYNC-6: drift.command (a /nexgile drift comment)
     registerDriftJobs(registry, () => driftEnv(deps))
+    // PRQ-1: review.pull_request, review.run, review.show and the daily review.retention; reviews that this instance works on go on in another one
+    const review = reviewEnv(deps)
+    registerReviewJobs(registry, () => review)
+    deps.lifecycle.onShutdown('review.runs', () => handOnReviews())
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // The jobs this instance waits for go on in their runners: another instance takes them over

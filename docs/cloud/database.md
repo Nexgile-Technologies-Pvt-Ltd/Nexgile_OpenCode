@@ -2273,6 +2273,10 @@ The base tables:
   on which machine a workspace runs; empty, it runs in our cloud, and only then `runner_capacity_count()` counts it. A connection names its certificate and a
   program its key before the organisation is known, so these two have an index of their own. Expand only. `0618_own_machines_index.sql` builds the index of
   the workspaces of a machine.
+- `0619_auto_review.sql` (PRQ-1, [the automatic review](automatic-review.md)) adds three tables on the tenant convention: `review_repositories`, which repositories are
+  reviewed; `pull_request_reviews`, one row for a pull request and commit with where its work stands, who holds it and what it cost; and
+  `pull_request_review_findings`, what was found and where its comment stands. They go with the repository. `workspaces.kind` may be `review_agent` too (the new
+  check is `not valid`, so no row is read under the lock). Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -1,0 +1,261 @@
+/**
+ * GitHub for the automatic review (PRQ-1), with an installation token of the App (never a person's): the comments stand there as
+ * "<app>[bot]", and the review is always a `COMMENT`: it neither approves nor asks for changes.
+ *
+ * - The findings go in one review (https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request): one message for
+ *   everybody who follows the pull request, not one for each finding. GitHub refuses the whole review (422) when one line is not in the
+ *   difference as it is now. Then each goes alone (https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request),
+ *   one whose line is refused stands at its file (`subject_type: file`), and one whose file is refused stands only in the summary.
+ * - The summary is one comment of the pull request, found again by its hidden line and its author.
+ * - A solved finding keeps its comment with "Solved in <commit>" above it, and its conversation is closed.
+ */
+import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, type GitHubClient } from '../modules/git/github/client.ts'
+import type { PermissionSetName } from '../modules/git/github/permission-sets.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
+import { graphqlUrl, splitRepo } from '../specs/github/queries.ts'
+import { pullRequestDataOf } from '../drift/pull-request-job.ts'
+import type { ChangedFile } from './diff.ts'
+import { FINDING_MARK, HostTrouble, REVIEW_CHECK_NAME, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewHost, type WrittenHow } from './host.ts'
+
+/** GitHub lists at most 3,000 files of a pull request (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files). */
+export const GITHUB_MAX_FILES = 3_000
+const PAGE = 100
+const THREAD_PAGES = 10
+const COMMENT_PAGES = 30
+const STATUSES = new Set(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'])
+
+export interface GitHubReviewHostOptions {
+  client: GitHubClient
+  repository: string
+  token(set: Extract<PermissionSetName, 'review' | 'review_resolve'>): Promise<string>
+  botLogin(): Promise<string | null>
+}
+
+const THREADS = `query ReviewThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { id isResolved resolvedBy { login } comments(first: 1) { nodes { databaseId body author { login } } } }
+      }
+    }
+  }
+}`
+
+const RESOLVE = `mutation ResolveReviewThread($threadId: ID!) {
+  resolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } }
+}`
+const UNRESOLVE = `mutation UnresolveReviewThread($threadId: ID!) {
+  unresolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } }
+}`
+
+interface ThreadsAnswer {
+  repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<{ id: string; isResolved: boolean; resolvedBy: { login: string } | null; comments: { nodes: Array<{ databaseId: number; body: string; author: { login: string } | null }> } }> } } | null } | null
+}
+
+/** GraphQL says `nexgile`, REST says `nexgile[bot]` for the same App. */
+const sameLogin = (a: string | null | undefined, b: string | null): boolean => b === null || (a ?? '').replace(/\[bot\]$/, '').toLowerCase() === b.replace(/\[bot\]$/, '').toLowerCase()
+
+function troubleOf(op: string, err: unknown): unknown {
+  const status = err instanceof GitHubError && err.status ? String(err.status) : 'error'
+  if (err instanceof GitHubRateLimitError) return new HostTrouble('wait', op, err.resetAt, status)
+  if (err instanceof GitHubAuthError || err instanceof GitHubNotFoundError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError) return new HostTrouble('lost', op, null, status)
+  if (err instanceof GitHubRequestError) return new HostTrouble('away', op, null, status)
+  return err
+}
+
+const isRefusedLine = (err: unknown): boolean => err instanceof GitHubRequestError && err.status === 422
+
+export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
+  const { owner, name } = splitRepo(o.repository)
+  const repo = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
+
+  const call = async <T>(op: string, method: 'GET' | 'POST' | 'PATCH', path: string, opts: { json?: unknown; query?: Record<string, string | number> } = {}): Promise<T> =>
+    (await o.client.request<T>({ endpoint: `review.${op}`, method, path, auth: { kind: 'token', token: await o.token('review') }, ...opts })).data
+  const guarded = async <T>(op: string, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run()
+    } catch (err) {
+      throw troubleOf(op, err)
+    }
+  }
+  const graphql = async <T>(op: string, set: 'review' | 'review_resolve', query: string, variables: Record<string, unknown>): Promise<T | null> => {
+    const res = await o.client.request<{ data?: T | null; errors?: Array<{ type?: string; message?: string }> }>({ endpoint: `review.${op}`, method: 'POST', path: graphqlUrl(o.client.apiUrl), auth: { kind: 'token', token: await o.token(set) }, json: { query, variables } })
+    const errors = res.data?.errors ?? []
+    if (errors.some((e) => e.type === 'RATE_LIMITED')) throw new GitHubRateLimitError(`review.${op}`, res.status, 'GitHub GraphQL rate limit', (Number(res.headers.get('x-ratelimit-reset')) || Date.now() / 1000 + 60) * 1000)
+    if (errors.some((e) => e.type === 'FORBIDDEN')) throw new GitHubAuthError(`review.${op}`, 403, 'GitHub GraphQL: forbidden')
+    if (errors.some((e) => e.type !== 'NOT_FOUND')) throw new GitHubRequestError(`review.${op}`, res.status, 'GitHub GraphQL error', true)
+    return res.data?.data ?? null
+  }
+
+  const ownComments = (number: number) =>
+    guarded('threads', async () => {
+      const bot = await o.botLogin()
+      const found = new Map<string, OwnComment>()
+      let after: string | null = null
+      for (let page = 0; page < THREAD_PAGES; page++) {
+        const answer: ThreadsAnswer | null = await graphql<ThreadsAnswer>('threads', 'review', THREADS, { owner, name, number, after })
+        const threads: NonNullable<NonNullable<ThreadsAnswer['repository']>['pullRequest']>['reviewThreads'] | undefined = answer?.repository?.pullRequest?.reviewThreads
+        if (!threads) break
+        for (const t of threads.nodes) {
+          const first = t.comments.nodes[0]
+          const id = first && sameLogin(first.author?.login, bot) ? FINDING_MARK.exec(first.body)?.[1] : undefined
+          // the first one stands for the finding; a second one can only be there when two copies wrote at the same moment
+          if (id && !found.has(id)) found.set(id, { commentId: first!.databaseId, threadId: t.id, resolved: !t.isResolved ? 'no' : bot !== null && t.resolvedBy && sameLogin(t.resolvedBy.login, bot) ? 'us' : 'person' })
+        }
+        if (!threads.pageInfo.hasNextPage) break
+        after = threads.pageInfo.endCursor
+      }
+      return found
+    })
+
+  const lineOf = (f: FindingToWrite) => {
+    const side = f.place!.side === 'new' ? 'RIGHT' : 'LEFT'
+    return { path: f.path, body: f.body, line: f.place!.line, side, ...(f.place!.startLine !== null ? { start_line: f.place!.startLine, start_side: side } : {}) }
+  }
+
+  /** One comment alone: at its line, else at its file, else nowhere. */
+  const writeOne = async (number: number, headSha: string, f: FindingToWrite): Promise<WrittenHow> => {
+    if (!f.place) return { how: 'summary', commentId: null }
+    const path = `${repo}/pulls/${number}/comments`
+    try {
+      const { id } = await call<{ id: number }>('comment', 'POST', path, { json: { commit_id: headSha, ...lineOf(f) } })
+      return { how: 'line', commentId: id }
+    } catch (err) {
+      if (!isRefusedLine(err)) throw err
+    }
+    try {
+      const { id } = await call<{ id: number }>('file_comment', 'POST', path, { json: { commit_id: headSha, path: f.path, body: f.fileBody, subject_type: 'file' } })
+      return { how: 'file', commentId: id }
+    } catch (err) {
+      if (!isRefusedLine(err)) throw err
+      return { how: 'summary', commentId: null }
+    }
+  }
+
+  const setConversation = async (comment: OwnComment, closed: boolean): Promise<void> => {
+    if (!comment.threadId || (comment.resolved !== 'no') === closed) return
+    try {
+      await graphql(closed ? 'resolve' : 'unresolve', 'review_resolve', closed ? RESOLVE : UNRESOLVE, { threadId: comment.threadId })
+    } catch (err) {
+      // the comment, or the summary, says it already: an installation that may not close conversations is no trouble
+      if (err instanceof GitHubRateLimitError) throw err
+    }
+  }
+
+  return {
+    readPullRequest: (number) =>
+      guarded('pull_request', async () => {
+        try {
+          return pullRequestDataOf(await call<unknown>('pull_request', 'GET', `${repo}/pulls/${number}`))
+        } catch (err) {
+          if (err instanceof GitHubNotFoundError) return null
+          throw err
+        }
+      }),
+
+    changedFiles: (number) =>
+      guarded('files', async () => {
+        const files: ChangedFile[] = []
+        for (let page = 1; page <= GITHUB_MAX_FILES / PAGE; page++) {
+          const list = await call<Array<{ filename?: unknown; previous_filename?: unknown; status?: unknown; patch?: unknown; additions?: unknown; deletions?: unknown }>>('files', 'GET', `${repo}/pulls/${number}/files`, { query: { per_page: PAGE, page } })
+          for (const f of Array.isArray(list) ? list : []) {
+            if (typeof f.filename !== 'string' || f.filename === '') continue
+            files.push({
+              path: f.filename,
+              previousPath: typeof f.previous_filename === 'string' && f.previous_filename !== '' ? f.previous_filename : null,
+              status: (typeof f.status === 'string' && STATUSES.has(f.status) ? f.status : 'changed') as ChangedFile['status'],
+              patch: typeof f.patch === 'string' ? f.patch : null,
+              additions: typeof f.additions === 'number' ? f.additions : 0,
+              deletions: typeof f.deletions === 'number' ? f.deletions : 0,
+            })
+          }
+          if (!Array.isArray(list) || list.length < PAGE) return { files, more: false }
+        }
+        return { files, more: true }
+      }),
+
+    ownComments,
+
+    writeFindings: (number, headSha, said, findings) =>
+      guarded('review', async () => {
+        const written = new Map<string, WrittenHow>()
+        const there = findings.some((f) => f.place) ? await ownComments(number) : new Map<string, OwnComment>()
+        const todo: FindingToWrite[] = []
+        for (const f of findings) {
+          const comment = there.get(f.id)
+          if (comment) written.set(f.id, { how: 'line', commentId: comment.commentId })
+          else if (f.place) todo.push(f)
+          else written.set(f.id, { how: 'summary', commentId: null })
+        }
+        if (todo.length === 0) return written
+        try {
+          const review = await call<{ id: number }>('review', 'POST', `${repo}/pulls/${number}/reviews`, { json: { commit_id: headSha, event: 'COMMENT', body: said, comments: todo.map(lineOf) } })
+          // all of them stand there now, whatever happens to the question for their numbers
+          for (const f of todo) written.set(f.id, { how: 'line', commentId: null })
+          const comments = await call<Array<{ id: number; body?: string }>>('review_comments', 'GET', `${repo}/pulls/${number}/reviews/${review.id}/comments`, { query: { per_page: PAGE } }).catch(() => [])
+          for (const c of comments) {
+            const id = FINDING_MARK.exec(c.body ?? '')?.[1]
+            if (id && written.has(id)) written.set(id, { how: 'line', commentId: c.id })
+          }
+          return written
+        } catch (err) {
+          if (!isRefusedLine(err)) throw err
+        }
+        // one line is not in the difference any more: each comment goes alone, so that the others stand all the same
+        for (const f of todo) written.set(f.id, await writeOne(number, headSha, f))
+        return written
+      }),
+
+    markSolved: (_number, comment, body) =>
+      guarded('solved', async () => {
+        await call('solved', 'PATCH', `${repo}/pulls/comments/${comment.commentId}`, { json: { body } }).catch((err: unknown) => {
+          // somebody deleted it: there is nothing left to say
+          if (!(err instanceof GitHubNotFoundError)) throw err
+        })
+        await setConversation(comment, true)
+      }),
+
+    setConversation: (_number, comment, closed) => guarded(closed ? 'resolve' : 'unresolve', () => setConversation(comment, closed)),
+
+    writeSummary: (number, commentId, body) =>
+      guarded('summary', async () => {
+        if (commentId !== null) {
+          try {
+            await call('summary_update', 'PATCH', `${repo}/issues/comments/${commentId}`, { json: { body } })
+            return commentId
+          } catch (err) {
+            // a person deleted it: it is written again
+            if (!(err instanceof GitHubNotFoundError)) throw err
+          }
+        }
+        const bot = await o.botLogin()
+        for (let page = 1; page <= COMMENT_PAGES; page++) {
+          const list = await call<Array<{ id: number; body?: string | null; user?: { login?: string } | null }>>('summary_find', 'GET', `${repo}/issues/${number}/comments`, { query: { per_page: PAGE, page } })
+          const ours = list.find((c) => c.body?.startsWith(SUMMARY_MARK) && sameLogin(c.user?.login, bot))
+          if (ours) {
+            await call('summary_update', 'PATCH', `${repo}/issues/comments/${ours.id}`, { json: { body } })
+            return ours.id
+          }
+          if (list.length < PAGE) break
+        }
+        return (await call<{ id: number }>('summary_create', 'POST', `${repo}/issues/${number}/comments`, { json: { body } })).id
+      }),
+
+    showCheck: (headSha, checkId, state, link) =>
+      guarded('check', async () => {
+        const at = new Date().toISOString()
+        const json = {
+          status: state.status,
+          ...(state.status === 'completed' ? { conclusion: state.conclusion ?? 'neutral', completed_at: at } : {}),
+          ...(state.title ? { output: { title: state.title, summary: state.summary ?? '' } } : {}),
+          details_url: link.url,
+        }
+        if (checkId !== null) {
+          await call('check_update', 'PATCH', `${repo}/check-runs/${checkId}`, { json })
+          return checkId
+        }
+        return (await call<{ id: number }>('check_create', 'POST', `${repo}/check-runs`, { json: { name: REVIEW_CHECK_NAME, head_sha: headSha, external_id: link.externalId, ...json } })).id
+      }),
+  }
+}

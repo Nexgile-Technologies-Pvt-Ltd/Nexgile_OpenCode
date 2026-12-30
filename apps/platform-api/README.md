@@ -3191,6 +3191,25 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
 - **Metrics**: `drift_checks_total{conclusion,outcome}`, `drift_check_seconds`, `drift_github_requests_total{op,status}`;
   alerts in `infra/observability/alerts/specs-drift.yaml`.
 
+## Automatic review of pull requests
+
+`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1, migration `0619_auto_review.sql`, switch `cloud.auto_review`). People and
+developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/automatic-review.md), with a table of the files.
+
+| Route | Id | Permission |
+|---|---|---|
+| `GET /review/repositories` | `reviews.repositories.list` | `repo.list` |
+| `PUT /review/repositories/:repositoryId` | `reviews.repositories.update` | `git.installation.manage` |
+| `GET /review/pull-request?repositoryId=\|repository=&number=` | `reviews.get` | `repo.list` |
+| `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
+| `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
+
+- **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host) and
+  `review.retention` (daily).
+- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
+
+Tests: `src/review/__tests__/` (the normal way, the routes, and `review-trouble` with the model, the runner, GitHub, the database and the service itself away).
+
 ## Comments
 
 `src/specs/comments.ts` is threaded comments on spec documents (SPC-05). Comments are stored outside the co-edited

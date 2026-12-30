@@ -5,11 +5,11 @@
  */
 import type { FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
 import { git } from './repos.ts'
-import type { CheckRun, CommitStatus, FakeState, Pull, ReviewComment } from './state.ts'
+import type { CheckRun, CommitStatus, FakeState, Pull } from './state.ts'
 
 export interface Bases { api: string; web: string }
 
-const nodeId = (kind: string, id: number) => `${kind}_fake${id}`
+export const nodeId = (kind: string, id: number) => `${kind}_fake${id}`
 
 /** The API root (`GET /`): GitHub's URL templates, only those the fake serves. */
 export function apiRootJson(b: Bases) {
@@ -82,8 +82,12 @@ export function repoJson(s: FakeState, r: FixtureRepository, b: Bases, permissio
   }
 }
 
-function refJson(s: FakeState, p: Pull, branch: string, sha: string | null, b: Bases) {
+function refJson(s: FakeState, p: Pull, branch: string, sha: string | null, b: Bases, fork?: string) {
   const repo = s.repo(p.repo)!
+  if (fork) {
+    const at = { ...repoJson(s, { ...repo, id: 900_000 + repo.id, fullName: `${fork}/${repo.fullName.split('/')[1]}` }, b), fork: true }
+    return { label: `${fork}:${branch}`, ref: branch, sha, repo: at, user: at.owner }
+  }
   return { label: `${p.repo.split('/')[0]}:${branch}`, ref: branch, sha, repo: repoJson(s, repo, b), user: repoJson(s, repo, b).owner }
 }
 
@@ -198,18 +202,10 @@ export function pullJson(s: FakeState, p: Pull, b: Bases) {
     url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, id: p.id, node_id: p.nodeId, html_url: `${b.web}/${p.repo}/pull/${p.number}`,
     number: p.number, state: p.state, locked: false, title: p.title, body: p.body, user: authorJson(s, p.author, b),
     created_at: p.createdAt, updated_at: p.updatedAt, closed_at: p.closedAt, merged_at: p.mergedAt, merge_commit_sha: p.mergeCommitSha,
-    draft: p.draft, labels: p.labels.map((name) => ({ name })), head: refJson(s, p, p.head, s.headSha(p), b), base: refJson(s, p, p.base, s.baseSha(p), b),
+    draft: p.draft, labels: p.labels.map((name) => ({ name })), head: refJson(s, p, p.head, s.headSha(p), b, p.fork), base: refJson(s, p, p.base, s.baseSha(p), b),
     merged: p.merged, mergeable: p.state === 'open' ? mergeable === 'MERGEABLE' : null,
     mergeable_state: p.state !== 'open' ? 'unknown' : mergeable === 'CONFLICTING' ? 'dirty' : p.draft ? 'draft' : 'clean',
     comments: p.comments.length, review_comments: p.reviewComments.length, auto_merge: p.autoMerge ? { merge_method: p.autoMerge.toLowerCase() } : null,
-  }
-}
-
-export function reviewCommentJson(s: FakeState, p: Pull, c: ReviewComment, b: Bases) {
-  return {
-    id: c.id, node_id: nodeId('PRRC', c.id), url: `${b.api}/repos/${p.repo}/pulls/comments/${c.id}`, html_url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`,
-    pull_request_url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, body: c.body, path: c.path, line: c.line, side: 'RIGHT',
-    user: authorJson(s, c.author, b), created_at: c.createdAt, updated_at: c.createdAt, commit_id: s.headSha(p),
   }
 }
 

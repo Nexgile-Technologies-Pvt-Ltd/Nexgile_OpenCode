@@ -3,7 +3,8 @@
  * (spec types, EARS, flows, the tasks.md format, starter documents, the workflow.json mapping and
  * the agent prompts). `@nexgile/shared/specs` re-exports everything here. The spec grammar is
  * `@nexgile/spec-model/grammar`, the steering front matter `@nexgile/spec-model/steering/front-matter`, and the prompt of the
- * comparison of code and documents, which only the server needs, `@nexgile/spec-model/agent-jobs-drift`.
+ * comparison of code and documents, which only the server needs, `@nexgile/spec-model/agent-jobs-drift` (of the review of a pull
+ * request: `@nexgile/spec-model/agent-jobs-review`).
  */
 
 export * from './types.ts';

@@ -29,6 +29,9 @@ describe('permission sets', () => {
     expect(PERMISSION_SETS.repository_sync).toEqual({ metadata: 'read' })
     expect(PERMISSION_SETS.repository_read).toEqual({ contents: 'read', metadata: 'read' })
     expect(PERMISSION_SETS.person_access).toEqual({ metadata: 'read' })
+    // PRQ-1: what writes comments cannot write code; the one call of GitHub that needs both has a token of its own
+    expect(PERMISSION_SETS.review).toEqual({ checks: 'write', pull_requests: 'write', issues: 'write', contents: 'read', metadata: 'read' })
+    expect(PERMISSION_SETS.review_resolve).toEqual({ pull_requests: 'write', contents: 'write', metadata: 'read' })
   })
 
   test('only the runner set goes to a runner; it has no checks write and no workflows', () => {

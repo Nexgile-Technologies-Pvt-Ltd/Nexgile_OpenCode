@@ -337,6 +337,19 @@ export const FLAGS = [
       'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
   },
   {
+    key: 'cloud.auto_review',
+    description:
+      "The automatic review of pull requests (PRQ-1): in the repositories that an Owner or Admin chose, an agent that only reads looks at each new pull request and each new commit, a second one checks what it found, and what holds stands as comments beside the lines, with a summary and a check run. It never approves and never asks for changes. Off by default. Off: no review starts, one that runs is stopped, the routes answer 403 feature_disabled, and Settings and the pull request cards do not mention it. What was written on GitHub, what was found and which repositories were chosen stay.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    needsAi: true,
+    gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.get', 'reviews.again', 'reviews.findings.update'] },
+    enforcedIn: 'review/pull-request-job.ts (each pull request), review/run.ts (each step of a review), per organisation',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

@@ -669,7 +669,7 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         old_network: boolean
       }>`
         select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.next_wake_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at,
-          coalesce(w.kind in ('specs_agent', 'studio_agent') and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz, false) as old_network
+          coalesce(w.kind <> 'interactive' and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz, false) as old_network
         from workspaces w
         join organizations o on o.id = w.org_id
         left join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
@@ -698,7 +698,7 @@ export async function hasOldNetwork(tx: OrgTx, workspaceId: string): Promise<boo
     select w.id from workspaces w
     join organizations o on o.id = w.org_id
     join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
-    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.kind in ('specs_agent', 'studio_agent')
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.kind <> 'interactive'
       and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz`
   return rows.length > 0
 }

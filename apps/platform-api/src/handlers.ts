@@ -13,6 +13,7 @@ import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
 import { gitHandlers } from './modules/git/handlers.ts'
 import { gitIdentityHandlers } from './modules/git/identity-handlers.ts'
+import { reviewHandlers } from './review/handlers.ts'
 import { gitConnectionHandlers } from './modules/git/connection-handlers.ts'
 import { companyHandlers } from './modules/company/handlers.ts'
 import { homeHandlers } from './modules/home/handlers.ts'
@@ -157,6 +158,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitHandlers(deps),
     ...gitIdentityHandlers(deps),
     ...gitConnectionHandlers(deps),
+    ...reviewHandlers(deps),
     ...workspaceHandlers(deps),
     ...codeIndexHandlers(deps),
     ...codeIndexReportHandlers(deps),

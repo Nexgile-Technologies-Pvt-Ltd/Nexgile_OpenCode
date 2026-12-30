@@ -144,8 +144,12 @@ function ownerOnly(v: WorkspaceView): void {
   }
 }
 
-const agentConflict = (kind: WorkspaceKind) =>
-  new ApiError('conflict', kind === 'studio_agent' ? "The workspace of Studio's assistant has no access list: nobody connects to it." : "A project agent's workspace has no access list: nobody connects to it.", { details: { reason: kind } })
+const AGENT_HAS_NO_LIST: Record<Exclude<WorkspaceKind, 'interactive'>, string> = {
+  specs_agent: "A project agent's workspace has no access list: nobody connects to it.",
+  studio_agent: "The workspace of Studio's assistant has no access list: nobody connects to it.",
+  review_agent: 'A workspace of the automatic review has no access list: nobody connects to it.',
+}
+const agentConflict = (kind: Exclude<WorkspaceKind, 'interactive'>) => new ApiError('conflict', AGENT_HAS_NO_LIST[kind], { details: { reason: kind } })
 
 const notMember = () => new ApiError('not_found', 'This person is not a member of the organisation.')
 
@@ -455,7 +459,7 @@ export function workspaceHandlers(deps: AppDeps): {
         const view = await workspaceView(tx, params.workspaceId, actorOf(ctx).userId, role)
         if (!view) throw new ApiError('not_found')
         allowed(view, 'any')
-        if (isAgentWorkspace(view.kind)) throw agentConflict(view.kind)
+        if (view.kind !== 'interactive') throw agentConflict(view.kind)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: (await listAccess(tx, view.id)).map(accessJson) }
       },
@@ -475,7 +479,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const orgRole = await lockMembership(tx, userId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             allowed(view, 'any')
-            if (isAgentWorkspace(ws.kind)) throw agentConflict(ws.kind)
+            if (ws.kind !== 'interactive') throw agentConflict(ws.kind)
             ownerOnly(view)
             if (view.personal) throw new ApiError('forbidden', 'Personal workspaces cannot be shared.')
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
@@ -518,7 +522,7 @@ export function workspaceHandlers(deps: AppDeps): {
             await lockMembership(tx, userId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             allowed(view, 'any')
-            if (isAgentWorkspace(ws.kind)) throw agentConflict(ws.kind)
+            if (ws.kind !== 'interactive') throw agentConflict(ws.kind)
             ownerOnly(view)
             if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be removed.", { details: { reason: 'owner' } })
             const previous = await storedRole(tx, ws.id, userId)
@@ -549,6 +553,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const access = allowed(view, 'own')
             if (view.personal) throw new ApiError('forbidden', 'Personal workspaces cannot be transferred.')
             if (ws.kind === 'studio_agent') throw new ApiError('conflict', "The workspace of Studio's assistant belongs to an owner of the organisation, and changes with them.", { details: { reason: 'studio_agent' } })
+            if (ws.kind === 'review_agent') throw new ApiError('conflict', 'A workspace of the automatic review belongs to an owner of the organisation, and changes with them.', { details: { reason: 'review_agent' } })
             if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             if (await ownerIsMember(tx, ws)) {

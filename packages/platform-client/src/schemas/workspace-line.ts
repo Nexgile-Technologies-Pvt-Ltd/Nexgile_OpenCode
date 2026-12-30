@@ -29,7 +29,7 @@ export const WORKSPACE_LINE_LIMITS = {
 } as const
 
 /** What asks for a workspace, in the words of the line. */
-export const WORKSPACE_WORK_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading'] as const
+export const WORKSPACE_WORK_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading', 'pull_request'] as const
 export type WorkspaceWorkKind = (typeof WORKSPACE_WORK_KINDS)[number]
 
 /** `plan`: as many workspaces run as the plan of the organisation allows. `capacity`: Nexgile's own machines are all in use. `turn`: somebody else is next. */

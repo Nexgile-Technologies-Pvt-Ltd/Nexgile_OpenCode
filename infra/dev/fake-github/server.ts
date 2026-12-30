@@ -29,7 +29,8 @@ import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
-import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { reviewCommentJson, reviewsRoute } from './reviews.ts'
+import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
 import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type CheckRun, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
@@ -831,6 +832,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (!p) return notFound()
         return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
       }
+      // PRQ-1: reviews with comments beside the lines (reviews.ts)
+      const reviews = await reviewsRoute(state, actor, req, repo.fullName, rest, b, paged)
+      if (reviews) return reviews
       const texts = changeTextsRoute(state, actor, req, repo.fullName, rest, b)
       if (texts) return texts
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)

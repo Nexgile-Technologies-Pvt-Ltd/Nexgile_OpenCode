@@ -14,5 +14,7 @@ export const studioSubject = (messageId: string): string => `studio:${messageId}
 export const cloudSubject = (runId: string): string => `cloud:${runId}`
 /** A thread that somebody started from outside the app (cowork/threads). */
 export const outsideSubject = (threadId: string): string => `outside:${threadId}`
+/** A step of an automatic review (review/run.ts). */
+export const reviewSubject = (reviewId: string): string => `review:${reviewId}`
 /** A workspace that a person or a wake asked for in Cowork. */
 export const workspaceSubject = (workspaceId: string): string => `workspace:${workspaceId}`

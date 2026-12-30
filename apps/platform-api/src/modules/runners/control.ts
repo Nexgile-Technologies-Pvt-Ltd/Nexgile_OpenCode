@@ -39,6 +39,7 @@ import {
   type WorkspaceInfo,
   type WorkspaceSecretsResponse,
 } from '@nexgile/platform-client/internal'
+import { isAgentWorkspace, type WorkspaceKind } from '@nexgile/platform-client'
 import { isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeAreasOfWorkspace } from '../../specs/design-docs/code-areas.ts'
@@ -209,7 +210,7 @@ export function repositoriesVersion(repositories: WorkspaceInfo['repositories'],
 
 /** The workspace as its runner sees it, or null when there is none. */
 export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null, config: Pick<PlatformConfig, 'specsAgent'>, now: Date): Promise<WorkspaceRecord | null> {
-  const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: string; idle_stop_minutes: number }>`
+  const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: WorkspaceKind; idle_stop_minutes: number }>`
     select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
   if (!w) return null
@@ -260,8 +261,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       id: w.id,
       orgId: w.org_id,
       name: w.name,
-      // To a runner, Studio's assistant is one more platform agent: a workspace that nobody opens, without a repository (STU-3).
-      kind: w.kind === 'studio_agent' ? 'specs_agent' : w.kind,
+      // To a runner, Studio's assistant (STU-3) and the automatic review (PRQ-1) are platform agents like the project's: a workspace that nobody opens.
+      kind: isAgentWorkspace(w.kind) ? 'specs_agent' : w.kind,
       repositories,
       // absent without one, so that the version of every other workspace stays as it was
       ...(readingRepositories.length > 0 ? { readingRepositories } : {}),

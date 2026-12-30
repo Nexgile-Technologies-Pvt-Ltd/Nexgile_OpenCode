@@ -32,9 +32,10 @@ export type WorkspaceDesiredState = (typeof WORKSPACE_DESIRED_STATES)[number]
 
 /**
  * `interactive`: people connect to it. Nobody connects to the others: `specs_agent` is the project agent's workspace (SAG-01),
- * `studio_agent` the one in which Studio's assistant works for the whole organisation (STU-3).
+ * `studio_agent` the one in which Studio's assistant works for the whole organisation (STU-3), and `review_agent` the one in which the
+ * automatic review reads the pull requests of one repository (PRQ-1).
  */
-export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent'] as const
+export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent', 'review_agent'] as const
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 /** A workspace that an agent of the platform works in. No person opens it. */
 export const isAgentWorkspace = (kind: WorkspaceKind): boolean => kind !== 'interactive'
