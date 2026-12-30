@@ -14,6 +14,9 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 | `store` | Finds by | Signs in with | Writes |
 | --- | --- | --- | --- |
 | `pgvector`: PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) | Meaning and words | Password, certificate, managed identity | Yes |
+| `yugabytedb`: [YugabyteDB](https://docs.yugabyte.com/stable/additional-features/pg-extensions/extension-pgvector/) 2025.1 or later | Meaning and words | Password, certificate | Yes |
+| `arangodb`: [ArangoDB](https://docs.arango.ai/arangodb/stable/indexes-and-search/indexing/working-with-indexes/vector-indexes/) 3.12.10 or later, started with `--vector-index true` | Meaning and words | Name and password, key | Yes |
+| `singlestore`: [SingleStore](https://docs.singlestore.com/db/v10/reference/sql-reference/vector-functions/vector-indexing/) 9.0 or later | Meaning and words | Name and password | Yes |
 | `azure-ai-search`: [Azure AI Search](https://learn.microsoft.com/azure/search/vector-search-how-to-query) | Meaning and words | Managed identity, key, OAuth | Yes |
 | `opensearch`: [OpenSearch](https://docs.opensearch.org/latest/) | Meaning and words | Signed requests of AWS, name and password | Yes |
 | `elasticsearch`: [Elasticsearch](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-knn-query) | Meaning and words | Key, name and password | Yes |
@@ -29,7 +32,7 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 
 Where a store only says which parts have a word, the Runtime orders them by the words that stand in them. What an index cannot do, its test says in a sentence, before anybody works with it.
 
-**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, YugabyteDB, ArangoDB, SingleStore, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 ## Connect one on a page
 
@@ -87,7 +90,7 @@ areas:
 | `url`, or `host`, `port`, `database` | Where the store is. A database has no address with `https:`, and is named by its machine |
 | `user` | The account whose password is the secret |
 | `sign_in` | `key`, `password`, `certificate`, `machine`, `none`, `{ machine: { identity, audience } }`, `{ oauth: { token_url, client_id } }` or `{ aws: { service, region } }`, as the store knows it. The secret itself stands beside the settings as `secret`, or an administrator gives it on the page ([secrets.md](secrets.md)) |
-| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label. In the RAG Engine it is the number of the corpus, which stands beside its name in the console of Google |
+| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in SingleStore a table or a view, with its database or without, in ArangoDB a collection, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label. In the RAG Engine it is the number of the corpus, which stands beside its name in the console of Google |
 | `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source` |
 | `rights` | What stands in the field of the rights: `groups` of your sign-in service, `emails` of people, or `roles` of the area |
 | `everybody` | The word that stands there when everybody may see a part, if there is one |
@@ -101,6 +104,26 @@ areas:
 **A pooler in front of PostgreSQL**, such as PgBouncer, may give each transaction another connection: a search says all that it needs in its own transaction. With `pool_mode = statement` it does not work.
 
 **A large table in PostgreSQL** needs three indexes: over the vectors (`hnsw` or `ivfflat`), over the words (`gin (to_tsvector('english', content))`, in the language of the texts) and over the field with the rights (`gin`). Tried on 29 December 2026 with 10 million parts: the three that a person might see were found in 31 ms, and a question whose words stand in every part took 1.4 seconds. Without an index for words, a table of more than 20,000 parts is searched by meaning only. A word that stands in more than 20,000 parts is left out while the question has a rarer one. A table in partitions and a view can be searched, too. A view has no index of its own, so a large one is searched by meaning only.
+
+**YugabyteDB** is asked as PostgreSQL is, and these things are different. Its port is 5433 when the settings name none. The version 2024.2 has no index over vectors, so it is refused at the setup with the version that is needed. A vector has 32 bits for each number, and one with up to 16,000 of them has an index (`using ybhnsw`). A table of yours needs that index and, for words, one with `using ybgin (to_tsvector('english', content))`. An index with `ybgin` finds one word or one group at a time, so the Runtime asks for several of them one by one in the same question. For a condition that few parts fit, it finds these parts first and compares each one, which is exact.
+
+**ArangoDB** is asked over HTTP, in one of its databases: `url` is the address of its coordinator or of the single server, and `database` the name. `index` is a collection. What it needs, and what it does:
+
+- The version 3.12.10 or later. In an earlier one the index over vectors cannot be asked with a condition, so it is refused at the setup with the version that is needed. The program has to be started with `--vector-index true`; without it the test says so.
+- A collection of yours has an index of the type `vector` over the field with the vectors, best one with `cosine`, and a view of the type `arangosearch` in which the field with the text has an analyzer that cuts it into words, such as `text_en`. Without an index the vectors are compared one by one, which is exact and slow for many of them. Without a view there is no search by words. An index over the field with the rights (`groups[*]`) makes a large collection quick.
+- Up to 10,000 parts that fit are compared one by one. Beyond that the index finds them, and if its groups hold too few parts that this person may see, all are compared.
+- The index of our own learns once how the vectors lie. So the Runtime makes it when there are more than 10,000 parts, and a new one beside it each time when there are four times as many. The older one goes when the new one is ready.
+- The key is a token (JWT) of an account. ArangoDB lets it end, so an account of its own with a password is better for work that goes on.
+
+**SingleStore** is asked as MySQL is, on the port 3306 when the settings name none, and with encryption unless `tls` says otherwise. What it needs, and what it does:
+
+- The version 9.0 or a later one: the vendor does not look after the ones before it any more, and they are refused at the setup with the version that is needed. A MySQL is refused, too, because it has no index over vectors that the Runtime knows.
+- A table of yours has a column of the type `VECTOR(n, F32)`, and a large one a `VECTOR INDEX` over it. With `DOT_PRODUCT` the vectors need the length 1. Columns with `F16` and `F64` are read, too, and ones with whole numbers (`I8` to `I64`) are not. Without an index the vectors are compared one by one, which is exact and slow for many of them.
+- For words, the column with the text has a `FULLTEXT` index, best one `USING VERSION 2`. The older kind of it works, too. A new row is found by its words after a moment, and at once after `OPTIMIZE TABLE … FLUSH`.
+- The groups of a part lie in a column of the type `JSON`, as a list, or in a text when there is only one. "Legal" and "legal" are two groups, also in a table whose texts are compared without a difference between large and small letters. A moment (`DATETIME`) has no zone there and is taken for one of UTC.
+- A row without a key over one column is known by what is read of it. When its text changes, an older link to it leads nowhere.
+- The index gives what lies nearest, and then the conditions take out what this person may not see. From the version 10 on, SingleStore goes on by itself until it has enough. Before it, the Runtime asks once more without the index when too few are left, which takes longer.
+- A question that nobody waits for any more is ended over there, too.
 
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
 
@@ -305,6 +328,9 @@ Give the Runtime an account of its own that can do only this:
 | Store | To read | To write, beside that |
 | --- | --- | --- |
 | `pgvector` | `SELECT` on the table or the view | `CREATE` on one schema, best one of its own. The extension `vector` is there already |
+| `yugabytedb` | `SELECT` on the table or the view | `CREATE` on one schema, best one of its own. The extension `vector` is there already |
+| `arangodb` | Read-only on the database and on the collection | Read/write on a database of its own, in which it makes and drops collections. No right on another one |
+| `singlestore` | `SELECT` on the table or the view | `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE` and `DROP` on a database of its own. No right on another one |
 | `azure-ai-search` | The roles [Search Index Data Reader and Reader](https://learn.microsoft.com/azure/search/search-security-rbac): the definition of the index says what its fields are. A query key is not enough for that | Search Service Contributor and Search Index Data Contributor |
 | `opensearch` | `read` and `indices:admin/mappings/get` on the index | `create_index`, `crud` and `indices:admin/delete` on `nexgile-*`, and `cluster_composite_ops` |
 | `elasticsearch` | [`read` and `view_index_metadata`](https://www.elastic.co/guide/en/elasticsearch/reference/current/security-privileges.html) on the index | `create_index`, `delete_index`, `write` and `maintenance` on `nexgile-*` |
@@ -326,11 +352,13 @@ With `use: read` the Runtime sends no request that could change something, and r
 The list of tests that every store passes runs against the programs, too. With Docker, one command starts each as a container, runs the list and removes the container again:
 
 ```sh
-bun run test:indexes                    # all eight, one after the other
-bun run test:indexes qdrant pgvector    # some of them
+bun run test:indexes                                # all of them, one after the other
+bun run test:indexes qdrant pgvector                # some of them
+bun run test:indexes yugabytedb@2025.1              # another version that its vendor still looks after
+bun run test:indexes yugabytedb --parts 100000      # so many parts: how long they take, and how much is found
 ```
 
-`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. The workflow `agent-indexes.yml` runs all of it each night. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
 
 A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
 

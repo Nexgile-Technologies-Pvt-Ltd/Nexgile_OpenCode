@@ -40,7 +40,8 @@ A fixed address for the way out costs about 4 US dollars a month for each app an
    ```
 
 2. **Make a place in each region.** On Fly.io two apps with their network policies, a certificate authority and two tokens, as for the workspaces ([fly.md](../cloud/fly.md#setting-it-up)), on the same private network as the platform. On Kubernetes a
-   cluster in the region, and in it a namespace with what [runner-hosting.md](../cloud/runner-hosting.md) says.
+   cluster in the region, and in it a namespace of its own: [`infra/hosted/kubernetes/place.yaml`](../../infra/hosted/kubernetes/place.yaml) makes it, with the rules of its network. The rights of the platform in it,
+   the class of the volumes, the class of the machines and the admission rules are those of the workspaces: [runner-hosting.md](../cloud/runner-hosting.md) says them.
 3. **Fixed addresses for the way out.** On Fly.io allocate a [static egress IP](https://fly.io/docs/networking/egress-ips/) for the app of the gateways. On Kubernetes give the nodes of the gateways a NAT gateway with a fixed address. Write them into
    `STUDIO_HOSTED_<REGION>_GOES_OUT_FROM`: customers open their firewall for them, so they must not change without a word.
 4. **A service in the region that speaks S3,** with the actions of IAM to make a user and a key: AWS S3 with IAM does, and so do others that offer both. Make a key that may only do these things:
@@ -134,11 +135,23 @@ Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_
 ## How it works
 
 - **One machine for each customer,** with the Runtime and its PostgreSQL, and a gateway beside it. The machine gets no name, no password and no key when it starts, but one key for its door. The platform then tells it over that door what it shall be, and again after each change.
-- **The machine reaches its gateway and nothing else.** The gateway opens the addresses of the customer's list, never a private address, and asks the platform for the list again every few seconds.
+- **The machine reaches its gateway and nothing else,** not even the inside of the platform, as the runner of a workspace does. The gateway opens the addresses of the customer's list, never a private address, and asks the platform for the list again every few seconds.
 - **Every request goes through the door of the platform.** It knows the Runtime by its name, adds the key of the door, and waits up to a minute when the machine is being changed. A machine answers nobody without that key.
 - **What is written down of it:** the keys and secrets are encrypted with the organisation's key, or with the customer's own on top. No address, log or error message holds one. Nobody of Nexgile can sign in to a Runtime:
   the way for help is [#2134](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2134).
 - **A step that fails is tried again,** after 1 second and then more and more rarely, up to every 5 minutes. A machine that does not answer three times gets a new one with the same volume.
+
+## Try it on a cluster of your computer
+
+It takes about ten minutes, and needs Docker, [kind](https://kind.sigs.k8s.io), a PostgreSQL and a service with buckets that can make users (the one of `infra/compose.yaml` does).
+
+```sh
+kind create cluster --name hosted --config infra/hosted/kubernetes/kind/cluster.yaml --wait 180s
+bun infra/hosted/kubernetes/kind/prepare.ts hosted <the image of step 1>
+```
+
+The second line makes the place ready, with names and certificates of its own, and prints the command of the test. The test orders a Runtime, signs in, installs a release, lets it book at a system on an allowed address, changes the size while a run waits, and ends it. From the inside of the machine
+it also tries more than forty ways out: to the Runtime of another organisation (its machine, database, gateway, bucket, keys, names and processes), to the platform, to the cluster and to the internet. The systems outside are programs of your computer, and nothing leaves it.
 
 ## The first one
 
@@ -153,7 +166,7 @@ Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_
 
 - **No new orders:** `STUDIO_HOSTED_REAL=off`. Without the switch `studio.gaps.hst` nobody changes one either. In both cases **what is there goes on**, because it does the daily work of a customer.
 - **One customer:** suspend the organisation. Its Runtime stops, and nothing is deleted.
-- **For good:** each customer leaves, or you delete the organisation. Wait until each one has ended, and only then take the region away. **Without the region nobody deletes the machines that are still there.**
+- **For good:** each customer leaves, or you delete the organisation: then its Runtime stands still for seven days, and is deleted after them. Wait until each one has ended, and only then take the region away. **Without the region nobody deletes the machines that are still there.**
 
 ## When something is wrong
 

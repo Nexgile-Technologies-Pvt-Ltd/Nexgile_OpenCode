@@ -1,0 +1,94 @@
+name: Hosted Runtimes in a cluster
+
+# RDY-6 (#2132): the image of a hosted Runtime for real work, and the whole way with it in a cluster of kind: an order, a sign-in, a release, another
+# size and the end, and from the inside every way out (docs/agents/hosted-runtime-operators.md, "Try it on a cluster of your computer").
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/agent-hosted.yml"
+      - "infra/hosted/**"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/agent-hosted.yml"
+      - "infra/hosted/**"
+  schedule:
+    # Every night, away from the full hour
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-hosted-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cluster:
+    name: The image and a cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: The images
+        run: |
+          docker build --quiet --build-arg OFFICE=none --file infra/Dockerfile.agent-runtime --tag nexgile/agent-runtime:ci .
+          bun build apps/cloud-runner/src/egress-gateway.ts --target=bun --outfile infra/hosted/dist/egress-gateway.ts
+          docker build --quiet --file infra/hosted/Dockerfile --build-context agent-runtime=docker-image://nexgile/agent-runtime:ci --tag nexgile/hosted-runtime:ci .
+
+      - name: What the image holds
+        run: bun test ./infra/tests/hosted-image.test.ts
+        env:
+          NEXGILE_IMAGE_TESTS: "1"
+          NEXGILE_IMAGE_HOSTED: nexgile/hosted-runtime:ci
+
+      # with users and keys of its own, which the service of infra/compose.yaml may not make
+      - name: A service with buckets, and a cluster
+        run: |
+          docker run --detach --name buckets --publish 127.0.0.1:9600:8333 --volume "$PWD/infra/dev/s3/s3.json:/etc/nexgile/s3.json:ro" \
+            chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9 mini -s3.config=/etc/nexgile/s3.json -s3.iam.readOnly=false -master.telemetry=false
+          kind create cluster --name hosted --config infra/hosted/kubernetes/kind/cluster.yaml --wait 180s
+          bun infra/hosted/kubernetes/kind/prepare.ts hosted nexgile/hosted-runtime:ci
+
+      - name: The whole way, and every way out
+        run: bun test ./apps/platform-api/src/studio/hosted/real/__tests__/hosted-cluster.kind.test.ts
+        env:
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infra/.data/hosted-kind/authority.pem
+          NEXGILE_HOSTED_CLUSTER: "1"
+          TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+
+      - name: What the machines said
+        if: failure()
+        run: |
+          kubectl --namespace nexgile-hosted get all,events
+          kubectl --namespace nexgile-hosted logs --selector app.kubernetes.io/name=nexgile-runner --tail 100

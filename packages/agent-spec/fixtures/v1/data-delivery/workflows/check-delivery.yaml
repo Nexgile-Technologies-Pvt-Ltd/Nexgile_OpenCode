@@ -1,0 +1,57 @@
+id: check-delivery
+title: Check a delivery of files
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-store, kind: api }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the delivery, minLength: 1, maxLength: 60 }
+    archive: { type: string, title: The delivery, format: file, types: [application/zip] }
+  required: [number, archive]
+deadline: 2d
+steps:
+  - id: repair
+    title: Repair the files
+    kind: workbench
+    agent: data-clerk
+    goal: Unpack the delivery, find the files that do not fit, repair them with a script, and hand out a table of them and the script.
+    with: { archive: "${input.archive}" }
+    workbench:
+      image: python
+      network:
+        connection: computers
+        packages: { pypi: [charset-normalizer] }
+      commands: 200
+      command_seconds: 300
+      processors: 2
+      memory_mb: 2048
+      disk_mb: 1024
+      # until then, people can open the folder at the case
+      keep: 14d
+      # another package than the one above needs a yes, for this one run
+      ask: { to: role:data-team, deadline: 4h, stand_in: role:data-head }
+    budget: { money: { amount: "2.00", currency: USD } }
+    timeout: 30m
+  - id: count
+    title: Count again
+    kind: agent
+    agent: counter
+    with: { archive: "${input.archive}" }
+  - id: same
+    title: Is it the same number?
+    kind: choose
+    branches:
+      - id: differs
+        title: Another number
+        when: ${steps.count.output.files} != ${steps.repair.output.result.files}
+        steps:
+          - { id: unsure, title: Somebody has to look, kind: end, result: unsure, state: failed, message: "One counted ${steps.repair.output.result.files} files and the other one ${steps.count.output.files}." }
+    otherwise: { steps: [] }
+  - { id: ready, title: The delivery fits, kind: end, result: ready }
+output:
+  repaired: ${steps.repair.output.result.repaired}
+  table: ${steps.repair.output.result.table}
+  script: ${steps.repair.output.result.script}

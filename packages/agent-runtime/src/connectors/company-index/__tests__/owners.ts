@@ -3,6 +3,7 @@
  * made-up service and to the program itself, so the made-up one has to understand what the real one does.
  */
 import { MongoClient } from 'mongodb'
+import mysql from 'mysql2/promise'
 import pg from 'pg'
 import type { IndexFields } from '../../../search/stores/index.ts'
 import type { StoreName } from '../index.ts'
@@ -191,13 +192,37 @@ async function vertexAiSearch(owner: Owner, { name, parts, size, isNested }: Fil
   return { index: name, fields: isNested ? NESTED : USUAL }
 }
 
-export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { 'vertex-ai-search': vertexAiSearch, qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
+export const HANDBOOKS = '/_db/handbooks/_api'
+async function arangodb(owner: Owner, { name, parts, size, isNested }: Fill): Filled {
+  const send = sender(owner)
+  await send('POST', '/_db/_system/_api/database', { name: 'handbooks' }, [409])
+  await send('DELETE', `${HANDBOOKS}/view/${name}_words`, undefined, [404])
+  await send('DELETE', `${HANDBOOKS}/collection/${name}`, undefined, [404])
+  await send('POST', `${HANDBOOKS}/collection`, { name })
+  for (const some of inPieces(parts, atOnce(size))) {
+    const wrong = await send('POST', `${HANDBOOKS}/document/${name}?silent=true`, some.map((part) => ({ _key: part.id, ...written(part, isNested), vector: part.vector })))
+    if (Array.isArray(wrong) && wrong.length > 0) throw new Error(JSON.stringify(wrong[0]))
+  }
+  await send('POST', `${HANDBOOKS}/index?collection=${name}`, { type: 'vector', name: 'near', fields: ['vector'], params: { metric: 'cosine', dimension: size, nLists: Math.max(1, Math.ceil(Math.sqrt(parts.length) / 2)) } })
+  const word = { analyzers: ['text_en'] }
+  await send('POST', `${HANDBOOKS}/view`, { name: `${name}_words`, type: 'arangosearch', links: { [name]: { fields: { text: word, ...(isNested ? { metadata: { fields: { title: word } } } : { title: word }) } } } })
+  await until(async () => {
+    const { indexes } = await send('GET', `${HANDBOOKS}/index?collection=${name}&withHidden=true`)
+    const { result } = await send('POST', `${HANDBOOKS}/cursor`, { query: 'FOR p IN @@words COLLECT WITH COUNT INTO n RETURN n', bindVars: { '@words': `${name}_words` } })
+    return result[0] === parts.length && indexes.find((one: any) => one.name === 'near').trainingState === 'ready'
+  }, 'the index and the view of the handbook')
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
 
-export async function pgvector(url: string, { name, parts, size, element, isNested }: Fill): Filled {
+export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { 'vertex-ai-search': vertexAiSearch, qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, arangodb, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
+
+/** YugabyteDB makes an index over vectors, or over words, in its own way. */
+export async function pgvector(url: string, { name, parts, size, element, isNested }: Fill, isYugabyte = false): Filled {
+  const near = isYugabyte ? 'nonconcurrently on' : 'on'
   const client = new pg.Client({ connectionString: url })
   await client.connect()
   try {
-    const type = element === 'float16' ? 'halfvec' : 'vector'
+    const type = element === 'float16' && !isYugabyte ? 'halfvec' : 'vector'
     await client.query('create extension if not exists vector')
     await client.query(`drop table if exists ${name}`)
     await client.query(`create table ${name} (id uuid primary key, text text not null, ${isNested ? 'metadata jsonb not null' : 'title text, address text, groups text[] not null, label text, year integer, price double precision, changed timestamptz, open boolean, region text'}, vector ${type}(${size}))`)
@@ -205,9 +230,36 @@ export async function pgvector(url: string, { name, parts, size, element, isNest
       const rows = some.map((part) => ({ id: part.id, ...written(part, isNested), vector: `[${part.vector.join(',')}]` }))
       await client.query(`insert into ${name} select * from jsonb_populate_recordset(null::${name}, $1::jsonb)`, [JSON.stringify(rows)])
     }
-    if (size <= (element === 'float16' ? 4_000 : 2_000)) await client.query(`create index on ${name} using hnsw (vector ${type}_cosine_ops)`)
-    await client.query(`create index on ${name} using gin (to_tsvector('english', text))`)
+    if (size <= (isYugabyte ? 16_000 : element === 'float16' ? 4_000 : 2_000)) await client.query(`create index ${near} ${name} using ${isYugabyte ? 'ybhnsw' : 'hnsw'} (vector ${type}_cosine_ops)`)
+    await client.query(`create index ${near} ${name} using ${isYugabyte ? 'ybgin' : 'gin'} (to_tsvector('english', text))`)
+    if (isYugabyte && !isNested) await client.query(`create index ${near} ${name} using ybgin (groups)`)
     await client.query(`analyze ${name}`)
+  } finally {
+    await client.end()
+  }
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+
+/** SingleStore: a list and the data around a part are JSON there. Its tables have no index until a segment is written, which `flush` does at once. */
+export async function singlestore(url: string, { name, parts, size, isNested }: Fill): Filled {
+  const client = await mysql.createConnection({ uri: url, timezone: 'Z' })
+  try {
+    await client.query('create database if not exists handbooks')
+    await client.query(`use handbooks`)
+    await client.query(`drop table if exists ${name}`)
+    const columns = isNested ? ['metadata'] : ['title', 'address', '`groups`', 'label', 'year', 'price', 'changed', 'open', 'region']
+    await client.query(`create table ${name} (id varchar(64) not null, \`text\` text not null, ${isNested ? 'metadata json not null' : '`title` text, address text, `groups` json not null, label varchar(200), `year` int, price double, `changed` datetime(6), `open` bool, region text'},
+      vector vector(${size}, F32) not null, sort key (), shard key (id), unique key (id) using hash, fulltext using version 2 words (\`text\`${isNested ? '' : ', title'}), vector index near (vector) index_options '{"index_type":"HNSW_FLAT","metric_type":"DOT_PRODUCT"}')`)
+    for (const some of inPieces(parts, atOnce(size))) {
+      const rows = some.map((part) => {
+        const { text, ...others } = written(part, isNested) as Record<string, any>
+        const more = isNested ? [JSON.stringify(others.metadata)] : [others.title, others.address, JSON.stringify(others.groups), others.label, others.year, others.price, new Date(others.changed), others.open, others.region ?? null]
+        return [part.id, text, ...more, JSON.stringify(part.vector)]
+      })
+      await client.query(`insert into ${name} (id, \`text\`, ${columns.join(', ')}, vector) values ?`, [rows])
+    }
+    await client.query(`optimize table ${name} flush`)
+    if (parts.length > 0) await until(async () => ((await client.query(`select count(*) as n from ${name} where match(table ${name}) against ('text:days')`)) as any)[0][0].n === parts.length, 'the index over the words of SingleStore')
   } finally {
     await client.end()
   }

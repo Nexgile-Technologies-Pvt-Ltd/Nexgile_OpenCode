@@ -36,6 +36,10 @@ describe('what the machine is told', () => {
       const { settings: read } = hostedSettings(spec, HERE)
       expect(read.areas.map(({ id, name }) => [id, name])).toEqual([[areaIdOf(name), name]])
       expect(read.areas[0]!.features).toEqual([...HOSTED_FEATURES])
+      // whoever administers it can also install the first release, and confirm there a new key of the organisation
+      const who = { groups: ['agents-admins'], people: ['olivia@acme.test'] }
+      expect(read.areas[0]!.roles).toMatchObject({ administrator: who, operator: who })
+      expect(read.studio).toMatchObject({ onPages: true })
     }
   })
 

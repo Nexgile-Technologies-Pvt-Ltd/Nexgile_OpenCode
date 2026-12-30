@@ -1,0 +1,34 @@
+{
+"lines": {
+  "DELETE /collaborations/{permission}": {"204":null},
+  "DELETE /files/{id}": {"204":null},
+  "DELETE /folders/{id}": {"204":null},
+  "GET /files/{id}": {"200":{"created_at?":"text","created_by?":{"id":"text","login":"text","name":"text","type":"text"},"etag":"text","id":"text","modified_at?":"text","modified_by?":{"id":"text","login":"text","name":"text","type":"text"},"name":"text","owned_by?":{"id":"text","login":"text","name":"text","type":"text"},"parent?":{"etag":"text","id":"text","name":"text","sequence_id":"text","type":"text"},"path_collection?":{"entries":[{"etag":"empty|text","id":"text","name":"text","sequence_id":"empty|text","type":"text"}],"total_count":"number"},"sha1?":"text","shared_link?":"empty","size?":"number","type":"text"}},
+  "GET /files/{id}/collaborations": {"200":{"entries":[{"accessible_by":{"id":"text","login":"text","name":"text","type":"text"},"acknowledged_at":"text","created_at":"text","created_by":{"id":"text","login":"text","name":"text","type":"text"},"expires_at":"empty","id":"text","invite_email":"empty","is_access_only":"yes_no","item":{"etag":"text","file_version":{"id":"text","sha1":"text","type":"text"},"id":"text","name":"text","sequence_id":"text","sha1":"text","type":"text"},"modified_at":"text","role":"text","status":"text","type":"text"}],"limit":"number","next_marker":"empty"}},
+  "GET /files/{id}/content": {"302":null},
+  "GET /folders/{id}": {"200":{"created_at?":"empty|text","created_by?":{"|":"empty","{}":{"id":"text","login":"text","name":"text","type":"text"}},"etag":"empty|text","id":"text","item_status?":"text","modified_at?":"empty|text","modified_by?":{"id":"text","login":"text","name":"text","type":"text"},"name":"text","owned_by?":{"id":"text","login":"text","name":"text","type":"text"},"parent?":{"|":"empty","{}":{"etag":"empty","id":"text","name":"text","sequence_id":"empty","type":"text"}},"path_collection?":{"entries":[{"etag":"empty","id":"text","name":"text","sequence_id":"empty","type":"text"}],"total_count":"number"},"sequence_id?":"empty","shared_link?":"empty","size?":"number","type":"text"}},
+  "GET /folders/{id}/collaborations": {"200":{"entries":[],"limit":"number","next_marker":"empty"}},
+  "GET /search": {"200":{"entries":[{"created_at":"text","created_by":{"id":"text","login":"text","name":"text","type":"text"},"etag":"text","id":"text","modified_at":"text","modified_by":{"id":"text","login":"text","name":"text","type":"text"},"name":"text","parent":{"etag":"empty|text","id":"text","name":"text","sequence_id":"empty|text","type":"text"},"path_collection":{"entries":[{"etag":"empty|text","id":"text","name":"text","sequence_id":"empty|text","type":"text"}],"total_count":"number"},"sha1?":"text","size":"number","type":"text"}],"limit":"number","offset":"number","total_count":"number","type":"text"}},
+  "GET /users/me": {"200":{"address":"text","avatar_url":"text","created_at":"text","id":"text","job_title":"text","language":"text","login":"text","max_upload_size":"number","modified_at":"text","name":"text","phone":"text","space_amount":"number","space_used":"number","status":"text","timezone":"text","type":"text"}},
+  "GET @files /": {"200":null},
+  "POST /collaborations": {"201":{"accessible_by":{"id":"text","login":"text","name":"text","type":"text"},"acknowledged_at":"text","created_at":"text","created_by":{"id":"text","login":"text","name":"text","type":"text"},"expires_at":"empty","id":"text","invite_email":"empty","is_access_only":"yes_no","item":{"etag":"text","file_version":{"id":"text","sha1":"text","type":"text"},"id":"text","name":"text","sequence_id":"text","sha1":"text","type":"text"},"modified_at":"text","role":"text","status":"text","type":"text"}},
+  "POST /files/{id}": {"201":{"created_at":"text","created_by":{"id":"text","login":"text","name":"text","type":"text"},"etag":"text","id":"text","modified_at":"text","modified_by":{"id":"text","login":"text","name":"text","type":"text"},"name":"text","parent":{"etag":"text","id":"text","name":"text","sequence_id":"text","type":"text"},"path_collection":{"entries":[{"etag":"empty|text","id":"text","name":"text","sequence_id":"empty|text","type":"text"}],"total_count":"number"},"sha1":"text","size":"number","type":"text"}},
+  "POST /folders": {"201":{"created_at":"text","created_by":{"id":"text","login":"text","name":"text","type":"text"},"etag":"text","id":"text","modified_at":"text","modified_by":{"id":"text","login":"text","name":"text","type":"text"},"name":"text","parent":{"etag":"empty","id":"text","name":"text","sequence_id":"empty","type":"text"},"path_collection":{"entries":[{"etag":"empty","id":"text","name":"text","sequence_id":"empty","type":"text"}],"total_count":"number"},"size":"number","type":"text"}},
+  "POST @upload /files/content": {"201":{"entries":[{"created_at":"text","created_by":{"id":"text","login":"text","name":"text","type":"text"},"etag":"text","id":"text","modified_at":"text","modified_by":{"id":"text","login":"text","name":"text","type":"text"},"name":"text","parent":{"etag":"text","id":"text","name":"text","sequence_id":"text","type":"text"},"path_collection":{"entries":[{"etag":"empty|text","id":"text","name":"text","sequence_id":"empty|text","type":"text"}],"total_count":"number"},"sha1":"text","size":"number","type":"text"}],"total_count":"number"}},
+  "POST @upload /files/{id}/content": {"200":{"entries":[{"created_at":"text","created_by":{"id":"text","login":"text","name":"text","type":"text"},"etag":"text","id":"text","modified_at":"text","modified_by":{"id":"text","login":"text","name":"text","type":"text"},"name":"text","parent":{"etag":"text","id":"text","name":"text","sequence_id":"text","type":"text"},"path_collection":{"entries":[{"etag":"empty|text","id":"text","name":"text","sequence_id":"empty|text","type":"text"}],"total_count":"number"},"sha1":"text","size":"number","type":"text"}],"total_count":"number"}},
+  "PUT /files/{id}": {"200":{"etag":"text","id":"text","shared_link":{"|":"empty","{}":{"access":"text","download_count":"number","download_url":"empty","effective_access":"text","effective_permission":"text","is_password_enabled":"yes_no","permissions":{"can_download":"yes_no","can_edit":"yes_no","can_preview":"yes_no"},"preview_count":"number","unshared_at":"empty","url":"text","vanity_name":"empty","vanity_url":"empty"}},"type":"text"}}
+},
+"ends": {
+  "find-files": ["done"],
+  "make-folder": ["done"],
+  "put-file": ["done"],
+  "read-file": ["done"],
+  "read-file-facts": ["done"],
+  "replace-file": ["done"],
+  "restore-file": ["done"],
+  "share-file": ["done"],
+  "share-file-with-company": ["done"],
+  "trash-file": ["done"],
+  "unshare-file": ["done"]
+}
+}

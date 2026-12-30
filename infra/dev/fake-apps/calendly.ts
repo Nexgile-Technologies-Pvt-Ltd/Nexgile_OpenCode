@@ -238,13 +238,15 @@ export function createCalendly({ now, limits, at }: Around): AppService {
     },
     commands: {
       book: {
-        takes: '{ link, guest, starts?, answer? } a guest books one date with a link that was made, and says what it is about: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z", "answer": "An offer" }',
+        takes: '{ link, guest, starts?, answer?, as? } a guest books one date with a link that was made, and says what it is about: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z", "answer": "An offer" }. as: the name that they give there',
         run(input: Input) {
-          onlyFields(input, 'link', 'guest', 'starts', 'answer')
+          onlyFields(input, 'link', 'guest', 'starts', 'answer', 'as')
           const link = links.find(({ id }) => `${SITE}/s/${id}` === input.link)
           if (!link) throw new BadCommand('this link is not there, or somebody has used it: it is good for one date')
           links = links.filter(one => one !== link)
-          return { uri: `${API}/scheduled_events/${book(link.kind, Date.parse(textIn(input, 'starts', new Date(now().getTime() + DAY).toISOString())), [textIn(input, 'guest')], { type: 'custom', location: null }, textIn(input, 'answer', 'An offer & two questions')).id}` }
+          const meeting = book(link.kind, Date.parse(textIn(input, 'starts', new Date(now().getTime() + DAY).toISOString())), [textIn(input, 'guest')], { type: 'custom', location: null }, textIn(input, 'answer', 'An offer & two questions'))
+          if (input.as !== undefined) meeting.guests[0]!.name = textIn(input, 'as')
+          return { uri: `${API}/scheduled_events/${meeting.id}` }
         },
       },
       ...signIn.commands,

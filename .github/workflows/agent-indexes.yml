@@ -1,0 +1,116 @@
+name: Indexes of a company
+
+# KNW-2 (#2156): each store in which a company can keep the index of a knowledge base, as the program of its vendor in a
+# container. The made-up ones run in every pull request (docs/agents/company-index.md, "Try it against the programs").
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/agent-indexes.yml"
+      - "scripts/test-agent-indexes.ts"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/agent-indexes.yml"
+      - "scripts/test-agent-indexes.ts"
+      - "packages/agent-runtime/src/connectors/company-index/**"
+      - "packages/agent-runtime/src/search/stores/**"
+  schedule:
+    # Every night, away from the full hour
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-indexes-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  passes:
+    name: ${{ matrix.program }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        program:
+          - pgvector
+          - yugabytedb
+          - yugabytedb@2026.1
+          - yugabytedb@2025.1
+          - arangodb
+          - arangodb@3.12.10
+          - singlestore
+          - singlestore@9.0
+          - qdrant
+          - opensearch
+          - elasticsearch
+          - weaviate
+          - milvus
+          - pinecone
+          - mongodb-atlas
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run the list of tests that every store passes
+        run: bun run test:indexes ${{ matrix.program }}
+
+  # 100,000 parts of our own in each database with a query language, written, searched and compared one by one
+  many:
+    name: ${{ matrix.program }} with 100,000 parts
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        program:
+          - yugabytedb
+          - arangodb
+          - singlestore
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Write and search them
+        run: bun run test:indexes ${{ matrix.program }} --parts 100000

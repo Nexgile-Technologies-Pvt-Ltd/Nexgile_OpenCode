@@ -45,7 +45,10 @@
 .drawing-comment, .drawing-leave { margin-inline-start: auto; padding-inline: .625rem; }
 /* beside a narrow phone the three stand in one line, so that it is seen whole below them: the word is heard and in the hint */
 @container drawing (min-width: 40rem) and (max-width: 47rem) {
-  .drawing-comment { gap: 0; }
+  .drawing-tools { flex-wrap: nowrap; }
+  /* in a wide font or a longer language it takes two lines of its own, instead of sending the button to the next one */
+  .drawing-tag { min-width: 0; border-radius: var(--radius-md); white-space: normal; }
+  .drawing-comment { flex: none; gap: 0; }
   .drawing-comment-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .drawing-comment[aria-pressed="true"] { border-color: var(--accent-solid); background: var(--accent-tint); }

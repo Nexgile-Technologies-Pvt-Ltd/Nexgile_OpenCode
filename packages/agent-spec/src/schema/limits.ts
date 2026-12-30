@@ -144,6 +144,19 @@ export const PACKAGE_LIMITS = {
   withoutAsking: 20,
   /** Files that its folder leaves in the case. */
   filesOfComputer: 20,
+  /** What one workbench may reach, and the packages of one kind that may be installed on it, with the characters of one name. */
+  sitesOfWorkbench: 50,
+  packagesOfWorkbench: 200,
+  nameOfPackage: 250,
+  /** Its commands in one step, and the seconds of one. The server of the boxes can allow less of what it is made of. */
+  commandsOfWorkbench: 1_000,
+  commandSeconds: 7_200,
+  workbenchProcessors: 16,
+  workbenchLeastMb: 128,
+  workbenchMemoryMb: 32_768,
+  workbenchDiskMb: 32_768,
+  /** Files that an agent hands out from it. */
+  filesOfWorkbench: 50,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,
@@ -165,7 +178,9 @@ export const PACKAGE_LIMITS = {
   tokens: 100_000_000,
 
   /** People outside the company whom one approval or one question asks, and the files that they may open. */
-  outsidePeople: 5,
+  outsidePeople: 20,
+  /** Lines of an email that say what the question is about. */
+  mailFacts: 10,
   outsideFiles: 20,
 
   /** Fields of one object, one input or one output. */

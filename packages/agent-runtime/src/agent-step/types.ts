@@ -2,7 +2,7 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
-import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
+import type { DocumentUse, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
   ActionGateway,
@@ -56,6 +56,7 @@ import type { CallRoom } from './room.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
+import type { StoredWorkbenches } from '../workbenches/desk.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -181,6 +182,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     memory?: StepMemory
     /** It may write programs to calculate, and how much one of them may use. */
     calculate?: StepCalculate
+    /** It has a computer of its own with a shell. In a step of the kind `workbench` the step gives it the tools in place of this. */
+    workbench?: Workbench
     /** One of its tools gives files, so it may open them. */
     opensFiles?: true
     /** It may write files into the case. */
@@ -226,6 +229,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   documents: readonly SourceText[]
   /** The files that the input names. Their text stands below it, and is read when the step begins. */
   files: readonly InputFile[]
+  /** They lie on a workbench too, which the step has begun for its agent. */
+  onBench?: true
   /** What the input and the documents rest on. */
   observationIds: readonly string[]
   /** Who has seen which of them before the agent, as in `ActionRequest`. */
@@ -297,6 +302,9 @@ export interface StepPart {
   last: string
 }
 
+/** What an agent with a workbench needs of `StoredWorkbenches`. */
+export type WorkbenchesOfAgent = Pick<StoredWorkbenches, 'whyNot' | 'act' | 'end'>
+
 /** A tool that a step gives its agent. What it does, the step itself keeps in its durable steps, under `key`. */
 export interface OwnTool {
   /** Under another name when the package has a tool that is called so. */
@@ -304,6 +312,8 @@ export interface OwnTool {
   title: string
   description: string
   input: JsonObject
+  /** What it gives is what a program of the agent has worked out, and no system has said it. Left out: it is read, as a page is. */
+  gives?: 'read' | 'calculation'
   /** Rejects when the step cannot go on at all. */
   call(key: string, input: JsonObject): Promise<OwnOutcome>
 }
@@ -347,6 +357,8 @@ export interface AgentStepServices {
   memory: AgentMemory
   /** The folder, the box and the place for the files of the programs that an agent writes. Left out: no program runs, and the model hears it. */
   calculations?: Calculations
+  /** For an agent with a computer of its own (TOL-4). Left out: its steps fail before a model is asked. */
+  workbenches?: WorkbenchesOfAgent
   /** The sealed boxes, for the programs of skills. Without them such a program can be read, and does not run. */
   code?: CodeDesk
   /** Makes the files that an agent writes, and keeps them for the case. Left out: none is written, and the model hears it. */
@@ -382,6 +394,10 @@ export type AgentStepFailure =
   | 'in_circles'
   /** Too few sentences of the answer have a source, and no person has let it go on (SAF-5). */
   | 'not_sourced'
+  /** The agent has a workbench, and here is none: the settings do not turn it on, no service makes its box, or the area does not allow what it would reach (TOL-4). */
+  | 'no_workbench'
+  /** The data of the case was deleted while the agent worked with it. */
+  | 'data_deleted'
   /** The time of the run was over. What was under way came to its end. */
   | 'overdue'
 

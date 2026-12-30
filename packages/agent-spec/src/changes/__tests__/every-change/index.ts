@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, a test that compares groups, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, systems that speak XML, and places that keep files. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/judged-desk', 'v1/severe-desk', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/judged-desk', 'v1/severe-desk', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/data-delivery', 'v1/letters', 'v1/offer', 'v1/price-check', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
@@ -49,7 +49,7 @@ const GROUPS = [
   ['person', 'itself'], ['person', 'vault'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['general', 'python', 'node', 'java'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
@@ -67,6 +67,7 @@ function others(value: unknown): unknown[] {
 const MORE: Record<string, unknown[]> = {
   team: [{ helpers: [{ agent: 'x' }], tools: ['action:y'], at_once: 2 }, { helpers: [{ agent: 'x' }], tools: ['read:y'] }], hands_over: [['x'], ['x', 'z']], budget: [{ money: { amount: '1.00', currency: 'EUR' }, tokens: 9 }],
   mail: [{ texts: { en: { subject: 'Please look', text: 'It waits.' } } }], outside: [{ people: [{ email: 'audit@auditor.test' }] }], allow: [['person'], ['amount', 'text']], page: ['More to read.'],
+  facts: [[{ label: 'Price', value: '12.40' }], [{ label: 'Price', value: '${input.price}' }]], button: ['Yes, it is right', 'Agree'], no: ['No, it is wrong', 'Refuse'], design: ['acme'], enough: ['all', 'each_group', 1], yes: [{ field: 'answer', is: 'yes' }], remind: ['7h'], end: ['9h'],
   talk: [[{ says: 'And a broken one?', files: [{ name: 'note.txt', text: 'It is broken.' }], answer: { has: ['30 days'], has_not: ['never'], sources: ['read:r'], judge: ['Is it kind?'] } }], [{ says: '', files: [{ name: 'photo.jpg' }] }], ['And a broken one?']],
   chat: [{ open_to: ['role:employee'], time_zone: 'UTC', keep: '30d', max_turns: 9, budget: { money: { amount: '1.00', currency: 'EUR' } } }],
   history: [{ last: 3, older: 'left_out' }, { model: 'second' }, {}], last: [7], older: ['summary', 'left_out'],
@@ -191,6 +192,12 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('it may send something when a person says yes', computer({}), computer({ ask: { to: 'role:a', deadline: '1h' } }))
   yield pair('it has a folder', computer({}), computer({ files: true }))
   yield pair('somebody signs in and not the area', computer({ browser: { connection: 'c', sites: ['a.example.com'], sign_in: 'person' } }), computer({ browser: { connection: 'c', sites: ['a.example.com'], sign_in: 'vault' } }))
+  const bench = (more: object) => step({ kind: 'workbench', agent: 'a', goal: 'Repair it.', workbench: { image: 'python', keep: '1d', ...more }, budget: {}, timeout: '5m' })
+  const packages = { npm: ['left-pad'] }
+  yield pair('its commands reach a site', bench({}), bench({ network: { connection: 'c', sites: ['a.example.com'] } }))
+  yield pair('its commands reach nothing any more', bench({ network: { connection: 'c', sites: ['a.example.com'] } }), bench({}))
+  yield pair('it may install packages', bench({ network: { connection: 'c', sites: ['a.example.com'] } }), bench({ network: { connection: 'c', sites: ['a.example.com'], packages } }))
+  yield pair('it may install none any more', bench({ network: { connection: 'c', sites: ['a.example.com'], packages } }), bench({ network: { connection: 'c', sites: ['a.example.com'] } }))
   const kept = (one: object) => versionOf({ workflows: { w: { id: 'w', title: 'W', kept: { k: { keep: '9d', ...one } }, steps: [] as Step[], triggers: [] } as unknown as Workflow } })
   yield pair('it keeps a long list', kept({ schema: { type: 'string' } }), kept({ entries: { type: 'string', maxLength: 9 } }))
   const action = (call: object) => versionOf({ actions: { a: { ...whole.actions['open-order'], call } } as unknown as AgentPackage['actions'] })

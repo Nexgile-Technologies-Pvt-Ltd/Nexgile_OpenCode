@@ -103,7 +103,7 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/turnover -
   --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/turnover.tar.gz
 ```
 
-Activate it as the help desk above, and ask as Mia Member: "Make me a chart of the turnover by month.", "Make the lamps blue", "Show only the bulbs", "Now as a line", "The turnover of 2025 and 2026 as a table", "Write a report about the turnover from January to March 2026", "Show me how you do it, as a flow". A pie of June 2026 is refused, because more bulbs came back than were sold.
+Activate it as the help desk above, and ask as Mia Member: "Make me a chart of the turnover by month.", "Make the bars blue and add January 2025", "Make the lamps orange", "Show only the bulbs", "Now as a line", "The turnover of 2025 and 2026 as a table", "Write a report about the turnover from January to March 2026", "Show me how you do it, as a flow". A pie of June 2026 is refused, because more bulbs came back than were sold.
 
 ## With Studio on the same machine
 
@@ -394,6 +394,25 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/supplier-p
 4. At the end `prices.csv` is among the files of the run, and http://127.0.0.1:4158/_dev/portal shows what the portal has got.
 
 `POST /_dev/portal` there changes the portal: `{ "isClosed": true }` puts the prices behind a sign-in, which the connection `portal` fills in for the agent, `{ "asksForCode": true }` asks a person for a code as well, and `{ "newLookFrom": 3 }` gives the site another look from the third page on. http://127.0.0.1:4158/_dev names the made-up account and the code.
+
+## An agent with a shell of its own
+
+`packages/agent-spec/fixtures/v1/data-delivery` lets an agent repair a delivery of files on a [workbench](workbench.md): it unpacks an archive, writes a script, runs it, looks at every file again, and hands out a table and the script. A second agent counts the files on a workbench of its own. The scripted model plays both. It needs Docker with gVisor and two images:
+
+```sh
+for one in general python; do docker build -f infra/agent-runtime/workbench/Dockerfile --build-arg TOOLS=$one -t nexgile/agent-workbench-$one:dev .; done
+bun run agents:dev --detach --boxes --features=files,web,workbench
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/data-delivery --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/data-delivery.tar.gz
+bun infra/dev/made-up-data-clerk.ts infra/.data/delivery.zip
+```
+
+1. The last command writes an archive with 300 tables, of which three do not fit.
+2. Sign in to the Console as Adam Admin, activate the release under **Releases**, and start "Check a delivery of files" under **Starts** with a number and the archive.
+3. Open the run, then **Workbench**: the commands and what they printed, the files in the folder, and what it wanted to reach. **Stop** and **Take over** are there while it works.
+4. At the end `table.csv` and `repair.py` are among the files of the run, and the folder stays with the case for 14 days.
+
+Nothing answers at the site `files.example.test` of its connection. Packages would come from the public place for Python, and only `charset-normalizer`. The example installs none.
 
 ## The made-up document systems
 

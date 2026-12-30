@@ -376,3 +376,14 @@ export function kindOf(value: unknown): FieldKind {
   if (typeof value !== 'string') return 'unknown'
   return /^\d{4}-\d{2}-\d{2}([T ]|$)/.test(value) ? 'day' : 'text'
 }
+
+/**
+ * Of a large index only the words that stand in few parts, which say the most: whoever has a common one beside them comes first all the same, because
+ * the order is made once more from the text. With common words alone, all of them have to be there (`areAll`). None: no part has any.
+ */
+export function telling(counts: ReadonlyArray<{ word: string; fitting: number }>, most: number): { words: string[]; areAll: boolean } {
+  const there = counts.filter(({ fitting }) => fitting > 0).sort((a, b) => a.fitting - b.fitting)
+  let all = 0
+  const few = there.filter(({ fitting }) => (all += fitting) <= most)
+  return { words: (few.length > 0 ? few : there).map(({ word }) => word), areAll: few.length === 0 }
+}

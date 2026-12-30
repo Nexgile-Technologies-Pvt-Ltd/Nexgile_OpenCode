@@ -29,6 +29,7 @@ import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { savedJson } from './support/document-files.ts'
 import { promptOf, ruleAnswer, WRITES } from './support/rule-verdicts.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -378,9 +379,7 @@ test('new words of a rule count once somebody accepts them: the step "Check" wai
   await editor.locator('[data-publish-save]').click()
   const file = editor.locator('[data-publication="1"][data-state="ready"] [data-publish-file="json"]')
   await expect(file).toBeVisible({ timeout: 60_000 })
-  const download = editor.waitForEvent('download')
-  await file.click()
-  const data = JSON.parse(readFileSync((await (await download).path())!, 'utf8')) as { rules: Array<{ ref: string; text: string; checked: string; newWords?: true }> }
+  const data = JSON.parse(new TextDecoder().decode((await savedJson(editor, file)).bytes)) as { rules: Array<{ ref: string; text: string; checked: string; newWords?: true }> }
   expect(data.rules.map((r) => [r.ref, r.text, r.checked, r.newWords ?? false])).toEqual([[FIRST.ref, FIRST.text, 'agrees', false], ...[FEE, LAPSE, FREE].map((r) => [r.ref, r.text, 'waits', true])])
   await editor.locator('[data-publish-words] a').click()
   await expect(editor).toHaveURL(/step=check/)

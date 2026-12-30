@@ -41,8 +41,9 @@ TRY_SECONDS = 1.0
 TRY_EVERY_SECONDS = 0.1
 # where the image of a box with a browser has the program that drives it (infra/agent-runtime/browser)
 DRIVER = "/box/drive.ts"
-# the same for a browser that stays open (infra/agent-runtime/browser/computer.ts): it gets its acts line by line, for as long as the box lives
-KEEPER = "/box/computer.ts"
+# the same for browsers that stay open: they get their acts line by line, for as long as the box lives. One is for an agent that works on it, and one
+# opens the pages of a website for a knowledge base
+PROGRAMS = {"browser": DRIVER, "computer": "/box/computer.ts", "reader": "/box/read.ts"}
 # the same for a workbench, on which an agent works with a shell (infra/agent-runtime/workbench/bench.py)
 BENCH = "/box/bench.py"
 # Node.js finds the door of the box through its settings, and says each time that this is new
@@ -192,9 +193,9 @@ def command_of(work):
     if work["language"] == "python":
         # -P: a file of the case that is called json.py is a file, and not the library
         return "program.py", ["/usr/local/bin/python3", "-P", f"{RUN}/program.py"]
-    if work["language"] in ("browser", "computer"):
+    if work["language"] in PROGRAMS:
         # the text of the call is a list of steps, or what a computer may do, and the program is always the same one
-        return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, DRIVER if work["language"] == "browser" else KEEPER, f"{RUN}/task.json"]
+        return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, PROGRAMS[work["language"]], f"{RUN}/task.json"]
     if work["language"] == "workbench":
         return "task.json", ["/usr/local/bin/python3", "-I", "-S", "-B", BENCH, f"{RUN}/task.json"]
     heap = max(32, work["limits"]["memory"] * 3 // 4 // (1 << 20))
@@ -408,7 +409,7 @@ def run(work, body, frames, failed):
     selector = selectors.DefaultSelector()
     sites = Sites(selector) if work["sites"] else None
     began = time.monotonic()
-    stays = work["language"] in ("computer", "workbench")
+    stays = work["language"] in ("computer", "reader", "workbench")
     # what goes on in a workbench is no reason to end it: its program ends the one command that took too much
     is_bench = work["language"] == "workbench"
     child = subprocess.Popen(command, cwd=WORK, env=environment(work["sites"]), stdin=subprocess.PIPE if stays else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -490,7 +491,7 @@ def run(work, body, frames, failed):
         if len(there) > limits["processes"]:
             state["broke"] = "processes"
         # the programs of a browser share most of what they have, and a sum would count it for each of them. The wall outside counts the box as a whole
-        elif work["language"] not in ("browser", "computer") and sum(memory_of(pid) for pid in there) > limits["memory"]:
+        elif work["language"] not in PROGRAMS and sum(memory_of(pid) for pid in there) > limits["memory"]:
             state["broke"] = "memory"
         elif now - began > limits["seconds"]:
             state["broke"] = "time"

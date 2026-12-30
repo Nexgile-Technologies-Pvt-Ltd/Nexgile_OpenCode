@@ -12,10 +12,11 @@ This page says what the actions of agents and workflows do in the workbooks of [
 
 ```yaml
 only:
+  read-cells: { file: [Finance] }
   change-cells: { file: [Finance/Budgets, Finance/Prices.xlsx] }
 ```
 
-A folder in this list opens everything in it. A path with `..` in it never fits, and a number fits only when it is listed itself.
+Each action is held by itself, those that read too. A folder in this list opens everything in it. A path with `..` in it never fits, and a number fits only when it is listed itself.
 
 ## Places in a workbook
 
@@ -46,6 +47,14 @@ A hidden sheet is found by its name. Without a name, an action takes one that ca
 - A formula needs `formulas: true`, and is written as in an English Excel. A formula that fetches something from the internet, from another workbook or from a program on the computer is always refused, because it could send what stands in the workbook to somebody.
 - The answer says for each cell what stood there before and what stands there now, and what a formula comes to.
 - Up to 10,000 cells go at once.
+
+**Several agents in one workbook.** The Runtime changes a workbook one time after the other, as Microsoft [recommends](https://learn.microsoft.com/en-us/graph/workbook-best-practice#throttling-and-concurrency), also when several runs and programs work in it. The second one reads what the first one has written: with `was` it hears that the cell has changed, and overwrites nothing. A person who types into the same cell in the same second can still be faster or slower. Say in `was` what you have read, and look at the answer.
+
+**An agent that changes a sheet several times** needs a key that tells one change from the next, or the second one is refused as the same work with other values:
+
+```yaml
+key: ["${run.caseId}", "${input.file}", "${input.sheet}", "${input.cells}"]
+```
 
 **Taking it back.** `put-cells-back` takes this answer and writes the old values again. When somebody has changed one of these cells since, it puts nothing back. So a person can press **Undo** at the action, and nobody loses work.
 
@@ -92,7 +101,9 @@ A table is a range that Excel knows by a name: it grows with its rows, and a col
 | `change-table` | Changes the name, the look, and the row with the totals | `put-table-back` |
 | `delete-table-keep-cells` | The table is gone, and everything in it stays as plain cells | `make-table` |
 
-**Which row.** `row` is its number in the sheet, as `find-row` and `read-rows` give it. `column` and `value` name it by what stands in it, such as the number of an invoice. With both, nothing is written when somebody has moved the rows in the meantime, and the refusal says so. When several rows fit, the refusal lists them.
+**A new row** comes into a table with `add-rows`. Do not write it below the table with `change-cells`: Microsoft does not promise that the table grows then.
+
+**Which row.** `row` is its number in the sheet, as `find-row` and `read-rows` give it. `column` and `value` name it by what stands in it, such as the number of an invoice. With both, nothing is written when somebody has moved the rows in the meantime, and the refusal says so. When several rows fit, the refusal lists them. Where many change the same table, name a row by `column` and `value` alone: then it stays the same row when others above it come and go, also between the moment in which a person agrees to delete it and the moment in which it goes. It is not deleted when anything in it has changed since they saw it.
 
 **A column that calculates** is not written over by `change-row`. The refusal says so, and `change-cells` does it when it is meant.
 
@@ -166,7 +177,7 @@ triggers:
     start: row-added
     version: "1"
     with: { file: Costs/2027.xlsx, table: Invoices, column: Invoice }
-    input: { row: "${output.row}", cells: "${output.cells}" }
+    input: { invoice: "${output.value}", cells: "${output.cells}" }
 ```
 
 **`workbook-changed`** is about one workbook (`file`), or about all workbooks right in one folder (`folder`, at most 1,000 files, without the folders in it). All changes until the pause are one run. A new workbook in the folder counts too. What the account of the connection has changed starts nothing, or a workflow that writes into the workbook would start itself without an end. When a colleague has changed the workbook too, right before it, that change counts. `own: true` lets the own changes count as well.
@@ -174,7 +185,7 @@ triggers:
 **`row-added`** begins one run for each new row of a table that somebody has filled in. Formulas that Excel puts into a new row by itself fill nothing in.
 
 - Excel gives a row neither a number nor a time. So each look keeps a short mark of every row, and the next look tells the rows whose mark was not there. The marks say nothing about the contents. The rows that are there when the workflow is switched on start nothing.
-- **Name in `column` the column that tells the rows apart**, such as the number of an invoice. Then a row counts when a value stands there that was not there before, whatever else somebody changes, sorts or deletes. A row without a value there waits until it has one.
+- **Name in `column` the column that tells the rows apart**, such as the number of an invoice. Then a row counts when a value stands there that was not there before, whatever else somebody changes, sorts or deletes. A row without a value there waits until it has one. The run gets this value as `value`, so it can be the number of its case.
 - Without `column`, the place decides: where one row went and another one came, it was changed, and what came beyond that is new. When somebody sorts the table, deletes a row and adds one within the same pause, nobody can tell these apart, and the new row can be missed.
 - The table has at most 20,000 rows and 400,000 cells. Move rows that are done to another table.
 - Nobody can say who has added a row. So a workflow that adds rows to the table for which it waits starts itself again: let it write into another table.

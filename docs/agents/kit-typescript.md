@@ -384,6 +384,21 @@ w.end('no-prices', { when: prices.output.files.length().is(0) })
 
 `prices.output.result` is what the agent answers, and `prices.output.files` are the files of its folder. Without `ask` it only reads: whatever would send, buy, delete or accept something is refused.
 
+## Work at a shell
+
+Work that is not one program but an hour at a computer goes to [a step at a workbench](workbench.md): the agent runs commands, writes scripts, installs the named packages and hands out what is finished. It is a sealed box that reaches only what stands there and what the area allows:
+
+```ts
+const repaired = w.workbench('repaired', clerk, { delivery: w.input.file }, {
+  goal: 'Unpack the delivery, repair the files that do not fit with a script, and hand out a table of them and the script.',
+  workbench: { image: 'python', network: { connection: 'computers', packages: { pypi: ['pandas'] } }, keep: '14d', ask: { to: role('data-team'), deadline: '4h' } },
+  budget: { money: money('2.00', 'EUR') }, timeout: '30m',
+})
+w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+```
+
+`repaired.output.result` is what the agent answers, and `repaired.output.files` are the files that it handed out. An agent that needs a shell in many steps gets the same `workbench` in its own description. A test gives an archive with what lies in it: `{ name: 'delivery.zip', files: [{ name: 'north.csv', text: 'a;b' }] }`.
+
 ## Without internet
 
 The kit has six small packages of others beside it, so its file alone is not enough. On a machine with internet, [get the file](program-libraries.md#without-internet) and begin a project with it. npm keeps everything that it fetches in one folder:

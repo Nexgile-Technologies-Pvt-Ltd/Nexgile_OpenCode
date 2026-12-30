@@ -274,6 +274,26 @@ timeout: 5m
 | `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is "calculate". The files of its input are inside, and charts and tables that a program writes become files of the case. |
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
+| `workbench` |  | fields | The agent has a computer of its own in every step of the kind "agent" that it does: a shell, a folder and named packages in a sealed box with a kernel of its own. The box begins with the first command. A step of the kind "workbench" says the same for one step only. |
+| `workbench.image` | yes | `general`, `python`, `node`, `java` | What is installed on it: "general" has a shell with the usual tools, git, unzip and jq. "python", "node" and "java" have the language and its tools beside them. |
+| `workbench.network` |  | fields | What it may reach. Without it, nothing: the box has no way out. |
+| `workbench.network.connection` | yes | text | A connection of the kind "web" in connections.yaml. The settings of the area say there what programs may reach, and from where packages come. |
+| `workbench.network.sites` |  | list: text | What the commands may reach by https, when the area allows it too: ["files.example.com"]. "*.example.com" is everything below it. A command can also send something there, so the agent needs "mode: act". |
+| `workbench.network.packages` |  | fields | What may be installed beside the image, by its name. What such a package needs itself comes with it. "*" is every package that the area allows. |
+| `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
+| `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
+| `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
+| `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
+| `workbench.processors` |  | whole number | 2 when nothing is written. |
+| `workbench.memory_mb` |  | whole number | The most memory of everything that runs on it together, in MB. 2048 when nothing is written. |
+| `workbench.disk_mb` |  | whole number | The most that its folder /work holds, in MB. 1024 when nothing is written. |
+| `workbench.keep` | yes | text | How long the folder /work stays with the case after the step: "14d". Until then people can open it there. After it, it is deleted. What the agent hands out stays with the case as every other file. |
+| `workbench.ask` |  | fields | Who says yes when the agent needs a package that is not named here, for this run only. The area has to allow it too. They can also take over the workbench. Without it, nobody is asked, and such a package is refused. |
+| `workbench.ask.to` | yes | text | Who is asked: "role:platform-team". |
+| `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
+| `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
 | `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
@@ -305,7 +325,7 @@ timeout: 5m
 | `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
 | `chat.knows` |  | list: `name`, `email` | What the model is told of the person who writes, out of the list of people of this Runtime: [name, email]. It stands beside their message, as data of the case. Without it, the model does not hear who writes. "from_person" in a field of an action works in both cases. |
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
-| `chat.sheets` |  | list: `page`, `chart`, `table`, `document`, `diagram`, `picture`, `code` | What the agent may put beside the chat, with versions: [chart, table, document]. "page" is a page without scripts, "diagram" one drawn from a text, "code" a text of code. A program takes the numbers of a chart and of a table from what the agent has read. Without it, the agent answers in words. |
+| `chat.sheets` |  | list: `page`, `chart`, `table`, `document`, `diagram`, `picture`, `code` | What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package, or with "package" an agent of that one. What it is for stands in its own file: the title, the description and the input. |
@@ -648,7 +668,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `computer`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `computer`, `workbench`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -674,20 +694,20 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
 
-For `classify`, `rank`, `improve`, `plan`, `computer`:
+For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -742,6 +762,11 @@ For `classify`, `rank`, `improve`, `plan`, `computer`:
 | `mail.texts.en` |  | fields | In English. |
 | `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.en.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.en.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.en.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.en.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.en.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
 | `mail.texts.en.fields.<name>.label` |  | text | What stands above the field, in this language. |
@@ -750,17 +775,30 @@ For `classify`, `rank`, `improve`, `plan`, `computer`:
 | `mail.texts.de` |  | fields | In German. |
 | `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.de.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.de.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.de.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.de.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
 | `mail.texts.de.fields.<name>.label` |  | text | What stands above the field, in this language. |
 | `mail.texts.de.fields.<name>.help` |  | text | The sentence below the field, in this language. |
 | `mail.texts.de.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
-| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.yes` |  | fields | Which answer is a yes, for "enough": { field: answer, is: "yes" }. Without it, every answer is one. |
+| `outside.yes.field` | yes | text | A field of the form with choices. |
+| `outside.yes.is` | yes | text | The "value" of the choice that is a yes. |
+| `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
+| `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 **`kind: choose`**
@@ -972,6 +1010,35 @@ For `classify`, `rank`, `improve`, `plan`, `computer`:
 | `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
+| `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
+
+**`kind: workbench`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/, without helpers and without a "workbench" of its own. It works with its instructions, its model and its tools beside those of the workbench, and what its "output" says is the result. |
+| `goal` | yes | text | What has to be done: "Unpack the delivery, find the files that do not fit, repair them with a script, and hand out a table and the script." |
+| `workbench` | yes | fields | What its computer is like: what is installed, what it may reach, how much it may use, and how long its folder is kept. The files of the input lie in /work/given. |
+| `workbench.image` | yes | `general`, `python`, `node`, `java` | What is installed on it: "general" has a shell with the usual tools, git, unzip and jq. "python", "node" and "java" have the language and its tools beside them. |
+| `workbench.network` |  | fields | What it may reach. Without it, nothing: the box has no way out. |
+| `workbench.network.connection` | yes | text | A connection of the kind "web" in connections.yaml. The settings of the area say there what programs may reach, and from where packages come. |
+| `workbench.network.sites` |  | list: text | What the commands may reach by https, when the area allows it too: ["files.example.com"]. "*.example.com" is everything below it. A command can also send something there, so the agent needs "mode: act". |
+| `workbench.network.packages` |  | fields | What may be installed beside the image, by its name. What such a package needs itself comes with it. "*" is every package that the area allows. |
+| `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
+| `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
+| `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
+| `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
+| `workbench.processors` |  | whole number | 2 when nothing is written. |
+| `workbench.memory_mb` |  | whole number | The most memory of everything that runs on it together, in MB. 2048 when nothing is written. |
+| `workbench.disk_mb` |  | whole number | The most that its folder /work holds, in MB. 1024 when nothing is written. |
+| `workbench.keep` | yes | text | How long the folder /work stays with the case after the step: "14d". Until then people can open it there. After it, it is deleted. What the agent hands out stays with the case as every other file. |
+| `workbench.ask` |  | fields | Who says yes when the agent needs a package that is not named here, for this run only. The area has to allow it too. They can also take over the workbench. Without it, nobody is asked, and such a package is refused. |
+| `workbench.ask.to` | yes | text | Who is asked: "role:platform-team". |
+| `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
+| `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `budget` | yes | fields | What the calls of the model may cost. The work ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
 **`kind: remember`**
@@ -1603,17 +1670,32 @@ reason: The rule decides, and the amount is below 500 euros.
 | `mail.texts.en` |  | fields | In English. |
 | `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.en.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.en.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.en.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.en.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.de` |  | fields | In German. |
 | `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.de.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.de.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.de.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
-| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
+| `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 <!-- end -->
@@ -2531,6 +2613,9 @@ answers:
 | --- | --- | --- | --- |
 | `name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
 | `text` |  | text | Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it. |
+| `files` |  | list: fields | In place of a text, for an archive (`.zip`): the files that lie in it. An agent with a workbench unpacks it there. |
+| `files[].name` | yes | text | Its name in the archive, with the folders in which it lies: "prices/north.csv". |
+| `files[].text` |  | text | What stands in it. These signs are its bytes. Without this field the file is empty. |
 
 <!-- end -->
 

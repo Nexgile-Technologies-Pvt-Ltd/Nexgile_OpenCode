@@ -103,7 +103,9 @@ const FormField = z.object({
   /** What holds when nothing is chosen. */
   usual: z.union([z.string(), z.number()]).optional(),
 })
-export const Fields = z.array(FormField.extend({ fields: z.array(FormField).optional() }))
+const holding = <Inner extends z.ZodType>(inner: Inner) => FormField.extend({ fields: z.array(inner).optional() })
+/** As deep as the settings go: `packages.pypi.login.name`. What lies deeper would be left out of the answer, and a test looks for that. */
+export const Fields = z.array(holding(holding(holding(FormField))))
 /** One part of a secret. `isLong`: several lines, such as a certificate with its key. */
 export const Part = z.object({ name: z.string(), isRequired: z.boolean(), isLong: z.boolean() })
 export const Settings = z.record(z.string(), z.unknown())
@@ -341,7 +343,7 @@ export const connectionRoutes = [
     handle: async ({ runtime, area }) => {
       const has = (feature: AreaFeature): boolean => hasFeature(runtime.settings, area, feature)
       const hasBrowser = (await runtime.hasBrowser?.()) === true
-      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers') })
+      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
     },
   }),
   route({

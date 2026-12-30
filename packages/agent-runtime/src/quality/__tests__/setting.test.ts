@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { keyOfJudge, type Quality, qualitySchema, twiceIn } from '../setting.ts'
+import { keyOfJudge, MOST_JUDGES, type Quality, qualitySchema, twiceIn } from '../setting.ts'
 
 const usual = { package: 'helpdesk', agent: 'answer', judges: [{ ready: 'answers-question', version: 1 }, { judge: 'polite' }], percent: 5, atLeast: 2, atMost: 20, money: '1.00', warnUnder: 4 }
 const problems = (value: unknown): string[] => (qualitySchema.safeParse(value).error?.issues ?? []).map(({ path, message }) => `${path.join('.')}: ${message}`)
@@ -21,11 +21,11 @@ describe('which work of an agent is judged', () => {
     for (const money of ['0', '-1', '1,00', '', 'much', '1000000', 1]) expect(problems({ ...usual, money })).toEqual([expect.stringMatching(/^money: write an amount/)])
     expect(problems({ ...usual, agent: undefined })).toEqual([expect.stringMatching(/^agent: /)])
   })
-  test('names one to five judges, each once and in one way', () => {
+  test('names one to ten judges, each once and in one way', () => {
     const judges = (...all: unknown[]) => problems({ ...usual, judges: all })
     expect(judges()).toEqual(['judges: names no judge'])
-    expect(judges({ judge: 'a' }, { judge: 'b' }, { judge: 'c' }, { judge: 'd' }, { judge: 'e' })).toEqual([])
-    expect(judges(...['a', 'b', 'c', 'd', 'e', 'f'].map((judge) => ({ judge })))).toHaveLength(1)
+    const many = Array.from({ length: MOST_JUDGES + 1 }, (_, index) => ({ judge: `judge-${index}` }))
+    expect([judges(...many.slice(1)), judges(...many).length]).toEqual([[], 1])
     expect(judges({ judge: 'polite' }, { judge: 'polite' })).toEqual(['judges.1: is there twice'])
     expect(judges({})).toEqual(['judges.0: names one judge: "judge" with a file of the package, or "ready" with its "version"'])
     expect(judges({ judge: 'polite', ready: 'tone', version: 1 })).toHaveLength(1)
@@ -35,6 +35,19 @@ describe('which work of an agent is judged', () => {
     expect(judges({ ready: 'nobody', version: 1 })).toHaveLength(1)
     // nobody has written down the right answer to a real case
     expect(judges({ ready: 'same-meaning', version: 1 })).toEqual(['judges.0.ready: compares with an answer that is known to be right, and of a real case nobody knows one'])
+  })
+  test('says how bad a result is, up to which one, and never of one that is good', () => {
+    const severity = (value: unknown, one: object = { ready: 'tone', version: 1 }) => problems({ ...usual, judges: [{ ...one, severity: value }] })
+    expect(severity({ critical: 1, high: 2, low: 3 })).toEqual([])
+    expect(severity({ critical: 0 }, { ready: 'leaks-nothing', version: 1 })).toEqual([])
+    // "tone" is good from 4 on, and gives 1 at least
+    expect(severity({ critical: 4 })).toEqual(['judges.0.severity.critical: is no result of this judge that is not good'])
+    expect(severity({ high: 0, low: 3 })).toEqual(['judges.0.severity.high: is no result of this judge that is not good'])
+    expect(severity({ critical: 2, high: 1 })).toEqual([expect.stringMatching(/^judges\.0\.severity\.high: "critical" goes up to 2 already/)])
+    expect(severity({})).toHaveLength(1)
+    expect(severity({ low: 3, terrible: 1 })).toEqual([expect.stringMatching(/^judges\.0\.severity: /)])
+    // of a file of the package, only its release knows the scale
+    expect(severity({ critical: 7 }, { judge: 'polite' })).toEqual([])
   })
   test('a judge has one name in the database, with its version when it comes with the program', () => {
     expect((usual.judges as Quality['judges']).map(keyOfJudge)).toEqual(['ready:answers-question@1', 'judge:polite'])

@@ -610,3 +610,15 @@ exports[`a new step of the kind "keep-in-knowledge" says what it is, and asks fo
   ],
 }
 `;
+
+exports[`a new step of the kind "workbench" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "agent",
+    "goal",
+    "workbench",
+    "budget",
+    "timeout",
+  ],
+}
+`;

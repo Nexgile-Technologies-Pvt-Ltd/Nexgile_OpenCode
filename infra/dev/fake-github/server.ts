@@ -770,6 +770,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
             .filter(p => !head || p.head === (head.includes(':') ? head.split(':').slice(1).join(':') : head))
             .filter(p => !base || p.base === base)
             .sort((x, y) => y.number - x.number)
+          // PAS-1: those that changed last first
+          if (url.searchParams.get('sort') === 'updated') list.sort((x, y) => Date.parse(y.updatedAt) - Date.parse(x.updatedAt))
+          if (url.searchParams.get('direction') === 'asc') list.reverse()
           return paged(list.map(p => pullJson(state, p, b)))
         }
         if (method === 'POST') {

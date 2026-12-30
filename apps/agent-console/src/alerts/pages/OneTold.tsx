@@ -21,7 +21,7 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { pathTo } from '../asked.ts'
-import { foundMore, foundTitle, hostOf, minutesIn, placeOf, type Rule, stateOfTold, whenIn, whenMore, whenTitle, whyWords } from '../words.ts'
+import { foundMore, foundTitle, hostOf, isOfDay, minutesIn, placeOf, type Rule, stateOfTold, whenIn, whenMore, whenTitle, whyWords } from '../words.ts'
 import { BackToAlerts } from './ToldList.tsx'
 
 type One = Answer<'alerts.told_one'>
@@ -107,7 +107,7 @@ function Taking({ area, me, told, at, refresh }: { area: string; me: string; tol
           </Button>
         )}
       </div>
-      <p className="text-label text-secondary">{t(overAt !== null ? 'alerts.next.over' : taken !== null ? 'alerts.next.taken' : told.againAt !== null ? 'alerts.next.again' : 'alerts.next.once', { at: whenIn(texts, told.againAt ?? told.openedAt, Date.now(), told.timeZone) })}</p>
+      <p className="text-label text-secondary">{t(isOfDay(told) ? 'alerts.next.day' : overAt !== null ? 'alerts.next.over' : taken !== null ? 'alerts.next.taken' : told.againAt !== null ? 'alerts.next.again' : 'alerts.next.once', { at: whenIn(texts, told.againAt ?? told.openedAt, Date.now(), told.timeZone) })}</p>
       <Said when={said} isAnswer className="empty:hidden">
         {said && <Notice kind="good">{t(said.text, { who: said.who ?? '' })}</Notice>}
       </Said>
@@ -143,7 +143,7 @@ function Facts({ area, told }: { area: AreaOfMe; told: One }) {
     [t('alerts.fact.since'), moment(since)],
     [t('alerts.fact.told'), moment(openedAt)],
     taken && [t('alerts.fact.taken'), t('alerts.fact.taken.by', { who: visible(taken.by.name ?? t('shell.somebody')), at: moment(taken.at) })],
-    overAt === null ? null : [t('alerts.fact.over'), `${moment(overAt)} (${minutesIn(texts, Math.max(1, Math.round((Date.parse(overAt) - Date.parse(since)) / 60_000)))})`],
+    overAt === null || isOfDay(told) ? null : [t('alerts.fact.over'), `${moment(overAt)} (${minutesIn(texts, Math.max(1, Math.round((Date.parse(overAt) - Date.parse(since)) / 60_000)))})`],
   ]
   return (
     <div className="space-y-4">

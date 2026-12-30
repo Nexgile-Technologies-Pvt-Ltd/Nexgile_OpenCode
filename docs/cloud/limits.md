@@ -431,6 +431,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.turnOnCodeDrift` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/turn-on) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.update` (PATCH /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.updateRecommended` (POST /api/v1/orgs/:orgId/automations/:automationId/recommended-update) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.caseStates.get` (GET /api/v1/orgs/:orgId/spec-documents/:documentId/cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.caseStates.put` (PUT /api/v1/orgs/:orgId/spec-documents/:documentId/cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.changeRequests.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/copies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `specs.changeRequests.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `specs.changeRequests.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/decisions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
@@ -1019,6 +1021,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.openPoints.suggestWording` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/wording) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.unlink` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.orgRequirementCases.get` (GET /api/v1/orgs/:orgId/spec-requirement-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.orgRequirementCases.put` (PUT /api/v1/orgs/:orgId/spec-requirement-cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.orgRequirementCases.reset` (DELETE /api/v1/orgs/:orgId/spec-requirement-cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.orgTemplates.get` (GET /api/v1/orgs/:orgId/spec-templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.orgTemplates.list` (GET /api/v1/orgs/:orgId/spec-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.orgTemplates.put` (PUT /api/v1/orgs/:orgId/spec-templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
@@ -1265,6 +1270,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.repositoryTemplates.list` (GET /api/v1/orgs/:orgId/repository-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.rule` (PUT /api/v1/orgs/:orgId/repository-name-rule) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.update` (PUT /api/v1/orgs/:orgId/repository-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.requirementCases.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirement-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.requirementCases.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/requirement-cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.requirementCases.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/requirement-cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.results.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results-file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
 | `specs.results.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
 | `specs.results.org` (GET /api/v1/orgs/:orgId/spec-results) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
@@ -1924,13 +1932,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.signing.get` (GET /api/v1/orgs/:orgId/studio/signing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.setKey` (POST /api/v1/orgs/:orgId/studio/signing/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.update` (PATCH /api/v1/orgs/:orgId/studio/signing) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.skills.addresses` (GET /api/v1/orgs/:orgId/studio/skill-addresses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
+| `studio.skills.allow` (PUT /api/v1/orgs/:orgId/studio/skill-addresses) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
 | `studio.skills.change` (PATCH /api/v1/orgs/:orgId/studio/skills/:textId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.skills.create` (POST /api/v1/orgs/:orgId/studio/skills) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.skills.decide` (POST /api/v1/orgs/:orgId/studio/skills/:textId/versions/:version/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.decideAll` (POST /api/v1/orgs/:orgId/studio/skills/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
 | `studio.skills.file` (GET /api/v1/orgs/:orgId/studio/skills/:textId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.skills.get` (GET /api/v1/orgs/:orgId/studio/skills/:textId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.skills.list` (GET /api/v1/orgs/:orgId/studio/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.skills.look` (POST /api/v1/orgs/:orgId/studio/skills/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.lookAgain` (POST /api/v1/orgs/:orgId/studio/skills/:textId/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
+| `studio.skills.newer` (GET /api/v1/orgs/:orgId/studio/skills/:textId/newer) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
+| `studio.skills.take` (POST /api/v1/orgs/:orgId/studio/skills/take) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
+| `studio.skills.takeNewer` (POST /api/v1/orgs/:orgId/studio/skills/:textId/newer) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
+| `studio.skills.together` (GET /api/v1/orgs/:orgId/studio/skills/:textId/together) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-7 |
 | `studio.skills.write` (POST /api/v1/orgs/:orgId/studio/skills/:textId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.store.bringBack` (POST /api/v1/orgs/:orgId/studio/store/:entryId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.compare` (GET /api/v1/orgs/:orgId/studio/store/:entryId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
@@ -2258,6 +2274,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.knowledge.tree.createPage` | request | 400 KiB | — | 413 `payload_too_large` | KNW-2 |
 | A request body of `specs.knowledge.tree.write` | request | 400 KiB | — | 413 `payload_too_large` | KNW-2 |
 | A request body of `specs.measurements.import` | request | 6 MiB | — | 413 `payload_too_large` | IMP-8 |
+| A request body of `specs.orgRequirementCases.put` | request | 512 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
@@ -2268,6 +2285,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.quality.create` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
 | A request body of `specs.quality.put` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
 | A request body of `specs.rehearsals.create` | request | 1 MiB | — | 413 `payload_too_large` | RPL-2 |
+| A request body of `specs.requirementCases.put` | request | 512 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.returnedFiles.add` | request | 8 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.signing.start` | request | 1 MiB | — | 413 `payload_too_large` | SGN-11 |
@@ -2707,6 +2725,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Agreed terms an agent job gets | job | 50, 12,000 characters | — | the most used first; the rest are left out | DSI-4 |
 | The organisation's own entries of the quality targets | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `quality_entries_per_org`) | SCP-5 |
 | The organisation's own topics that documents are checked against | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `own_topics_per_org`) | SCP-12 |
+| Own cases that requirements go through | list of a project or the organisation | 20 | — | 422 `limit_reached` (`details.limit`: `own_cases_per_list`) | DPH-3 |
 | Words a topic of the organisation is looked for by | topic | 20 | — | 400 `validation_failed` | SCP-12 |
 | Blanks, and usual values with their sources, each | entry of the quality targets | 8; 5 | — | 400 `validation_failed` | SCP-5 |
 | Criteria of one spec linked to rules of its features | spec | 200 | — | 422 `limit_reached` (`details.limit`: `rule_changes_per_spec`) | IMP-3 |
@@ -3295,6 +3314,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Files of all skills in all versions that are kept | organisation | 1 GiB | — | 422 `limit_reached` (`details.limit`: `studio_skill_bytes`) | LIB-2 |
 | Projects that a skill names, when it is not for everybody | skill | 500 | — | 400 `validation_failed` | LIB-2 |
 | Skills that a look into a repository shows, and the files and bytes that it reads | request | 100; 600 and 40 MiB | — | the page says that there are more | LIB-2 |
+| Lines of the list of addresses from which skills may come, and characters of one | organisation; line | 100; 300 | — | 400 `validation_failed` | BLD-7 |
+| Skills that come in, or are decided about, with one press | request | 100 | — | 400 `validation_failed` | BLD-7 |
+| Characters of a link to a repository | request | 2,000 | — | 400 `validation_failed` | BLD-7 |
+| Looks at a repository from which skills came, whatever their number | organisation and repository | one | 1 day | a person can look at once | BLD-7 |
 | What a person sends as a skill, its files as Base64 | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | People and groups that a project names | project | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_access_entries`) | ORG-1 |
 | Groups that an organisation makes, and people in one of them | organisation; group | 500; 5,000 | — | 422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`) | ORG-1 |

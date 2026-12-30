@@ -18,6 +18,7 @@ export const LATE = [
   'agents.lift',
   'agents.limit',
   'agents.release',
+  'agents.stop',
   'agents.studio',
   'agents.tool',
   'alerts',
@@ -118,6 +119,7 @@ export const LATE = [
   'sending',
   'sentences',
   'setting',
+  'severity',
   'sheet',
   'sources',
   'starts.app',
@@ -131,6 +133,7 @@ export const LATE = [
   'undo',
   'usage',
   'work',
+  'workbenches',
   'written',
   'wrong',
 ] as const

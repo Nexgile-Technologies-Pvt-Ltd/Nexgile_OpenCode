@@ -3,7 +3,7 @@
  * the case was taken, and every step begins after it. So the run is over first: the stand-in is never asked, and what should happen without
  * an answer never does. A test with a quick answer passes all the same.
  */
-import { durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type ComputerStep, type KeepStep, type PlanStep, type Step, type StepPath, type WaitStep, type Workflow } from '../schema/index.ts'
+import { durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type ComputerStep, type KeepStep, type PlanStep, type Step, type StepPath, type WaitStep, type Workbench, type Workflow } from '../schema/index.ts'
 import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
 import type { BrokenOrder } from './order.ts'
@@ -84,6 +84,10 @@ class Times {
     else if (step.kind === 'agent') this.agent(step, path, begin)
     else if (step.kind === 'plan') this.plan(step, path, begin)
     else if (step.kind === 'computer') this.computer(step, path, begin)
+    else if (step.kind === 'workbench') {
+      this.workbench(`The step "${step.id}"`, step.workbench, { path: [...path, 'workbench'], own: true, in: '{here}' }, begin)
+      this.agent(step, path, begin)
+    }
     else if (step.kind === 'choose') end = step.otherwise ? Math.min(...ends) : begin
     else if (step.kind === 'parallel' || step.kind === 'repeat') end = Math.max(begin, ...ends)
     return step.when === undefined ? end : begin
@@ -152,12 +156,21 @@ class Times {
     this.agent(step, path, begin)
   }
 
+  /** Somebody can allow a package that is not named. `in`: the file that says it, when it is not this one. */
+  private workbench(who: string, { ask }: Workbench, at: { path: StepPath; own: boolean; in: string }, begin: number): void {
+    if (!ask) return
+    const last = ask.give_up === undefined ? 'deadline' : 'give_up'
+    const place = (field: string): [StepPath, string] => [at.own ? [...at.path, 'ask', field] : at.path, `Write a shorter "${field}" ${at.in}`]
+    this.person({ deadline: ask.deadline, giveUp: ask.give_up, standIn: ask.stand_in, saysMore: false }, `${who} asks a person when it needs a package that is not named. It`, begin, { deadline: place('deadline'), giveUp: place(last) })
+  }
+
   /** An agent, or a helper that it asks, can wait for an approval too. */
   private agent(step: Pick<AgentStep, 'id' | 'agent'>, path: StepPath, begin: number): void {
     const agent = this.known.agent(step.agent)
     if (!agent) return
     const actions = new Set(this.known.teamOf(agent).flatMap((one) => this.known.actionsOf(one)))
     for (const id of actions) this.approval(id, `The agent of the step "${step.id}"`, [...path, 'agent'], begin, false)
+    for (const { id, workbench } of this.known.teamOf(agent)) if (workbench) this.workbench(`The agent "${id}"`, workbench, { path: [...path, 'agent'], own: false, in: `into "workbench" in ${filePath('agents', id)}` }, begin)
   }
 
   private person(time: { deadline: string; giveUp: string | undefined; standIn: string | undefined; saysMore: boolean }, who: string, begin: number, places: { deadline: [StepPath, string]; giveUp: [StepPath, string] }): void {

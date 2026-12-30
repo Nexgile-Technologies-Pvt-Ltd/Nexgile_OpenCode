@@ -53,11 +53,12 @@ describe('two releases, compared beside the Runtime', () => {
     expect(await compareArchives(before, before)).toEqual({ total: { riskier: 0, unclear: 0, neutral: 0, safer: 0 }, changes: [] })
   })
 
-  test('a draft is compared as it is tried: with what nobody has approved yet, and with each agent alone', async () => {
+  test('a draft is compared as it is tried: with what nobody has approved yet, and with each agent, read and action alone', async () => {
     const own = files([ACTION, 'state: approved', 'state: draft'])
     const [draft, release] = [await file(own, true), await file(files())]
     const said = await compareArchives(release, draft)
-    expect(typeof said === 'object' && said.changes.map(({ key, kind, part }) => `${part} ${key} ${kind}`)).toEqual(['workflows workflow added'])
+    // the agent, the two reads and the action each have a workflow of their own, in which somebody tries them alone
+    expect(typeof said === 'object' && said.changes.map(({ key, kind, part }) => `${part} ${key} ${kind}`)).toEqual(Array.from({ length: 4 }, () => 'workflows workflow added'))
     // the same file as a release
     const strict = await compareArchives(release, { ...draft, isDraft: false })
     expect(typeof strict === 'object' && strict.changes.map(({ key }) => key)).toEqual(['entry.state'])

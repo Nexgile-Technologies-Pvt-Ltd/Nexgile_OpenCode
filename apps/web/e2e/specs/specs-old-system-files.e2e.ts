@@ -22,6 +22,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { savedJson } from './support/document-files.ts'
 import { refOf, sampledSystem, type SampledArea } from './support/rule-samples.ts'
 import { seedDocument, untilStored } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, openInbox, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
@@ -59,9 +60,10 @@ async function isAccessible(page: Page, include = 'main'): Promise<void> {
     await expectNoSeriousViolations(page, { include })
   }
 }
-async function saved(page: Page, number: number, which: OldSystemForm): Promise<{ name: string; path: string; bytes: Uint8Array }> {
+const fileOf = (page: Page, number: number, which: OldSystemForm) => one(page, number).locator(`[data-publish-file="${which}"]`)
+async function saved(page: Page, number: number, which: Exclude<OldSystemForm, 'json'>): Promise<{ name: string; path: string; bytes: Uint8Array }> {
   const download = page.waitForEvent('download')
-  await one(page, number).locator(`[data-publish-file="${which}"]`).click()
+  await fileOf(page, number, which).click()
   const done = await download
   const path = (await done.path())!
   return { name: done.suggestedFilename(), path, bytes: new Uint8Array(readFileSync(path)) }
@@ -135,7 +137,7 @@ test('OLD-7: a choice, four files with the same rules, the message, what is diff
   await expect(editor.locator('[data-old-step="publish"] [data-old-step-main]')).toHaveText('6')
 
   // four files, the same rules in each
-  const json = await saved(editor, 1, 'json')
+  const json = await savedJson(editor, fileOf(editor, 1, 'json'))
   expect(json.name).toMatch(/^policy-administration-\d{4}-\d\d-\d\d\.json$/)
   const data = JSON.parse(strFromU8(json.bytes)) as { version: number; check: string; rules: { text: string; code: unknown[] }[] }
   expect([data.version, data.rules.map((r) => r.text), data.rules.every((r) => r.code.length > 0)]).toEqual([1, TEXTS, true])
@@ -202,7 +204,7 @@ test('OLD-7: a choice, four files with the same rules, the message, what is diff
 
   // who manages the project says whether files name people; the others read what holds
   await expect(editor.locator('[data-publish-names="false"]')).toHaveText(w('form.namesOff'))
-  expect(strFromU8((await saved(editor, 2, 'json')).bytes)).toContain('"Expert 1"')
+  expect(strFromU8((await savedJson(editor, fileOf(editor, 2, 'json'))).bytes)).toContain('"Expert 1"')
   await openShown(owner, team, url, owner.locator('[data-publish-names] input'))
   await owner.locator('[data-publish-names] input').check()
   await expect(owner.locator('[data-publish-names="true"]')).toBeVisible()
@@ -210,13 +212,13 @@ test('OLD-7: a choice, four files with the same rules, the message, what is diff
   await expect(editor.locator('[data-publish-names="true"]')).toHaveText(w('form.namesOn'))
   await publish(editor).click()
   await expect(one(editor, 3)).toBeVisible({ timeout: 90_000 })
-  const named = strFromU8((await saved(editor, 3, 'json')).bytes)
+  const named = strFromU8((await savedJson(editor, fileOf(editor, 3, 'json'))).bytes)
   expect(named).not.toContain('"Expert 1"')
   expect(named).toContain('Eddie Editor')
 
   // a reader publishes for themselves, and gets the files of the others
   await openShown(viewer, team, url, one(viewer, 3))
-  expect((await saved(viewer, 3, 'json')).bytes).toEqual((await saved(editor, 3, 'json')).bytes)
+  expect((await savedJson(viewer, fileOf(viewer, 3, 'json'))).bytes).toEqual((await savedJson(editor, fileOf(editor, 3, 'json'))).bytes)
   await form(viewer, 'pdf').uncheck()
   await expect(holds(viewer, 7)).toBeVisible()
   await publish(viewer).click()
@@ -326,7 +328,7 @@ test('OLD-7: a slow and a failing answer, two people at once, a password in a ru
     await openShown(editor, team, url, editor.locator('[data-publish-off]'))
     await expect(editor.locator('[data-publish-off]')).toHaveText(w('form.off'))
     await expect(editor.locator('[data-publish-save]')).toHaveCount(0)
-    expect((await saved(editor, 1, 'json')).bytes.byteLength).toBeGreaterThan(1_000)
+    expect((await savedJson(editor, fileOf(editor, 1, 'json'))).bytes.byteLength).toBeGreaterThan(1_000)
   } finally {
     await setFlag('specs.old_system_files', '--remove-deny-org', team.orgSlug)
   }

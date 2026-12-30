@@ -53,6 +53,12 @@ it('searches as the documents say: a wrong name of a field is no filter at all',
   expect(await names(`name:"${name}"`)).toEqual([name])
 })
 
+it('has a new product whose stock is counted, when a colleague makes one', async () => {
+  await apps.do('shopify', 'product', { title: 'Nexgile check 4711', quantity: 3 })
+  const { body } = await graph(`query { productVariants(first: 5, query: "Nexgile") { nodes { inventoryQuantity inventoryItem { tracked } product { title } } } }`)
+  expect(body.data.productVariants.nodes).toEqual([{ inventoryQuantity: 3, inventoryItem: { tracked: true }, product: { title: 'Nexgile check 4711' } }])
+})
+
 it('gives lists page by page, and counts what a question costs', async () => {
   const LIST = 'query ($after: String) { orders(first: 3, after: $after) { nodes { name lineItems(first: 10) { nodes { sku } } } pageInfo { hasNextPage endCursor } } }'
   const first = (await graph(LIST)).body

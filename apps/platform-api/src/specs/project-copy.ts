@@ -21,7 +21,7 @@
  * - **Skills**: every live skill, with its source and versions when it is a copy of a built-in skill, so a team's
  *   edited writing rules come along; the new project is then made without its own built-in copies, and a writing
  *   rule the old project lacks is added.
- * - **Templates**: the new project's templates become the old project's.
+ * - **Templates**: the new project's templates become the old project's, and so does its own list of cases (DPH-3).
  * - **Terms** (DSI-4): the project's own words, agreed or proposed, without the person to ask, who need not be in the copy; the organisation's count in every project anyway.
  * - **Labels** and **phases**: names and colours; phases keep their order and move their dates so the first one
  *   starts today (the gaps between them kept).
@@ -57,6 +57,7 @@ import { projectActionsOf, readRequestSettings } from './project-requests/store.
 import { checkRoom, designPlace, documentCounts, lockProject } from './project-docs.ts'
 import { copyContents } from './folders/service.ts'
 import { copyMarks } from './restricted/marks.ts'
+import { copyProjectCases } from './requirement-cases/list.ts'
 import { indexDocument } from './search/indexer.ts'
 import { createProject, getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
@@ -428,7 +429,9 @@ async function copyTemplates(c: Copying): Promise<void> {
         insert into spec_templates (id, org_id, project_id, template_type, markdown, markdown_sha256, updated_by, created_at, updated_at)
         values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${c.projectId}, ${t.type}, ${markdown}, ${markdown === t.markdown ? t.sha : sha256Hex(markdown)}, ${c.actor.userId}, ${at}, ${at})`
     }
-    return { copied: templates.length, skipped: 0 }
+    // DPH-3: with them the project's own list of cases, which stands on the same page
+    const cases = await copyProjectCases(tx, c.sourceId, c.projectId, c.actor.userId, at)
+    return { copied: templates.length + (cases > 0 ? 1 : 0), skipped: 0 }
   })
 }
 

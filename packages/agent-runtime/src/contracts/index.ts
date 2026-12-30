@@ -19,11 +19,14 @@ export {
 export {
   BENCH_IMAGES, PACKAGE_KINDS, type BenchAnswer, type BenchAsk, type BenchCall, type BenchEntry, type Benches, type BenchImage, type BenchLimits, type BenchLook, type BenchNet, type BenchOpened, type BenchSaid, type PackageKind, type PackageSource,
 } from './benches.ts'
+export {
+  PART_KINDS, READER, READER_LANES, type PageBegin, type PageReaders, type PageSeen, type PartGiven, type PartWanted, type ReaderAnswer, type ReaderAsk, type ReaderCall, type ReaderOpened, type ReaderSaid,
+} from './readers.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StandsFor, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
 export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
-export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isBusy, isHeaderValue, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
+export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type Turn, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isBusy, isHeaderValue, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
@@ -71,5 +74,5 @@ export {
   type RevealedValue,
 } from './content.ts'
 export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMeasured, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason, RequestLevel } from './model.ts'
-export { type CodeFile, COMPUTER_DOES, COMPUTER_ENDS, type ComputerDoes, type ComputerEnd, type ComputerPicture, type JudgeSaid, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
+export { type CodeFile, WORKBENCH_DOES, WORKBENCH_ENDS, type WorkbenchDoes, type WorkbenchEnd, COMPUTER_DOES, COMPUTER_ENDS, type ComputerDoes, type ComputerEnd, type ComputerPicture, type JudgeSaid, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

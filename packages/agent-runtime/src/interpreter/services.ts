@@ -20,6 +20,7 @@ import type { OtherUse } from '../store/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { PlanTalk } from '../plans/talk.ts'
 import type { ComputersOfRun } from './computers.ts'
+import type { WorkbenchesOfRun } from './workbenches.ts'
 import type { ChatTurns } from './chat-turn.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
@@ -357,6 +358,8 @@ export interface InterpreterServices {
   code?: CodeDesk
   /** For agents that work on a computer of their own. Left out: a step `computer` fails here. */
   computers?: ComputersOfRun
+  /** For agents that work on a computer with a shell. Left out: a step `workbench`, and each step of an agent that has a workbench, fails here. */
+  workbenches?: WorkbenchesOfRun
   /** For agents that calculate with code. Left out: no program of an agent runs, and the agent goes on without. */
   calculations?: Calculations
   /** Left out: no area has one. */

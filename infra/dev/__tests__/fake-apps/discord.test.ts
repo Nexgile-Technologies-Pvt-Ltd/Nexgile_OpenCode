@@ -23,6 +23,16 @@ it('takes a message, and the number of it begins with its time', async () => {
   expect(Number((BigInt(body.id) >> 22n) + 1_420_070_400_000n)).toBe(START.getTime())
   expect((await api('/users/@me')).body).toMatchObject({ id: DEV_DISCORD_BOT.id, username: DEV_DISCORD_BOT.name })
 })
+it('takes away a message of the bot, and none of a person', async () => {
+  const goes = (id: string) => ask(`${apps.at('discord.com')}/api/v10${place()}/${id}`, 'DELETE', undefined, HEADERS)
+  const { body: { id } } = await api(place(), { content: 'Gate 4 is open' })
+  await apps.do('discord', 'say', { person: 'mia', text: 'Thanks' })
+  const [theirs] = (await api(place())).body
+  expect(await goes(id)).toMatchObject({ status: 204 })
+  expect(await goes(id)).toMatchObject({ status: 404, body: { code: 10008 } })
+  expect(await goes(theirs.id)).toMatchObject({ status: 403, body: { code: 50013 } })
+  expect(texts()).toEqual(['Thanks'])
+})
 it('refuses a wrong token, and a program that does not say what it is', async () => {
   expect(await api('/users/@me', undefined, { ...HEADERS, authorization: 'Bot other' })).toMatchObject({ status: 401, body: { code: 0 } })
   expect(await api('/users/@me', undefined, { ...HEADERS, authorization: `Bearer ${DEV_DISCORD_BOT.token}` })).toMatchObject({ status: 401 })

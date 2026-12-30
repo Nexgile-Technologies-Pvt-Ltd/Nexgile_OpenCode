@@ -36,6 +36,7 @@ const MONTHS = [/\bjan/i, /\bfeb/i, /\bmar(?:ch)?\b|\bm\u00e4r/i, /\bapr/i, /\bm
 const NEW = /\b(new|another|neue\w*|noch ein\w*|weitere\w*)\b/i
 const DOWN = /\b(largest|highest|best|descending|gr\u00f6\u00dfte\w*|h\u00f6chste\w*|absteigend)\b/i
 const ONLY = /\b(only|just|nur)\b/i
+const ADD = /\b(add|adding|erg\u00e4nz\w*|hinzu|dazu)\b/i
 
 const found = (all: ReadonlyArray<[string, RegExp]>, text: string): string | undefined => all.find(([, one]) => one.test(text))?.[0]
 
@@ -73,9 +74,30 @@ export function playTurnover({ last, sheets, answers }: TurnoverTalk, tools: Tur
 
   const open = Number(/The person has sheet (\d+) open now/.exec(sheets)?.[1] ?? [...sheets.matchAll(/^(\d+)\. /gm)].at(-1)?.[1] ?? 0) || undefined
   const isChart = open !== undefined && new RegExp(`^${open}\\. .*: chart\\b`, 'm').test(sheets)
-  const [kind, form, colour, goods] = [found(KINDS, last), found(FORMS, last), found(COLOURS, last), GOODS.filter(([, one]) => one.test(last)).map(([name]) => name)]
+  const [kind, named, colour, goods] = [found(KINDS, last), found(FORMS, last), found(COLOURS, last), GOODS.filter(([, one]) => one.test(last)).map(([name]) => name)]
+  // "make the bars blue" is about the bars that are there, and wants no others
+  const form = colour && named === 'bars' ? undefined : named
   const only = ONLY.test(last) && goods.length > 0 ? [{ field: 'product', is: goods }] : undefined
 
+  // more months for the chart that is there, in the same words also with another colour
+  if (isChart && ADD.test(last) && MONTHS.some((month) => month.test(last))) {
+    const about = new RegExp(`^${open}\\. .*$`, 'm').exec(sheets)![0]
+    const there = GOODS.map(([name]) => name).filter((name) => about.includes(name))
+    if (answers.length === 0) return call(tools.list, monthsIn(last))
+    const { first, last: end } = monthsIn(last)
+    const name = first === end ? first : isGerman ? `${first} bis ${end}` : `${first} to ${end}`
+    const sign = /\[source (\d+)\]/.exec(answers[0]!)
+    if (!sign || !dataOf(answers[0]!).some((one) => Array.isArray(one) && one.length > 0)) return say('The finance system has no turnover for this time.', 'Für diese Zeit hat das Finanzsystem keinen Umsatz.')
+    if (answers.length === 1) {
+      const columns = [{ title: isGerman ? 'Monat' : 'Month', field: 'month' }, { title: isGerman ? 'Umsatz' : 'Turnover', field: 'amount', how: 'sum', unit: 'EUR' }]
+      const data = [{ source: Number(sign[1]), columns, split: 'product', ...(there.length > 0 && { only: [{ field: 'product', is: there }] }) }]
+      const looks = { ...(form && { form }), ...(colour && { colours: Object.fromEntries((goods.length > 0 ? goods : there.length > 0 ? there : GOODS.map(([one]) => one)).map((one) => [one, colour])) }) }
+      // "…, 2026-01 to 2026-03" goes on to April
+      const [, before, until] = /"(.*?)(\d{4}-\d{2})":/.exec(about) ?? []
+      return call(tools.show, { sheet: open, add: true, ...(until !== undefined && until < end && { title: `${before}${end}` }), data, ...(Object.keys(looks).length > 0 && { chart: looks }) })
+    }
+    return say(`Done. ${name} is in the chart too ${sign[0]}.`, `Erledigt. ${name} steht jetzt auch im Diagramm ${sign[0]}.`)
+  }
   // how the chart that is there looks: nothing is read for it
   if (isChart && !only && !NEW.test(last) && (form || colour) && !/\b20\d{2}\b/.test(last)) {
     if (answers.length === 0) return call(tools.show, { sheet: open, chart: { ...(form && { form }), ...(colour && { colours: Object.fromEntries((goods.length > 0 ? goods : GOODS.map(([name]) => name)).map((name) => [name, colour])) }) } })

@@ -95,7 +95,8 @@ export async function realWorld(answer: (headers: Headers, body: unknown) => Mad
 export class Browser {
   private readonly jars = new Map<string, Map<string, string>>()
 
-  constructor(private readonly app: WorldApp, private readonly studio: string, private readonly who: Person) {}
+  /** `at`: where the program of an address listens, when it is not at the address's own port of this computer. */
+  constructor(private readonly app: WorldApp, private readonly studio: string, private readonly who: Person, private readonly at = (url: URL): string => `http://127.0.0.1:${url.port}`) {}
 
   /** Opens the trial from Studio. */
   async open(to: string) {
@@ -111,7 +112,7 @@ export class Browser {
       this.jars.set(url.host, jar)
       const headers = new Headers({ accept: 'text/html', 'sec-fetch-dest': 'document', ...(init.headers as Record<string, string>), host: url.host })
       if (jar.size > 0) headers.set('cookie', [...jar].map((pair) => pair.join('=')).join('; '))
-      const res = await fetch(`http://127.0.0.1:${url.port}${url.pathname}${url.search}`, { ...init, headers, redirect: 'manual' })
+      const res = await fetch(`${this.at(url)}${url.pathname}${url.search}`, { ...init, headers, redirect: 'manual' })
       for (const one of res.headers.getSetCookie()) {
         const [, name, value] = /^([^=]+)=([^;]*)/.exec(one)!
         if (value === '' || /max-age=0/i.test(one)) jar.delete(name!)

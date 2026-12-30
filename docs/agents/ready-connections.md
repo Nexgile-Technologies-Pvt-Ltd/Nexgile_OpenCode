@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 757 actions, of which 333 only read and 424 change something, and 91 starts.
+32 systems with 766 actions, of which 342 only read and 424 change something, and 91 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -25,6 +25,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
+| Google Maps | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -233,7 +234,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 Which actions a connection allows stands in the settings file, so the page shows it and does not change it.
 
-"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`.
+"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" says when somebody [checked it with one](check-a-connection.md), and names what was not seen to work there.
 
 ## Try it
 
@@ -241,12 +242,15 @@ Which actions a connection allows stands in the settings file, so the page shows
 
 A builder, an operator or an administrator of the area can try each action before a package has it. The page of the system has the form **Try it** beside the list of its actions, with values from the documents of the system. **What came back** has a line for each try as long as the page is open: which values were different, and the first thing that the system gave, such as the number of a commit, or why it was refused.
 
+A list of entries stands as a table, such as the cells of a workbook with what stood there before and what stands there now. What all entries have in common is said once below it. Under a change that can be taken back stands a link to the action that does it. Its form has all values already, so one more press puts back what was there. When somebody has changed it over there since, the system or the action refuses, and nothing is overwritten.
+
 It needs two lines in the settings: the area is there for tests, and so is the connection. Where one of them is missing, the page says which.
 
 ```yaml
 areas:
   try-out:
     forTests: true
+    features: [connections]
     connections:
       code: { kind: app, settings: { app: github, sign_in: key }, secret: { env: GITHUB_TEST_KEY }, test: true }
 ```
@@ -322,7 +326,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 
    Only `refusals` needs lines of its own, in `__tests__/made-up/refusals.ts`: for each entry the answer from the vendor's documents and what it means. Write them from the documents, and not from your description. A test that takes the meaning from the description agrees with a mistake in it, and an agent then tells people to ask for a right that would not help.
 
-5. Write `tried_with: made_up_service`. Only somebody who has seen it work with a real account writes `real_account`. The pages say which of the two it is.
+5. Write `tried_with: made_up_service`, and [its round](check-a-connection.md#for-developers) for the check with a real account. Nobody writes `real_account` by hand: [`bun run connection:prove <system>`](check-a-connection.md) does it, with the day in `tried`, after it has seen everything work. The pages say which of the two it is.
 
 ## The description
 
@@ -360,7 +364,7 @@ own_server:
 
 | Way | When |
 | --- | --- |
-| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
+| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ header: X-Goog-Api-Key, in_address: { name: key, at: [maps] } }` for a system of which these addresses know no header and take the key only behind the "?", `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
 | `channel` | `true`: the bot of the [channel](channels.md) with the same id signs in with the key that it has there. It is a program: a right with `of_program: null` is not for it, and an action that needs one says that a person has to sign in |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access`. For a service that does it otherwise: `asks_rights: false` when whoever registers the program gives the rights to it, `extra` for more in the address of the page, `told_in: nowhere` when what comes beside a token about its rights cannot be used, `asks_in: json` when the service takes no form, and `pkce: false` when it refuses the fields of PKCE |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it. `in_header: X-Api-Token` is for a system that wants the token in a header of its own, and not behind `Bearer`. `extra`: more that the system wants to hear with this question, such as for which company the program works: `{ box_subject_type: enterprise, box_subject_id: "${settings.enterprise}" }` |
@@ -494,7 +498,7 @@ A field with a list of files sends each of them. The Runtime says the type of th
 
 **The version of a record.** When the system says which version a record has, a change can carry it, so nobody overwrites what somebody else wrote in between. The read says where it stands, `answer: { version: ["@odata.etag"] }`, or nothing when it is in the header `ETag`. The change sends it: `If-Match: "${run.version}"`. Both need the same `record`. A system that knows only the time of the last change says `answer: { version: { http_date: changed_at } }`, and the change sends `If-Unmodified-Since: "${run.version}"`. A header knows seconds only, so two changes in the same second look like one. For a system that knows a version and no way to send it, a [function](#when-http-cannot-say-it) reads the record right before the change and throws `ChangedThere` when it is another one than `run.version`. The action then says `holds_version: true`.
 
-**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`). Some systems name a next page on the last one too, and say beside it whether anything is there: `next: { link: links.next, while: meta.has_more }`, or the other way round `{ link: after_url, until: end_of_stream }`. A system that counts pages and lets nobody choose how long one is needs the number of entries of a full page, and may end long lists early: `next: { page: page, first: 1, full: 30, pages: 10 }`. Whoever reads such a list to its end hears that there may be more. `in: body` puts what asks for a page into the body, and a point leads inside: `size: { as: pagination.per_page, most: 150, in: body }`.
+**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`). Some systems name a next page on the last one too, and say beside it whether anything is there: `next: { link: links.next, while: meta.has_more }`, or the other way round `{ link: after_url, until: end_of_stream }`. A system that counts pages and lets nobody choose how long one is needs the number of entries of a full page, and may end long lists early: `next: { page: page, first: 1, full: 30, pages: 10 }`. Whoever reads such a list to its end hears that there may be more. `in: body` puts what asks for a page into the body, and a point leads inside: `size: { as: pagination.per_page, most: 150, in: body }`. A system that leaves an empty list out of its answer says so with `no_list: empty`. Without this line, an answer without its list is one that nobody can read, and not "there is nothing".
 
 **Whose account it is.** `account` asks the system for the name and the id of the account, which is also the test of a connection. Some systems tell nobody. Then `is_setting: user` says that it is the account that the settings name under `user`, and `id` is a place that the answer has only when the sign-in is right. Where one service says who somebody is and another one does the work, `also` names a second question that has to be answered too, so the test finds a wrong host or a wrong number of the account.
 
@@ -502,7 +506,7 @@ A field with a list of files sends each of them. The Runtime says the type of th
 
 **A token before each change.** Some systems take a change only with a token that they have given a moment before, and with the cookies of that answer: `change_token: { header: X-CSRF-Token, ask: Fetch, again: Required }`. The Runtime asks for it at the address of the change, keeps it for ten minutes for each connection, account and address, and sends it with the change. When the system refuses one with `again` in the same header, nothing was changed, so the Runtime gets a new token and sends the change once more. It never does so for another refusal.
 
-**A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands. It lies in the `answer` of an action, or once for all of them in `refusals`, as for a system that is asked with GraphQL.
+**A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands. It lies in the `answer` of an action, or once for all of them in `refusals`, as for a system that is asked with GraphQL. `words` leads to its words behind that place, and `beside` to words that stand somewhere else in the answer: `{ at: status, yes: OK, beside: error_message }`.
 
 ### When HTTP cannot say it
 
@@ -534,6 +538,7 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `file(id)` | A file that the input names: its name, type, size, checksum and bytes. `wholeOf` gives them at once, `inParts` in parts of one size |
 | `keep({ name, type, bytes })` | Keeps a file that has come. What it gives stands in the answer, in a field with `format: file` |
 | `writeDown(value, holds)`, `known` | What the next try needs to do the work once, see below. The function that looks has it too: where a system keeps no mark of ours, write down what is the newest there before the change, and only something newer can be ours |
+| `turn(name, isOfAccount)` | For a change in a system that takes no condition with it: nobody else of the Runtime works on the thing with this name until the function is over, see [below](#one-change-after-the-other) |
 | `note(text)` | Something that the reader has to know about the answer |
 | `wait(ms)` | For a system that takes an order and does it later: some moments until the function asks how far it is, and never more than a few seconds in all. When it is still not done, throw `NotYet`: nobody knows then, and the next try goes on. There are three tries, the second after one second. A function that sees from when on it can say more gives that along, `new NotYet(words, ms)`: then the next try waits for it (`stillComing` in `run/common.ts` counts the minute after which nothing arrives any more) |
 | `me()` | The number of the account of the connection, as `account` reads it. The Runtime asks once in an hour, so a function that wants to leave out what the account did itself does not ask each time |
@@ -551,11 +556,21 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 
 An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. Where nobody could say afterwards what stood there before the change, `writeDown(value, 'before')` keeps that too, up to 2,000,000 characters, and it is deleted with the values of the run. When it cannot be written, nothing more is sent.
 
+**When a try ends in the middle.** A call goes out three times at most, and then the Runtime only looks. That look sees a whole result, and not the half of one: a chart that was made and has no name yet, or a sheet without its cells. So when only a look, or a person, said that nothing was there, the next attempt with the same key and input gets in `known` what the last one has written down, and goes on where it stopped. This holds for the same step of the run, however long it takes, and for another run of the case within 30 minutes. After a clear no of the system it begins from the start. So write down what you have made as soon as you know its number.
+
 **Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats` and `takes` when the function says them, `tidies: true` when it only ends something after the work, such as a session, so that the action is done whatever comes of it, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. A body or an answer that is no text, such as a workbook, is written as `base64:UEsDB…`. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. `agreed` is what a person has said yes to, for an action with `shows`: what that function asks comes before the example, and has tests of its own. `version` is what the step has read, for an action that compares it itself. A list needs an example with nothing in it. When each entry costs a request, the function can give fewer than were asked for, with `more: true` beside them. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
 
 **A search that is behind.** A function in `look` that finds nothing says with an empty list "it was not done", and the step may be done once more. Some systems need minutes until their search knows a new record. Then the function compares `now()` with the time of the attempt (`isTooEarly` in `run/common.ts`), and says with `BadInput` that nobody can know yet. The Runtime asks again later, and nothing is done twice. The `check` of the package can show in the meantime that it has happened. That it shows nothing proves nothing then, because the read behind it may use the same search.
 
 Everywhere, five minutes after the call it has to be known what happened. A system that needs longer says so beside its `look`: `late: 11m`. It holds for every action of a package that has no `check.late` of its own. An action whose package gives less time hears "nobody knows" at its end, and a person says what became of it.
+
+#### One change after the other
+
+Most systems take a condition with a change ("only when it is still version 7"). Some do not, such as Excel over the internet: it writes into a cell whatever stands there now. Then two agents can read the same value, both write, and one of the two is lost without a word.
+
+Such a function calls `turn` before it reads what its change rests on. Others that want the same thing wait, whichever run, agent or program they belong to, and read what stands there afterwards. The turn ends with the function. When nobody knows whether something is still on its way, or a program was killed, it ends by itself after 45 seconds, and the same attempt goes on at once. Who waits for half of the time of its call has done nothing, and its case tries it again later, as when a system takes no more calls.
+
+`name` has to be the same for everybody who means the same thing: a workbook has one, whether somebody names it by its path or by its number. With `isOfAccount` it counts only for this account, such as a path in "my files". A turn holds for one area of one Runtime. **People who work over there at the same moment are not held by it**, so a function still compares what it has read.
 
 ### Fields that a company has added
 

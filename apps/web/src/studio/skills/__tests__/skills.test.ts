@@ -145,7 +145,8 @@ describe('what comes in', () => {
     expect(hasOf(9, {})).toEqual({ id: ID, title: 'Refund letters', newest: 9, same: false })
     expect(hasOf(8, {})).toMatchObject({ newest: 8, same: true })
     for (const other of [[], [...list, { path: 'a.md', sha256: 'x' }], [{ ...list[0]!, sha256: 'x' }], [{ ...list[0]!, path: 'a.md' }]]) expect(hasOf(8, { list: other })).toMatchObject({ same: false })
-    expect(candidatesOfRepository('r', 'a'.repeat(40), [{ ...candidate(), folder: 'x/y', list: [] }])[0]!.given).toEqual({ kind: 'git', repositoryId: 'r', commit: 'a'.repeat(40), folder: 'x/y' })
+    const ref = { kind: 'branch', name: 'release/2' } as const
+    expect(candidatesOfRepository('r', 'a'.repeat(40), ref, [{ ...candidate(), folder: 'x/y', list: [], licence: null, changed: null }])[0]!.given).toEqual({ kind: 'git', repositoryId: 'r', commit: 'a'.repeat(40), folder: 'x/y', ref })
   })
 })
 

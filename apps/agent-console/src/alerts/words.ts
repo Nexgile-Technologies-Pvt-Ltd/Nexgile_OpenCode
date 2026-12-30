@@ -1,4 +1,5 @@
 /** What the pages say about alerts, in the words of the reader (docs/agents/alerts.md). The messages of the Runtime say the same in English. */
+import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
@@ -30,6 +31,8 @@ export interface When {
   role?: string
   runs?: number
   days?: number
+  /** Of what judges find: from this severity on. */
+  from?: Severity
 }
 export type Way =
   | { by: 'email'; roles?: string[]; people?: string[]; owner?: boolean; group?: boolean; onlyIfFailed?: boolean }
@@ -49,6 +52,8 @@ export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rul
 
 /** Here the time says it all, so there is always one. */
 export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
+/** Here there is none: it is told at once, or at the hour of the day. */
+export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding'])
 
 const ROLES: Readonly<Record<string, TextKey>> = { operator: 'role.operator', administrator: 'role.administrator', approver: 'role.approver', builder: 'role.builder', auditor: 'role.auditor' }
 /** Those that every area has, in the order in which a form shows them. */
@@ -105,6 +110,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'cost': return t(`alerts.when.cost.${when.per!}`, { amount: dollarsIn(language, when.usd!) })
     case 'budget': return when.budget === undefined ? t('alerts.when.budget', { percent: when.percent! }) : t('alerts.when.budget.one', { budget: quoted(texts, when.budget), percent: when.percent! })
     case 'score': return t('alerts.when.score', { score: scoreIn(language, when.under!) })
+    case 'finding': return t(`alerts.when.finding.${when.from!}`)
     case 'connection_away': return when.connection === undefined ? t('alerts.when.connection_away') : t('alerts.when.connection_away.one', { connection: visible(when.connection) })
     case 'model_away': return t('alerts.when.model_away')
     case 'approval_waits': return when.role === undefined ? t('alerts.when.approval_waits') : t('alerts.when.approval_waits.one', { role: roleTitle(texts, when.role) })
@@ -123,6 +129,7 @@ export function whenMore(texts: Texts, { when, forMinutes, quiet }: Pick<Rule, '
   return [
     ...(of === null ? [] : [of]),
     ...(when.kind === 'runs_failed' ? [t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast', { count: when.atLeast! })] : [])] : []),
+    ...(when.kind === 'finding' ? [t(when.from === 'critical' ? 'alerts.finding.atOnce' : 'alerts.finding.daily')] : []),
     ...(when.kind === 'ends_soon' ? [t('alerts.before', { time: minutesIn(texts, when.days! * 1440) })] : []),
     ...(when.kind === 'approval_waits' ? [t('alerts.for.approval_waits', { time })] : when.kind === 'schedule_late' ? [t('alerts.for.schedule_late', { time })] : forMinutes > 0 ? [t('alerts.for', { time })] : []),
     ...(quiet?.from !== undefined ? [t('alerts.quiet.between', { from: quiet.from, to: quiet.to! })] : []),
@@ -159,6 +166,17 @@ const isEnding = (what: string | undefined): what is keyof typeof ENDS => what !
 
 const MODEL_SAYS = ['away', 'slow', 'limit', 'refused', 'gone'] as const
 
+/** What judges found on a day is one message, and nothing that goes on: it is told once. */
+export const isOfDay = ({ about }: Pick<Told, 'about'>): boolean => about.day !== undefined
+/** One line of that message. */
+interface FoundOnDay {
+  package: string
+  agent: string
+  title: string
+  severity: Severity
+  findings: number
+}
+
 /** What was wrong, in one sentence without its end: `orders-old does not answer`, `6.1 % of the runs failed`. */
 export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): string {
   const { t, language } = texts
@@ -177,6 +195,12 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     }
     case 'budget': return t(number('percent') >= 100 && found.subjects === undefined ? 'alerts.found.budget.used_up' : 'alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
     case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
+    case 'finding': {
+      if (!isOfDay(told)) return t('alerts.found.finding.critical', { whose: of ?? '', judge: quoted(texts, String(found.title ?? about.judge)) })
+      const some = SEVERITIES.flatMap((word) => (found[word] === undefined ? [] : [t('alerts.found.finding.some', { number: number(word).toLocaleString(language), severity: t(`severity.${word}`) })]))
+      const said = t('alerts.found.finding.day', { count: number('findings'), by: new Intl.ListFormat(language).format(some) })
+      return of === null ? said : t('alerts.found.finding.of', { whose: of, said })
+    }
     case 'model_away': return t(`alerts.found.model.${MODEL_SAYS.find((one) => one === found.reason) ?? 'away'}`, { model: text('model') })
     case 'connection_away': return t(found.refused === true ? 'alerts.found.connection_refused' : 'alerts.when.connection_away.one', { connection: text('connection') })
     case 'approval_waits': return t('alerts.found.approval_waits', { count: number('waiting'), role: roleTitle(texts, about.role ?? '') })
@@ -194,7 +218,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
 }
 
 /** What stands beside the sentence on the page of one alert. */
-export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {
+export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<Told, 'about' | 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {
   const { t } = texts
   const when = asked.when as unknown as When
   const moment = (name: string): string => whenIn(texts, String(found[name]), now, timeZone)
@@ -207,6 +231,14 @@ export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'as
       return [...(end === undefined ? [] : [{ name: 'budgets.column.end' as const, text: t(`budgets.end.${end}`) }]), ...(found.until === undefined ? [] : [{ name: 'alerts.fact.until' as const, text: moment('until') }])]
     }
     case 'score': return [{ name: 'alerts.fact.judged', text: String(found.judged) }]
+    case 'finding': {
+      if (!isOfDay({ about })) return [{ name: 'alerts.fact.findings', text: Number(found.findings).toLocaleString(texts.language) }, { name: 'alerts.fact.last', text: moment('last') }]
+      const worst = (found.worst as FoundOnDay[]).map((one) => t('alerts.fact.worst.one', { count: one.findings, judge: quoted(texts, one.title), severity: t(`severity.${one.severity}`), whose: whose(texts, one, {}) ?? '' }))
+      return [
+        { name: 'alerts.fact.worst', text: [...worst, ...(Number(found.more) > 0 ? [t('alerts.fact.worst.more', { number: Number(found.more).toLocaleString(texts.language) })] : [])].join('; ') },
+        { name: 'alerts.fact.between', text: t('alerts.fact.between.of', { from: moment('from'), until: moment('until') }) },
+      ]
+    }
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
     case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]
     default: return []
@@ -255,8 +287,9 @@ export interface StateOfTold {
   tone: 'good' | 'bad' | 'info' | 'none'
 }
 /** `Now`, `Taken by Adam`, `Over after 40 minutes`. */
-export function stateOfTold(texts: Texts, { taken, overAt, overWhy, since }: Pick<Told, 'taken' | 'overAt' | 'overWhy' | 'since'>): StateOfTold {
+export function stateOfTold(texts: Texts, { about, taken, overAt, overWhy, since }: Pick<Told, 'about' | 'taken' | 'overAt' | 'overWhy' | 'since'>): StateOfTold {
   const { t } = texts
+  if (isOfDay({ about }) && (taken === null || overAt !== null)) return { text: t('alerts.state.day'), tone: 'info' }
   if (overAt === null) return taken === null ? { text: t('alerts.state.now'), tone: 'bad' } : { text: t('alerts.state.taken', { who: visible(taken.by.name ?? t('shell.somebody')) }), tone: 'info' }
   return overWhy === 'off' || overWhy === 'removed' ? { text: t(`alerts.state.${overWhy}`), tone: 'none' } : { text: t('alerts.state.over', { time: between(texts, since, overAt) }), tone: 'good' }
 }
@@ -271,6 +304,7 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
     case 'queue_long': return { parts: ['runs'], text: 'alerts.to.runs' }
     case 'cost': return { parts: ['cost'], text: 'alerts.to.cost' }
     case 'budget': return { parts: ['limits'], ...(known && about.budget && { query: new URLSearchParams({ open: about.budget }).toString() }), text: 'alerts.to.budgets' }
+    case 'finding':
     case 'score': return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], text: 'alerts.to.quality' }
     case 'connection_away': return { parts: ['connections', ...(known && about.connection ? ['all', about.connection] : [])], text: 'alerts.to.connection' }
     case 'approval_waits':

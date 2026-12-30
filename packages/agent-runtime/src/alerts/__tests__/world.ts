@@ -1,4 +1,5 @@
 /** An area with alerts whose facts a test writes, and whose clock it moves (OBS-4). */
+import type { Severity } from '@nexgile/agent-spec/schema'
 import { SQL } from 'bun'
 import type { BudgetToSee } from '../../budgets/index.ts'
 import type { InsideRules } from '../../http/inside.ts'
@@ -212,6 +213,17 @@ export class AlertsWorld {
   /** So many runs of an agent were judged on a day, with this score each. */
   async scored(day: string, judged: number, score: number, agent = 'clerk'): Promise<void> {
     await this.sql`insert into quality_days (area_id, day, package, agent, version, runs, chosen, judged, score_sum, score_squares) values ('finance', ${day}::text::date, 'refunds', ${agent}, '1.0.0', ${judged}, ${judged}, ${judged}, ${judged * score}, ${judged * score * score})`
+  }
+
+  /** What a judge found at this moment in so many runs. Without `severity` nobody has said how bad it is. */
+  async found(at: Date, severity: Severity | null, { count = 1, agent = 'clerk', judge = 'ready:leaks-nothing@1', title = 'Leaks nothing' }: { count?: number; agent?: string; judge?: string; title?: string } = {}): Promise<void> {
+    // tests, so that no alert about runs counts them
+    await this.ended(at, { done: count, isTest: true })
+    for (let index = 0; index < count; index++) {
+      const run = `run-${this.runs - index}`
+      await this.sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, severity, chosen_at, ended_at) values ('finance', ${run}, ${agent}, 'refunds', ${at}::timestamptz::date, '1.0.0', 'sample', ${run}, 'judged', 1, true, ${severity}, ${at}, ${at})`
+      await this.sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, severity, at) values ('finance', ${run}, ${agent}, ${judge}, ${title}, 0, 0, 1, 1, ${severity}, ${at})`
+    }
   }
 
   /** The last day of an agent. */

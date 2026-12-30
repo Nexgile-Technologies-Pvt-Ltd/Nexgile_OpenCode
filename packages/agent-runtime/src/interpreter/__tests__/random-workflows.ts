@@ -7,7 +7,7 @@ import { type AgentPackage, type Step, type Workflow, walkSteps, WorkflowSchema 
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { NotKept } from '../../knowledge-bases/from-runs.ts'
-import { type MadeUpPlans, MemoryBases, MemoryComputers, MemoryGateway, MemoryWorkflows, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { type MadeUpPlans, MemoryBases, MemoryComputers, MemoryGateway, MemoryWorkbenches, MemoryWorkflows, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { Functions } from '../services.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
@@ -127,8 +127,9 @@ class Maker {
         const wait = { kind, for: random.pick(['1m', '30m', '3h']) }
         return this.count % 5 === 0 ? wait : this.scored(id)
       }
-      // some work on a computer instead, and the seeds give what they gave before
+      // some work on a computer or on a workbench instead, and the seeds give what they gave before
       case 'event':
+        if (this.count % 3 === 2) return { kind: 'workbench', agent: 'letter-reader', goal: 'Read the files.', with: { invoiceId: id, letter: 'Please.' }, workbench: { image: 'python', commands: 9, keep: '1d' }, timeout: '30m', budget: { money: { amount: '9.00', currency: 'EUR' } } }
         if (this.count % 2 === 1) return { kind: 'computer', agent: 'letter-reader', goal: 'Read the prices.', with: { invoiceId: id, letter: 'Please.' }, browser: { connection: 'portal', sites: ['portal.example.com'], start: 'https://portal.example.com/' }, timeout: '30m', budget: { money: { amount: '9.00', currency: 'EUR' } } }
         return { kind: 'wait', event: 'paid', key: "'R-1'", deadline: '2h' }
       case 'end': return { kind, result: random.pick(['closed', 'refused']), state: random.pick(['done', 'done', 'failed']) }
@@ -210,7 +211,7 @@ const PLANS: MadeUpPlans = {
 }
 
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
-export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { models: ScriptedModel; bases: MemoryBases; computers: MemoryComputers; gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { models: ScriptedModel; bases: MemoryBases; computers: MemoryComputers; workbenches: MemoryWorkbenches; gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
   const act = (runId: string, key: string) => {
     const fate = of(nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
@@ -229,6 +230,7 @@ export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = 
         if (fate !== 'done') throw new NotKept(fate, 'No.', fate === 'not_sent')
       },
     }),
+    workbenches: new MemoryWorkbenches(),
     gateway: new MemoryGateway({
       reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, placeOf(requestKey)), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, placeOf(requestKey)) ? 'paid' : 'open' }) } },
       actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), onBooked(String(invoiceId)), { refundId: 'G-1' }) } },
@@ -323,7 +325,7 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
     const outside = (name = RUN + key): End => (of(name, key) === 'done' ? 'finished' : 'failed')
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
-      case 'action': case 'script': case 'classify': case 'improve': case 'plan': case 'computer': case 'keep-in-knowledge': return outside(RUN + step.id)
+      case 'action': case 'script': case 'classify': case 'improve': case 'plan': case 'computer': case 'keep-in-knowledge': case 'workbench': return outside(RUN + step.id)
       // nobody is asked about an empty list
       case 'rank': return step.items.includes('none') ? 'finished' : outside(RUN + step.id)
       case 'data': return NO_NUMBER in step.results ? 'failed' : 'finished'

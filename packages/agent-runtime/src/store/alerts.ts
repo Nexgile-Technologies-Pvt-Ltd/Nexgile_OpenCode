@@ -82,6 +82,12 @@ export async function wasAlertOver(tx: AreaTx, { alert, about }: Pick<AlertTimeR
   return (await sqlOf(tx)`select 1 from alert_times where area_id = ${tx.area} and alert = ${alert} and about = ${JSON.stringify(about)}::text::jsonb and opened_at is not null and over_at > ${since} limit 1`).length > 0
 }
 
+/** The last day before this one of which this alert has told what was found on it, `2026-12-30`. Null: of none. */
+export async function lastDayTold(tx: AreaTx, alert: string, before: string): Promise<string | null> {
+  const [row] = await sqlOf(tx)<{ day: string | null }>`select max(about ->> 'day') as day from alert_times where area_id = ${tx.area} and alert = ${alert} and telling > 0 and about ->> 'day' < ${before}`
+  return row!.day
+}
+
 /** Those whose cause was gone before anybody had to be told. */
 export async function dropAlertTimes(tx: AreaTx, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return

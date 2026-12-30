@@ -43,7 +43,7 @@ export async function moreNumbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'fro
   const fill = <R extends Row, K extends MoreNumber>(name: K, rows: readonly R[], number: (row: R | undefined) => MoreNumbers[K]): void => {
     for (const [place, numbers] of places.entries()) numbers[name] = number(rows.find((row) => row.place === place))
   }
-  await withOwnPlan(tx, async () => {
+  await withOwnPlan(tx, finder, async () => {
     if (isAsked('firstWord')) fill('firstWord', await timesOf(tx, edges, part`${where()} and ${RUNS_WITH.first_word(tx)}`, part`f.first_word_ms`), timesIn)
     if (isAsked('waited')) fill('waited', await timesOf(tx, edges, part`${where()} and ${RUNS_WITH.wait(tx)}`, part`f.person_ms`), timesIn)
     if (isAsked('talks')) fill('talks', await eachOnce(tx, edges, part`run_facts f where ${where()} and ${RUNS_WITH.talk(tx)}`, part`f.case_id`), (row) => ({ runs: Number(row?.runs ?? 0), talks: Number(row?.n ?? 0) }))
@@ -102,8 +102,8 @@ export const MOST_CARDS = 6
 
 /** The cards that a person has chosen for the runs of this area, in their order. Null: none, so the usual ones. A card that this version does not know is left out. */
 export async function cardsOf(tx: AreaTx, personId: string): Promise<RunCard[] | null> {
-  const row = one(await sqlOf(tx)<{ cards: string }>`select array_to_json(cards)::text as cards from run_looks where area_id = ${tx.area} and person_id = ${personId}`)
-  const cards = row && (JSON.parse(row.cards) as string[]).filter((card): card is RunCard => (RUN_CARDS as readonly string[]).includes(card))
+  const row = one(await sqlOf(tx)<{ cards: string | null }>`select array_to_json(cards)::text as cards from run_looks where area_id = ${tx.area} and person_id = ${personId}`)
+  const cards = row?.cards ? (JSON.parse(row.cards) as string[]).filter((card): card is RunCard => (RUN_CARDS as readonly string[]).includes(card)) : null
   return cards && cards.length > 0 ? cards : null
 }
 

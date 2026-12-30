@@ -117,7 +117,8 @@ test('a dialog for a new name sends only what its person changed', async ({ brow
   const { page, adam, at, base } = await both(team)
   for (const { id, place, name, title, kind } of await documentsOf(adam, at)) {
     const one = { orgId: at.orgId, documentId: id }
-    await openShown(page, team, `${base}/${place}/${name}`, page.locator('h1', { hasText: title }))
+    // the bar has a heading with these words, and the text too once it is there
+    await openShown(page, team, `${base}/${place}/${name}`, page.locator('h1', { hasText: title }).first())
     await (await inDocumentMenu(page, '[data-item-rename]')).click()
     const form = dialog(page)
     await form.locator('[name="name"], [data-rename-skill-name]').fill(`${name}-new`)

@@ -1,0 +1,29 @@
+import { expect, test } from 'bun:test'
+import { handClock } from '../packages/common/src/clock.ts'
+import { whyNot, worthOf, type Voucher } from '../services/basket/src/vouchers.ts'
+import { refusal, shopInMemory } from './shop-in-memory.ts'
+
+const GREEN: Voucher = { id: 'GREEN10', worth: { percent: 10 }, from: 3_000, until: '2026-12-31', usedBy: ['ivo'] }
+
+test('a voucher counts to the end of its last day, from its lowest amount, once for each customer', () => {
+  const lastDay = handClock('2026-12-31T23:59:00Z')
+  expect(whyNot(GREEN, 3_000, 'nela', lastDay)).toBeNull()
+  expect(whyNot(GREEN, 2_999, 'nela', lastDay)).toContain('30.00 €')
+  expect(whyNot(GREEN, 3_000, 'ivo', lastDay)).toContain('already')
+  expect(whyNot(GREEN, 3_000, 'nela', handClock('2027-01-01T00:00:00Z'))).toContain('ended')
+  expect(whyNot(null, 3_000, 'nela', lastDay)).toContain('do not know')
+})
+
+test('a voucher is never worth more than the goods', () => {
+  expect(worthOf({ ...GREEN, worth: { amount: 500 } }, 240)).toBe(240)
+  expect(worthOf(GREEN, 3_333)).toBe(333)
+})
+
+test('an order uses the voucher up', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ rake: 2 })
+  await shop.services.basket.ask('POST', '/baskets/nela/voucher', { code: ' green10 ' })
+  expect((await shop.order()).voucher).toEqual({ code: 'GREEN10', worth: 568 })
+  await shop.fill({ rake: 2 })
+  expect(await refusal(shop.services.basket.ask('POST', '/baskets/nela/voucher', { code: 'GREEN10' }))).toBe('voucher_refused')
+})

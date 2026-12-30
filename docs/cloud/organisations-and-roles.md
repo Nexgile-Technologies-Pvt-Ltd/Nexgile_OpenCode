@@ -38,6 +38,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `studio.entry.approve` (approve an entry of the ontology for use in agents; STU-1) | ✓ | ✓ | approver | approver |
 | `studio.release.approve` (approve a release, never one of a version the person edited; STU-1) | ✓ | ✓ | approver | approver |
 | `studio.runtime.manage` (work in the area Runtime, enter service accounts, place an agent; STU-1) | ✓ | ✓ | | |
+| `studio.hosted.order` (order a Runtime for real work that Nexgile runs, change its size and its key, take it along and end it, with a sign-in of the last 15 minutes; RDY-6, [hosted-runtime.md](../agents/hosted-runtime.md)) | ✓ | | | |
 | `studio.git.manage` (connect a Studio project with a repository, disconnect it; STU-11, [Studio and Git](../agents/git.md)) | ✓ | ✓ | | |
 | `studio.project.share` (say who sees a Studio project that the person manages; ORG-1, [members of a project](../agents/project-members.md)) | ✓ | ✓ | ✓ | |
 | `studio.project.lock` (lock a Studio project, a folder or a file that the person manages, and unlock it; ORG-4, [locks](../agents/project-locks.md)) | ✓ | ✓ | ✓ | approver |

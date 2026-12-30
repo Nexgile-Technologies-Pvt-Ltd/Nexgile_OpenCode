@@ -35,8 +35,8 @@ export class MadeFiles {
     this.parts = new FileParts({ objects: deps.store.objects, keys: deps.keys })
   }
 
-  /** The same file of the same program is made once, however often it comes. */
-  async add({ scope, agentId, step, requestKey }: MadeBy, { name: path, bytes }: BoxFile): Promise<Made> {
+  /** The same file of the same program is made once, however often it comes. `isAsked`: the agent itself says that people get it, so it may be of any kind. */
+  async add({ scope, agentId, step, requestKey }: MadeBy, { name: path, bytes }: BoxFile, { isAsked = false, most = MOST_MADE }: { isAsked?: boolean; most?: number } = {}): Promise<Made> {
     const { store, keys, clock, files } = this.deps
     const { areaId, runId, caseId } = scope
     const name = fileName(path.replaceAll('/', ' - '))
@@ -59,8 +59,8 @@ export class MadeFiles {
     }
     if (found.state === 'refused') return { kind: 'not_made', why: found.why === 'virus' ? 'holds a virus' : 'was refused by the look into it' }
     if (found.type === TYPES.svg) return { kind: 'not_made', why: 'is an SVG, which can hold a program. Save the picture as PNG' }
-    if (!FOR_PEOPLE.has(found.type)) return { kind: 'not_for_people' }
-    if ((await store.inArea(areaId, (tx) => countMadeFiles(tx, { runId, step }), 'files.made')) >= MOST_MADE) return { kind: 'not_made', why: `is one too many: a step gives ${MOST_MADE} files to people at most` }
+    if (!isAsked && !FOR_PEOPLE.has(found.type)) return { kind: 'not_for_people' }
+    if ((await store.inArea(areaId, (tx) => countMadeFiles(tx, { runId, step }), 'files.made')) >= most) return { kind: 'not_made', why: `is one too many: a step gives ${most} files to people at most` }
     const row = { id, dataKey: newFileKey(keys, areaId, id) }
     const parts: FilePart[] = []
     for (let at = 0; at < bytes.length; at += PART_BYTES) parts.push(await this.parts.write(areaId, row, at, bytes.subarray(at, at + PART_BYTES)))

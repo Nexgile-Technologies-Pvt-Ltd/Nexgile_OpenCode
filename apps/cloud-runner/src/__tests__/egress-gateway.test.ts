@@ -208,6 +208,13 @@ describe('gateway configuration', () => {
     expect(readGatewayConfig({ NEXGILE_EGRESS_RELAYS: '9100=runner' }).problems).toHaveLength(1)
   })
 
+  it('reads names that lead to this machine (RDY-6) in development only, and only names that nobody can own', () => {
+    expect(readGatewayConfig({ NEXGILE_ENV: 'development', NEXGILE_EGRESS_HERE: 'Business.test, a.b.test' }).config!.here).toEqual(new Set(['business.test', 'a.b.test']))
+    for (const env of ['staging', 'production', 'test']) expect(readGatewayConfig({ NEXGILE_ENV: env, NEXGILE_EGRESS_HERE: 'business.test' }).problems).toEqual(['NEXGILE_EGRESS_HERE is only for development'])
+    for (const name of ['example.com', 'test', '.test', 'business.test:80', '127.0.0.1', '*.test']) expect(readGatewayConfig({ NEXGILE_ENV: 'development', NEXGILE_EGRESS_HERE: name }).problems).toHaveLength(1)
+    expect(readGatewayConfig({ NEXGILE_ENV: 'development' }).config!.here).toBeUndefined()
+  })
+
   it('reads the browse listener (RUN-06) only with its secret, and never prints the secret', () => {
     const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab' // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(readGatewayConfig({}).config!.browse).toBeUndefined()
@@ -378,6 +385,23 @@ describe('the gateway on real sockets', () => {
     const all = lines.join('\n')
     for (const secret of ['secret-path', 'token', 'abc123', 'BODY-PAYLOAD', '/through']) expect(all).not.toContain(secret)
     expect(closedLines().map(line => line.kind).sort()).toEqual(['connect', 'http'])
+  })
+
+  it('leads the names of this machine to it, as long as the list and the exception for a private address allow them (RDY-6)', async () => {
+    const at = `business.test:${target.port}`
+    const own = { NEXGILE_ENV: 'development', NEXGILE_EGRESS_HERE: 'business.test' }
+    const ask = async (env: Record<string, string>) => {
+      const { port } = await start({ ...own, ...env })
+      const { text } = await viaGateway(port, `GET http://${at}/here HTTP/1.1\r\nHost: ${at}\r\nConnection: close\r\n\r\n`)
+      await gateway!.close()
+      return text
+    }
+    expect(await ask({ NEXGILE_EGRESS_PRIVATE_ALLOW: at })).toMatch(/^HTTP\/1\.1 403/)
+    expect(await ask({ NEXGILE_EGRESS_ALLOWED_DOMAINS: at })).toMatch(/^HTTP\/1\.1 403/)
+    expect(target.hits.some(hit => hit.includes('/here'))).toBe(false)
+    expect(await ask({ NEXGILE_EGRESS_ALLOWED_DOMAINS: at, NEXGILE_EGRESS_PRIVATE_ALLOW: at })).toContain('target /here')
+    // nobody was asked who it is, and any other name is asked for as before
+    expect(lookups).toEqual([])
   })
 
   it('checks each request on a kept-alive connection, sends the checked host as Host, and refuses a request without a host', async () => {

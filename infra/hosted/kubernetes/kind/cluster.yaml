@@ -1,0 +1,21 @@
+# One machine in a container, for the hosted Runtimes for real work (prepare.ts beside this file).
+#
+#   kind create cluster --name hosted --config infra/hosted/kubernetes/kind/cluster.yaml --wait 180s
+#
+# Its rules of the network need a kernel with NFT_QUEUE. infra/agent-runtime/kind/cluster.yaml says what to do without one (Calico), and what the other lines are for.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    labels:
+      nexgile.com/host-pool: runners
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    apiVersion: kubelet.config.k8s.io/v1beta1
+    failCgroupV1: false
+    podPidsLimit: 4096
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri"]
+      restrict_oom_score_adj = true

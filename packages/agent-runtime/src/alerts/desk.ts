@@ -20,7 +20,7 @@ import {
   type Store, takeAlert, takeAlertLook, takeAlertMessages, wasAlertOver, isOfPeople,
 } from '../store/index.ts'
 import { keyOfSecret } from '../triggers/signature.ts'
-import { type Cause, type Causes, causesOf } from './causes.ts'
+import { type Cause, type Causes, causesOf, isOfDay } from './causes.ts'
 import { isQuiet } from './quiet.ts'
 import { type AlertRule, type AlertRules, type AlertWay, type AlertWhen, type EmailWay, wayKey } from './rule.ts'
 import { emailOf, headOf, isUsedUp, type Said, sayingOf, slackBodyOf, teamsBodyOf, testSaying } from './words.ts'
@@ -161,7 +161,7 @@ export class AlertDesk {
       const times = Map.groupBy(await listAlertTimesNow(tx), ({ alert }) => alert)
       for (const [alert, rule] of Object.entries(rules)) {
         const its = (times.get(alert) ?? []).filter(({ overAt }) => overAt === null)
-        const causes = rule.on ? await causesOf(tx, rule.when, now, { timeZone, budgets, isStopped: stopped }) : null
+        const causes = rule.on ? await causesOf(tx, rule.when, now, { alert, timeZone, budgets, isStopped: stopped }) : null
         await this.settle(tx, alert, rule, its, causes, around)
       }
       for (const [alert, its] of times) if (!Object.hasOwn(rules, alert)) for (const one of its) if (one.overAt === null) await this.endNow(tx, one, 'removed', around)
@@ -191,12 +191,15 @@ export class AlertDesk {
     const together = left.get(keyOf(SEVERAL)) ?? null
     const open: AlertTimeRow[] = []
     const due: Array<{ next: AlertTimeRow; cause: Cause }> = []
+    const apart: AlertTimeRow[] = []
     for (const cause of causes.there) {
       const before = left.get(keyOf(cause.about)) ?? null
       const next = this.next(alert, rule, before, cause, now)
       if (next === null) continue
       left.delete(keyOf(cause.about))
-      if (before?.openedAt) open.push(next)
+      if (cause.isApart) {
+        if (!before?.openedAt && next.openedAt !== null) apart.push(next)
+      } else if (before?.openedAt) open.push(next)
       else if (next.openedAt !== null) due.push({ next, cause })
       await putAlertTime(tx, { ...next, openedAt: before?.openedAt ?? null })
     }
@@ -208,6 +211,7 @@ export class AlertDesk {
       if (together?.openedAt) await putAlertTime(tx, all)
       else await this.open(tx, all, now)
     } else for (const { next } of due) await this.open(tx, next, now)
+    for (const next of apart) await this.open(tx, next, now)
     const { unknown } = causes
     const gone = [...left.values()].filter(({ about }) => unknown !== 'all' && !unknown.some((one) => holds(about, one)))
     await dropAlertTimes(tx, gone.filter(({ openedAt }) => openedAt === null).map(({ id }) => id))
@@ -272,11 +276,12 @@ export class AlertDesk {
     const before = await listAlertMessages(tx, [time.id])
     const told = new Set(before.map(({ way }) => way))
     const ways = rule.tell.map((way, place) => ({ way, place })).filter(({ way }) => !way.onlyIfFailed)
-    const next = rule.againMinutes === null ? null : later(now, rule.againMinutes * MINUTE)
+    const isOnce = isOfDay(time)
+    const next = rule.againMinutes === null || isOnce ? null : later(now, rule.againMinutes * MINUTE)
     const isFirst = time.telling === 0
     // whoever heard of 80 % does not know that nothing is left now, and runs may wait since then
     const isWorse = !isFirst && isUsedUp(time) && before.at(-1)?.says.isUsedUp !== true
-    const isAgain = !isFirst && (hasLeft || isWorse || (time.againAt !== null && time.againAt <= now && (next !== null || isUsedUp(time))))
+    const isAgain = !isFirst && !isOnce && (hasLeft || isWorse || (time.againAt !== null && time.againAt <= now && (next !== null || isUsedUp(time))))
     // somebody changed the alert while it is open: a way that is new hears of it at once
     const those = isFirst || isAgain ? ways : ways.filter(({ way }) => !told.has(wayKey(way)))
     // a shorter time between two messages holds from now on too
@@ -352,6 +357,8 @@ export class AlertDesk {
   private async tellEnd(tx: AreaTx, time: AlertTimeRow, around: Around): Promise<void> {
     const { now, timeZone, area, rules } = around
     const rule = rules[time.alert]
+    // what was found on a day stays found. A message that still waits for its way goes out
+    if (isOfDay(time)) return await putAlertTime(tx, { ...time, endTold: true })
     if (isQuiet(rule?.quiet, now, timeZone)) return
     // what is on its way at this moment may still arrive: then its reader has to hear of the end too
     if ((await endAlertMessages(tx, time.id, now)) > 0) return

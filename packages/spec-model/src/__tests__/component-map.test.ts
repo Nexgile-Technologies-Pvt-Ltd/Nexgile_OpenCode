@@ -3,7 +3,7 @@
  * another for), each mistake with its line, and the text a program writes: a new block, and an existing one with more in it.
  */
 import { describe, expect, test } from 'bun:test';
-import { addToComponentSource, changeComponentSource, componentNameOf, componentSource } from '../component-text.ts';
+import { addToComponentSource, changeComponentSource, componentNameOf, componentSource, confirmComponentSource } from '../component-text.ts';
 import { DESIGN_BLOCK_LIMITS, PART_KINDS, parseDesignBlock } from '../design-blocks.ts';
 
 const block = (source: string) => {
@@ -126,5 +126,20 @@ describe('the text of a block a program writes', () => {
     expect(changeComponentSource('name: Orders\ntitle: A', { title: 'A' })).toBeNull();
     expect(changeComponentSource('name: Orders', { title: 'x'.repeat(DESIGN_BLOCK_LIMITS.titleChars + 1) })).toBeNull();
     expect(changeComponentSource('name: Orders\nnonsense: [', { title: 'A' })).toBeNull();
+  });
+
+  test('what an agent concluded says from where, and a person who confirms it takes only that away (DGN-1)', () => {
+    const one = componentSource({ name: 'Thumbnails', part: 'job', code: ['functions/thumbs.ts'], concludedFrom: ['functions/thumbs.ts:12'] });
+    expect(one).toBe('name: Thumbnails\nkind: job\ncode: functions/thumbs.ts\nconcluded_from: functions/thumbs.ts:12');
+    expect(block(one)).toMatchObject({ concludedFrom: ['functions/thumbs.ts:12'] });
+    expect(confirmComponentSource(one)).toBe('name: Thumbnails\nkind: job\ncode: functions/thumbs.ts');
+    // what people wrote beside it stays
+    const more = 'name: Thumbnails # ours\nconcluded_from:\n  - a.sql:3\n  - acme/web//b.ts:4\nowner: Pictures';
+    expect(block(more)).toMatchObject({ concludedFrom: ['a.sql:3', 'acme/web//b.ts:4'] });
+    expect(confirmComponentSource(more)).toBe('name: Thumbnails # ours\nowner: Pictures');
+    // nothing to confirm, and a block that does not read
+    expect(confirmComponentSource('name: Thumbnails')).toBeNull();
+    expect(confirmComponentSource('name: [')).toBeNull();
+    expect(errorsOf('name: A\nconcluded_from:\n  - B: x')).toEqual([['notText', 'concluded_from', 3]]);
   });
 });

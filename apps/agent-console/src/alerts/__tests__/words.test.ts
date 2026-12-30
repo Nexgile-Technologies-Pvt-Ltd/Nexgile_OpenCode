@@ -125,11 +125,38 @@ test('whom it has reached: the newest message of each way, and people together',
 test('how it stands, in words and a colour that says the same', () => {
   const taken = { by: { id: 'p1', name: 'Adam' }, at: '2026-12-28T07:45:00Z' }
   const since = '2026-12-28T07:31:00Z'
-  expect(stateOfTold(en, { taken: null, overAt: null, overWhy: null, since })).toEqual({ text: 'Now', tone: 'bad' })
-  expect(stateOfTold(en, { taken, overAt: null, overWhy: null, since })).toEqual({ text: 'Taken by Adam', tone: 'info' })
-  expect(stateOfTold(en, { taken, overAt: '2026-12-28T08:11:00Z', overWhy: 'fine', since })).toEqual({ text: 'Over after 40\u00a0min', tone: 'good' })
-  expect(stateOfTold(en, { taken: null, overAt: '2026-12-28T08:11:00Z', overWhy: 'off', since })).toEqual({ text: 'Switched off', tone: 'none' })
-  expect(stateOfTold(de, { taken: { ...taken, by: { id: 'p1', name: null } }, overAt: null, overWhy: null, since }).text).toBe('Übernommen von Jemand')
+  expect(stateOfTold(en, { taken: null, overAt: null, overWhy: null, since, about: {} })).toEqual({ text: 'Now', tone: 'bad' })
+  expect(stateOfTold(en, { taken, overAt: null, overWhy: null, since, about: {} })).toEqual({ text: 'Taken by Adam', tone: 'info' })
+  expect(stateOfTold(en, { taken, overAt: '2026-12-28T08:11:00Z', overWhy: 'fine', since, about: {} })).toEqual({ text: 'Over after 40\u00a0min', tone: 'good' })
+  expect(stateOfTold(en, { taken: null, overAt: '2026-12-28T08:11:00Z', overWhy: 'off', since, about: {} })).toEqual({ text: 'Switched off', tone: 'none' })
+  expect(stateOfTold(de, { taken: { ...taken, by: { id: 'p1', name: null } }, overAt: null, overWhy: null, since, about: {} }).text).toBe('Übernommen von Jemand')
+})
+
+test('what judges find: critical ones each by themselves, and one message for everything else of a day', () => {
+  expect(both(rule({ kind: 'finding', from: 'low' }))).toEqual([
+    'A judge finds something that is not good | critical at once, everything else once a day at 08:00', 'Ein Gutachter findet etwas, das nicht gut ist | Kritisches sofort, alles andere einmal am Tag um 08:00',
+  ])
+  expect(both(rule({ kind: 'finding', from: 'critical', package: 'refunds' }))[0]).toBe('A judge finds something critical | Package refunds · at once')
+  expect((['high', 'medium'] as const).map((from) => both(rule({ kind: 'finding', from }))[1])).toEqual([
+    'Ein Gutachter findet etwas von mindestens hoher Schwere | Kritisches sofort, alles andere einmal am Tag um 08:00', 'Ein Gutachter findet etwas von mindestens mittlerer Schwere | Kritisches sofort, alles andere einmal am Tag um 08:00',
+  ])
+  const say = (one: Told): string[] => [en, de].map((texts) => plain(foundTitle(texts, one, VIENNA)))
+  const more = (one: Told): string[] => foundMore(en, one, VIENNA, NOW).map(({ name, text }) => `${en.t(name)}: ${plain(text)}`)
+  const critical = told({ kind: 'finding', from: 'low' }, { package: 'refunds', agent: 'clerk', judge: 'ready:leaks-nothing@1' }, { title: 'Leaks nothing', findings: 2, last: '2026-12-28T00:10:00Z' }, { titles: { package: 'Refunds', agent: 'Clerk' } })
+  expect(say(critical)).toEqual(['Agent Clerk of Refunds: “Leaks nothing” found something critical', 'Agent Clerk von Refunds: „Leaks nothing“ hat etwas Kritisches gefunden'])
+  expect(more(critical)).toEqual(['In how many runs: 2', 'Found last: 28 Dec, 01:10'])
+  expect(placeOf(critical)).toEqual({ parts: ['quality', 'refunds', 'clerk'], text: 'alerts.to.quality' })
+  const found = { findings: 12, high: 2, medium: 4, low: 6, from: '2026-12-27T07:00:00Z', until: '2026-12-28T07:00:00Z', worst: [{ package: 'refunds', agent: 'clerk', judge: 'judge:values', title: 'Gave the right <b>values</b>', severity: 'high', findings: 2 }], more: 3 }
+  const day = told({ kind: 'finding', from: 'low' }, { day: '2026-12-28' }, found)
+  expect(say(day)).toEqual(['Judges found 12 things that are not good: 2 high, 4 medium, and 6 low', 'Gutachter fanden 12 Dinge, die nicht gut sind: 2 hoch, 4 mittel und 6 gering'])
+  expect(more(day)).toEqual(['The worst of them: “Gave the right <b>values</b>”, high, in 2 runs (Agent clerk of refunds); and 3 more', 'Found: from 27 Dec, 08:00 to 28 Dec, 08:00'])
+  expect(placeOf(day)).toEqual({ parts: ['quality'], text: 'alerts.to.quality' })
+  const one = { ...found, findings: 1, high: undefined, medium: undefined, low: 1, worst: [], more: 0 }
+  expect(say(told({ kind: 'finding', from: 'low', package: 'refunds' }, { package: 'refunds', day: '2026-12-28' }, JSON.parse(JSON.stringify(one))))[0]).toBe('Package refunds: Judges found 1 thing that is not good: 1 low')
+  // it is told once: nothing goes on, and nothing gets over
+  const state = { taken: null, overAt: null, overWhy: null, since: found.until }
+  expect([stateOfTold(en, { ...state, about: day.about }), stateOfTold(en, { ...state, about: day.about, overAt: '2026-12-28T23:00:00Z', overWhy: 'fine' })]).toEqual([{ text: 'Told once', tone: 'info' }, { text: 'Told once', tone: 'info' }])
+  expect(stateOfTold(en, { ...state, about: critical.about }).text).toBe('Now')
 })
 
 test('where somebody looks after it', () => {

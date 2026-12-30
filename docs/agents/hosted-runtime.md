@@ -35,6 +35,11 @@ Then these steps follow. Each goes on by itself after a stop at any place, and y
 
 It connects with Studio by itself. The page **Runtimes** lists it beside your others.
 
+Those who administer it are at first also its operators, so the same people install the first release. Name others for that in the [settings](#settings), under `operator`.
+
+**Whose signature counts.** Until your first release works, the Runtime trusts the keys that your organisation has in Studio at that time. Afterwards Studio alone can add none: when you sign with a new key, two
+administrators of the Runtime confirm it on [the page **Studio**](connect-studio.md#the-page-studio) of its Console. So nobody who gets into Studio can bring a release of their own into a Runtime that works.
+
 ## Sign-in
 
 People come in through your own sign-in service (OpenID Connect) and through nothing else. Register an application there with the address that the page shows for it, and give its client, its secret and the name of
@@ -51,7 +56,7 @@ the claim that holds the groups. Your service has to be reachable from the inter
 The certificate renews itself a month before it ends. If the name leads to another place by then, it cannot: the page says so and Owners and Admins get a mail. A name that somebody else leads to us belongs to whoever it leads to.
 
 **Going out.** Everything is closed but what the page lists: Studio, the bucket, your sign-in service, and the addresses that you add, such as `erp.your-company.com` or `*.your-company.com` or `erp.your-company.com:8443`. A new one works after
-some seconds and without a new start. The page shows from which **fixed addresses** the Runtime comes, so that you can open your firewall for them.
+some seconds and without a new start. A call to an address that is not on the list never leaves: the step tries again as its package says, and the run names the address as the reason. The page shows from which **fixed addresses** the Runtime comes, so that you can open your firewall for them.
 
 A [model](models.md) is such an address too: add the one of its maker, such as `api.anthropic.com`, and set the model in the settings.
 
@@ -106,7 +111,7 @@ For the contract, in one sentence: "The Runtime of the customer, with its databa
 3. After 30 days everything is deleted by itself, or earlier when an Owner says so. Until then an Owner can also let it go on.
 4. The page then shows the **proof**: the machine, the volume, its copies, the database, the files, the keys, the names and the connection, each with the time since when it is not there.
 
-When the organisation itself is deleted, the same happens at once and without an export: take it first.
+When the organisation itself is deleted, its Runtime stands still for the seven days in which the organisation may come back. After them everything of it is deleted, without an export: take it first.
 
 ## When something stands in its way
 

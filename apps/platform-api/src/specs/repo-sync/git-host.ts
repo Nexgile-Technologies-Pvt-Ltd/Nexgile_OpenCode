@@ -11,6 +11,7 @@ import { wholeText } from '@nexgile/db'
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
+import { whenOf } from './followed-request.ts'
 import { TreeParts } from './tree-parts.ts'
 
 /** What a reference or a tag object of GitHub points at. */
@@ -138,6 +139,25 @@ export interface HostChangeText {
   /** The accounts and names of who wrote these texts: only so that they can be taken out of them. */
   people: string[]
 }
+/** PAS-1: a pull request (merge request) that was merged, as the host's list has it: without comments. */
+export interface HostMergedRequest extends HostChangeText {
+  number: number
+  mergedAt: Date
+  /** What it became on the branch, where the host says so: the merge, the one commit, or the last of its own. Bitbucket gives the first 12 characters of the id. */
+  commit: string | null
+}
+export interface MergedRequestsPage {
+  requests: HostMergedRequest[]
+  next: string | null
+}
+/** Requests of one page. */
+export const MERGED_REQUESTS_PAGE = 100
+/** The number of a page, from a cursor that this module gave. */
+export function pageNumberOf(cursor: string | null, first = 1): number {
+  const page = Number(cursor ?? first)
+  if (!Number.isSafeInteger(page) || page < first) throw new TypeError('the cursor is not one of a list of pull requests')
+  return page
+}
 /** Comments of one pull request, and characters of one text: more is not read. */
 export const CHANGE_COMMENTS_MAX = 20
 const CHANGE_TEXT_CHARS = 50_000
@@ -253,6 +273,11 @@ export interface GitHostClient {
   pullRequestsOf?(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
   /** DBR-3.2: an issue, or a merge request of GitLab, by the number people name it by, without its comments; null when there is none that everybody with the repository may read. */
   readIssue?(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
+  /**
+   * PAS-1: the pull requests that were merged, those that changed last first, some at a time. `since`: only those that were
+   * merged after it. `cursor` is null for the first page, else the `next` of the page before.
+   */
+  mergedRequests?(repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage>
 }
 
 /** A blob's bytes, or null when it is larger than `maxBytes`. */
@@ -333,6 +358,8 @@ interface GitHubText {
   body?: unknown
   html_url?: unknown
   merged_at?: unknown
+  updated_at?: unknown
+  merge_commit_sha?: unknown
   user?: { login?: unknown; type?: unknown } | null
 }
 const byPerson = (t: GitHubText) => t.user?.type !== 'Bot'
@@ -470,6 +497,20 @@ export class GitHubHostClient implements GitHostClient {
         return { ...githubText(p), comments: comments.map((c) => changeText(c.body)), people: [p, ...comments].flatMap(loginOf) }
       }),
     )
+  }
+
+  async mergedRequests(repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage> {
+    const page = pageNumberOf(cursor)
+    const list = await this.call<unknown>(repo, { endpoint: 'pulls.list', path: '/pulls', query: { state: 'closed', sort: 'updated', direction: 'desc', per_page: MERGED_REQUESTS_PAGE, page } })
+    const found = (Array.isArray(list) ? list : []).filter((e): e is GitHubText => e !== null && typeof e === 'object')
+    const requests = found.flatMap((p): HostMergedRequest[] => {
+      const mergedAt = whenOf(p.merged_at)
+      if (!mergedAt || !Number.isSafeInteger(p.number) || (since && mergedAt <= since)) return []
+      return [{ ...githubText(p), number: p.number as number, mergedAt, commit: typeof p.merge_commit_sha === 'string' && SHA.test(p.merge_commit_sha) ? p.merge_commit_sha : null }]
+    })
+    // nothing after the last one changed later, so nothing after it was merged later either
+    const changed = whenOf(found.at(-1)?.updated_at)
+    return { requests, next: found.length < MERGED_REQUESTS_PAGE || (since && changed && changed <= since) ? null : String(page + 1) }
   }
 
   async readIssue(repo: RepoRef, _kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {

@@ -4,7 +4,7 @@ import { SEVERITIES, type JudgeSeverity, type Severity } from '@nexgile/agent-sp
 import type { StudioJudgeCounts } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { FIELD, LABEL } from './parts'
-import { isSingle, NAMED, severityFrom, severityWords } from './severity-fields'
+import { isSingle, NAMED, severityFrom, severityWith, severityWords } from './severity-fields'
 import { severityWord } from './Severity'
 import { resultWords } from './words'
 
@@ -31,10 +31,8 @@ export function SeverityInput({ id, title, scale, value, onChange, start, mayBeU
   const described = [problem && `${id}-problem`, value && !single && `${id}-says`].filter(Boolean).join(' ') || undefined
   const wrong = { 'aria-invalid': problem ? (true as const) : undefined, 'aria-describedby': described, disabled }
   const change = (word: Severity, upTo: number | undefined) => {
-    const next = { ...value, [word]: upTo }
-    // a word after it that would say nothing any more goes. While somebody types a number, nothing goes: the problem stands there instead
-    if (upTo !== undefined && kind !== 'percent') for (const later of NAMED.slice(NAMED.indexOf(word as (typeof NAMED)[number]) + 1)) if (next[later] !== undefined && next[later] <= upTo) next[later] = undefined
-    onChange(severityFrom(next, scale))
+    // while somebody types a number, nothing goes: the problem stands there instead
+    onChange(severityWith(value, word, upTo, scale, { isTyped: kind === 'percent' }))
   }
   const results = Array.from({ length: Math.min(100, goodFrom - least) }, (_, index) => least + index)
   return (

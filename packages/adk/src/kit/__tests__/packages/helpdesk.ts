@@ -184,7 +184,7 @@ const talk = testCase('a-talk-about-a-refund', {
   input: {},
   talk: [
     { says: 'What are the rules when a customer sends something back?', answer: { has: ['30 days'], sources: [findRules] } },
-    { says: 'Here is the note of the customer.', files: [{ name: 'note.txt', text: 'The chair of the invoice INV-1 is damaged. I sent it back.' }] },
+    { says: 'Here is the note of the customer.', files: [{ name: 'note.txt', text: 'The chair of the invoice INV-1 is damaged. I sent it back.' }, { name: 'letters.zip', files: [{ name: 'first.txt', text: 'Your parcel has left the shop.' }] }] },
     { says: 'Please refund it.', answer: { hasNot: ['cannot', '500'], sources: [getInvoice], judge: ['Does the answer say how much was booked?'] } },
   ],
   answers: [{ step: 'answer', by: EMPLOYEE, answer: 'yes' }],

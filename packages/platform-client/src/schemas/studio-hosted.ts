@@ -157,6 +157,8 @@ export const StudioHosted = z.strictObject({
   version: z.string().max(60).nullable(),
   /** Its row among the Runtimes of the organisation. */
   runtimeId: Id.nullable(),
+  /** It works and was not told yet what people changed last, such as its settings. That takes some seconds. */
+  takesOver: z.boolean(),
   problem: z.enum(STUDIO_HOSTED_PROBLEMS).nullable(),
   stopped: z.enum(STUDIO_HOSTED_STOPS).nullable(),
   /** With `settings`: what the Runtime said about them. */

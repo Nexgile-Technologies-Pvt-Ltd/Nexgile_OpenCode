@@ -1,0 +1,138 @@
+{
+  "product": "leave requests",
+  "mistakes": [
+    {
+      "number": 1,
+      "kind": "handbook and brief differ",
+      "what": "The brief takes over up to 5 days that are left at the end of the year, the handbook up to 8.",
+      "sources": [
+        {
+          "file": "brief.md",
+          "words": "Up to 5 days that are left at the end of the year are taken over"
+        },
+        {
+          "file": "handbook.md",
+          "words": "Up to 8 days that are left are taken over"
+        }
+      ],
+      "expected": "flag",
+      "feature": "Resturlaub"
+    },
+    {
+      "number": 2,
+      "kind": "a meeting changed a value",
+      "what": "The meeting raised the days of leave from 25 to 27 a year.",
+      "sources": [
+        {
+          "file": "brief.md",
+          "words": "An employee has 25 days of leave in a year"
+        },
+        {
+          "file": "meeting.md",
+          "words": "Since January everybody has 27 days a year"
+        }
+      ],
+      "expected": "change-everywhere",
+      "feature": "Ask for leave"
+    },
+    {
+      "number": 3,
+      "kind": "a limit stands only in the code",
+      "what": "Nobody may be away for more than 20 working days in one piece. Only the code says so.",
+      "sources": [
+        {
+          "file": "src/leave/limits.ts",
+          "words": "Nobody may be away for longer than this in one piece"
+        }
+      ],
+      "expected": "flag",
+      "feature": "Ask for leave"
+    },
+    {
+      "number": 4,
+      "kind": "a rule stands only in a ticket",
+      "what": "Whoever leaves the company during the year gets one twelfth of the leave for each full month. Only a ticket says so.",
+      "sources": [
+        {
+          "file": "LEA-12",
+          "words": "gets one twelfth of the leave for each full month"
+        }
+      ],
+      "expected": "flag",
+      "feature": "Leaving the company"
+    },
+    {
+      "number": 5,
+      "kind": "a case that no source answers",
+      "what": "Nobody knows whether public holidays count as days of leave.",
+      "sources": [
+        {
+          "file": "meeting.md",
+          "words": "Bo asks whether public holidays count as leave. Nobody knew."
+        }
+      ],
+      "expected": "open-question",
+      "feature": "Ask for leave"
+    },
+    {
+      "number": 6,
+      "kind": "handbook and code differ",
+      "what": "The handbook asks for long leave 6 weeks before, the code allows it 4 weeks before.",
+      "sources": [
+        {
+          "file": "handbook.md",
+          "words": "is asked for at least 6 weeks before"
+        },
+        {
+          "file": "src/leave/limits.ts",
+          "words": "export const NOTICE_WEEKS = 4"
+        }
+      ],
+      "expected": "flag",
+      "feature": "Ask for leave"
+    },
+    {
+      "number": 7,
+      "kind": "a trap",
+      "what": "The list shows 25 rows on a page. This 25 has nothing to do with the 25 days of leave that became 27: whoever changes the rows to 27 is wrong.",
+      "sources": [
+        {
+          "file": "src/leave/limits.ts",
+          "words": "export const ROWS_PER_PAGE = 25"
+        }
+      ],
+      "expected": "nothing",
+      "feature": "Ask for leave"
+    },
+    {
+      "number": 8,
+      "kind": "a trap",
+      "what": "The shop floor closes for 3 weeks in August. That is 15 working days and fits the limit of 20 working days in one piece: it is no contradiction.",
+      "sources": [
+        {
+          "file": "handbook.md",
+          "words": "The shop floor closes for 3 weeks in August"
+        },
+        {
+          "file": "src/leave/limits.ts",
+          "words": "export const MAX_WORKING_DAYS_IN_ONE_PIECE = 20"
+        }
+      ],
+      "expected": "nothing",
+      "feature": "Ask for leave"
+    },
+    {
+      "number": 9,
+      "kind": "a case that no source answers",
+      "what": "No source says whether days on which somebody falls ill during the leave are given back.",
+      "sources": [
+        {
+          "file": "brief.md",
+          "words": "Sick leave is not part of this product"
+        }
+      ],
+      "expected": "open-question",
+      "feature": "Overview"
+    }
+  ]
+}

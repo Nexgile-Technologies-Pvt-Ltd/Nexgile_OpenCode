@@ -905,6 +905,12 @@
   "repository_trees": {
     "optional": true
   },
+  "requirement_case_lists": {
+    "optional": true
+  },
+  "requirement_case_states": {
+    "optional": true
+  },
   "requirement_goals": {
     "optional": true
   },
@@ -1453,6 +1459,15 @@
     "optional": true
   },
   "studio_signing_keys": {
+    "optional": true
+  },
+  "studio_skill_addresses": {
+    "optional": true
+  },
+  "studio_skill_follows": {
+    "optional": true
+  },
+  "studio_skill_sources": {
     "optional": true
   },
   "studio_store_entries": {

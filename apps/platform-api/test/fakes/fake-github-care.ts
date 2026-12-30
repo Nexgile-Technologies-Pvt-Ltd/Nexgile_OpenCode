@@ -107,6 +107,13 @@ export function careOfGithub(inside: GithubInside, more: More) {
     wrote(pathOf(repo), Object.keys(body).join(', '), token.person)
     return { status: 200, body: more.repoBody(repo, token) }
   }
+  function remove(repo: GithubRepo, token: GithubToken): SourceAnswer {
+    if (!more.mayWrite(token, 'administration')) return notFor(token)
+    if (rankOf(roleOf(repo, token.person)) < rankOf('ADMIN')) return problem(403, 'Must have admin rights to Repository.')
+    inside.repos.delete(pathOf(repo).toLowerCase())
+    wrote(pathOf(repo), 'is gone', token.person)
+    return { status: 204 }
+  }
   function topics(repo: GithubRepo, request: SourceRequest, token: GithubToken): SourceAnswer {
     if (request.method === 'GET') return { status: 200, body: { names: repo.code.care.topics } }
     if (!more.mayWrite(token, 'administration')) return notFor(token)
@@ -134,9 +141,17 @@ export function careOfGithub(inside: GithubInside, more: More) {
       if (text === '') return paged([...repo.labels], request.url, (page) => page.map((one) => labelBody(repo, one)))
       return there === undefined ? notFound() : { status: 200, body: labelBody(repo, there) }
     }
-    if (request.method !== 'POST' || text !== '') return notFound()
+    const goes = request.method === 'DELETE' && there !== undefined
+    if (!goes && (request.method !== 'POST' || text !== '')) return notFound()
     if (!more.mayWrite(token, 'issues')) return notFor(token)
     if (!more.writes(repo, token.person)) return notFound()
+    if (goes) {
+      repo.labels.delete(there)
+      repo.code.care.labels.delete(there)
+      for (const issue of repo.issues) issue.labels = issue.labels.filter((one) => one !== there)
+      wrote(pathOf(repo), `label ${there} is gone`, token.person)
+      return { status: 204 }
+    }
     const { name, color = COLOURS[repo.labels.size % COLOURS.length]!, description } = bodyIn(request) as { name?: string; color?: string; description?: string }
     if (typeof name !== 'string' || name.trim() === '') return invalid('Label', 'name', 'missing_field')
     if (name.length > 50) return invalid('Label', 'name', 'custom', 'name is too long (maximum is 50 characters)')
@@ -170,7 +185,14 @@ export function careOfGithub(inside: GithubInside, more: More) {
       return paged(repo.milestones.map((one) => milestoneBody(repo, one.number)).filter((one) => state === 'all' || one.state === state), url)
     }
     if (!more.mayWrite(token, 'issues')) return notFor(token)
-    if (!inside.mayTriage(repo, token.person) || (method === 'PATCH' && !there) || !['POST', 'PATCH'].includes(method)) return notFound()
+    if (!inside.mayTriage(repo, token.person) || (method !== 'POST' && !there) || !['POST', 'PATCH', 'DELETE'].includes(method)) return notFound()
+    if (method === 'DELETE') {
+      repo.milestones = repo.milestones.filter((one) => one !== there)
+      repo.code.care.milestones.delete(number)
+      for (const issue of repo.issues) if (issue.milestone === there!.title) issue.milestone = null
+      wrote(pathOf(repo), `milestone ${there!.title} is gone`, token.person)
+      return { status: 204 }
+    }
     const body = bodyIn(request)
     if (method === 'POST' && (typeof body.title !== 'string' || body.title === '')) return invalid('Milestone', 'title', 'missing_field')
     if (body.title !== undefined && repo.milestones.some((one) => one.title === body.title && one !== there)) return invalid('Milestone', 'title', 'already_exists')
@@ -272,5 +294,5 @@ export function careOfGithub(inside: GithubInside, more: More) {
     })))
   }
 
-  return { make, change, topics, people, labels, milestones, assignees, lock, search }
+  return { make, change, remove, topics, people, labels, milestones, assignees, lock, search }
 }

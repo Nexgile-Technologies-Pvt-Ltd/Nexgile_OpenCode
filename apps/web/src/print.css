@@ -162,7 +162,7 @@
     &,
     & > body,
     & dialog[data-chat-sheet="over"],
-    & dialog[data-chat-sheet="over"] :is(div, section):has([data-sheet-body]),
+    & dialog[data-chat-sheet="over"] :is(div, section):has(div[data-sheet-body]),
     & [data-sheet-body] {
       display: block !important;
       position: static !important;

@@ -15,6 +15,7 @@ import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { peopleOfRuns, type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import type { BaseDesk } from '@nexgile/agent-runtime/knowledge-bases'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
+import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { type CasePicturesOptions, type PicturesOfCases, type StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
@@ -64,6 +65,8 @@ export interface InterpreterBase {
   observations: Pick<Observations, 'answers'>
   /** The computers on which agents work with a browser. */
   computers: StoredComputers
+  /** The workbenches on which they work with a shell. */
+  workbenches: StoredWorkbenches
   hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
@@ -101,7 +104,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const { pages, papers, shower, shownToModels } = base.files
   const kept = new StoredKeptValues({ store, clock, content: base.content, keys: base.settings.encryptionKeys })
-  const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs, computers: base.computers }, request)
+  const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs, computers: base.computers, workbenches: base.workbenches }, request)
   const services: InterpreterServices = {
     ...base,
     functions: base.around?.functions(functions) ?? functions,

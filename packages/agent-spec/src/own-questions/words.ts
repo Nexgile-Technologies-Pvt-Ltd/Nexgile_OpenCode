@@ -208,3 +208,5 @@ export const ASKED_BACK = { en: { text: { title: 'Answer' } }, de: { text: { tit
 
 /** The title of an approval that the Runtime writes: an agent on a computer is about to press something. The name of the button is the one of the page. */
 export const PRESS = { en: '{step}: press "{on}"', de: '{step}: „{on}“ drücken' } as const
+/** The same for an agent on a workbench that needs a package. `from`: `npm`, `pypi` or `maven`. */
+export const PACKAGE = { en: '{step}: allow the package "{name}" from {from}', de: '{step}: Paket „{name}“ von {from} erlauben' } as const

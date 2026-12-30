@@ -139,7 +139,9 @@ export const runComputerRoutes = [
     body: z.strictObject({ step: Step }),
     errors: ['conflict'],
     answer: null,
-    async handle({ runtime, area, params, body: { step }, caller }) {
+    async handle(ctx) {
+      const { runtime, area, params, body: { step }, caller } = ctx
+      await computersOf(ctx, params.run)
       done(await runtime.computers.take({ areaId: area, runId: params.run, step, person: personOf(caller).id }))
     },
   }),
@@ -154,7 +156,9 @@ export const runComputerRoutes = [
     body: z.strictObject({ step: Step }),
     errors: ['conflict'],
     answer: null,
-    async handle({ runtime, area, params, body: { step }, caller }) {
+    async handle(ctx) {
+      const { runtime, area, params, body: { step }, caller } = ctx
+      await computersOf(ctx, params.run)
       done(await runtime.computers.giveBack({ areaId: area, runId: params.run, step, person: personOf(caller).id }))
     },
   }),
@@ -169,7 +173,9 @@ export const runComputerRoutes = [
     body: z.strictObject({ step: Step, act: Hand }),
     errors: ['conflict'],
     answer: z.object({ seen: Seen.nullable() }),
-    async handle({ runtime, area, params, body: { step, act }, caller, request }) {
+    async handle(ctx) {
+      const { runtime, area, params, body: { step, act }, caller, request } = ctx
+      await computersOf(ctx, params.run)
       const answer = await runtime.computers.hand({ areaId: area, runId: params.run, step, person: personOf(caller).id, act, key: idempotencyKey(request) ?? crypto.randomUUID() }, request.signal)
       return answer.kind === 'refused' ? refuse(answer) : { seen: answer.seen }
     },

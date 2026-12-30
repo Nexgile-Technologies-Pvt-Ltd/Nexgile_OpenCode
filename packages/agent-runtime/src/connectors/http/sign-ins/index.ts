@@ -87,6 +87,23 @@ function inAddress(address: string, before: string, key: string, system: string)
   })
 }
 
+/** Below some addresses the key stands behind the "?", and nowhere else. A call that names it there itself gets ours all the same. */
+function behindAddress({ name, below }: NonNullable<KeyInHeader['in_address']>, key: string, system: string, elsewhere: SignIn): SignIn {
+  if (!/^[\w:.~-]+$/.test(key)) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a sign in it that cannot stand in an address.`)
+  return async () => {
+    const access = (await elsewhere())!
+    return {
+      ...access,
+      signed(request, ...rest) {
+        if (!below.some((one) => request.url.startsWith(`${one}/`))) return access.signed(request, ...rest)
+        const url = new URL(request.url)
+        url.searchParams.set(name, key)
+        return { ...request, url: url.href }
+      },
+    }
+  }
+}
+
 export class SignIns {
   private readonly tokens: Tokens
   private readonly identities: AwsIdentities
@@ -175,7 +192,8 @@ export class SignIns {
       const [key, [before, after]] = [word(parts.key), 'around' in sign_in ? sign_in.around : ['', '']]
       // it would end the text around it, and what follows would be read as something else
       if (before.endsWith('"') && key.includes('"')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a quotation mark in it, which cannot stand in its header.`)
-      return fixed(sign_in.header, key, before, after)
+      const inHeader = fixed(sign_in.header, key, before, after)
+      return 'in_address' in sign_in && sign_in.in_address ? behindAddress(sign_in.in_address, key, system, inHeader) : inHeader
     }
     if ('path' in sign_in) return inAddress(settings.url, sign_in.path, word(parts.key), system)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')

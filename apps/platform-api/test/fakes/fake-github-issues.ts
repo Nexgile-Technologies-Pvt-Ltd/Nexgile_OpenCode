@@ -275,7 +275,7 @@ export interface GithubInside {
   stores: GithubStoreHosts
   now(): number
   people: ReadonlyMap<string, GithubPerson>
-  repos: ReadonlyMap<string, GithubRepo>
+  repos: Map<string, GithubRepo>
   /** `acme/reviewers`, in small letters. */
   teams: ReadonlySet<string>
   /** Also under a name that it had before. */

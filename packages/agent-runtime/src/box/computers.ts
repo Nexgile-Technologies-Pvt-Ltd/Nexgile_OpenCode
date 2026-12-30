@@ -222,7 +222,7 @@ export class ComputerKeeper {
 }
 
 /** The promise goes on when nobody waits for it any more. */
-function until<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+export function until<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise
   return new Promise((resolve, reject) => {
     const cancel = () => reject(signal.reason as Error)

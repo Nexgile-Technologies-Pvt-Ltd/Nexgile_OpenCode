@@ -163,17 +163,18 @@ describe('a form that is filled in is right', () => {
   test('the web: only a search needs a key, and each site where an agent signs in a password', () => {
     const [form] = formsOf('web')
     expect(form!.signIn).toEqual([])
-    const values: Record<string, unknown> = { search: 'openai', url: 'https://search.example.com/v1', sites: ['*.example.com', 'customs.example.net'], never: ['old.example.com'], inside: ['wiki.example.com'], forms: ['customs.example.net'], sign_ins: { 'customs.example.net': { name: 'clerk' } }, country: 'DE', language: 'de' }
+    const values: Record<string, unknown> = { search: 'openai', url: 'https://search.example.com/v1', sites: ['*.example.com', 'customs.example.net'], never: ['old.example.com'], inside: ['wiki.example.com'], forms: ['customs.example.net'], sign_ins: { 'customs.example.net': { name: 'clerk' } }, country: 'DE', language: 'de', packages: { npm: { address: 'https://registry.npmjs.org', only: ['left-pad'], login: { name: 'robot' } } } }
     const whole = Object.fromEntries(form!.fields.map((one) => [one.name, values[one.name] ?? valueOf(one)]))
     expect(webSettingsProblem(whole)).toBeNull()
     expect(webSettingsProblem({ sites: ['customs.example.net'] })).toBeNull()
-    expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }, { name: 'customs.example.net', isRequired: true, isLong: false }], []])
+    expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }, { name: 'customs.example.net', isRequired: true, isLong: false }, { name: 'packages.npm', isRequired: true, isLong: false }], []])
   })
   test('without a browser nobody is asked about one, without computers not about the sign-ins of their agents, and nothing else is missing', () => {
-    const goneFrom = (hasBrowser: boolean) => {
-      const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser, hasKnowledge: true, hasComputers: false })]
+    const goneFrom = (hasBrowser: boolean, hasWorkbench = true) => {
+      const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser, hasKnowledge: true, hasComputers: false, hasWorkbench })]
       return whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
     }
+    expect(goneFrom(true, false)).toEqual(['web.sign_ins', 'web.programs', 'web.packages'])
     expect([goneFrom(false), goneFrom(true)]).toEqual([['web.browser', 'web.forms', 'web.sign_ins'], ['web.sign_ins']])
   })
   /** Of the secret of a way, where it is not called like the way. */

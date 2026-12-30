@@ -4,7 +4,7 @@
  * "refusals" of a description has one here (`refusals.test.ts` and `desk-tests.ts` count them), but for Microsoft 365, which has a list by itself
  * (`microsoft-refusals.test.ts`). Where a document has no words for a code, there are none here.
  */
-import type { Refusals } from '@nexgile/agent-connectors/schema'
+import type { AppDescription, Refusals } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject } from '../../../../contracts/index.ts'
 
 export interface Refusal {
@@ -17,13 +17,16 @@ export interface Refusal {
   means: 'sign_in_needed' | 'not_allowed' | 'not_found' | 'version_changed' | 'too_many_calls' | 'server_refused' | 'day_used_up' | 'still_running'
   /** What a question ends with, when that is something else. */
   read?: 'not_found' | 'bad_input'
+  /** The action whose "says_no" finds the refusal, where a part of the system says it inside of an answer that is good. */
+  as?: string
 }
 
 /** What a description says about refusals, one name for each entry. Two with the same words are told apart by their codes. */
-export function refusalsIn({ codes, unless = [], says_no: no, statuses = {} }: Refusals): string[] {
+export function refusalsIn({ codes, unless = [], says_no: no, statuses = {} }: Refusals, actions: AppDescription['actions'] = {}): string[] {
+  const inside = Object.values(actions).flatMap(({ answer }) => Object.keys(answer?.says_no?.codes ?? {}))
   const again = (says: string) => unless.filter((one) => one.says === says).length > 1
   return [
-    ...Object.keys(codes).map((code) => `codes.${code}`), ...unless.map(({ code, says }) => (again(says) ? `${code} ${says}` : says)), ...Object.keys(no?.codes ?? {}).map((code) => `says_no.${code}`),
+    ...Object.keys(codes).map((code) => `codes.${code}`), ...unless.map(({ code, status, says }) => (again(says) ? `${code ?? status} ${says}` : says)), ...new Set([...Object.keys(no?.codes ?? {}), ...inside].map((code) => `says_no.${code}`)),
     ...Object.keys(statuses).map((status) => `statuses.${status}`),
   ]
 }
@@ -50,7 +53,7 @@ const SLACK: readonly Line[] = [
   ['restricted_action', 'not_allowed', 403], ['restricted_action_read_only_channel', 'not_allowed', 403],
   // "Cannot post top-level messages into a thread-only channel": nobody can
   ['restricted_action_thread_only_channel', 'server_refused', 403],
-  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
+  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['message_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
   ['is_archived', 'server_refused', 403], ['msg_too_long', 'server_refused', 400], ['message_limit_exceeded', 'server_refused', 403], ['messages_tab_disabled', 'server_refused', 403], ['storage_limit_reached', 'server_refused', 403],
   ['ratelimited', 'too_many_calls', 429], ['rate_limited', 'too_many_calls', 429],
 ]
@@ -138,6 +141,11 @@ const dynamics = (status: number, code: string, message: string): Pick<Refusal, 
 const telegram = (error_code: number, description: string): Pick<Refusal, 'status' | 'body'> => ({ status: error_code, body: { ok: false, error_code, description } })
 const discord = (status: number, code: number, message: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { message, code } })
 
+/** The newer services of Google Maps: https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto */
+const maps = (status: number, word: string, reason: string, message: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { error: { code: status, message, status: word, details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason, domain: 'googleapis.com', metadata: { service: 'routes.googleapis.com' } }] } } })
+/** The older ones say it with 200: https://developers.google.com/maps/documentation/timezone/requests-timezone#timezone-responses */
+const oldMaps = (status: string, message: string): Pick<Refusal, 'status' | 'body' | 'as'> => ({ status: 200, body: { status, errorMessage: message }, as: 'read-time-zone' })
+
 export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/#status-codes
   jira: [
@@ -222,6 +230,31 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     return [{ entry: `codes.${code}`, status, body, means }, { entry: `says_no.${code}`, status: 200, body, means }]
   }),
   'google-workspace': GOOGLE.map(([code, means, status, message = '']) => ({ entry: `codes.${code}`, status, body: { error: { code: status, message, errors: [{ domain: 'usageLimits', reason: code, message }] } }, means })),
+  'google-maps': [
+    { entry: 'codes.API_KEY_INVALID', ...maps(400, 'INVALID_ARGUMENT', 'API_KEY_INVALID', 'API key not valid. Please pass a valid API key.'), means: 'sign_in_needed' },
+    { entry: 'codes.CREDENTIALS_MISSING', ...maps(401, 'UNAUTHENTICATED', 'CREDENTIALS_MISSING', 'Request is missing required authentication credential.'), means: 'sign_in_needed' },
+    { entry: 'codes.SERVICE_DISABLED', ...maps(403, 'PERMISSION_DENIED', 'SERVICE_DISABLED', 'Routes API has not been used in project 0 before or it is disabled.'), means: 'not_allowed' },
+    { entry: 'codes.API_KEY_SERVICE_BLOCKED', ...maps(403, 'PERMISSION_DENIED', 'API_KEY_SERVICE_BLOCKED', 'Requests to this API routes.googleapis.com method are blocked.'), means: 'not_allowed' },
+    ...['API_KEY_IP_ADDRESS_BLOCKED', 'API_KEY_HTTP_REFERRER_BLOCKED', 'API_KEY_ANDROID_APP_BLOCKED', 'API_KEY_IOS_APP_BLOCKED'].map((reason): Refusal => ({ entry: `codes.${reason}`, ...maps(403, 'PERMISSION_DENIED', reason, 'The provided API key has a restriction, and this call violates it.'), means: 'server_refused' })),
+    { entry: 'codes.BILLING_DISABLED', ...maps(403, 'PERMISSION_DENIED', 'BILLING_DISABLED', 'This API method requires billing to be enabled.'), means: 'server_refused' },
+    { entry: 'codes.CONSUMER_SUSPENDED', ...maps(403, 'PERMISSION_DENIED', 'CONSUMER_SUSPENDED', "Permission denied: Consumer 'projects/0' has been suspended."), means: 'server_refused' },
+    { entry: 'codes.RATE_LIMIT_EXCEEDED', ...maps(429, 'RESOURCE_EXHAUSTED', 'RATE_LIMIT_EXCEEDED', "Quota exceeded for quota metric 'Requests' and limit 'Requests per minute' of service 'routes.googleapis.com'."), means: 'too_many_calls' },
+    { entry: 'codes.RESOURCE_QUOTA_EXCEEDED', ...maps(429, 'RESOURCE_EXHAUSTED', 'RESOURCE_QUOTA_EXCEEDED', 'Quota exceeded.'), means: 'too_many_calls' },
+    { entry: 'per day', ...maps(429, 'RESOURCE_EXHAUSTED', 'RATE_LIMIT_EXCEEDED', "Quota exceeded for quota metric 'Requests' and limit 'Requests per day' of service 'routes.googleapis.com'."), means: 'day_used_up' },
+    { entry: 'PerDay', ...maps(429, 'RESOURCE_EXHAUSTED', 'RATE_LIMIT_EXCEEDED', "Quota exceeded for quota metric 'SearchTextRequest' and limit 'SearchTextRequestPerDay' of service 'places.googleapis.com'."), means: 'day_used_up' },
+    { entry: 'says_no.ZERO_RESULTS', ...oldMaps('ZERO_RESULTS', ''), means: 'not_found' },
+    { entry: 'says_no.DATA_NOT_AVAILABLE', ...oldMaps('DATA_NOT_AVAILABLE', ''), means: 'not_found' },
+    { entry: 'says_no.INVALID_REQUEST', ...oldMaps('INVALID_REQUEST', ''), means: 'server_refused' },
+    { entry: 'says_no.UNKNOWN_ERROR', ...oldMaps('UNKNOWN_ERROR', ''), means: 'still_running' },
+    { entry: 'says_no.OVER_QUERY_LIMIT', ...oldMaps('OVER_QUERY_LIMIT', 'You have exceeded your rate-limit for this API.'), means: 'too_many_calls' },
+    { entry: 'says_no.OVER_DAILY_LIMIT', ...oldMaps('OVER_DAILY_LIMIT', 'You have exceeded your daily request quota for this API.'), means: 'server_refused' },
+    { entry: 'says_no.REQUEST_DENIED', ...oldMaps('REQUEST_DENIED', 'This API is not activated on your API project.'), means: 'not_allowed' },
+    { entry: 'REQUEST_DENIED API key is invalid', ...oldMaps('REQUEST_DENIED', 'The provided API key is invalid. '), means: 'sign_in_needed' },
+    { entry: 'REQUEST_DENIED is not authorized to use this API key', ...oldMaps('REQUEST_DENIED', 'This IP, site or mobile application is not authorized to use this API key.'), means: 'server_refused' },
+    { entry: 'enable Billing', ...oldMaps('REQUEST_DENIED', 'You must enable Billing on the Google Cloud Project.'), means: 'server_refused' },
+    { entry: '403 API key is invalid', status: 403, body: 'The Google Maps Platform server rejected your request. The provided API key is invalid. ', means: 'sign_in_needed' },
+    { entry: '403 is not authorized to use this API key', status: 403, body: 'The Google Maps Platform server rejected your request. This IP, site or mobile application is not authorized to use this API key.', means: 'server_refused' },
+  ],
   // https://developer.calendly.com/api-docs/error-responses
   calendly: ['Event in the past', 'Event is already canceled'].map((message) => ({ entry: `codes.${message}`, status: 403, body: { title: 'Permission Denied', message }, means: 'server_refused' })),
   // https://help.sap.com/docs/SAP_NETWEAVER_AS_ABAP_FOR_SOH_740/68bf513362174d54b58cddec28794093/ (service that nobody may call), and RFC 6585 for 428: the change came without the version

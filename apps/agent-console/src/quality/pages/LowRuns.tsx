@@ -1,4 +1,4 @@
-/** The runs that were judged, the newest first, with what each judge said and why. Usually only those that a judge did not find good. */
+/** The runs that were judged, with what each judge said and why. Usually only those that a judge did not find good, and the worst of them first. */
 import { type ReactNode, useEffect } from 'react'
 import { type MakeTest, MakeTestButton, useMakeTest } from '../../case-tests/use-make-test.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
@@ -10,8 +10,9 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { shortDayIn } from '../../ui/time.ts'
+import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type AgentScore, type CaseTestsAre, hiddenText, isLowResult, type JudgedRun, problemText, resultText } from '../words.ts'
+import { type AgentScore, type CaseTestsAre, hiddenText, isLowResult, type JudgedRun, problemText, resultText, worstFirst } from '../words.ts'
 import { ToPlace } from './ToPlace.tsx'
 
 const RUNS_ON_A_PAGE = 20
@@ -20,7 +21,7 @@ export const RUNS_HEADING = 'quality-runs'
 export interface LowRunsProps {
   area: AreaOfMe
   agent: AgentScore
-  /** Of the address: `?runs=all` and `?before=…`. */
+  /** Of the address: `?runs=all`, `?order=newest` and `?before=…`. */
   asked: URLSearchParams
   /** The address of this agent with these things in it. */
   pathOf(more: Record<string, string>): string
@@ -41,7 +42,9 @@ export function LowRuns({ area, agent: { package: name, agent, setting }, asked,
   const { address } = useConsole()
   const isAll = asked.get('runs') === 'all'
   const before = asked.get('before') ?? undefined
-  const known = useAnswer('quality.runs', { params: { area: area.id }, query: { package: name, agent, low: isAll ? 'false' : 'true', before, limit: RUNS_ON_A_PAGE } })
+  /** What is critical stands first, unless somebody wants the newest ones. All runs that were judged stand by their days. */
+  const isWorst = !isAll && asked.get('order') !== 'newest'
+  const known = useAnswer('quality.runs', { params: { area: area.id }, query: { package: name, agent, low: isAll ? 'false' : 'true', order: isWorst ? 'worst' : 'newest', before, limit: RUNS_ON_A_PAGE } })
   const { data, refresh, at } = known
   useEffect(() => {
     if (changes > 0) void refresh()
@@ -57,22 +60,29 @@ export function LowRuns({ area, agent: { package: name, agent, setting }, asked,
   const mayMake = maySee({ needs: 'case_tests.make' }, area.roles)
   // a column that is empty in every line is none
   const hasTests = data?.runs.some(({ caseTest, mayMakeTest }) => caseTest !== null || mayMakeTest) ?? false
-  const shown: Record<string, string> = isAll ? { runs: 'all' } : {}
-  useHeard(() => (data ? t(isAll ? 'quality.runs.shown.all' : 'quality.runs.shown.low', { count: data.runs.length }) : null), { when: `${isAll} ${before ?? ''}` })
+  const shown: Record<string, string> = isAll ? { runs: 'all' } : isWorst ? {} : { order: 'newest' }
+  useHeard(() => (data ? t(isAll ? 'quality.runs.shown.all' : 'quality.runs.shown.low', { count: data.runs.length }) : null), { when: `${isAll} ${isWorst} ${before ?? ''}` })
   return (
     <section aria-labelledby={RUNS_HEADING} data-tour-at="low-runs" className="min-w-0">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={RUNS_HEADING} tabIndex={-1} className="text-label-lg font-semibold">
           {t(isAll ? 'quality.runs.all' : 'quality.runs.low')}
         </h2>
-        <Link to={pathOf(isAll ? {} : { runs: 'all' })} className="inline-flex min-h-8 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
-          {t(isAll ? 'quality.runs.show.low' : 'quality.runs.show.all')}
-        </Link>
+        <p className="flex flex-wrap gap-x-4 text-label">
+          {!isAll && (
+            <Link to={pathOf(isWorst ? { order: 'newest' } : {})} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+              {t(isWorst ? 'quality.runs.order.newest' : 'quality.runs.order.worst')}
+            </Link>
+          )}
+          <Link to={pathOf(isAll ? {} : { runs: 'all' })} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+            {t(isAll ? 'quality.runs.show.low' : 'quality.runs.show.all')}
+          </Link>
+        </p>
       </div>
       <KnownPart known={known} isSecond>
         {data &&
           (data.runs.length === 0 ? (
-            <p className="rounded-lg border bg-paper px-4 py-6 text-label text-secondary">{t(before !== undefined ? 'quality.runs.none.older' : isAll || setting === null ? 'quality.runs.none' : 'quality.runs.none.low')}</p>
+            <p className="rounded-lg border bg-paper px-4 py-6 text-label text-secondary">{t(before !== undefined ? (isWorst ? 'quality.runs.none.further' : 'quality.runs.none.older') : isAll || setting === null ? 'quality.runs.none' : 'quality.runs.none.low')}</p>
           ) : (
             <>
               <Words runs={data.runs} />
@@ -97,8 +107,8 @@ export function LowRuns({ area, agent: { package: name, agent, setting }, asked,
           ))}
         <ListPages
           label={t('quality.runs.pages')}
-          back={before !== undefined ? { text: t('quality.runs.newest'), go: () => address.go(pathOf(shown)) } : null}
-          on={data?.next ? { text: t('quality.runs.older'), go: () => address.go(pathOf({ ...shown, before: data.next! })) } : null}
+          back={before !== undefined ? { text: t(isWorst ? 'quality.runs.worst' : 'quality.runs.newest'), go: () => address.go(pathOf(shown)) } : null}
+          on={data?.next ? { text: t(isWorst ? 'quality.runs.further' : 'quality.runs.older'), go: () => address.go(pathOf({ ...shown, before: data.next! })) } : null}
         />
       </KnownPart>
     </section>
@@ -122,8 +132,9 @@ function Words({ runs }: { runs: readonly JudgedRun[] }) {
 function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isAll: boolean; tests: (Pick<LowRunsProps, 'open' | 'testAt' | 'onOpen'> & { making: MakeTest }) | null }) {
   const texts = useTexts()
   const { t, language } = texts
-  const low = run.judges.filter(isLowResult)
-  const lines = isAll || low.length === 0 ? run.judges : low
+  const judges = worstFirst(run.judges)
+  const low = judges.filter(isLowResult)
+  const lines = isAll || low.length === 0 ? judges : low
   const count = Math.max(1, lines.length)
   return (
     <tbody role="rowgroup" data-run={run.run} className="border-t border-subtle @max-xl:block @max-xl:space-y-2 @max-xl:px-3 @max-xl:py-3">
@@ -146,6 +157,7 @@ function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isA
               {judge ? (
                 <>
                   {visible(judge.title)}: <span className={`font-medium ${judge.result === null ? '' : 'whitespace-nowrap'}`}>{resultText(texts, judge)}</span>
+                  {judge.severity !== null && <> <SeverityMark severity={judge.severity} /></>}
                 </>
               ) : (
                 <span className="text-secondary">{run.state === 'waits' ? t('quality.runs.waits') : t('quality.runs.notJudged')}</span>

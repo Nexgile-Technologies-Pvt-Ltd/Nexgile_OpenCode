@@ -428,6 +428,22 @@ export function createDynamics(around: Around): AppService {
 
   // ── One row ───────────────────────────────────────────────────────────────────────
 
+  /**
+   * "Delete: Cascade": what was written about a row goes with it, and the files of a mail with the mail.
+   * https://learn.microsoft.com/en-us/dynamics365/developer/reference/entities/email#BKMK_Incident_Emails, and so for notes, tasks and the resolutions of a case.
+   */
+  function remove(table: string, id: string): void {
+    rowsOf(table).delete(id)
+    for (const { name } of TABLES) {
+      for (const row of [...rowsOf(name).values()]) {
+        const isAbout = ['regardingobjectid', 'objectid', ...(name === 'incidentresolution' ? ['incidentid'] : [])].some((column) => {
+          const to = row.values.get(column) as { table: string; id: string } | null | undefined
+          return to?.table === table && to.id === id
+        })
+        if (isAbout) remove(name, row.id)
+      }
+    }
+  }
   function needRow(table: Table, id: string): Row {
     const row = find(table.name, id)
     if (!row) throw new No(404, '0x80040217', `Entity '${table.label}' With Id = ${id.toLowerCase()} Does Not Exist`)
@@ -584,7 +600,7 @@ export function createDynamics(around: Around): AppService {
       const row = needRow(table, id)
       const { 'if-match': expected } = call.headers
       if (expected !== undefined && expected !== '*' && expected !== `W/"${row.version}"`) throw new No(412, '0x80060882', 'The version of the existing record doesn\'t match the RowVersion property provided.')
-      rowsOf(table.name).delete(row.id)
+      remove(table.name, row.id)
       return { status: 204 }
     }
     throw new No(405, '0x80060888', `The requested resource does not support http method '${method}'.`)

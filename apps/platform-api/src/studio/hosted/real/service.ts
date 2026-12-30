@@ -75,7 +75,7 @@ async function hostedJson({ config, studioAddress }: Pick<HostedServiceEnv, 'con
     domain: domain && region && {
       name: domain.name, state: domain.state, target: new URL(addressIn(region, row.label)).hostname, problem: domain.problem, lookedAt: iso(domain.lookedAt), validUntil: iso(domain.validUntil),
     },
-    version: row.version, runtimeId: row.runtimeId, problem: row.problem, stopped: row.stopped, refused: row.refused,
+    version: row.version, runtimeId: row.runtimeId, takesOver: row.state === 'ready' && (row.told < row.generation || row.machineSize !== row.size), problem: row.problem, stopped: row.stopped, refused: row.refused,
     leaving: isLeaving
       ? {
           askedBy: personOf(row.leaveAskedBy, row.leaveAskedByName), askedAt: row.leaveAskedAt!.toISOString(),

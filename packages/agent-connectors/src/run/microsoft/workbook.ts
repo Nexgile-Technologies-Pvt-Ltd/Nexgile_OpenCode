@@ -66,18 +66,35 @@ export function isWorkbook(name: string, isWritten: boolean): void {
   if (isWritten && ending === 'xlsm') throw new BadInput(MACROS)
 }
 
-/** The workbook for a question, or for a single change. */
-export async function bookIn(parts: Pick<FunctionParts, 'input' | 'ask' | 'known' | 'writeDown'>, isWritten = false): Promise<Book> {
+/** The workbook for a question. */
+export async function bookIn(parts: Pick<FunctionParts, 'input' | 'ask' | 'known' | 'writeDown'>): Promise<Book> {
   const { input } = parts
   const place = placeIn(input, input.file)
-  if (place.isPath) isWorkbook(String(input.file), isWritten)
-  else if (isWritten) {
-    // a number does not say what kind of file it is
-    const { value } = await parts.ask({ method: 'GET', path: place.path, query: { $select: 'name' } }, place.values)
-    isWorkbook(String((value as JsonObject | undefined)?.name ?? ''), true)
-  }
+  if (place.isPath) isWorkbook(String(input.file), false)
   return { ask: parts.ask, place, known: parts.known, writeDown: parts.writeDown }
 }
+
+/**
+ * The workbook for a change. Excel writes into a cell whatever stands there now, so our own changes of one workbook go one after the other, as
+ * Microsoft recommends too: https://learn.microsoft.com/en-us/graph/workbook-best-practice#throttling-and-concurrency
+ */
+export async function bookToChange(parts: FunctionParts): Promise<Book> {
+  const { input } = parts
+  const place = placeIn(input, input.file)
+  let path = String(input.file)
+  if (!place.isPath) {
+    // a number says neither what kind of file it is nor its path, by which somebody else may name the same workbook
+    const { value } = await parts.ask({ method: 'GET', path: place.path, query: { $select: 'name,parentReference' } }, place.values)
+    const { name = '', parentReference } = (value ?? {}) as { name?: string; parentReference?: { path?: string } }
+    const folder = parentReference?.path?.split(/root:\/?/)[1] ?? ''
+    path = `${decoded(folder)}/${name}`
+  }
+  isWorkbook(path, true)
+  await parts.turn(`workbook ${isText(input.library) ? input.library : ''} ${path.split('/').map((step) => step.trim()).filter((step) => step !== '').join('/').normalize('NFC').toLowerCase()}`, !isText(input.library))
+  return { ask: parts.ask, place, known: parts.known, writeDown: parts.writeDown }
+}
+/** Microsoft writes the path of a folder as in an address. */
+const decoded = (path: string): string => { try { return decodeURIComponent(path) } catch { return path } }
 
 /** The workbook for what a person sees before they say yes. It is only read. */
 export const bookShown = ({ input, ask }: Pick<ShowParts, 'input' | 'ask'>): Promise<Book> => bookIn({ input, ask, known: null, writeDown: () => Promise.reject(new TypeError('Nothing is written down here.')) })
@@ -94,7 +111,7 @@ export function innerCodeOf(value: Json | undefined): string {
 
 /** Everything in it goes through one session. `work` begins again when Excel has lost that, so it looks first what is there. */
 export async function inSession<Made>(parts: FunctionParts, work: (book: Book) => Promise<Made>): Promise<Made> {
-  const book = await bookIn(parts, true)
+  const book = await bookToChange(parts)
   let { known } = parts
   const writeDown: FunctionParts['writeDown'] = async (value, holds) => {
     await parts.writeDown(value, holds)
@@ -195,11 +212,9 @@ export function sheetNamed(all: readonly Sheet[], name: Json | undefined): Sheet
   if (!found) throw new BadInput(`This workbook has no sheet "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
   return found
 }
-/** The sheet of the input. Without one there, the only one that can be seen: with several, nobody guesses where to write. */
-export async function sheetFor(book: Book, name: Json | undefined, all?: readonly Sheet[]): Promise<string> {
-  const sheets = all ?? (await sheetsOf(book))
-  if (isText(name)) return sheetNamed(sheets, name).name
-  const shown = sheets.filter(isShown)
+/** The sheet when nobody names one: the only one that can be seen. With several, nobody guesses where to write. */
+export async function onlySheet(book: Book, all?: readonly Sheet[]): Promise<string> {
+  const shown = (all ?? (await sheetsOf(book))).filter(isShown)
   if (shown.length !== 1) throw new BadInput(`This workbook has several sheets, so say which one is meant: ${named(shown.map((one) => one.name))}.`)
   return shown[0]!.name
 }
@@ -272,7 +287,7 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
   if (sheet !== undefined) return areaOfSheet(book, sheet.name)
   const cells = cellsAt(wanted)
   if (cells !== null || wanted === '') {
-    const of = isWritten ? await sheetFor(book, undefined, sheets) : (sheets.find(isShown) ?? sheets[0])?.name
+    const of = isWritten ? await onlySheet(book, sheets) : (sheets.find(isShown) ?? sheets[0])?.name
     if (of === undefined) throw new BadInput('This workbook has no sheet.')
     return cells === null ? areaOfSheet(book, of) : whole ? { sheet: of, ...cells } : inUse(book, { sheet: of, ...cells })
   }

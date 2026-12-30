@@ -607,3 +607,21 @@ test('what a person is asked for on a computer has words of its own, with a larg
   expect(all('de')).toContain('Etwas am Computer brauchte eine Freigabe, weil die Regel für Computer das verlangt.')
   expect(all('de')).toContain('Freigabe für etwas am Computer erteilt von')
 })
+
+test('a package that an agent wants on its workbench has words of its own, and only what a person has to know of the work stands in the story', () => {
+  const did = (more: object): RunEvent => ({
+    type: 'workbench.did', v: 1, step: 'book', number: 3, act: 'ask_for_package', on: null, with: null, folder: null, end: 'asks', code: null, says: null, output: null, outputBytes: 0, receipt: null, reached: [], refused: [], loaded: 0, files: [],
+    approvalId: 'approval-1', entries: 0, bytes: 0, ms: 20, ...more,
+  }) as unknown as RunEvent
+  const quiet = [did({ number: 1, act: 'run', end: 'done', approvalId: null }), did({ number: 2, act: 'run', end: 'failed', code: 1, approvalId: null })]
+  const loud = [did({ number: 4, act: 'run', end: 'refused', approvalId: null }), did({ number: 5, act: 'hand_out', end: 'done', approvalId: null })]
+  const events = views([started, begin('book', 'agent'), ...quiet, { ...approvalAsked, askedBy: 'workbench:book' } as RunEvent, did({}), approvalGiven, ...loud])
+  const all = (language: 'en' | 'de'): string => lines(storyOf(events, wordsFor(language, events))).join('\n')
+  expect(all('en')).toContain('A package for the workbench needed an approval, because the rule for packages asks for one.')
+  expect(all('en')).toContain('approved a package for the workbench.')
+  expect(all('de')).toContain('Ein Paket für die Werkbank brauchte eine Freigabe, weil die Regel für Pakete das verlangt.')
+  expect(all('en')).toContain('it was not allowed: run a command.')
+  expect(all('en')).toContain('hand out files.')
+  expect(all('en')).not.toContain('did this on the workbench: run a command.')
+  expect(all('en')).not.toContain('it did not work')
+})

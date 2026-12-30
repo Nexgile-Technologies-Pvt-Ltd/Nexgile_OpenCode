@@ -2,7 +2,7 @@
 
 This page takes the administrator of an area from nothing to a bot in Telegram that answers with the agents of the area. Telegram is for people who have no company computer, such as drivers. What such a bot does and does not do is the same in every chat program, and stands in [channels.md](channels.md).
 
-> **How far this was tried.** Everything here ran against a made-up Telegram that checks what the real one checks: the token, the secret of each event, the shape and the length of each message, and the limits. It has **not** run with a real bot yet ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). The steps at Telegram follow its documents of 28 December 2026.
+> **How far this was tried.** Everything here ran against a made-up Telegram that checks what the real one checks: the token, the secret of each event, the shape and the length of each message, and the limits. It has **not** run with a real bot yet ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). The steps at Telegram follow its documents of 28 December 2026. With a bot that is there for tests, [`bun run connection:prove telegram-bot`](check-a-connection.md#a-bot-in-slack-microsoft-teams-or-telegram) goes through all of it in a few minutes.
 
 ## Before you begin: texts go through another company
 

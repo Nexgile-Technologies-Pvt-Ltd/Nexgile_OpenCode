@@ -1624,6 +1624,33 @@ function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoO
   }
 }
 
+/** DPH-3: A's list of cases, its project's, and what A said about a requirement of its own. */
+function caseFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const documentId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const cases = (name: string) => JSON.stringify([{ id: crypto.randomUUID(), on: true, name, question: 'A secret question' }])
+          await tx.named('test.cases')`
+            insert into requirement_case_lists (id, org_id, project_id, entries)
+            values (${crypto.randomUUID()}, ${tx.orgId}, null, ${cases('A secret case of the organisation')}::text::jsonb), (${crypto.randomUUID()}, ${tx.orgId}, ${p.projectId}, ${cases('A secret case')}::text::jsonb)
+            on conflict (org_id) where project_id is null do nothing`
+          const [row] = await tx.named('test.case_state')<{ documentId: string }>`
+            insert into requirement_case_states (id, org_id, project_id, document_id, anchor, anchor_text, case_id, state, reason, source, decided_by)
+            select ${crypto.randomUUID()}, d.org_id, d.project_id, d.id, '1', 'A secret requirement', 'limits', 'not_needed', 'A secret reason', 'person', ${ctx.members.A.owner.userId} from spec_documents d
+            where d.org_id = ${tx.orgId} and d.spec_id = ${p.specId} and d.kind = 'requirements' returning document_id as "documentId"`
+          return row!.documentId
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ ...p, documentId }, ctx)
+      return { input, ids: [...p.ids, 'A secret case', 'A secret question', 'A secret requirement', 'A secret reason'], ...(input.params.projectId || input.params.documentId ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
 /** SCP-14: a goal of A's project, why it changed, and the requirement of A that serves it. */
 function goalFixture(make: (p: ASpecProject & { documentId: string; goalId: string; changeId: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -4720,7 +4747,7 @@ function studioHostedFixture(request: { state?: 'ready' | 'leaving' | 'none'; bo
       await db`
         insert into studio_hosted (id, org_id, label, region, state, size, image, created_at, key_at, state_at, next_at, secrets_encrypted, settings, secret_names, sign_in, runtime_id, ready_at, leave_asked_at, export_id, export_at, export_bytes, export_files, export_sha256, delete_at)
         values (${id}, ${A(ctx)}, ${String(n).padStart(20, 'h')}, 'eu', ${request.state ?? 'ready'}, 'small', 'an-image', now(), now(), now(), now() + interval '1 day', ${secrets}, ${`# ${note}\nareas: {}\n`}, '["ERP_KEY"]'::jsonb,
-          ${{ issuer: `https://${host}`, clientId: client, groupsClaim: 'groups', hosts: [host] }}::jsonb, ${runtimeId}, now(),
+          ${{ issuer: `https://${host}`, clientId: client, groupsClaim: 'groups', hasSecret: true, hosts: [host], scopes: null, askedAt: null }}::jsonb, ${runtimeId}, now(),
           ${request.state === 'leaving' ? new Date() : null}, ${request.state === 'leaving' ? Bun.randomUUIDv7() : null}, ${request.state === 'leaving' ? new Date() : null}, ${request.state === 'leaving' ? 5 : null}, ${request.state === 'leaving' ? 1 : null}, ${request.state === 'leaving' ? 'a'.repeat(64) : null}, ${request.state === 'leaving' ? new Date(Date.now() + 86_400_000) : null})`
       await db`insert into studio_hosted_addresses (org_id, hosted_id, address, note, added_at) values (${A(ctx)}, ${id}, ${`erp.${host}`}, ${note}, now())`
       await db`insert into studio_hosted_domains (org_id, hosted_id, name, created_at, next_at) values (${A(ctx)}, ${id}, ${`agents.${host}`}, now(), now() + interval '1 day')`
@@ -6496,6 +6523,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  // DPH-3: A's list of cases (B's caller is not A's member), its project's, and what A said about a requirement (B gets 404 for them)
+  'specs.requirementCases.get': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.requirementCases.put': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { version: 'project:1', cases: [{ id: 'limits', on: false }] } })),
+  'specs.requirementCases.reset': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.orgRequirementCases.get': caseFixture((_p, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.orgRequirementCases.put': caseFixture((_p, ctx) => ({ params: { orgId: A(ctx) }, body: { version: 'organisation:1', cases: [{ id: 'limits', on: false }] } })),
+  'specs.orgRequirementCases.reset': caseFixture((_p, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.caseStates.get': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  'specs.caseStates.put': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId, caseId: 'limits' }, body: { requirement: { anchor: '1', title: 'A secret requirement' }, state: null, from: null } })),
   // SCP-14: the goals of A's project and what serves them (B gets 404 for A's project and document)
   'specs.goals.get': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.goals.requirements': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { view: 'open', goalId: p.goalId } })),
@@ -7788,6 +7824,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.skills.write': studioTextFixture({ body: () => ({ base: 1, title: 'Written by B', given: { kind: 'hand', files: [{ path: 'notes.md', content: 'By B.' }] } }) }),
   'studio.skills.file': studioTextFixture({ ofVersion: true, query: { path: 'SKILL.md' } }),
   'studio.skills.decide': studioTextFixture({ ofVersion: true, body: () => ({ decision: 'approve' }) }),
+  // BLD-7: skills from any Git address
+  'studio.skills.addresses': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [A(ctx)] }) },
+  'studio.skills.allow': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { base: 0, rule: 'none', reason: 'Written by B' } }, ids: [A(ctx)] }) },
+  'studio.skills.take': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { from: { kind: 'git', repositoryId: Bun.randomUUIDv7() }, ref: { kind: 'default', name: null }, commit: 'a'.repeat(40), skills: [{ folder: 'x', title: 'Taken by B' }] } }, ids: [A(ctx)] }),
+  },
+  'studio.skills.decideAll': {
+    setup: async (ctx) => {
+      const { ids, input } = await studioTextFixture().setup!(ctx)
+      const body = { decision: 'approve', skills: [{ id: input.params!.textId, version: 1 }] }
+      return { input: { params: { orgId: A(ctx) }, body }, ids, mixed: { params: { orgId: B(ctx) }, body } }
+    },
+  },
+  'studio.skills.together': studioTextFixture(),
+  'studio.skills.lookAgain': studioTextFixture(),
+  'studio.skills.newer': studioTextFixture(),
+  'studio.skills.takeNewer': studioTextFixture({ body: () => ({ base: 1, commit: 'a'.repeat(40) }) }),
   // #1775: the app store
   'studio.store.list': {
     setup: async (ctx) => {

@@ -68,6 +68,80 @@ section, English) and writes exactly what it wrote before. The project's **Activ
 `specs.writing_standard.updated`, with the switches that changed and, when it changed, the language. There is no kill
 switch for the language: the setting is one, for each project, and with English everything is as it was before.
 
+## The cases
+
+Whoever writes a requirement answers what comes to mind, and leaves out the empty list, the second click and the person
+without the right. So each requirement goes through the same list of cases (DPH-3, #2238). Each case ends in a criterion,
+in an open question when no source answers it, or in the words "not needed" with a reason.
+
+| Case | Question | A criterion that answers it | Not needed when |
+|---|---|---|---|
+| **Normal way** | What happens, step by step, when everything goes well? | WHEN a clerk approves an invoice THEN THE system SHALL show it as Approved within 2 seconds | Never: every requirement has a normal way. |
+| **Every other way** | Which other ways are there to start it, or to decide differently on the way? | WHEN a clerk rejects an invoice THEN THE system SHALL ask for a reason | There is only one way: nothing to choose, and no second place to start it from. |
+| **Nothing there yet** | What does a person see as long as there is nothing to show, for example on the first day? | WHILE no invoice waits for approval THE system SHALL show the sentence "No invoice waits for you" | Nothing is listed, searched or counted. |
+| **Wrong input** | What happens when something that is typed, chosen or sent is missing, wrong or not allowed? | IF the amount of an invoice is empty THEN THE system SHALL refuse the invoice with the message "Enter an amount" | Nobody and no other system enters, chooses or sends anything. |
+| **Below and above each limit** | What happens just below a limit, exactly at it, and just above it? | WHEN an invoice of exactly 10,000 euros is approved THEN THE system SHALL ask for no second approval | Nothing depends on a number, an amount, a size, a length or a time. |
+| **No right** | What happens when somebody who may not do it, or may not see it, tries to? | IF a person without the role Approver opens an invoice THEN THE system SHALL show it without the button Approve | No person starts it or sees it: the system does it alone. |
+| **Two people at once** | What happens when two people change the same thing at the same moment? | IF somebody else approved the invoice in the meantime THEN THE system SHALL show the name of that person | Nothing is changed, or only one person can ever reach it. |
+| **An outside system fails** | What happens when another system that this needs is down, slow, or gives a wrong answer? | IF the bank does not answer within 10 seconds THEN THE system SHALL try again after 5 minutes | It needs no other system, no mail server and no file from elsewhere. |
+| **Done twice** | What happens when the same thing is pressed, sent or run a second time? | WHEN the same invoice arrives a second time THEN THE system SHALL keep only one invoice | Nothing is done: it only shows something. |
+| **Taken back** | Can it be undone, by whom, and until when? | WHEN an approver takes an approval back within 24 hours THEN THE system SHALL show the invoice as Open again | Nothing is decided, sent or changed that somebody could want to undo. |
+| **Each field and button** | What does each field accept, what does each button do, and when can it not be pressed? | WHILE the field Reason is empty THE system SHALL keep the button Reject switched off | It has no screen: a program or a timer does it. |
+| **Recorded, and who is told** | What is written down, with person and time, and who gets a message about it? | WHEN an invoice is rejected THEN THE system SHALL send the reason to the person who entered it | Nothing changes that somebody would ask about later. |
+| **Dates and languages** | In which time zone, which form of dates and amounts, and which language does each person see it? | THE system SHALL show the due date of an invoice in the time zone of the person who opens it | It shows and stores no date, no time and no amount, and its words are in one language only. |
+
+The list is data, `packages/spec-model/src/requirement-cases.ts`, in English, German and French. A project whose documents
+are in German or French has it in that language.
+
+### Whose list it is
+
+Nobody has to choose: without a change every project has our list. With the switch `specs.full_depth` on, a project's
+Admins and Owners change it under Settings, Templates: switch a case off, put the cases in another order, write a name,
+a question, an example or "not needed when" anew, and add up to 20 cases of their own (a name of at most 200 characters
+that no other case has, and a question). The Owners and Admins of the organisation do the same for the organisation's list.
+
+- A project without a list of its own follows its organisation's, and an organisation without one follows ours.
+  `from` of the answer says which list it is, `above` which one the project gave up for its own.
+- What nobody rewrote stays ours: it follows the language of the documents, and a better wording of ours arrives by itself.
+- An own case that is deleted is kept beside the list (`deleted`, the last 40) and comes back with its id, so what
+  requirements answered to it is there again. The same holds for a case that is switched off.
+- A project can give its list to the organisation (`fromProjectId`). It follows the organisation's list from then on, and
+  everything said about its own cases stays.
+- Two people who change it at once: the second gets 409 `stale_revision` with the `version` that holds now. The same
+  change sent twice changes it once.
+- A copied project gets the list too, and "Export data" of the organisation writes every list and what was said.
+
+### How a requirement stands with a case
+
+For each requirement of a requirements document and each rule of a feature document, and for each case that is on
+(`requirement_case_states`, `apps/platform-api/src/specs/requirement-cases/`):
+
+| State | It means | Who says so |
+|---|---|---|
+| `unchecked` | Nobody looked yet. `applies` says whether the case is likely to matter for it, worked out from its words. | |
+| `answered` | These criteria answer it. | An agent |
+| `question` | No source answers it, and somebody is asked. | An agent or a person |
+| `not_needed` | It does not matter here, with the reason. | An agent or a person |
+| `missing` | It matters and nothing answers it; also when the criteria that answered it were taken out of the text. | An agent |
+
+- **An agent never overwrites a person.** What each of them said stands in a row of its own. A person's "not needed" always
+  counts; a person's question counts until an agent finds the criteria that answer it; taken back, what the agent found
+  is there again. Nobody can say "answered" by hand.
+- **It follows the text**, also when the requirement gets another number or title, or is cut out of one page and pasted
+  into another page of the project. A copy gets nothing. `isOutdated` says that the requirement reads differently than
+  when the agent looked.
+
+| Route | Who |
+|---|---|
+| `GET`, `PUT`, `DELETE /spec-projects/:projectId/requirement-cases` | reads: everybody of the project; changes: its Admins and Owners |
+| `GET`, `PUT`, `DELETE /spec-requirement-cases` | reads: every member; changes: Owners and Admins of the organisation |
+| `GET /spec-documents/:documentId/cases` | everybody who may read the page |
+| `PUT /spec-documents/:documentId/cases/:caseId` | Editors: "not needed" with a reason, a question, or `null` to take it back |
+
+While the switch is off the reads answer `enabled: false`, every change answers 403 `feature_disabled`, and what was said
+stays. The records (`specs.requirement_cases.*`, `specs.org_requirement_cases.*`, `specs.requirement_case.*`) have ids
+and numbers, never the words of a case, a requirement or a reason.
+
 ## Placeholders
 
 A template may hold these placeholders, filled in when a document is made from it:

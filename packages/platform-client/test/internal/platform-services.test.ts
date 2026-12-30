@@ -67,6 +67,7 @@ describe('PLATFORM_SERVICES', () => {
           'codeRelease:search',
           'codeRelease:compare',
           'codeHistory:lines',
+          'codeHistory:merged',
         ],
         pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
       },

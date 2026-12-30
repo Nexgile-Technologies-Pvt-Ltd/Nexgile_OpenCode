@@ -21,6 +21,7 @@ import * as dropbox from './dropbox.ts'
 import * as dynamics from './dynamics.ts'
 import * as freshdesk from './freshdesk.ts'
 import * as github from './github.ts'
+import * as googleMaps from './google-maps.ts'
 import * as google from './google-workspace.ts'
 import * as hubspot from './hubspot.ts'
 import * as intercom from './intercom.ts'
@@ -143,6 +144,12 @@ export interface FunctionParts {
    * change, because nobody could say it afterwards. Then it may be longer.
    */
   writeDown(value: JsonObject, holds?: 'before'): Promise<void>
+  /**
+   * For a change in a system that takes no condition with it, such as a workbook: comes back when nobody else of this Runtime works on the thing with
+   * this name, and holds them off until the function is over. Read after it what the change rests on. `isOfAccount`: the name means another thing in
+   * another account, such as a path in "my files". People who work over there are not held by it.
+   */
+  turn(name: string, isOfAccount?: boolean): Promise<void>
   /** For a system that takes an order and does it later: some moments until it is asked how far it is. Never more than a few seconds in all. */
   wait(ms: number): Promise<void>
 }
@@ -189,8 +196,8 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
-export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
+export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
+export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
 export const SHOWS: AppShows = { github: github.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW }
 /** By the id of the system and the name in `choices`. */

@@ -6,9 +6,9 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
-import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
+import { askShape, type DataSchema, type Outside, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
-import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
+import { askingOf, type MailSpec, type QuestionMailWords, type QuestionOutsideSpec } from './asks.ts'
 import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type PersonNames, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
@@ -20,6 +20,7 @@ import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, type WorkedOn } from './computers.ts'
+import { WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
@@ -49,6 +50,9 @@ export const STEP_FIELDS = {
   plan: PLAN_FIELDS,
   computer: COMPUTER_FIELDS,
   browser: BROWSER_FIELDS,
+  workbench: WORKBENCH_WORK_FIELDS,
+  bench: WORKBENCH_FIELDS,
+  network: WORKBENCH_NETWORK_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -270,12 +274,13 @@ export interface StepBuilder<I extends Shape = Shape> {
   action<AI extends Shape, AO extends Shape>(id: string, action: Ref<ActionEntry<AI, AO>>, input: With<AI>, options?: WorkOptions<I>): Step<ObjectExpr<AO>>
   /**
    * Asks a person. The answers are the output of the step, each under the id of its field. "mail" holds the words of the email, and
-   * "outside" people outside the company who may answer.
+   * "outside" people outside the company who may answer. With "enough" there, the output has two fields more: `reached` says whether enough have
+   * said yes, and `answers` what each of them has said.
    *
    * @example
    * const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
    */
-  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: OutsideSpec } & StepOptions<I>): Step
+  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: QuestionOutsideSpec } & StepOptions<I>): Step
   /**
    * Decides which way the case goes, with one condition: "yes" when it is true, "no" when it is not.
    * What the function of a branch gives back is there afterwards under the name of the branch: so the code after it can use a step of a branch.
@@ -393,6 +398,19 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.end('no-prices', { when: prices.output.files.length().is(0) })
    */
   computer<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: ComputerWork & Omit<StepOptions<I>, 'timeout'>): Step<WorkedOn<AO>>
+  /**
+   * Lets an agent work at a computer of its own with a shell: it runs commands, writes files, installs the named packages and hands out what is
+   * finished. It is a sealed box that reaches only what stands here and what the area allows. People watch each command, stop it and take it over.
+   *
+   * @example
+   * const repaired = w.workbench('repaired', clerk, { delivery: w.input.file }, {
+   *   goal: 'Unpack the delivery, repair the files that do not fit with a script, and hand out a table of them and the script.',
+   *   workbench: { image: 'python', network: { connection: 'computers', packages: { pypi: ['pandas'] } }, keep: '14d', ask: { to: role('data-team'), deadline: '4h' } },
+   *   budget: { money: money('2.00', 'EUR') }, timeout: '30m',
+   * })
+   * w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+   */
+  workbench<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: WorkbenchWork & Omit<StepOptions<I>, 'timeout'>): Step<WorkedAt<AO>>
   /**
    * Calls a function of the company that only reads or calculates.
    *
@@ -778,7 +796,7 @@ class Builder {
     return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp, ...askingOf({ mail, outside }, true) }), () => {
       let shape: unknown
       try {
-        shape = formShape(fields as unknown as FormField[])
+        shape = askShape({ form: fields as unknown as FormField[], outside: isGroup(outside) ? (outside as Pick<Outside, 'enough'>) : undefined })
       } catch {
         shape = undefined
       }
@@ -904,11 +922,11 @@ class Builder {
   }
 
   /** What the step itself says, without what every step can say. */
-  private scored(id: string, kind: 'classify' | 'rank' | 'improve' | 'plan' | 'computer', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
+  private scored(id: string, kind: 'classify' | 'rank' | 'improve' | 'plan' | 'computer' | 'workbench', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
     only(how, `The step "${id}" (${kind})`, [...own, ...known])
     const { fields, output } = write()
     const options = Object.fromEntries(Object.entries(how).filter(([name]) => !own.includes(name)))
-    return this.add(id, kind, options, () => fields, () => this.out(id, output, kind === 'plan' ? 'what it has put together' : kind === 'computer' ? 'its answer with the files of its folder' : 'its answer with the score'), known)
+    return this.add(id, kind, options, () => fields, () => this.out(id, output, kind === 'plan' ? 'what it has put together' : kind === 'computer' ? 'its answer with the files of its folder' : kind === 'workbench' ? 'its answer with the files that it handed out' : 'its answer with the score'), known)
   }
   classify(id: string, of: unknown, what: Record<string, unknown>) {
     if (!isGroup(what)) throw new DescriptionError(`The step "${id}" decides between classes: w.classify('${id}', w.input.letter, { classes: { … }, model: 'small', budget: … }).`)
@@ -929,6 +947,11 @@ class Builder {
   computer(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
     if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what has to be done and where: w.computer('${id}', buyer, {}, { goal: 'Fetch all prices.', browser: { connection: 'portal', sites: ['portal.example.com'] }, budget: …, timeout: '15m' }).`)
     return this.scored(id, 'computer', how, COMPUTER_FIELDS, IMPROVING, () => computerFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how))
+  }
+
+  workbench(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
+    if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what has to be done and at which computer: w.workbench('${id}', clerk, {}, { goal: 'Repair the files.', workbench: { image: 'python', keep: '14d' }, budget: …, timeout: '30m' }).`)
+    return this.scored(id, 'workbench', how, WORKBENCH_WORK_FIELDS, IMPROVING, () => workbenchFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how))
   }
 
   remember(id: string, what: unknown, way: Record<string, unknown> & StepOptions) {

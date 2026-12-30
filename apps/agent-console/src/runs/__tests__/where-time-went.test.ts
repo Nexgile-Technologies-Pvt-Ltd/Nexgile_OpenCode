@@ -53,8 +53,8 @@ describe('a line of the picture', () => {
   })
 
   test('of a program that an agent wrote, of its computer, of a queue and of a wait says what it was', () => {
-    expect(said([row({ part: 'tool', step: 'assess', name: '@code' }), row({ part: 'tool', step: 'assess', name: '@computer' }), row({ part: 'queue', step: '', ms: 1000 }), row({ part: 'queue', step: 'assess', ms: 1000 }), row({ part: 'wait', step: '' }), row({ part: 'wait', step: 'wait' })]))
-      .toEqual(['Tool: a program in the sealed box', 'Tool: the computer of the agent', 'In the queue', 'Waited for a free box: Assess the customer', 'Stopped by a person', 'Waited: Wait a day'])
+    expect(said([row({ part: 'tool', step: 'assess', name: '@code' }), row({ part: 'tool', step: 'assess', name: '@computer' }), row({ part: 'tool', step: 'assess', name: '@workbench' }), row({ part: 'queue', step: '', ms: 1000 }), row({ part: 'queue', step: 'assess', ms: 1000 }), row({ part: 'wait', step: '' }), row({ part: 'wait', step: 'wait' })]))
+      .toEqual(['Tool: a program in the sealed box', 'Tool: the computer of the agent', 'Tool: the workbench of the agent', 'In the queue', 'Waited for a free box: Assess the customer', 'Stopped by a person', 'Waited: Wait a day'])
   })
 
   test('is not there for a queue of some milliseconds', () => {

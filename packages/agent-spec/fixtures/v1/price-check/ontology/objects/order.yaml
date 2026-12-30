@@ -1,0 +1,13 @@
+id: order
+title: Order
+description: What we order from a supplier, and at which price.
+key: [number]
+fields:
+  number: { type: string, title: Number of the order }
+  part: { type: string, title: The part }
+  price: { type: string, format: decimal, currency: EUR }
+  state: { type: string, enum: [open, priced, released] }
+state: approved
+source: { kind: service, ref: purchasing, place: "GET /orders/{number}" }
+owner: role:buyer
+valid: { from: 2026-01-01, until: null }

@@ -281,6 +281,12 @@ export const BOX_IMAGE = 'nexgile/agent-box:dev'
 /** The same with a browser, for pages of the web (docs/agents/web.md). */
 export const BROWSER_IMAGE = 'nexgile/agent-browser:dev'
 const BUILD_BROWSER = `docker build -f infra/agent-runtime/browser/Dockerfile -t ${BROWSER_IMAGE} .`
+/** The workbenches with a shell (docs/agents/workbench.md). */
+const benchImage = (name: string): string => `nexgile/agent-workbench-${name}:dev`
+const buildBench = (name: string): string => `docker build -f infra/agent-runtime/workbench/Dockerfile --build-arg TOOLS=${name} -t ${benchImage(name)} .`
+const BENCH_IMAGES = ['general', 'python', 'node', 'java']
+/** The two of the example packages/agent-spec/fixtures/v1/data-delivery. */
+const BENCHES_OF_EXAMPLE = ['general', 'python'] as const
 export const DEV_AREAS = ['finance', 'support'] as const
 /** With `--studio` one more, for the real work: it takes only what Studio has released with a second person and a report of the tests. */
 export const DEV_REAL_AREA = 'it-service'
@@ -465,6 +471,12 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
         settings: { sites: [${PORTAL}, "*.${PORTAL}"], forms: [${PORTAL}], browser: true, sign_ins: { ${PORTAL}: { name: "${ACCOUNT.name}" } } }
         secrets: { ${PORTAL}: { env: AGENTS_PORTAL_PASSWORD } }
         test: true
+` : ''}${withBenches(features) && boxes ? `      # What the workbenches of the example packages/agent-spec/fixtures/v1/data-delivery may reach. Nothing answers at the site, and packages come from
+      # the public place only when an agent installs one: the example installs none
+      computers:
+        kind: web
+        settings: { sites: [files.example.test], programs: true, packages: { pypi: { address: "https://pypi.org", only: [charset-normalizer] } } }
+        test: true
 ` : ''}      # The own functions of the example packages/adk/examples/returned-goods
       return-desk-code: { kind: worker }
     roles:
@@ -480,6 +492,8 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       shipping-head: { people: [admin@acme.test] }
       purchasing: { people: [owner@acme.test] }
       purchasing-head: { people: [admin@acme.test] }
+      data-team: { people: [owner@acme.test] }
+      data-head: { people: [admin@acme.test] }
       # and those of the projects of the app store for the IT desk
       it-lead: { people: [owner@acme.test] }
       it-head: { people: [admin@acme.test] }
@@ -564,10 +578,14 @@ ${withBrowser(docker, features) ? `# pages of the made-up web, for the connectio
 browser: { image: ${BROWSER_IMAGE}, most: 2 }${features.includes('computers') ? `
 # computers that agents work on, which stay open for the time of a step
 computers: { most: 2 }` : ''}
-network:
+` : ''}${docker.hasGvisor && docker.benches.length > 0 && withBenches(features) ? `# workbenches with a shell, which stay open for the time of a step
+workbenches: { most: 4, images: { ${docker.benches.map((name) => `${name}: '${benchImage(name)}'`).join(', ')} } }
+` : ''}${features.includes('web') && (withBrowser(docker, features) || withBenches(features)) ? `network:
   noProxy: [127.0.0.1, localhost]
 ${wayToMadeUp(ports, ['web'])}` : ''}`
 }
+/** A workbench goes out through a connection of the web. */
+const withBenches = (features: readonly string[]): boolean => features.includes('workbench') && features.includes('web')
 /** A browser is only there for the web. */
 const withBrowser = ({ hasBrowser }: DockerHere, features: readonly string[]): boolean => hasBrowser && features.includes('web')
 
@@ -577,6 +595,8 @@ export interface DockerHere {
   hasGvisor: boolean
   /** Somebody has built its image here. */
   hasBrowser: boolean
+  /** The images of workbenches that somebody has built here. */
+  benches: string[]
 }
 
 /** What Docker on this machine has for boxes, or why there can be none, with the next step. */
@@ -586,7 +606,7 @@ export function dockerForBoxes(env: Env, run: (args: string[]) => { ok: boolean;
   const { ok, says } = run(['info', '--format', '{{json .Runtimes}}'])
   if (!ok) return { problem: `--boxes needs Docker, and it does not answer. Start Docker, or start without --boxes. Docker says: ${says.trim().split('\n').at(-1)!.slice(0, 300)}` }
   if (!run(['image', 'inspect', '--format', '{{.Id}}', BOX_IMAGE]).ok) return { problem: `The image of the sealed boxes is not on this machine. Build it once: docker build -f infra/agent-runtime/box/Dockerfile -t ${BOX_IMAGE} .` }
-  return { address, hasGvisor: says.includes('"runsc"'), hasBrowser: run(['image', 'inspect', '--format', '{{.Id}}', BROWSER_IMAGE]).ok }
+  return { address, hasGvisor: says.includes('"runsc"'), hasBrowser: run(['image', 'inspect', '--format', '{{.Id}}', BROWSER_IMAGE]).ok, benches: BENCH_IMAGES.filter((name) => run(['image', 'inspect', '--format', '{{.Id}}', benchImage(name)]).ok) }
 }
 
 function askDocker(args: string[]): { ok: boolean; says: string } {
@@ -1191,6 +1211,9 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (studio) io.out(`${'Studio'.padEnd(18)}${studio}   (not connected yet? In Studio: Runtimes, "Connect a Runtime". Then: bun run agents:dev pair <code>)`)
   if (docker && !docker.hasGvisor) io.out(`${'Weaker walls'.padEnd(18)}Docker has no gVisor here, so only programs of people run, and none that an agent has written: sudo sh infra/agent-runtime/box/install-gvisor.sh`)
   if (docker && !docker.hasBrowser && args.features?.includes('web')) io.out(`${'No browser'.padEnd(18)}The image of the box with a browser is not on this machine, so an agent only searches the web and reads pages. Build it once: ${BUILD_BROWSER}`)
+  if (docker && withBenches(args.features ?? [])) {
+    for (const name of BENCHES_OF_EXAMPLE) if (!docker.benches.includes(name)) io.out(`${'No workbench'.padEnd(18)}The image "${name}" of the workbenches is not on this machine. Build it once: ${buildBench(name)}`)
+  }
   if (telemetry) io.out(`${'Telemetry'.padEnd(18)}http://127.0.0.1:${telemetry.otlp}   (to look at it in http://127.0.0.1:${telemetry.grafana}, start Grafana: docker compose -f infra/compose.yaml --profile otel up -d otel)`)
   io.out('')
   if (args.detach) {

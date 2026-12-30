@@ -5,7 +5,7 @@ export const LANGUAGES = ['en', 'de'] as const
 export type Language = (typeof LANGUAGES)[number]
 
 /** In the order of the catalogue. */
-export const GROUPS = ['office', 'tickets', 'customers', 'finance', 'files', 'messages'] as const
+export const GROUPS = ['office', 'tickets', 'customers', 'finance', 'files', 'messages', 'marketing', 'research'] as const
 export type Group = (typeof GROUPS)[number]
 
 /**

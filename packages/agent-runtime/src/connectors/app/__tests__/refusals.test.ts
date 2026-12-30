@@ -38,14 +38,16 @@ const withRefusals = appIds().map((id) => readApp(id)).filter(({ id, refusals })
 
 describe.each(withRefusals.map((app) => [app.id, app] as const))('%s', (id, app) => {
   const refusals = REFUSALS[id] ?? []
-  test('every refusal that the description names has its line', () => expect(refusals.map(({ entry }) => entry).toSorted()).toEqual(refusalsIn(app.refusals!).toSorted()))
+  test('every refusal that the description names has its line', () => expect(refusals.map(({ entry }) => entry).toSorted()).toEqual(refusalsIn(app.refusals!, app.actions).toSorted()))
 
   test.concurrent.each(refusals.map((one) => [one.entry, one] as const))('%s', async (entry, refusal) => {
     for (const isChange of [true, false]) {
       const place = `${id}-${Bun.hash(entry)}-${isChange ? 'change' : 'question'}`
       told.set(place, { refusal, asked: 0 })
       const { change_token: _, ...rest } = app
-      const own: AppDescription = { ...rest, addresses: { api: 'https://api.example.com' }, sign_in: { key: { as: 'bearer', title: { en: 'Key', de: 'Schlüssel' }, from: 'https://made-up.example.com', rights: 'not_told' } }, actions: { ask: plain(false), change: plain(true) } }
+      const no = refusal.as === undefined ? undefined : app.actions[refusal.as]!.answer?.says_no
+      const saysNo = no && { answer: { says_no: no } }
+      const own: AppDescription = { ...rest, addresses: { api: 'https://api.example.com' }, sign_in: { key: { as: 'bearer', title: { en: 'Key', de: 'Schlüssel' }, from: 'https://made-up.example.com', rights: 'not_told' } }, actions: { ask: { ...plain(false), ...saysNo }, change: { ...plain(true), ...saysNo } } }
       const connector = createAppConnector({ apps: { [id]: own }, connectionOf: async () => ({ settings: { ...exampleSettings(own), made_up: `http://127.0.0.1:${server.port}/${place}` }, secret: 'made-up-key-0123456789' }) })
       const call: ToolCall = {
         areaId: 'office', connection: 'mine', operation: { app: id, action: isChange ? 'change' : 'ask', version: '1', ...(isChange && { key_sent_as: 'connection' }) }, input: {}, outputSchema: null, forPerson: null,

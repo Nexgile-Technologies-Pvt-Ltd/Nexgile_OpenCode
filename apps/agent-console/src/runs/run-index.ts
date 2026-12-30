@@ -40,6 +40,8 @@ export interface RunIndex {
   stepOf(event: RunEventView['event']): string | null
   /** What an agent wanted to press on its computer, when an approval was asked for that (SBX-4). Null: this person may not read it. Undefined: it was for something else. */
   pressOf(requestKey: string): string | null | undefined
+  /** Whether the request is for a package that an agent wants on its workbench (TOL-4). */
+  isPackage(requestKey: string): boolean
   /** The title of a job in the plan of a step. Undefined: this person may not read it. */
   titleOfJob(planKey: string, job: string): string | undefined
   /** What a file of this run is called. Undefined: it came from somewhere else, or this person may not read its name. */
@@ -100,7 +102,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
   /** By the approval that was asked for it. */
-  const presses = new Map<string, { step: string; on: string | null }>()
+  const presses = new Map<string, { step: string; on: string | null; isPackage: boolean }>()
   /** By the request that an approval is for. */
   const asked = new Map<string, string>()
   /** By the step that plans and the id of the job. */
@@ -227,7 +229,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         asked.set(event.requestKey, event.approvalId)
         break
       case 'computer.acted':
-        if (event.approvalId !== null) presses.set(event.approvalId, { step: event.step, on: event.on })
+      case 'workbench.did':
+        if (event.approvalId !== null) presses.set(event.approvalId, { step: event.step, on: event.on, isPackage: event.type === 'workbench.did' })
         break
       case 'outside.asked':
         outside.set(event.outsideId, event.about === 'question' ? { step: questions.get(event.askedId)?.step } : { requestKey: approvals.get(event.askedId) })
@@ -259,6 +262,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
     pressOf: (requestKey) => pressOf(requestKey)?.on,
+    isPackage: (requestKey) => pressOf(requestKey)?.isPackage === true,
     titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),
     nameOfFile: (id) => files.get(id),
     channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],

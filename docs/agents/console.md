@@ -116,6 +116,35 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 - The page asks again every five seconds, for the charts of an area with more than 50,000 runs every 30.
 - Programs read the same with an access key: `GET /api/v1/areas/<area>/runs?with=facts`, `/runs/numbers`, `/runs/uses` and `/runs/choices` ([the description of all routes](runtime-openapi.json)).
 
+### Rows and columns
+
+A program reads the runs that a filter finds as the rows of a table, with `GET /api/v1/areas/<area>/runs/rows` and the filter of the list (SEE-2, `apps/agent-runtime/src/routes/run-rows.ts`):
+
+- **`rows`**: `run`, each run for itself, `conversation`, the runs of a conversation together with those that they have started, or `case`. A row of several runs has their sums, but for the time to the first word, which is the longest, and the score, which is the lowest. It says how many of its runs fit the filter (`runs`), and of how many in the case (`of`). With `conversation`, `outside` says how many of the runs that fit belong to none.
+- **`sort` and `order`**: by `at`, when the newest run of the row was made, or by one of 14 numbers. What nobody has told, such as the tokens of a model that does not count them, comes last in both directions.
+- **`next`** goes on behind the last row. All pages show the runs that were there when the first one was read. So no page skips a row or shows it twice because new runs begin meanwhile.
+- **`untold`** names the numbers of a row that are "at least so much", because one of its runs has not told its own.
+- Whoever has only a role that a package names sees their own runs, without cost, savings, scores, marks, tags, cost centres and the names of others, and cannot order the rows by them.
+
+Which columns a person sees, how wide and in which order is kept with the person for each area and each kind of row, at `/run-look`. There are 36 to choose from, and `offered` says which of them somebody may see. A view that is kept has the rows, the order and the columns too (`look`). Whoever opens the view of a colleague sees it without the columns that are not shown to them, and `hidden` says how many these are.
+
+### The list as a file
+
+What a filter finds can be saved as a file with commas (CSV) or with a JSON object on each line, with chosen columns and up to 100,000 rows:
+
+```sh
+curl -H "Authorization: Bearer <access key>" -H "Content-Type: application/json" https://agents.example.com/api/v1/areas/finance/run-files \
+  -d '{ "filter": { "last": "30d", "moreTokensThan": "4000" }, "rows": "conversation", "sort": "tokens", "columns": ["name", "last", "runs", "tokens", "cost"], "format": "csv" }'
+```
+
+- **It is made in the background.** Ask `/run-files/<id>` until its `state` is `done`, and open it at `/run-files/<id>/content`. 100,000 rows take about ten seconds. `isCut` says that the filter finds more rows than a file can have, so it has the first ones.
+- **It has the runs of one moment.** Which rows go into it is written down at once, and then the lines of 1,000 rows after the other. A program that is killed is followed by another one after half a minute, which goes on behind the last lines that are there: no line is lost and none stands there twice.
+- **It can be opened for a day**, only by the person or the access key that asked for it, and only as long as they still see what is in it. Then it is deleted. When the personal data of a case or the record of a run is deleted, the files that name it go too.
+- **For a spreadsheet**: `language` gives headings and words to read, times by the clock of the area and what a German or an English spreadsheet takes between two cells. `separator` chooses that by itself, as in the [reports of the use](usage.md). Without a language the file is for a program: names of columns that never change, times in UTC and in milliseconds, and several values of a cell with the end of a line between them. A text that begins like a formula gets a `'` in front of it, so no spreadsheet runs it.
+- The last column, `at_least`, names the numbers of a row that are "at least so much".
+- Whoever asks for a file stands in the [record of the area](record.md) (`runs.saved`: who, which rows and columns, and by which fields they were filtered, never what somebody looked for).
+- One person or key has three files on their way at most, and keeps the newest twenty.
+
 ### Six numbers above the runs
 
 In an area with the part `runs`, six numbers stand above the runs, each beside the same number of the time before (`src/runs/cards.ts`, `src/runs/pages/RunCards.tsx`). They stand on the page of an agent and on the overview of the area too, there with a time of their own.

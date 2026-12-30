@@ -468,6 +468,12 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
   expect(decided).toBeGreaterThanOrEqual(30)
   await expect.poll(() => numbers(ana, merge)).toEqual(same(left))
   await expect.poll(async () => (await numbers(ben, merge)).bar).toBe(left)
+  // every frame is looked at, and a slow machine draws few: at least one for each decision, and the last numbers stay the same in what follows
+  const drawn = (page: Page) => page.evaluate(() => (window as unknown as { __numbers: { frames: number } }).__numbers.frames)
+  for (const page of [ana, ben]) {
+    expect(await drawn(page)).toBeGreaterThan(decided)
+    await expect.poll(() => drawn(page)).toBeGreaterThan(100)
+  }
   const [hers, theirs] = await Promise.all(stops.map((stop) => stop()))
   console.log(`[liv-5] ${decided} decisions of two people: ${hers!.different.length} of ${hers!.frames} and ${theirs!.different.length} of ${theirs!.frames} frames with different numbers`)
   expect(hers!.frames).toBeGreaterThan(100)

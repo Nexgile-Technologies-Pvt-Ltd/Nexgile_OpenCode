@@ -1,12 +1,12 @@
 /**
- * DBR-3.2: the `codeHistory:lines` handler: what it refuses before the runner's repositories are asked, and what it
- * passes on. The history itself: services/code-history/__tests__.
+ * DBR-3.2 and PAS-1: the handlers of `codeHistory:lines` and `codeHistory:merged`: what they refuse before the runner's repositories are asked, and
+ * what they pass on. The history itself: services/code-history/__tests__.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { CodedError, RPC_CHANNELS, type CodeHistoryRequest } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS, type CodeHistoryRequest, type MergedWorkRequest } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { HANDLED_CHANNELS, registerCodeHistoryHandlers, type CodeHistorySource } from './code-history'
 
@@ -25,18 +25,20 @@ afterAll(() => {
   else writeFileSync(configFile, savedConfig)
 })
 
-function harness(source: CodeHistorySource | null) {
+function harness(given: Partial<CodeHistorySource> | null, channel: string = RPC_CHANNELS.codeHistory.LINES) {
+  const source = given && ({ lines: async () => null, merged: async () => null, ...given } satisfies CodeHistorySource)
   const handlers = new Map<string, HandlerFn>()
   registerCodeHistoryHandlers({ handle: (channel: string, handler: HandlerFn) => { handlers.set(channel, handler) } } as unknown as RpcServer, source)
   const ctx = { clientId: 'platform', workspaceId: null, webContentsId: null } as RequestContext
-  const call = async (...args: unknown[]) => handlers.get(RPC_CHANNELS.codeHistory.LINES)!(ctx, ...args)
+  const call = async (...args: unknown[]) => handlers.get(channel)!(ctx, ...args)
   const reason = (...args: unknown[]) => call(...args).then(() => null, (e: unknown) => (e instanceof CodedError ? (e.data as { reason: string }).reason : String(e)))
   return { handlers, call, reason }
 }
 
 describe('codeHistory:lines', () => {
-  it('registers exactly its channel', () => {
+  it('registers exactly the two channels', () => {
     expect([...harness(null).handlers.keys()]).toEqual([...HANDLED_CHANNELS])
+    expect(HANDLED_CHANNELS).toEqual(['codeHistory:lines', 'codeHistory:merged'])
   })
 
   it('passes a checked request on with the workspace\'s folder, and answers what comes back', async () => {
@@ -58,5 +60,31 @@ describe('codeHistory:lines', () => {
   it('says that a repository is not one of this workspace, also where there is nothing to ask', async () => {
     expect(await harness({ lines: async () => null }).reason(WORKSPACE_ID, REQUEST)).toBe('unknown_repository')
     expect(await harness(null).reason(WORKSPACE_ID, REQUEST)).toBe('unknown_repository')
+  })
+})
+
+describe('codeHistory:merged', () => {
+  const MERGED: MergedWorkRequest = { repository: 'acme-dev/shop', repositoryId: 'r1', session: REQUEST.session, cursor: null, until: null, since: '2024-02-29', most: 100 }
+  const at = (source: Partial<CodeHistorySource> | null) => harness(source, RPC_CHANNELS.codeHistory.MERGED)
+
+  it('passes a checked request on, with the page size and a cursor filled in', async () => {
+    const calls: unknown[][] = []
+    const { call } = at({ merged: async (...args) => { calls.push(args); return { state: 'none', code: 'empty' } } })
+    expect(await call(WORKSPACE_ID, { ...MERGED, more: true })).toEqual({ state: 'none', code: 'empty' })
+    const { repository, repositoryId, session } = MERGED
+    await call(WORKSPACE_ID, { repository, repositoryId, session, cursor: { commit: 'a'.repeat(40) } })
+    expect(calls).toEqual([[MERGED, CONFIG_DIR], [{ ...MERGED, since: null, most: 300, cursor: { commit: 'a'.repeat(40), skip: 0 } }, CONFIG_DIR]])
+  })
+
+  it('refuses what it cannot read, before anything is asked, and a repository that is not there', async () => {
+    let asked = 0
+    const { reason } = at({ merged: async () => { asked++; return null } })
+    const wrong = [undefined, null, {}, { ...MERGED, until: 'main' }, { ...MERGED, since: '2024-13-01' }, { ...MERGED, since: '--all' }, { ...MERGED, most: 301 }, { ...MERGED, most: 0 }, { ...MERGED, cursor: 'x' },
+      { ...MERGED, cursor: { commit: '--upload-pack=x', skip: 0 } }, { ...MERGED, cursor: { commit: 'a'.repeat(40), skip: -1 } }, { ...MERGED, repository: 'shop' }, { ...MERGED, session: 'x' }, { ...MERGED, repositoryId: '../x' }]
+    for (const raw of wrong) expect(await reason(WORKSPACE_ID, raw)).toBe('invalid_argument')
+    expect(await reason('ws-other', MERGED)).toBe('unknown_workspace')
+    expect(asked).toBe(0)
+    expect(await reason(WORKSPACE_ID, MERGED)).toBe('unknown_repository')
+    expect(await at(null).reason(WORKSPACE_ID, MERGED)).toBe('unknown_repository')
   })
 })

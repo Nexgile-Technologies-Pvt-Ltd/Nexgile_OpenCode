@@ -483,6 +483,14 @@ export class Conversations {
     return this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, filter), 'conversations.all'), false)
   }
 
+  /** Of these conversations: whose they are, and with which agent. The title can quote what was said, so only those of this person have one. */
+  async named(areaId: string, personId: string | null, ids: readonly string[]): Promise<ConversationView[]> {
+    if (ids.length === 0) return []
+    const rows = await this.options.store.inArea(areaId, (tx) => listConversations(tx, { ids, limit: ids.length }), 'conversations.named')
+    const [own, others] = [rows.filter((row) => row.personId === personId), rows.filter((row) => row.personId !== personId)]
+    return (await Promise.all([this.viewsOf(areaId, own, true), this.viewsOf(areaId, others, false)])).flat()
+  }
+
   /** What was said in a conversation of this person, with the true values in the place of their signs. Null: there is no such one. */
   async messages(areaId: string, personId: string, id: string, page: MessagesPage = {}): Promise<MessagesView | null> {
     const row = await this.options.store.inArea(areaId, (tx) => getConversation(tx, id), 'conversations.get')

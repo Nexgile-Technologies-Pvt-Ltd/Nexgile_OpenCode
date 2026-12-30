@@ -44,6 +44,8 @@ export function needsNow({ settings, areaSettings, boxes }: AroundNeeds): (areaI
           return inBoxes(state?.browser ?? null)
         case 'computer_box':
           return inBoxes(state?.computers ?? null)
+        case 'workbench_box':
+          return inBoxes(state?.benches ?? null)
         case 'studio':
         case 'mail':
         case 'office':

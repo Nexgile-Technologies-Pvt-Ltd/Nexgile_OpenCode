@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { fieldsOf } from '../../answers/index.ts'
 import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS } from '../../content-rules/words.ts'
 import { type Counted, countedIn, readCounted } from '../counted.ts'
-import { answerIn, askedAbout, fieldsIn, kindOfTitle, OWN_KINDS, type OwnKind, ownQuestion, titleIn, titleOfApprovalIn, titleOfPress, type ValuesOf, wordsOfField } from '../index.ts'
-import { ASKED_BACK, type Kind, OWN, PRESS, SENTENCES } from '../words.ts'
+import { answerIn, askedAbout, fieldsIn, kindOfTitle, OWN_KINDS, type OwnKind, ownQuestion, titleIn, titleOfApprovalIn, titleOfPackage, titleOfPress, type ValuesOf, wordsOfField } from '../index.ts'
+import { ASKED_BACK, type Kind, OWN, PACKAGE as LOAD, PRESS, SENTENCES } from '../words.ts'
 
 const KINDS: Readonly<Record<OwnKind, Kind>> = OWN
 const WHAT = '2 card numbers, 1 × "Customer number", 1 sentence with threats (high)'
@@ -112,6 +112,13 @@ describe('what is no question of the Runtime', () => {
     expect(ownQuestion('de', { title, text: '' })).toBeNull()
     // in a list only the title is there, and it says what it says
     expect(titleIn('de', title)).toBe('Darf das an das Modell des Agenten „Letters“ gehen: 2 Kartennummern, 1 × „Customer number“, 1 Satz mit Drohungen (schwer)?')
+  })
+
+  test('the question for a package is read in both languages, whatever the step is called', () => {
+    const title = titleOfPackage('Check: the "delivery"', 'npm', '@acme/tools')
+    expect(title).toBe('Check: the "delivery": allow the package "@acme/tools" from npm')
+    expect([titleOfApprovalIn('en', title), titleOfApprovalIn('de', title)]).toEqual([title, 'Check: the "delivery": Paket „@acme/tools“ von npm erlauben'])
+    expect(Object.keys(LOAD)).toEqual(Object.keys(SENTENCES))
   })
 
   test('an approval has a title of the Runtime only for a press on a computer', () => {

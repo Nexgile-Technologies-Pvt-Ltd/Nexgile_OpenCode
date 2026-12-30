@@ -40,7 +40,7 @@ const LOOK_MS = { moving: 1_000, waits: 5_000, still: 15_000 }
 
 export function lookAgainAfter(hosted: StudioHosted | null): number {
   if (!hosted || hosted.state === 'ended' || hosted.state === 'stopped') return LOOK_MS.still
-  if (hosted.state === 'changing' || hosted.state === 'ending' || (hosted.state === 'leaving' && !hosted.leaving?.export) || hosted.domain?.state === 'certificate') return LOOK_MS.moving
+  if (hosted.takesOver || hosted.state === 'changing' || hosted.state === 'ending' || (hosted.state === 'leaving' && !hosted.leaving?.export) || hosted.domain?.state === 'certificate') return LOOK_MS.moving
   const steps = stepsOf(hosted)
   return hosted.state === 'leaving' ? LOOK_MS.still : steps.some(({ how }) => how === 'ours') ? LOOK_MS.moving : hosted.domain?.state === 'waiting' || steps.some(({ how }) => how !== 'done') ? LOOK_MS.waits : LOOK_MS.still
 }
@@ -48,13 +48,13 @@ export function lookAgainAfter(hosted: StudioHosted | null): number {
 /** What stands in its way, above everything else. */
 function Trouble({ hosted, mayManage, onOpen }: { hosted: StudioHosted; mayManage: boolean; onOpen(dialog: HostedDialog): void }) {
   const { t } = useTranslation()
-  const { state, stopped, problem } = hosted
-  const text = stopped ? STOPS[stopped] : state === 'ending' && !problem ? 'studio.hosted.endingText' : state === 'changing' && !problem ? 'studio.hosted.changingText' : problem ? PROBLEMS[problem] : null
+  const { state, stopped, problem, takesOver } = hosted
+  const text = stopped ? STOPS[stopped] : state === 'ending' && !problem ? 'studio.hosted.endingText' : state === 'changing' && !problem ? 'studio.hosted.changingText' : problem ? PROBLEMS[problem] : takesOver ? 'studio.hosted.takesOverText' : null
   return (
     <SaidHere>
       {text && (
         <Notice tone={stopped || (problem && THEIRS.has(problem)) ? 'error' : 'info'}>
-          <span className="block" data-hosted-trouble={stopped ?? problem ?? state}>{t(text)}</span>
+          <span className="block" data-hosted-trouble={stopped ?? problem ?? (takesOver ? 'takes_over' : state)}>{t(text)}</span>
           {!stopped && problem === 'settings' && mayManage && <SecondaryButton onClick={() => onOpen('settings')} className="mt-2" data-hosted-action="repair">{t('studio.hosted.settings.open')}</SecondaryButton>}
         </Notice>
       )}

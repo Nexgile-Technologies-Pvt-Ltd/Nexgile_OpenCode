@@ -197,6 +197,25 @@ describe('what the bot writes', () => {
     expect((await no(bot('deleteMessage', { ...mia(), message_id: sent.message_id })))[0]).toBe(400)
   })
 
+  it('takes away what a person has written, in a private chat and within two days', async () => {
+    const written = async (input: object = {}) => {
+      await say({ text: '/help', ...input })
+      return app.seen.at(-1)!.body.message
+    }
+    const gone = async (chat_id: number, message_id: number) => bot('deleteMessage', { chat_id, message_id })
+    const { message_id, chat } = await written()
+    expect((await gone(chat.id, message_id)).body.result).toBe(true)
+    expect(messages().some((one: any) => one.id === message_id)).toBe(false)
+
+    await apps.do('telegram', 'group', { person: 'mia', add: true })
+    const inGroup = await written({ in_group: true })
+    const old = await written()
+    const never = [400, "Bad Request: message can't be deleted"] as const
+    expect(await no(gone(inGroup.chat.id, inGroup.message_id))).toEqual(never)
+    await apps.forward(48 * 3_600_000)
+    expect(await no(gone(old.chat.id, old.message_id))).toEqual(never)
+  })
+
   it('takes a form, a query and JSON, and names in any letters', async () => {
     const at = `${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}`
     expect((await ask(`${at}/SENDMESSAGE?${form({ chat_id: String(id('mia')), text: 'query' })}`)).body.ok).toBe(true)

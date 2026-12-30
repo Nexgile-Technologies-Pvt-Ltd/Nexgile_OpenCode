@@ -17,7 +17,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Tabs as OnePageInParts } from '../../ui/Tabs.tsx'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { cataloguePath, isTab, systemPath, type Tab, TABS } from '../address.ts'
-import { StatePill } from '../parts.tsx'
+import { StatePill, Tried } from '../parts.tsx'
 import { type Connected, connectedIn, systemState } from '../state.ts'
 import { mayTest } from '../TestConnection.tsx'
 import { Accounts } from './Accounts.tsx'
@@ -93,8 +93,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
     >
       <p className="-mt-3 mb-3 text-secondary sm:-mt-5">{app.short[language]}</p>
       <p className="mb-2 text-label text-secondary">
-        <Pill tone={app.tried_with === 'real_account' ? 'good' : 'none'}>{t(`connections.tried.${app.tried_with}`)}</Pill>{' '}
-        {app.tried_with === 'made_up_service' && t('connections.tried.made_up_service.more')}
+        <Tried app={app} />
       </p>
       <Tabs area={area.id} app={app.id} tab={tab} connection={wanted} />
       {isOfOne && connections.length > 1 && (

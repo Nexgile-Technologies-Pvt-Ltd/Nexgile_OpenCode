@@ -183,7 +183,10 @@ const dotnet: Reader = ({ path, folder, source, files }) => {
   const sdk = /<Project\s[^<>]*Sdk="([^"]+)"/.exec(source)?.[1] ?? ''
   const isTest = /<IsTestProject>\s*true/i.test(source) || some(libraries, /^(xunit|nunit|mstest)/i)
   const isPage = /BlazorWebAssembly/i.test(sdk) || some(libraries, /WebAssembly$|\.Maui/i) || /<UseWPF>true|<UseWindowsForms>true/i.test(source) || has(files, folder, 'App.razor', 'Components/App.razor')
-  const kind: ModuleKind = isTest ? 'library' : isPage ? 'application' : /Sdk\.Web$/i.test(sdk) ? 'service' : /Sdk\.Worker$/i.test(sdk) || (/<OutputType>\s*Exe/i.test(source) && (JOB_NAME.test(name) || some(libraries, JOB_FRAMEWORKS))) ? 'job' : 'library'
+  // before .NET Core a site had no word for it in its project file: the settings of the web server stand beside it
+  const isOldSite = !/Sdk\.Web$/i.test(sdk) && has(files, folder, 'Web.config', 'web.config')
+  const hasPages = isOldSite && [...files.paths].some((p) => (folder === '' || p.startsWith(`${folder}/`)) && /\.(aspx|cshtml|vbhtml|master)$/i.test(p))
+  const kind: ModuleKind = isTest ? 'library' : isPage || hasPages ? 'application' : /Sdk\.Web$/i.test(sdk) || isOldSite ? 'service' : /Sdk\.Worker$/i.test(sdk) || (/<OutputType>\s*Exe/i.test(source) && (JOB_NAME.test(name) || some(libraries, JOB_FRAMEWORKS))) ? 'job' : 'library'
   return [{ folder, names: [name, folder], kind, title: name.split('.').slice(-1)[0]!.length > 3 ? name.split('.').slice(-1)[0]! : name, line: tag(source, 'Description'), libraries, modules, file: path }]
 }
 

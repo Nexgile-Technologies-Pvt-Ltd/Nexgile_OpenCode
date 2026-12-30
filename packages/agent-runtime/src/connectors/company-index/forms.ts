@@ -50,12 +50,12 @@ let made: IndexForm[] | null = null
 export const indexForms = (): IndexForm[] => (made ??= STORE_NAMES.map(formOf))
 
 function formOf(store: StoreName): IndexForm {
-  const { title, over, ways, example, audience, signsAs = null, isOnlyMadeUp = false, google, lists = false, asPerson = false, byQuestion = false, texts = null } = aboutStore(store)
+  const { title, over, ways, example, audience, signsAs = null, isOnlyMadeUp = false, google, hasDatabase = false, lists = false, asPerson = false, byQuestion = false, texts = null } = aboutStore(store)
   const described = describe(CompanyIndexSchema)
   const all = formFields(described)
   const named = (names: readonly string[]): FormField[] => names.flatMap((name) => all.find((one) => one.name === name) ?? [])
   // a database of a cluster is found without a port, and an index of MongoDB says its database itself
-  const needed = over === 'sql' ? ['host', 'database'] : over === 'commands' ? ['host'] : google ? ['project', 'region'] : ['url']
+  const needed = over === 'sql' ? ['host', 'database'] : over === 'commands' ? ['host'] : google ? ['project', 'region'] : ['url', ...(hasDatabase ? ['database'] : [])]
   const objects = described.properties!.sign_in!.anyOf!.flatMap(({ properties = {} }) => Object.entries(properties))
   const fieldsOf = (way: Way): FormField[] => {
     // the machine says at Google who it is without a word of the settings
@@ -65,7 +65,7 @@ function formOf(store: StoreName): IndexForm {
   }
   return {
     store, title, example, signsAs, isOnlyMadeUp, writes: !NOT_WRITTEN.includes(store), lists, asPerson, byQuestion, texts,
-    fields: [...named(google ? AT_GOOGLE : WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name), ...(google && field.name === 'region' && { type: 'choice' as const, choices: [...google.regions] }) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
+    fields: [...named(google ? AT_GOOGLE : hasDatabase ? ['url', 'database'] : WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name), ...(google && field.name === 'region' && { type: 'choice' as const, choices: [...google.regions] }) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
     signIn: ways.map((way) => ({ way, hasUser: over === 'sql' || way === 'password', fields: fieldsOf(way) })),
   }
 }

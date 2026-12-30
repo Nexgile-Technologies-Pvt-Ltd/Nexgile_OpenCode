@@ -108,10 +108,18 @@ const baseOf = (address: string, path: string): string => {
   const host = /^\/[^/]+/.exec(path)?.[0] ?? ''
   return address.startsWith('/*.') && host.endsWith(address.slice(2)) ? host : address
 }
+/** The name behind "?" that takes the key at this address, for a system that takes it in no header there. */
+const keyBehind = ({ sign_in: { key } }: AppDescription, at: string): string | null =>
+  typeof key?.as === 'object' && 'header' in key.as && key.as.in_address?.at.includes(at) ? key.as.in_address.name : null
 /** Whether this request is the one of the example. Otherwise the system says no, and says why. */
 const strict = (app: AppDescription, addresses: Readonly<Record<string, string>>, at: string | undefined, seen: Seen, example: SentExample): string | null => {
   const base = baseOf(addresses[at ?? 'api']!, seen.path)
   if (!seen.path.startsWith(`${base}/`)) return `The request goes to ${seen.path}, and "${at ?? 'api'}" of ${app.name} is ${base}.`
+  const behind = keyBehind(app, at ?? 'api')
+  if (behind !== null) {
+    const isSaidOnce = seen.query.filter(([name, value]) => name === behind && value === SECRET).length === 1 && !JSON.stringify(seen.headers).includes(SECRET)
+    return isSaidOnce ? difference({ ...seen, path: seen.path.slice(base.length), query: seen.query.filter(([name]) => name !== behind) }, example) : `The key does not stand behind "?" as "${behind}", or it stands somewhere else too.`
+  }
   return difference({ ...seen, path: seen.path.slice(base.length) }, example)
 }
 
@@ -200,7 +208,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     if (outcome.kind !== 'done') return null
     const { output, files = [] } = outcome
     const named = files.reduce((text, { name }, at) => text.replaceAll(JSON.stringify(placeOfFile(at)), JSON.stringify(name)), JSON.stringify(output))
-    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map((file) => [file.name, { type: file.mediaType!, text: Buffer.from(bytesOfCame(file)).toString('utf8') }])) }
+    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map((file) => [file.name, { type: file.mediaType!, text: textIn(Buffer.from(bytesOfCame(file))) }])) }
   }
 
   /** The example with the number of entries that this limit asks for. */
@@ -283,9 +291,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
         // whoever keeps the files of a system gets no word of the sign-in, and everybody else has to
-        for (const { path, headers, body } of requests(seen)) {
+        for (const { path, query, headers, body } of requests(seen)) {
           const isStore = (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
-          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore })
+          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || query.some(([, value]) => value === SECRET) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore })
         }
       }
     })
@@ -528,17 +536,19 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       test.concurrent('a refusal behind a good status is a refusal', async () => {
         const refusal = (code: Json, status: number): Json => {
           const inside = [[no.code, code], [no.status, status], [no.words, `Not possible. ${SECRET}`]].reduce<Json>((value, [place, put]) => (place === undefined ? value : withAt(value, place as Place, put as Json)), {})
-          return withAt(example.answer, no.at, no.code === undefined && no.status === undefined && no.words === undefined ? code : inside, RUN)
+          const said = withAt(example.answer, no.at, no.code === undefined && no.status === undefined && no.words === undefined ? code : inside, RUN)
+          return no.beside === undefined ? said : withAt(said, no.beside, `Not possible. ${SECRET}`, RUN)
         }
         const answered = await askOf(connect(() => ({ body: refusal('no_such_thing', 400) })).connector, id, call())
         expect(answered.kind).toBe('refused')
-        if (no.words) expect((answered as { message: string }).message).toContain('Not possible.')
+        if (no.words || no.beside) expect((answered as { message: string }).message).toContain('Not possible.')
+        expect(JSON.stringify(answered)).not.toContain(SECRET)
         if (no.status) {
           expect(await askOf(connect(() => ({ body: refusal('x', 403) })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
           expect((await askOf(connect(() => ({ body: refusal('x', 500) })).connector, id, call({ timeoutMs: 5_000 }))).kind).toBe('not_known')
         }
         for (const [code, meaning] of Object.entries(no.codes ?? {})) {
-          expect(await askOf(connect(() => ({ body: refusal(code, 400) })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: meaning === 'version_changed' ? 'version_changed' : meaning })
+          expect(await askOf(connect(() => ({ body: refusal(code, 400) })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject(meaning === 'still_running' ? { kind: 'not_known' } : { kind: 'refused', code: codeOf(meaning) })
         }
         if (no.yes !== undefined) {
           const unsaid = await askOf(connect(() => ({ body: withAt(example.answer, no.at, null, RUN) })).connector, id, call())

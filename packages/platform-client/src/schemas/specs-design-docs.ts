@@ -918,6 +918,8 @@ export const DesignBlockDetails = z.discriminatedUnion('kind', [
     partOf: BlockText.optional(),
     code: z.array(BlockText).max(100).optional(),
     dependsFor: z.array(z.strictObject({ on: BlockText, word: BlockText })).max(100).optional(),
+    // DGN-1: the places that an agent concluded the part from, until somebody confirms it
+    concludedFrom: z.array(BlockText).max(100).optional(),
   }),
   z.strictObject({ kind: z.literal('model'), fields: z.array(z.strictObject({ name: BlockText, type: BlockText, note: BlockText.nullable() })).max(200) }),
   // DSI-3

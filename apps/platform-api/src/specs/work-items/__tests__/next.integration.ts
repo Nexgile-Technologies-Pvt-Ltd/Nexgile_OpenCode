@@ -199,6 +199,19 @@ describe('the next one', () => {
     expect((await route(p)).next).toEqual({ item: null, way: null })
   })
 
+  test('behind more than a hundred items that say nothing, the one whose spec says when it is done is found', async () => {
+    const p = await shop()
+    const owner = { userId: P.owner.userId, source: 'person' } as const
+    const asOwner = <T>(work: (tx: OrgTx) => Promise<T>): Promise<T> => w.t.db.withOrg(A, work, { userId: P.owner.userId })
+    const { spec, documents } = await asOwner((tx) => createSpec(tx, sctx, owner, p.id, { name: 'Saved baskets', type: 'feature', description: 'Keep them' }))
+    const text = '# Requirements Document\n\n### Requirement 1: Keep a basket\n\n#### Acceptance Criteria\n\n1. WHEN a customer signs in THEN THE SYSTEM SHALL show the basket\n'
+    await asOwner((tx) => tx.named('test.requirements')`update spec_documents set markdown = ${text} where id = ${documents.find((d) => d.kind === 'requirements')!.id}`)
+    for (let n = 1; n <= 101; n++) await item(p, `Says nothing ${n}`, { description: { acceptance: [] } })
+    expect((await route(p)).next).toMatchObject({ item: null, way: { heldBy: 'criteria' } })
+    const said = await item(p, 'Of the spec', { specId: spec.id, requirementIds: ['1.1'], description: { acceptance: [] } })
+    expect((await route(p)).next.item?.key).toBe(said.key)
+  })
+
   test('two phases of today: one answer for the project and one for each; a phase by its name, in any case, or its id', async () => {
     const p = await shop()
     const [a, b] = [await phase(p, 'Saved baskets', -5, 5), await phase(p, 'Payments', 0, 20)]

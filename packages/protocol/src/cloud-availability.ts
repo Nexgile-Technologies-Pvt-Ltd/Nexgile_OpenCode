@@ -841,8 +841,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeRelease:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: finds words in the index of a release that a chat has open, from platform-api\'s specs-agent service (runner only).' },
   'codeRelease:compare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: which files differ between two releases, and how, from platform-api\'s specs-agent service (runner only).' },
 
-  // codeHistory (1): Which commits changed some lines (DBR-3.2), for platform-api only.
+  // codeHistory (2): Which commits changed some lines (DBR-3.2), and what was merged (PAS-1), for platform-api only.
   'codeHistory:lines': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api\'s specs-agent service (runner only).' },
+  'codeHistory:merged': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'PAS-1: what was merged into the default branch of a repository, the newest first and some at a time, with its texts and the paths of its files, from platform-api\'s specs-agent service (runner only).' },
 
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },

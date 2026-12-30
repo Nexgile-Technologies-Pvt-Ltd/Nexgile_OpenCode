@@ -12,6 +12,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/new-offer` | A package that uses them: a step calls the flow, and an agent has the other one as its helper. What it expects of both stands in its own files, and its tests say what they answer |
 | `v1/helpdesk` | An agent that people talk with |
 | `v1/offer` | People outside the company answer: a customer a question, and an auditor an approval. With emails in its own words, in two languages |
+| `v1/price-check` | Many people outside answer: three of eight suppliers have to say yes to a price, and one of each group at the customer to a drawing. The emails have a design, lines with what it is about, and their own button |
 | `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |
 | `v1/orders` | Steps that [reshape data](../../../docs/agents/reshape-data.md): two lists as one, sums for groups, dates and numbers of another country. No agent and no model |
 | `v1/bulk-order` | A step that takes [the rows of an Excel file](../../../docs/agents/reshape-data.md#the-rows-of-an-excel-or-csv-file) as data: two sheets, a day, a number that is written as text. No agent and no model |
@@ -20,6 +21,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/contract-changes` | [Files in ServiceNow, in SharePoint and on a server](../../../docs/agents/file-places.md): the last contract is fetched, compared with the new one, and the comparison goes into a folder and beside the ticket. Every answer to a name that is there already, a folder that is made, and a contract beside a ticket that goes to the archive |
 | `v1/deliveries` | Steps with [code of their own](../../../docs/agents/scripts.md): a script in Python and one in JavaScript, whose results decide which way the case goes |
 | `v1/parcels` | [An agent of another platform](../../../docs/agents/other-agents.md) is asked where a parcel is, and to deliver it on another day |
+| `v1/data-delivery` | [A workbench for an agent](../../../docs/agents/workbench.md): an agent unpacks a delivery of many files, repairs those that do not fit with a script, and hands out a table and the script. A second agent has a small workbench as its tool and counts again |
 | `v1/supplier-portal` | [A computer for an agent](../../../docs/agents/computer.md): an agent fetches the prices from the portal of a supplier in a browser of its own, and a person sees each order before it is sent |
 | `v1/parts-offer` | [Plan and share out](../../../docs/agents/plans.md): one agent plans an offer for many parts, up to eight workers look them up side by side, and a person looks at the plan first |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |

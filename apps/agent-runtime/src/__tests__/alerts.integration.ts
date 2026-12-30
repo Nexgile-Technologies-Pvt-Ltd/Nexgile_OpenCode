@@ -75,21 +75,21 @@ async function tablesWith(text: string): Promise<string[]> {
 }
 
 describe('an administrator', () => {
-  test('of a new area turns on six useful alerts with one press, and nobody who presses at the same moment makes them twice', async () => {
+  test('of a new area turns on seven useful alerts with one press, and nobody who presses at the same moment makes them twice', async () => {
     const fresh = await listed()
     expect(fresh).toMatchObject({ seesAll: true, sendsMail: true, canChange: true, locked: false, twoPeople: false, alerts: [] })
-    expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'score-falls', 'connection-away', 'approval-waits'])
-    expect(fresh.kinds).toHaveLength(11)
+    expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'bad-finding', 'score-falls', 'connection-away', 'approval-waits'])
+    expect(fresh.kinds).toHaveLength(12)
     const pressed = await Promise.all([ada, max, ada].map((who) => ask('POST', '/alert-proposals', { reason: 'We want to know' }, who)))
     expect(pressed.map(({ status }) => status)).toEqual([200, 200, 200])
-    const six = ['approval-waits', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls']
-    expect([...new Set(pressed.flatMap(({ body }) => body.made))].toSorted()).toEqual(six)
-    expect(((await w.t.owner`select name from area_settings where area_id = 'finance' and name like 'alerts.%' order by name`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(six.map((name) => `alerts.${name}`))
+    const seven = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls']
+    expect([...new Set(pressed.flatMap(({ body }) => body.made))].toSorted()).toEqual(seven)
+    expect(((await w.t.owner`select name from area_settings where area_id = 'finance' and name like 'alerts.%' order by name`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(seven.map((name) => `alerts.${name}`))
     const now = await listed()
     expect(now.proposals).toEqual([])
     expect(now.alerts.map(({ alert, rule, secrets, from }: { alert: string; rule: { when: { kind: string }; tell: unknown; forMinutes: number; on: boolean }; secrets: unknown; from: string }) => [alert, rule.when.kind, rule.forMinutes, rule.on, secrets, from])).toEqual([
-      ['approval-waits', 'approval_waits', 1440, true, [null], 'page'], ['budget-nearly-used', 'budget', 0, true, [null], 'page'], ['connection-away', 'connection_away', 10, true, [null], 'page'],
-      ['model-away', 'model_away', 5, true, [null], 'page'], ['runs-fail', 'runs_failed', 0, true, [null], 'page'], ['score-falls', 'score', 0, true, [null], 'page'],
+      ['approval-waits', 'approval_waits', 1440, true, [null], 'page'], ['bad-finding', 'finding', 0, true, [null], 'page'], ['budget-nearly-used', 'budget', 0, true, [null], 'page'],
+      ['connection-away', 'connection_away', 10, true, [null], 'page'], ['model-away', 'model_away', 5, true, [null], 'page'], ['runs-fail', 'runs_failed', 0, true, [null], 'page'], ['score-falls', 'score', 0, true, [null], 'page'],
     ])
     // one that was taken away is proposed again
     await ask('POST', '/settings/alerts.score-falls/back', { to: 0, replaces: (await one('score-falls')).change, reason: 'Not now' })
@@ -99,10 +99,10 @@ describe('an administrator', () => {
 
   test('in an area with fewer parts is proposed others, and can ask only what these parts know', async () => {
     const { proposals, kinds } = await listed(ada, 'sales')
-    expect(proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'approval-waits', 'action-unknown', 'schedule-late', 'ends-soon'])
+    expect(proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'approval-waits', 'action-unknown', 'schedule-late', 'ends-soon', 'queue-long'])
     expect(kinds).toEqual(['runs_failed', 'run_slow', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown'])
-    for (const [when, part] of [[{ kind: 'budget', percent: 80 }, 'budgets'], [{ kind: 'score', under: 4 }, 'quality'], [{ kind: 'cost', usd: '5', per: 'day' }, 'usage'], [{ kind: 'connection_away' }, 'connections']] as const) {
-      const { status, body } = await ask('PUT', '/alerts/not-here', { rule: { when, forMinutes: 10, tell: [MAIL] }, replaces: null, reason: 'We want to know' }, ada, 'sales')
+    for (const [when, part] of [[{ kind: 'budget', percent: 80 }, 'budgets'], [{ kind: 'score', under: 4 }, 'quality'], [{ kind: 'finding', from: 'high' }, 'quality'], [{ kind: 'cost', usd: '5', per: 'day' }, 'usage'], [{ kind: 'connection_away' }, 'connections']] as const) {
+      const { status, body } = await ask('PUT', '/alerts/not-here', { rule: { when, forMinutes: when.kind === 'finding' ? 0 : 10, tell: [MAIL] }, replaces: null, reason: 'We want to know' }, ada, 'sales')
       expect([part, status, body.error.fields]).toEqual([part, 400, [{ field: 'rule.when.kind', message: expect.stringContaining(`features: [${part}]`) }]])
     }
   })
@@ -371,7 +371,7 @@ test('an installation without a mail server asks where the proposed alerts go, a
     expect((await press({})).body.error.fields).toEqual([{ field: 'instead', message: expect.stringContaining('no emails') }])
     expect((await press({ instead: { way: HOOK(), secret: 'whsec_c2hvcnQ=' } })).body.error).toMatchObject({ reason: 'wrong_secret', fields: [{ field: 'secrets.0' }] })
     expect((await call(own, eve, 'GET', at('/alerts'))).body.alerts).toEqual([])
-    expect((await press({ instead: { way: HOOK(), secret: SECRET } })).body.made).toHaveLength(6)
+    expect((await press({ instead: { way: HOOK(), secret: SECRET } })).body.made).toHaveLength(7)
     expect((await call(own, eve, 'GET', at('/alerts'))).body.alerts.every(({ rule, secrets }: { rule: { tell: unknown[] }; secrets: Array<{ state: string }> }) => rule.tell.length === 1 && secrets[0]!.state === 'kept')).toBe(true)
   } finally {
     await bare.drop()

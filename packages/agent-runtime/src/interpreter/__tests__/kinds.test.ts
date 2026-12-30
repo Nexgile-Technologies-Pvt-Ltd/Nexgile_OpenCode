@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
-import { MemoryBases, MemoryComputers, MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { MemoryBases, MemoryComputers, MemoryGateway, MemoryWorkbenches, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
 import { NotKept } from '../../knowledge-bases/from-runs.ts'
 import { packageWith, workflowFile } from './made-up.ts'
@@ -242,6 +242,15 @@ const KINDS: Record<string, Kind> = {
     }),
     output: { result: { amount: '40.00', reason: 'late' }, files: [] },
     fails: { options: () => ({ computers: new MemoryComputers({ whyNot: 'This area has no computers for agents.' }) }), code: 'no_computer' },
+  },
+  workbench: {
+    steps: '- { id: it, title: Files, kind: workbench, agent: letter-reader, goal: Read the files., with: { invoiceId: R-1, letter: Please. }, workbench: { image: python, commands: 9, keep: 1d }, timeout: 5m, budget: { money: { amount: "5.00", currency: EUR } } }',
+    options: () => ({
+      workbenches: new MemoryWorkbenches(),
+      models: new ScriptedModel([{ calls: [{ name: 'run', input: { command: 'ls' } }] }, { calls: [{ name: 'run', input: { command: 'cat a.txt' } }] }, '{"amount":"40.00","reason":"late"}']),
+    }),
+    output: { result: { amount: '40.00', reason: 'late' }, files: [] },
+    fails: { options: () => ({ workbenches: new MemoryWorkbenches({ whyNot: 'This area has no workbenches for agents.' }) }), code: 'no_workbench' },
   },
   remember: {
     steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',

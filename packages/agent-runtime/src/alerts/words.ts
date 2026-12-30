@@ -2,9 +2,11 @@
  * All words that an alert sends (OBS-4). They name the area, the agent or the connection, a number and an address of the Console, and never what
  * is in a case. The Console has the same in the language of whoever reads it.
  */
+import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/index.ts'
 import { dayOf, momentOf } from '../ledger/index.ts'
 import type { AlertMessageKind, AlertTimeRow } from '../store/index.ts'
+import { FOUND_WITHIN_MS, isOfDay } from './causes.ts'
 import type { AlertWhen } from './rule.ts'
 
 const MINUTE = 60_000
@@ -23,6 +25,12 @@ const dollars = (usd: string): string => `US$ ${Number(usd).toLocaleString('en-U
 
 /** `of the agent "clerk" of "refunds"`, or nothing for the whole area. */
 const whose = ({ package: name, agent }: Record<string, string | undefined>): string => (agent !== undefined ? ` of the agent "${agent}" of "${name}"` : name !== undefined ? ` of "${name}"` : '')
+
+/** `2 high, 4 medium and 6 low` */
+const bySeverity = (found: JsonObject): string => {
+  const parts = SEVERITIES.flatMap((word) => (found[word] === undefined ? [] : [`${Number(found[word]).toLocaleString('en-US')} ${word}`]))
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
 
 const ENDS: Record<string, (about: Record<string, string>) => string> = {
   secret: ({ connection }) => `The secret of the connection "${connection}"`,
@@ -62,6 +70,9 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'cost': return `The models${whose(about)} have cost ${dollars(text('usd'))} ${when.per === 'day' ? 'today' : 'this month'}, which is more than ${dollars(when.usd)}`
     case 'budget': return `The budget "${about.budget}" is ${isUsedUp({ about, found }) && found.subjects === undefined ? `used up, at ${text('percent')} %` : `at ${text('percent')} %`}${number('subjects') > 1 ? `, for ${number('subjects')} of those who have a part of it` : ''}`
     case 'score': return `The score${whose(about)} is ${text('score')}, which is under ${when.under}`
+    case 'finding':
+      if (isOfDay({ about })) return `Judges found ${number('findings') === 1 ? 'one thing that is' : `${many(number('findings'), 'thing')} that are`} not good${whose(about)}: ${bySeverity(found)}`
+      return `The judge "${text('title')}" found something critical in the work of the agent "${about.agent}" of "${about.package}"`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'model_away': return `The model "${about.model}" of the connection "${about.connection}" ${MODEL_SAYS[text('reason')] ?? MODEL_SAYS.away}`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
@@ -82,9 +93,18 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
     case 'run_slow': return [['The slowest', seconds(Number(found.slowestSeconds))]]
     case 'budget': return found.until === undefined ? [] : [['Until', momentOf(new Date(String(found.until)), timeZone)]]
     case 'score': return [['Runs that were judged', String(found.judged)]]
+    case 'finding': return [['Findings', Number(found.findings).toLocaleString('en-US')], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
     default: return []
   }
+}
+
+/** What judges found on a day: the worst first, by names alone. */
+function factsOfDay({ worst, more, from, until }: JsonObject, timeZone: string): Array<[string, string]> {
+  const each = (worst as Array<Record<'package' | 'agent' | 'title' | 'severity' | 'findings', string | number>>).map((one) => `${one.findings} × "${one.title}", ${one.severity} (${one.agent} of ${one.package})`)
+  return [
+    ['The worst of them', [...each, ...(Number(more) > 0 ? [`${Number(more)} more`] : [])].join('; ')], ['Found from', momentOf(new Date(String(from)), timeZone)], ['Until', momentOf(new Date(String(until)), timeZone)],
+  ]
 }
 
 /** What one message says, for every way. */
@@ -106,6 +126,7 @@ export interface Said {
 
 export function sayingOf(kind: AlertMessageKind, when: AlertWhen, time: AlertTimeRow, { at, timeZone, area, alert, againMinutes, isWorse = false }: { at: Date; timeZone: string; area: Said['area']; alert: string; againMinutes: number | null; isWorse?: boolean }): Said {
   const title = titleOf(when, time, at, timeZone)
+  if (isOfDay(time)) return { kind, title, lines: ['Such a message comes once a day at most. What is critical is told at once.'], facts: factsOfDay(time.found, timeZone), area, alert }
   const { among } = time.found
   const facts: Said['facts'] = [...(Array.isArray(among) ? [['Among them', among.join(', ')] as [string, string]] : factsOf(when, time, timeZone)), ['Since', momentOf(time.since, timeZone)]]
   if (kind !== 'over') {
@@ -113,7 +134,7 @@ export function sayingOf(kind: AlertMessageKind, when: AlertWhen, time: AlertTim
     return { kind, ...(isWorse && { isWorse: true as const }), ...(isUsedUp(time) && { isUsedUp: true as const }), title, lines: [...endOf(time, timeZone), ...(kind === 'again' && !isWorse ? [`Nobody has taken it, and it lasts for ${lasting(at.getTime() - time.since.getTime())} now.`] : []), again], facts, area, alert }
   }
   const end = time.overAt ?? at
-  const why = time.overWhy === 'off' ? 'The alert was switched off while it lasted.' : time.overWhy === 'removed' ? 'The alert was removed while it lasted.' : `It lasted ${lasting(end.getTime() - time.since.getTime())}.`
+  const why = time.overWhy === 'off' ? 'The alert was switched off while it lasted.' : time.overWhy === 'removed' ? 'The alert was removed while it lasted.' : when.kind === 'finding' ? `Nothing like it was found for ${lasting(FOUND_WITHIN_MS)}.` : `It lasted ${lasting(end.getTime() - time.since.getTime())}.`
   return { kind, title, lines: [why], facts: [['Since', momentOf(time.since, timeZone)], ['Over', momentOf(end, timeZone)]], area, alert }
 }
 

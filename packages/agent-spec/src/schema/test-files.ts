@@ -48,15 +48,39 @@ export function mediaTypeOf(name: string): string {
 
 const FORM = 'Write the file itself: { name: letter.pdf, text: "What stands in it." }, or without "text" for one that nobody can read.'
 
+/** Of an archive in a test: a small one shows what an agent does as well as a large one. */
+const MOST_IN_ARCHIVE = 100
+
 export const TestFileSchema = z
   .strictObject(
     {
       name: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg".'),
       text: text({ max: PACKAGE_LIMITS.documentText }).describe('Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it.').optional(),
+      files: z
+        .array(z.strictObject({
+          name: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Its name in the archive, with the folders in which it lies: "prices/north.csv".'),
+          text: text({ max: PACKAGE_LIMITS.documentText }).describe('What stands in it. These signs are its bytes. Without this field the file is empty.').optional(),
+        }))
+        .min(1)
+        .max(MOST_IN_ARCHIVE)
+        .describe('In place of a text, for an archive (`.zip`): the files that lie in it. An agent with a workbench unpacks it there.')
+        .optional(),
     },
     { error: (issue) => (issue.code === 'invalid_type' && issue.input !== undefined ? `Here a person gives a file. ${FORM}` : undefined) },
   )
   .superRefine((file, ctx) => {
+    if (file.files !== undefined) {
+      if (endingOf(file.name) !== 'zip') ctx.addIssue({ code: 'custom', path: ['files'], message: 'Only an archive holds other files. Give it a name that ends in ".zip", or take "files" out.' })
+      else if (file.text !== undefined) ctx.addIssue({ code: 'custom', path: ['text'], message: 'An archive has either files or a text. Take one of them out.' })
+      const names = new Set<string>()
+      for (const [nth, { name }] of file.files.entries()) {
+        const parts = name.split('/')
+        if (name.includes('\\') || parts.some((part) => part === '' || part === '.' || part === '..')) ctx.addIssue({ code: 'custom', path: ['files', nth, 'name'], message: 'Write the name as it lies in the archive: "prices/north.csv", without "..", and without a slash at its beginning or end.' })
+        else if (names.has(name)) ctx.addIssue({ code: 'custom', path: ['files', nth, 'name'], message: 'Another file of the archive has this name.' })
+        names.add(name)
+      }
+      return
+    }
     if (file.text !== undefined && !canBeRead(file.name)) ctx.addIssue({ code: 'custom', message: `Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: ${['pdf', 'docx', 'xlsx', 'txt', 'jpg'].map((ending) => `"letter.${ending}"`).join(', ')}.`, path: ['text'] })
   })
 export type TestFile = z.infer<typeof TestFileSchema>

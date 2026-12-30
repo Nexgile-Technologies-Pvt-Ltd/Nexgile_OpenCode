@@ -3,7 +3,7 @@
  * value. One is made up, and only its text is there, as in a test. Of another one Studio has the bytes: they come from there, and somebody looks
  * into them as into every file.
  */
-import { mediaTypeOf, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { mediaTypeOf, type ObjectData, type TestFile, withFilesAs } from '@nexgile/agent-spec/schema'
 import { putFilesIn, type StudioLinkFile } from '@nexgile/agent-spec/studio-link'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { bytesTold, fieldOf, filePlaces, fileProblems, type Files, USUAL_MOST_OF_A_FILE, whyRefused } from '../files/index.ts'
@@ -66,7 +66,7 @@ export async function bringFiles(files: TryFiles, areaId: string, given: Readonl
 async function bring(files: TryFiles, areaId: string, file: StudioLinkFile, fetch: FetchKept): Promise<FileRow> {
   const refuse = (message: string): FileNotTaken => new FileNotTaken(`"${nameOf(file)}": ${message}`)
   if (!file.kept) {
-    const made = await files.tell(areaId, GIVER, { name: file.name, ...(file.text !== undefined && { text: file.text }) })
+    const made = await files.tell(areaId, GIVER, madeUp(file))
     if (made.kind === 'refused') throw refuse(made.message)
     return made.file
   }
@@ -89,12 +89,14 @@ async function keptBytes({ name, path, kept }: StudioLinkFile, fetch: FetchKept)
 
 /** A file of an answer: its bytes, and what is known of them. */
 export async function fileOfAnswer(file: StudioLinkFile, fetch: FetchKept): Promise<{ field: string; name: string; type: string; bytes: Uint8Array; told: ToldFile | null }> {
-  const { path, name, text } = file
+  const { path, name } = file
   const [field] = path
   if (path.length !== 1 || typeof field !== 'string') throw new FileNotTaken(`"${nameOf(file)}" takes no file.`)
   const about = { field, name, type: mediaTypeOf(name) }
-  return file.kept ? { ...about, bytes: await keptBytes(file, fetch), told: null } : { ...about, ...bytesTold({ name, ...(text !== undefined && { text }) }) }
+  return file.kept ? { ...about, bytes: await keptBytes(file, fetch), told: null } : { ...about, ...bytesTold(madeUp(file)) }
 }
+
+const madeUp = ({ name, text, files }: StudioLinkFile): TestFile => ({ name, ...(text !== undefined && { text }), ...(files !== undefined && { files }) })
 
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes

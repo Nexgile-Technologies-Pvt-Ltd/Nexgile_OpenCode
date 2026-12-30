@@ -193,6 +193,16 @@ describe('a record', () => {
     expect((await api(`/incidents(${id})`, 'DELETE')).status).toBe(204)
     expect(await code(api(`/incidents(${id})`, 'DELETE'))).toEqual([404, '0x80040217'])
   })
+  it('takes what was written about it with it', async () => {
+    const { id } = fire()
+    const about = { 'regardingobjectid_incident_task@odata.bind': `/incidents(${id})` }
+    expect((await api('/tasks', 'POST', { subject: 'Call back', ...about })).status).toBe(204)
+    expect((await api('/annotations', 'POST', { notetext: 'A note', 'objectid_incident@odata.bind': `/incidents(${id})` })).status).toBe(204)
+    const written = () => [...state().tasks, ...state().notes].filter((one) => one.subject === 'Call back' || one.notetext === 'A note').length
+    expect(written()).toBe(2)
+    await api(`/incidents(${id})`, 'DELETE')
+    expect(written()).toBe(0)
+  })
 })
 
 describe('a secured column', () => {

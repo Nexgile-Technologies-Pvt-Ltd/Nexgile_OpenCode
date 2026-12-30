@@ -92,6 +92,8 @@ export interface PromptParts {
   folder?: string | null
   draft?: Draft
   part?: StepPart
+  /** An agent that has a workbench as a tool: how it works there. */
+  bench?: Pick<StepPart, 'title' | 'rule'>
 }
 
 const DATA_RULE =
@@ -153,6 +155,7 @@ export function buildInstructions(parts: PromptParts): string {
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
   if (parts.writing) sections.push(writingRules(parts.writing, parts.isChat ?? false))
   if (parts.beside) sections.push(sheetRules(parts.beside, parts.beside.kinds))
+  if (parts.bench) sections.push(`# ${parts.bench.title}\n\n${parts.bench.rule}`)
   if (parts.writtenNames.length > 0) {
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)

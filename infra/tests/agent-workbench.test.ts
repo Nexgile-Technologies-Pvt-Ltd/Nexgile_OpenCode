@@ -212,6 +212,24 @@ describe.skipIf(!has.general || (way === 'gvisor' ? !hasGvisor && process.env.NE
     await own.end()
   }, 60_000)
 
+  test('a gigabyte of output, signs of another encoding, a name of 255 signs, a full folder, and a time that ends in the middle of writing: the box goes on', async () => {
+    const own = await bench()
+    const long = await own.sh("echo first; head -c 1000000000 /dev/zero | tr '\\0' x; echo; echo last", 90)
+    expect(long).toMatchObject({ code: 0, total: 1_000_000_012 })
+    expect(long.gap).toBeGreaterThan(999_000_000)
+    expect([long.text.slice(0, 6), long.text.slice(-6)]).toEqual(['first\n', '\nlast\n'])
+    expect(long.text.length).toBeLessThan(300_000)
+    // Latin-1 is no UTF-8: the signs that are none come as the sign for that, and nothing breaks
+    expect((await own.sh("printf 'M\\374nchen\\n'")).text).toBe('M\ufffdnchen\n')
+    const name = 'n'.repeat(251) + '.csv'
+    expect((await own.sh(`echo 1 > ${name}; echo 2 > x${name}; ls | wc -L`)).text).toMatch(/File name too long\n255\n$/)
+    expect(Buffer.from((await own.ask({ do: 'list' })).body).toString()).toContain(name)
+    expect(await own.sh('i=0; while true; do i=$((i + 1)); echo $i >> numbers; done', 1)).toMatchObject({ why: 'time' })
+    expect((await own.sh('test $(wc -l < numbers) -gt 9 && tail -n 1 numbers | grep -cE "^[0-9]+$"')).text).toBe('1\n')
+    expect((await own.sh('head -c 400000000 /dev/zero > big; echo "$?"; rm -f big; echo more > small && cat small', 60)).text).toMatch(/No space left on device\n1\nmore\n$/)
+    await own.end()
+  }, 150_000)
+
   test('programs that a command writes can be started, and a command that ends the box ends no other one', async () => {
     const [own, other] = await Promise.all([bench(), bench()])
     expect((await own.sh('printf "#!/bin/sh\\necho runs\\n" > run && chmod +x run && ./run; cp run /tmp/ && /tmp/run')).text).toBe('runs\nruns\n')

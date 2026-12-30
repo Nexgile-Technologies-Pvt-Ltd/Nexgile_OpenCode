@@ -41,6 +41,8 @@ export interface MemoryWorkflowsOptions {
   tries?: InterpreterServices['tries']
   /** The computers on which agents work. Left out: there are none. */
   computers?: InterpreterServices['computers']
+  /** The workbenches on which agents work. Left out: there are none. */
+  workbenches?: InterpreterServices['workbenches']
   agents?: InterpreterServices['agents']
   /** Where steps keep documents. Left out: this area has no knowledge bases. */
   bases?: MemoryBases
@@ -155,6 +157,7 @@ export class MemoryWorkflows {
       clock: this.clock,
       ...(options.hearsPeople && { plans: this.talk }),
       ...(options.computers && { computers: options.computers }),
+      ...(options.workbenches && { workbenches: options.workbenches }),
       ...(options.people && { people: options.people }),
       ...(options.bases && { bases: options.bases }),
     }

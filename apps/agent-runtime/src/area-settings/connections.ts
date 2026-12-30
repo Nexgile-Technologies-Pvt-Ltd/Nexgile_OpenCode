@@ -16,10 +16,12 @@ import { resolveSrv } from 'node:dns/promises'
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
+import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
 import { SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, lockReleases, putConnection } from '@nexgile/agent-runtime/store'
+import { mirrorSecret } from '@nexgile/agent-connectors/secrets'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, isAsBot, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
@@ -105,10 +107,16 @@ const withoutMark = (value: Json): Json => {
   const { [INSTEAD]: _, ...connection } = value as JsonObject
   return connection
 }
+/** With which account somebody signs in there. The password of a mirror goes to its address only, too. */
+function accountOf({ sign_ins: signIns, packages }: JsonObject, part: string): string | undefined {
+  const mirror = Object.entries((packages ?? {}) as unknown as Record<string, Mirror>).find(([kind]) => mirrorSecret(kind) === part)?.[1]
+  if (mirror) return mirror.login && `${mirror.login.name} ${mirror.address}`
+  return (signIns as Record<string, { name: string }> | undefined)?.[part]?.name
+}
 /** Whether a secret that was given for the one may not go to the other. `part`: the password of a site on the web, which goes with its account there and not with the search. */
 export function leadsElsewhere(from: ConnectionSettings, to: ConnectionSettings, part: string | null = null): boolean {
   if (part === null || from.kind !== 'web' || to.kind !== 'web') return otherWay(from, to).length > 0 || identityOf(from.settings) !== identityOf(to.settings)
-  const [before, after] = [from, to].map(({ settings }) => (settings.sign_ins as Record<string, { name: string }> | undefined)?.[part]?.name)
+  const [before, after] = [from, to].map(({ settings }) => accountOf(settings, part))
   return before === undefined || before !== after
 }
 /** As a page would write what the file says, with each secret kept by the Runtime. */

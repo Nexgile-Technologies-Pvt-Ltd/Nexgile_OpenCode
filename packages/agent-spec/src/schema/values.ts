@@ -68,6 +68,12 @@ export function durationMs(value: string): number | null {
   return Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
 }
 
+/** For a question to a person: it ends later than its deadline, or the stand-in is never asked. */
+export const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx: z.core.$RefinementCtx<unknown>) => {
+  const [deadline, giveUp] = [durationMs(value.deadline), value.give_up === undefined ? null : durationMs(value.give_up)]
+  if (deadline !== null && giveUp !== null && giveUp <= deadline) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}).`, path: ['give_up'] })
+}
+
 export const DurationSchema = z
   .string({ error: (issue) => (typeof issue.input === 'number' ? `Say the unit too: "${issue.input}m" for minutes, "${issue.input}h" for hours, "${issue.input}d" for days.` : undefined) })
   .superRefine((value, ctx) => {

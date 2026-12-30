@@ -110,6 +110,21 @@ const MONTH: Record<AlertKind, Month> = {
     does: [],
     told: [[REFUNDS, '15 23:00', '23 23:00']],
   },
+  finding: {
+    when: {},
+    does: [
+      // nobody has said how bad it is
+      ['1 00:30', (at) => w.found(at, null, { count: 4 })],
+      // in the night, for the runs of the day before. What is not critical waits for the morning, eight o'clock here
+      ['4 00:20', (at) => w.found(at, 'critical')], ['4 00:40', (at) => w.found(at, 'low', { count: 3, judge: 'ready:tone@1', title: 'Tone' })], ['4 00:50', (at) => w.found(at, 'high', { judge: 'ready:chose-the-right-tool@1', title: 'Chose the right tool' })],
+      ['5 00:20', (at) => w.found(at, 'critical')],
+      // after the morning: that is for the next day
+      ['12 07:30', (at) => w.found(at, 'medium', { judge: 'ready:tone@1', title: 'Tone' })],
+    ],
+    told: [
+      [{ ...REFUNDS, judge: 'ready:leaks-nothing@1' }, '4 00:20', '6 12:20'], [{ day: '2026-12-04' }, '4 07:00', '4 23:00'], [{ day: '2026-12-13' }, '13 07:00', '13 23:00'],
+    ],
+  },
   connection_away: {
     when: {}, forMinutes: ALERT_NUMBERS.connectionMinutes,
     does: [
@@ -212,5 +227,6 @@ test('each kind comes when it should, and not when it should not', async () => {
   expect(found.length).toBe(told.length)
   // one message for its beginning and one for its end, and one between them on the 15th: the budget that was nearly used is used up
   expect(w.mails.filter(({ subject }) => subject.includes('is used up') && !subject.includes('Over:')).length).toBe(1)
-  expect(w.mails.length).toBe(told.length + told.filter(({ over }) => over !== null).length + 1)
+  // what was found on a day is told once, and nobody hears that the day is over
+  expect(w.mails.length).toBe(told.length + told.filter(({ about, over }) => over !== null && about.day === undefined).length + 1)
 }, 600_000)

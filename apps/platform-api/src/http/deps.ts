@@ -50,6 +50,7 @@ import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
+import { hostedHeard } from '../studio/hosted/real/heard.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
 import { roundKeeper } from '../studio/rounds/told.ts'
@@ -388,6 +389,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
       rules: rulesOfUnits, limits: limitDesk(rulesOfUnits),
+      ...(config.hosted && { hosted: hostedHeard(createJobQueue(db)) }),
       contentRules: contentRulesForRuntimes({ decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), isOn: (orgId) => flags.isEnabled('studio.gaps.saf', { orgId }) }),
       places: packagePlaces,
       objects: () => objects,

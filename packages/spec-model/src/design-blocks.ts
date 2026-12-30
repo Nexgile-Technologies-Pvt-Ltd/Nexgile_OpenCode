@@ -64,6 +64,9 @@
  * piece (in the overview, a service: a piece that several parts share says `kind: piece` there); `part_of` names the part a piece belongs to; `code` the folders and files it is in; and an entry of `depends_on`
  * may say in a word or two what for. All of them may be left out, and a block without them reads as before.
  *
+ * DGN-1: `concluded_from` lists the places that made an agent conclude that there is such a part, where no build file says it
+ * (`db/jobs.sql:12`). A part that has it is a conclusion until somebody confirms it, which takes the key away.
+ *
  * `parseDesignBlock` reads one block and says what is wrong with it, by code (the editor shows the error under the
  * card, as it does a Mermaid error) with the line of the block it is on. The fence's text is never changed: a block
  * with an error is stored exactly as typed. `designBlocksOfMarkdown` finds the blocks of a document (outside other
@@ -133,6 +136,8 @@ export interface ComponentBlock {
   code?: string[];
   /** What it depends on some of `dependsOn` for. */
   dependsFor?: Array<{ on: string; word: string }>;
+  /** DGN-1: the places an agent concluded the part from; not there once somebody confirmed it, nor for a part that the code shows. */
+  concludedFrom?: string[];
 }
 
 export interface ModelField {
@@ -294,7 +299,7 @@ export function designBlockKindOf(info: string | null | undefined): DesignBlockK
 }
 
 const KEYS: Record<DesignBlockKind, readonly string[]> = {
-  component: ['name', 'title', 'kind', 'part_of', 'responsibility', 'interfaces', 'depends_on', 'owner', 'code'],
+  component: ['name', 'title', 'kind', 'part_of', 'responsibility', 'interfaces', 'depends_on', 'owner', 'code', 'concluded_from'],
   model: ['name', 'fields'],
   integration: ['name', ...INTEGRATION_QUESTIONS, 'found'],
 };
@@ -457,6 +462,7 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string, options:
     if (said !== null && part === undefined) errors.push({ code: 'partKind', line: lineOf(pairs.get('kind')?.value as YamlNode), field: 'kind' });
     const partOf = text('part_of', false, DESIGN_BLOCK_LIMITS.titleChars);
     const code = list('code');
+    const concludedFrom = list('concluded_from');
     block = {
       kind,
       name: name ?? '',
@@ -469,6 +475,7 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string, options:
       ...(partOf !== null ? { partOf } : {}),
       ...(code.length > 0 ? { code } : {}),
       ...(dependsFor.length > 0 ? { dependsFor } : {}),
+      ...(concludedFrom.length > 0 ? { concludedFrom } : {}),
     };
   } else if (kind === 'integration') {
     const contact = text('contact');

@@ -57,10 +57,10 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
 | Give a project of the app store to other organisations, take it back, or report one of another organisation | It leaves the organisation, and somebody answers for it |
 | Approve or refuse a version of a [skill](skills.md) | Every project can take it, and somebody has to have looked at it |
-| Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |
+| Connect a Runtime or a repository, and choose a side when both were changed. Order, change and end a Runtime [hosted by Nexgile](hosted-runtime.md) | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |
 | Take over or refuse a change that a Runtime wrote after [what went wrong](improve.md). A program can let one be tried | The same |
-| Say what holds for all agents of the organisation, such as its content rules, and take the file with them | It holds for everybody |
+| Say what holds for all agents of the organisation, such as its content rules, [from which addresses](skills.md) skills may come, how bad a finding of a [judge](judges.md) is and which [new parts](new-parts.md) are on, and take the file with the rules | It holds for everybody |
 
 ## Files that are no text
 

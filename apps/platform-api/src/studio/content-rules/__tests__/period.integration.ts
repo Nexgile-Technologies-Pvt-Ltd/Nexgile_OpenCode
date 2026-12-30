@@ -5,9 +5,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { answerOfPoint, dayAfter, daysBetween, findLawSet, howItStands, type LawSetId, pointsOfSet, readRulesFile, seenOutside, type SetInUse, stateOfRule, switchedOff, switchedOn, withSets, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_LIMITS, STUDIO_LINK_PROOF_DAYS } from '@nexgile/agent-spec/studio-link'
-import { StudioRuleSetsSeen, StudioRulesPeriod, type StudioPeriodRule } from '@nexgile/platform-client'
+import { type STUDIO_RULE_SETS_ROUTES, type STUDIO_RULES_PERIOD_ROUTES, StudioRuleSetsSeen, StudioRulesPeriod, type StudioPeriodRule } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { createCapturingLogger } from '../../../observability/logger.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import type { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { STUDIO_RUNTIMES_JOB, watchRuntimes } from '../../runtimes/jobs.ts'
@@ -377,6 +379,24 @@ describe('the report for a time', () => {
     await told(await plant(), from(40))
     expect((await report(`from=${day(5)}&to=${day(-3)}`)).last_whole_day).not.toBeNull()
     expect((await report(`from=${day(0)}&to=${day(0)}`)).last_whole_day).toBeNull()
+  })
+
+  test('behind its switch: while it is off, nothing of the sets is there, no report and no file', async () => {
+    await signed(switchedOn({}, findLawSet('pci-dss')))
+    const source = staticFlagSource()
+    source.rows.set('studio.enabled', { enabled: true, percent: 100 })
+    const flags = new FlagService({ env: 'test', source, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger })
+    await flags.start()
+    const app = s.r.m.w.app({ deps: { flags } })
+    const time = `from=${day(3)}&to=${day(1)}`
+    const CALLS: Record<keyof typeof STUDIO_RULE_SETS_ROUTES | keyof typeof STUDIO_RULES_PERIOD_ROUTES, string> = {
+      'studio.contentRules.setsSeen': '/sets', 'studio.contentRules.setReport': '/sets/pci-dss/report?format=json', 'studio.contentRules.timeReport': `/report?${time}`, 'studio.contentRules.timeFile': `/report/file?${time}&format=pdf`,
+    }
+    for (const rest of Object.values(CALLS)) {
+      expect([rest, (await s.r.m.w.fetch(`http://localhost:8080/api/v1/orgs/${s.r.m.c.orgA.id}/studio/content-rules${rest}`, { headers: { cookie: A.owner.cookie } })).status]).toEqual([rest, 200])
+      const { status, body } = await app.call(A.owner, 'GET', `/api/v1/orgs/${s.r.m.c.orgA.id}/studio/content-rules${rest}`)
+      expect([rest, status, body.error?.code]).toEqual([rest, 403, 'feature_disabled'])
+    }
   })
 
   test('Owners, Admins and auditors read it, everybody else is refused, and another organisation gets no hint', async () => {

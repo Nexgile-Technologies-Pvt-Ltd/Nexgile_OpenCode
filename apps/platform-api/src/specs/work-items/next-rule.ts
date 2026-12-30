@@ -23,7 +23,7 @@ export interface NextRow {
   assigneeId: string | null
   /** A run of Cowork does it, or its parent. */
   isRunning: boolean
-  /** Items of the project that are not done and have to be before it: what it waits for, and its sub-items. */
+  /** What it waits for in the project, and its sub-items: they have to be done before it. Those that are not among the rows are. */
   before: readonly string[]
   /** What it waits for in other projects, by name. */
   elsewhere: readonly string[]
@@ -79,17 +79,49 @@ export function phasesOfNow({ rows, phases, today }: Pick<NextInput, 'rows' | 'p
 const SOONEST: readonly WorkItemNextHeldBy[] = ['free', 'review', 'criteria', 'circle', 'blocked', 'person', 'running', 'started', 'elsewhere']
 
 export function nextOf(input: NextInput): NextVerdict {
-  const { rows, me, saysWhenDone } = input
-  const scope = input.phaseId === undefined ? phasesOfNow(input) : [input.phaseId]
+  return nextAmong(input)(input.phaseId)
+}
+
+/**
+ * The same rule, to be asked again and again of the same items while `saysWhenDone` fills up: what does not change in between, above
+ * all the order of the items, is worked out once. (With 5,000 items it took 6 ms at each of up to 100 looks, and nobody else got an
+ * answer from the server in that time.)
+ */
+export function nextAmong(input: Omit<NextInput, 'phaseId'>): (phaseId?: string | null) => NextVerdict {
+  const { rows, me } = input
   const known = new Map(rows.map((row) => [row.id, row]))
   const at = new Map(rows.map((row, i) => [row.id, i]))
-  const place = (row: NextRow) => [WORK_ITEM_PRIORITIES.indexOf(row.priority), scope.indexOf(row.phaseId), at.get(row.id)!] as const
-  const inScope = rows.filter((row) => scope.includes(row.phaseId))
   const isOpenBefore = (row: NextRow) => row.before.some((id) => known.has(id))
   const mayBegin = (row: NextRow) =>
     (row.status === 'backlog' || row.status === 'ready') && !row.isRunning && !isOpenBefore(row) && row.elsewhere.length === 0 && (row.assigneeId === null || row.assigneeId === me)
+  const read = (phaseId?: string | null): Among => {
+    const scope = phaseId === undefined ? phasesOfNow(input) : [phaseId]
+    const inScope = rows.filter((row) => scope.includes(row.phaseId))
+    const placed = inScope.filter(mayBegin).map((row) => ({ row, place: [WORK_ITEM_PRIORITIES.indexOf(row.priority), scope.indexOf(row.phaseId), at.get(row.id)!] }))
+    return { known, at, isOpenBefore, mayBegin, inScope, candidates: placed.sort((a, b) => compare(a.place, b.place)).map(({ row }) => row) }
+  }
+  const among = new Map<string | null | undefined, Among>()
+  return (phaseId) => {
+    const items = among.get(phaseId) ?? read(phaseId)
+    among.set(phaseId, items)
+    return verdictOf(items, input)
+  }
+}
 
-  const candidates = inScope.filter(mayBegin).sort((a, b) => compare(place(a), place(b)))
+/** The items of one question, as far as they are the same at every look. */
+interface Among {
+  known: ReadonlyMap<string, NextRow>
+  /** Where each stands in the list. */
+  at: ReadonlyMap<string, number>
+  isOpenBefore(row: NextRow): boolean
+  mayBegin(row: NextRow): boolean
+  /** Those of the phases that are asked about, in the order of the list. */
+  inScope: readonly NextRow[]
+  /** Those of them that may begin, the first to take first. */
+  candidates: readonly NextRow[]
+}
+
+function verdictOf({ known, at, isOpenBefore, mayBegin, inScope, candidates }: Among, { me, saysWhenDone }: Pick<NextInput, 'me' | 'saysWhenDone'>): NextVerdict {
   for (const row of candidates) {
     const said = saysWhenDone.get(row.id)
     if (said === undefined) return { kind: 'look', id: row.id }

@@ -77,6 +77,7 @@ Each of these ways is off until somebody switches it on, and behind each hold th
 | A stolen access key does what its role may, until somebody ends it (N9) | The smallest role that is enough, and an end within months. The page **People and keys** shows when each was used last |
 | An order in a letter stays below every limit, or stands in what the agent [remembers](memory.md) about a customer, and is heard with each of their letters (N10) | Small limits. Look at what the agents remember on its page, and delete what is no wish but an order |
 | A site on which an agent works with a [computer](computer.md) shows one thing and does another: the yes of a person is for what stands on the page (N11) | Name only sites on which you would let a new colleague work, and give the agent an account there that may do no more than it needs |
+| A command of an agent with a [workbench](workbench.md) sends what stands in a file to a site that the area allows, or a package that was allowed does it when it is installed (N12) | Give a workbench no sites when it needs none. Name only sites that may get everything that the agent has, and name packages one by one |
 
 ### Accesses, keys and data
 

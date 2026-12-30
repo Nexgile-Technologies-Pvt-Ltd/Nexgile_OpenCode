@@ -124,6 +124,20 @@ describe('delete-row', () => {
     expect(await w.ask('delete-row', { file, row: 3 }, { agreed: shown } as never)).toMatchObject({ kind: 'refused', message: expect.stringContaining('so the row stays') })
     expect(await ITEMS()).toEqual(['Rent', 'Power', 'Travel', 'rent of cars'])
   })
+  test('a row that is named by its value is the same one after rows above it went, and only as long as it says the same', async () => {
+    await w.book(COSTS)
+    const input = { file, column: 'Item', value: 'Travel' }
+    const shown = await w.shown('delete-row', input)
+    expect(shown.parts).toEqual([{ title: 'Costs', text: expect.stringContaining('Item: Travel'), raw: { state: expect.any(String) } }])
+    await w.theirs('DELETE', 'tables/Costs/rows/itemAt(index=0)')
+    expect(await w.shown('delete-row', input)).toEqual(shown)
+    expect(await w.ask('delete-row', input, { agreed: shown } as never)).toMatchObject({ kind: 'done', output: { row: 3 } })
+    expect(await ITEMS()).toEqual(['Power', 'rent of cars', '', ''])
+    await w.book(COSTS)
+    await w.writes('Costs', 'D4', 1)
+    expect(await w.ask('delete-row', input, { agreed: shown } as never)).toMatchObject({ kind: 'refused', message: expect.stringContaining('so the row stays') })
+    expect(await ITEMS()).toEqual(['Rent', 'Power', 'Travel', 'rent of cars'])
+  })
 })
 
 describe('add-column and delete-column', () => {
@@ -325,6 +339,30 @@ describe('a colleague works in the table between two tries', () => {
     const outcome = await w.lost('delete-row', { file, row: 3 }, () => w.writes('Costs', 'B4', 'mine'))
     expect(outcome).toMatchObject({ kind: 'not_known', message: expect.stringContaining('nobody can say whether the row is deleted already') })
     expect(await ITEMS()).toEqual(['Rent', 'Travel', 'mine', ''])
+  })
+  test('a row that is named by its value goes once, whatever else they do in the table', async () => {
+    const input = { file, column: 'Item', value: 'Travel' }
+    const above = () => w.theirs('DELETE', 'tables/Costs/rows/itemAt(index=0)')
+    for (const when of [undefined, 'never arrives'] as const) {
+      await w.book(COSTS)
+      expect(await w.lost('delete-row', input, above, when)).toMatchObject({ kind: 'done' })
+      expect({ when, items: await ITEMS() }).toEqual({ when, items: ['Power', 'rent of cars', '', ''] })
+    }
+    // it has another value now, or it is there again: nobody can say which of the two it was
+    await w.book(COSTS)
+    expect(await w.lost('delete-row', input, () => w.writes('Costs', 'B4', 'Travels'), 'never arrives')).toMatchObject({ kind: 'not_known' })
+    expect(await ITEMS()).toEqual(['Rent', 'Power', 'Travels', 'rent of cars'])
+    await w.book(COSTS)
+    expect(await w.lost('delete-row', input, async () => { await w.theirs('POST', 'tables/Costs/rows', { index: null, values: [['013', 'Travel', 90, 140.25, '=[@Plan]-[@Real]', 46448]] }); await above() })).toMatchObject({ kind: 'not_known' })
+    expect(await ITEMS()).toEqual(['Power', 'rent of cars', 'Travel', ''])
+  })
+  test('a row that is named by its value is changed where it is now', async () => {
+    for (const when of [undefined, 'never arrives'] as const) {
+      await w.book(COSTS)
+      const outcome = await w.lost('change-row', { file, column: 'Item', value: 'Travel', cells: [{ column: 'Plan', number: '95' }] }, () => w.theirs('DELETE', 'tables/Costs/rows/itemAt(index=0)'), when)
+      expect({ when, ...outcome }).toMatchObject({ when, kind: 'done', output: { row: 3, cells: [{ cell: 'C3', before: '90', now: '95' }] } })
+      expect((await w.raw('Costs', 'B2:C4'))).toEqual([['Power', 310.5], ['Travel', 95], ['rent of cars', 400]])
+    }
   })
   test('what they wrote into the new column stays', async () => {
     await w.book(COSTS)

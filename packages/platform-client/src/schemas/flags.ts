@@ -228,6 +228,8 @@ export const FLAG_KEYS = [
   'specs.rule_samples',
   'specs.old_system_files',
   'specs.word_changes',
+  // #2219: the plan "Specs in full depth"
+  'specs.full_depth',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

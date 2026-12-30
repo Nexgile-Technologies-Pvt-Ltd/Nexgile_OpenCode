@@ -38,7 +38,7 @@ The example package `turnover` (`packages/agent-spec/fixtures/v1/turnover`) show
 - Above the field for the next message stands what the agent sees with it: **The agent sees "Turnover by month", version 2, as you have it open.** "Make the lamps blue" is about this sheet, and a new version is made from this version, also when it is an older one.
 - A table that the person has filtered goes along as the person sees it: "How much is that together?" is about the lines that are left.
 - **Version 2 of 4**: the arrows go back and forward. **Compare** says what is different between two versions: cells, lines and columns of a table, words of a text, the look of a chart. It begins with the version from which this one was made.
-- What is in a chart keeps its colour in the next version, also when others beside it go or come. The agent changes a colour when somebody asks for it.
+- What is in a chart keeps its colour in the next version, also when others beside it go or come. The agent changes a colour when somebody asks for it. When several get the same one ("make the bars blue"), each next one has a darker shade of it, and a lighter one where the page is dark.
 - The address of the page names the sheet (`?sheet=1&version=2`), so whoever may read the conversation can keep it.
 - While somebody writes in a sheet, a new one does not come in its place. It says that it is ready.
 

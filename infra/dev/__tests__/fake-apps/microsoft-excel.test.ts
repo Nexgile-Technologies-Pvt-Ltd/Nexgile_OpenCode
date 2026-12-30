@@ -52,7 +52,7 @@ describe('formulas', () => {
   })
   it('show what is wrong with them, and 0 for a circle', async () => {
     await done('PATCH', cells('F1:F6'), { formulas: [['=1/0'], ['=Nothing(1)'], ['=F3+1'], ['="a"+1'], ['=XLOOKUP(1,A1:A2,B1:B2)'], ['=Sheet9!A1']] })
-    expect((await read('F1:F6')).flat()).toEqual(['#DIV/0!', '#NAME?', 1, '#VALUE!', '#NAME?', '#REF!'])
+    expect((await read('F1:F6')).flat()).toEqual(['#DIV/0!', '#NAME?', 0, '#VALUE!', '#NAME?', '#REF!'])
     expect((await read('F1:F2', 'April', 'valueTypes')).flat()).toEqual(['Error', 'Error'])
     await done('PATCH', cells('H1:H2'), { formulas: [['=H2'], ['=H1']] })
     expect(await read('H1:H2')).toEqual([[0], [0]])

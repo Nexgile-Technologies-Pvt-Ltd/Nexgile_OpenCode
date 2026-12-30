@@ -1,0 +1,61 @@
+import { expect, test } from 'bun:test'
+import { refusal, shopInMemory } from './shop-in-memory.ts'
+
+const NELA = { email: 'Nela@Quillfern.test', name: 'Nela Brook', password: 'garden-path-1' }
+const MINUTE = 60_000
+
+async function registered() {
+  const shop = shopInMemory()
+  const { accounts } = shop.services
+  const { token } = await accounts.ask<{ token: string }>('POST', '/accounts', NELA)
+  const signIn = (password: string) => accounts.ask<{ token: string }>('POST', '/sessions', { email: 'nela@quillfern.test', password })
+  return { shop, accounts, token, signIn, me: (session: string) => accounts.ask<{ id: string; email: string }>('GET', '/me', undefined, { 'x-session': session }) }
+}
+
+test('one account for each address, large and small letters are the same', async () => {
+  const { accounts, token, me } = await registered()
+  expect((await me(token)).email).toBe('nela@quillfern.test')
+  expect(await refusal(accounts.ask('POST', '/accounts', { ...NELA, email: 'NELA@quillfern.test' }))).toBe('known_email')
+  expect(await refusal(accounts.ask('POST', '/accounts', { ...NELA, email: 'x@quillfern.test', password: 'short' }))).toBe('wrong_input')
+})
+
+test('five wrong passwords block the sign-in for 10 minutes', async () => {
+  const { shop, signIn } = await registered()
+  for (let i = 0; i < 5; i++) expect(await refusal(signIn('wrong-password'))).toBe('wrong_sign_in')
+  expect(await refusal(signIn(NELA.password))).toBe('blocked')
+  shop.clock.forward(10 * MINUTE)
+  expect((await signIn(NELA.password)).token).toBeString()
+})
+
+test('a link for a new password works once, for one hour, and signs out every device', async () => {
+  const { shop, accounts, token, signIn, me } = await registered()
+  const ask = async () => {
+    await accounts.ask('POST', '/password/forgotten', { email: NELA.email })
+    return /token=([\w-]+)/.exec((await shop.outbox.to('nela@quillfern.test'))[0]!.text)![1]
+  }
+  const link = await ask()
+  await accounts.ask('POST', '/password/new', { token: link, password: 'another-path-2' })
+  expect(await refusal(me(token))).toBe('not_found')
+  expect((await signIn('another-path-2')).token).toBeString()
+  expect(await refusal(accounts.ask('POST', '/password/new', { token: link, password: 'another-path-3' }))).toBe('link_ended')
+  shop.clock.forward(1)
+  const late = await ask()
+  shop.clock.forward(60 * MINUTE)
+  expect(await refusal(accounts.ask('POST', '/password/new', { token: late, password: 'another-path-3' }))).toBe('link_ended')
+})
+
+test('nobody learns whether an address has an account', async () => {
+  const { shop, accounts } = await registered()
+  expect(await accounts.ask<unknown>('POST', '/password/forgotten', { email: 'nobody@quillfern.test' })).toEqual({ sent: true })
+  expect(await shop.outbox.to('nobody@quillfern.test')).toEqual([])
+  expect(await refusal(accounts.ask('POST', '/sessions', { email: 'nobody@quillfern.test', password: 'x' }))).toBe('wrong_sign_in')
+})
+
+test('an account is deleted with the password, and its address is free again', async () => {
+  const { accounts, token, me } = await registered()
+  const as = { 'x-session': token }
+  expect(await refusal(accounts.ask('POST', '/me/delete', { password: 'wrong' }, as))).toBe('wrong_password')
+  await accounts.ask('POST', '/me/delete', { password: NELA.password }, as)
+  expect(await refusal(me(token))).toBe('not_found')
+  expect((await accounts.ask<{ token: string }>('POST', '/accounts', NELA)).token).toBeString()
+})

@@ -44,7 +44,7 @@ import type { CommitChanges, ComparedFileChanges } from '../../modules/git/githu
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost, rootsOf } from './gitlab-host-client.ts'
 import { folderOf } from './paths.ts'
 import { TreeParts } from './tree-parts.ts'
@@ -695,6 +695,21 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     const numbers = [...merged].sort((a, b) => Number(b[1]) - Number(a[1])).map(([number]) => number)
     const found = await Promise.all(numbers.slice(0, max).map((number) => this.changeOf(number, true)))
     return found.filter((c) => c !== null)
+  }
+
+  /** The newest first by number. A description comes with its first 400 characters, as Azure DevOps lists it. */
+  async mergedRequests(_repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage> {
+    const page = pageNumberOf(cursor, 0)
+    const which = `completed${since ? `&searchCriteria.queryTimeRangeType=closed&searchCriteria.minTime=${enc(since.toISOString())}` : ''}`
+    const found = itemsOf(this.ok('pull_requests.list', await this.send('pull_requests.list', `/pullrequests?searchCriteria.status=${which}&$top=${MERGED_REQUESTS_PAGE}&$skip=${page * MERGED_REQUESTS_PAGE}`)))
+    const requests = await Promise.all(
+      found.map(async (item): Promise<HostMergedRequest[]> => {
+        const pr = pullRequestOf(item)
+        if (!pr?.mergedAt || (since && pr.mergedAt <= since)) return []
+        return [{ ...(await this.pageOf(pr.number)), name: `!${pr.number}`, title: changeText(pr.title), body: withoutIds(pr.description), comments: [], people: namesOf(item.createdBy), mergedAt: pr.mergedAt, commit: pr.mergeCommitSha }]
+      }),
+    )
+    return { requests: requests.flat(), next: found.length < MERGED_REQUESTS_PAGE ? null : String(page + 1) }
   }
 
   async readIssue(_repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {

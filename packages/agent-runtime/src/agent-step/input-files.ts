@@ -125,6 +125,19 @@ export function textOfFile(of: InputFile, file: FileOfCase | null, most: number)
   return { source, text: texts.join('\n\n') }
 }
 
+const EMAIL = /\.(?:eml|msg)$/i
+/**
+ * What an agent with a workbench reads about a file that it works on there: an archive with hundreds of files would fill each of its requests, and it unpacks
+ * it anyway. Null: the text of this one stands in the message as usual.
+ */
+export function onBench(of: InputFile, file: FileOfCase | null): SourceText | null {
+  if (file === null) return null
+  const source = `the file "${file.name}" ${placeOf(of)}`
+  if (file.kind === 'no_text') return file.why === 'lost' ? null : { source, text: '[Its text is not here. The file itself lies in the folder /work/given of your workbench.]' }
+  if (file.files === undefined || EMAIL.test(file.name)) return null
+  return { source, text: `[An archive with ${file.about?.holds.files ?? file.files.length} files. It lies in the folder /work/given of your workbench: unpack it there.]` }
+}
+
 const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${why === 'lost' ? 'It is lost.' : WHY_UNREADABLE[why]} When you need it, say so. Do not guess what stands in it.]`
 
 /** Where a page or a chapter begins, its name stands above it. */

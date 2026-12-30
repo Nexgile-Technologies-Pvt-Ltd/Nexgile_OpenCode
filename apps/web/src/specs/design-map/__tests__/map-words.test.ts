@@ -95,6 +95,13 @@ describe('what was found in the code', () => {
     expect(say({ known: 4, waiting: 1 })).toEqual(['The map has 4 of the parts that were found in the code.', '1 earlier suggestion waits for an answer.'])
     expect(say({ known: 1, rejected: 2 })).toEqual(['The map has 1 of the parts that were found in the code.', '2 parts were rejected earlier, and are not suggested again.'])
   })
+  test('what may be missing is said: a repository that the person may not open, and a build file that does not read', () => {
+    expect(say({ known: 4, hidden: 2, broken: [{ repository: 'acme/shop', path: 'services/tax/package.json' }] })).toEqual([
+      'The map has all 4 parts that were found in the code.', 'Something may be missing: you may not open 2 repositories of this project.', 'This file does not read, so what it starts may be missing: services/tax/package.json',
+    ])
+    expect(say({ read: 0, hidden: 1 })).toEqual(['Something may be missing: you may not open 1 repository of this project.'])
+    expect(say({ known: 4, hidden: 0, broken: [] })).toEqual(['The map has all 4 parts that were found in the code.'])
+  })
   test('nothing when there is no repository, or none could be read', () => {
     expect(say({ read: 0 })).toEqual(['This project has no repository yet, so there is no code to read.'])
     expect(say({ read: 0, notRead: [{ fullName: 'acme/shop', provider: 'github', error: 'not_found' as never }] })).toEqual(['Could not be read: acme/shop'])

@@ -1,6 +1,6 @@
 /** What the settings say about the scores of an agent (QUA-2, #2042): who judges its work, how much of it, for how much money, and from which score on somebody is warned. */
-import { isReadyCheck, readyJudge } from '@nexgile/agent-spec/judges'
-import { IdSchema, READY_JUDGES } from '@nexgile/agent-spec/schema'
+import { isReadyCheck, judgeOf, readyJudge, severityScale, uselessIn } from '@nexgile/agent-spec/judges'
+import { IdSchema, JudgeSeveritySchema, READY_JUDGES } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { isAmount } from '../ledger/amount.ts'
 
@@ -8,7 +8,8 @@ const AMOUNT = 'write an amount as text, such as "1.00"'
 const isMoney = (text: string): boolean => isAmount(text) && Number(text) > 0 && Number(text) < 1_000_000
 /** Nobody looks through more a day, and each of them costs money. */
 export const MOST_A_DAY = 1_000
-const MOST_JUDGES = 5
+/** So many judges can look at one run. An agent with tools, documents and people to talk with has nine that fit it (EVA-2). */
+export const MOST_JUDGES = 10
 
 const judgeSchema = z
   .strictObject({
@@ -17,6 +18,8 @@ const judgeSchema = z
     /** One that comes with the program, with its version. */
     ready: z.enum(READY_JUDGES).optional(),
     version: z.number().int().min(1).optional(),
+    /** Up to which result a finding is how bad (EVA-2). Of a judge of the package, its file has a word too, and the worse one of the two counts. */
+    severity: JudgeSeveritySchema.optional(),
   })
   .superRefine((one, ctx) => {
     const wrong = (message: string, ...path: string[]) => ctx.addIssue({ code: 'custom', message, path })
@@ -26,6 +29,9 @@ const judgeSchema = z
     const how = readyJudge(one.ready!, one.version)
     if (!how) return wrong(`is not a version of "${one.ready}" that this program knows`, 'version')
     if (!isReadyCheck(how) && how.needsKnown) wrong('compares with an answer that is known to be right, and of a real case nobody knows one', 'ready')
+    if (one.severity === undefined) return
+    const [useless] = uselessIn(one.severity, severityScale(judgeOf({ id: how.id, title: how.title, ready: how.id, version: how.version })!))
+    if (useless) wrong('is no result of this judge that is not good', 'severity', useless)
   })
 
 export const qualitySchema = z

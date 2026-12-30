@@ -3,13 +3,19 @@
  * `bun run test:indexes`, or `bun run test:indexes qdrant pgvector` for some of them. Each one is a container that this starts, waits for and
  * removes again, for which Docker has to run, and passes the list of tests that its made-up service passes, too. One runs after the other,
  * because two of them do not fit into a small machine. Azure AI Search and Neptune exist only in the cloud: no program can be started for them.
+ *
+ * `yugabytedb@2025.1` is another version that its vendor still looks after. With `--parts 100000` each one that is named gets so many parts in place
+ * of the list of tests: how long they take to write, how long a search takes, and how much of what is nearest it finds.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parseArgs } from 'node:util'
 
 interface Program {
   image: string
+  /** Its other versions that the vendor looks after, by the word behind the `@`. */
+  others?: Record<string, string>
   env?: Record<string, string>
   /** Behind the name of the image. */
   args?: string[]
@@ -34,6 +40,31 @@ export const PROGRAMS: Record<string, Program> = {
     address: (at) => `postgres://postgres:local@${at}/postgres`,
     // while it is set up it listens inside of its machine only, and not at an address
     answers: async (_, container) => (await docker('exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres')).code === 0,
+  },
+  yugabytedb: {
+    // 2025.2.9.1, the version with long support
+    image: 'yugabytedb/yugabyte@sha256:197b807e08b59bed2137a050477d0b995fbec45330659d9f0e3ee40ab4c12c34', port: 5433,
+    // 2026.1.3.3 and 2025.1.4.0. The one before them, 2024.2, has no index over vectors and is refused
+    others: { '2026.1': 'yugabytedb/yugabyte@sha256:5a7ac6780b76cc4953b5d1eabf9112c77d551a3eaf1af08742181c2e40919383', '2025.1': 'yugabytedb/yugabyte@sha256:be935be963ead918d3ba6497505f0b7adb203313ccad710c111f64f697452ede' },
+    args: ['bin/yugabyted', 'start', '--background=false', '--tserver_flags=ysql_enable_auth=true'],
+    address: (at) => `postgres://yugabyte:yugabyte@${at}/yugabyte`,
+    answers: async (_, container) => (await docker('exec', '-e', 'PGPASSWORD=yugabyte', container, 'sh', '-c', 'bin/ysqlsh -h "$(hostname)" -Atc "select 1"')).out === '1',
+  },
+  arangodb: {
+    // 3.12.15, and 3.12.10, the first one that is taken. The vendor looks after 3.12 alone
+    image: 'arangodb@sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e', port: 8529,
+    others: { '3.12.10': 'arangodb@sha256:26df533ad687daf363ac6dfb5da409c913eec8b56d852d34403af393a9cee196' },
+    env: { ARANGO_ROOT_PASSWORD: 'local-word' }, args: ['--vector-index', 'true'],
+    address: http, answers: asks('/_api/version', { authorization: `Basic ${btoa('root:local-word')}` }),
+  },
+  singlestore: {
+    // 10.10.0, and 9.0.23, the oldest that the vendor still looks after. It runs without a licence for development and tests
+    image: 'ghcr.io/singlestore-labs/singlestoredb-dev@sha256:27089a3b04350ccbcb1fa49bbd7dfc83bddcd8c05a4df3f13b23288a15e53b6e', port: 3306,
+    others: { '9.0': 'ghcr.io/singlestore-labs/singlestoredb-dev@sha256:5c63ad3ae53f282daf56982620799979b9b147a9b65de480327eb974e86bd0f8' },
+    env: { ROOT_PASSWORD: 'local-word' },
+    address: (at) => `mysql://root:local-word@${at}/`,
+    // it answers before its nodes do
+    answers: async (_, container) => (await docker('inspect', '--format', '{{.State.Health.Status}}', container)).out === 'healthy',
   },
   qdrant: {
     image: 'qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23', port: 6333, env: { QDRANT__SERVICE__API_KEY: 'local-key' },
@@ -134,8 +165,17 @@ async function untilItAnswers({ answers }: Program, at: string, container: strin
   }
 }
 
-/** Whether the tests went well with it. */
-async function tried(name: string, program: Program): Promise<boolean> {
+/** Every program, and each other version of it behind an `@`. */
+export const NAMES: string[] = Object.entries(PROGRAMS).flatMap(([name, { others = {} }]) => [name, ...Object.keys(others).map((version) => `${name}@${version}`)])
+const programOf = (called: string): { name: string; program: Program } => {
+  const [name = '', version] = called.split('@')
+  const program = PROGRAMS[name]!
+  return { name, program: version === undefined ? program : { ...program, image: program.others![version]! } }
+}
+
+/** Whether the tests went well with it. `parts`: so many of them in place of the list of tests. */
+async function tried(called: string, parts: number): Promise<boolean> {
+  const { name, program } = programOf(called)
   const { container, at } = await begin(name, program)
   const remove = async (): Promise<void> => void (await docker('rm', '-f', '-v', container))
   const stopped = (): void => void remove().then(() => process.exit(130))
@@ -143,7 +183,7 @@ async function tried(name: string, program: Program): Promise<boolean> {
   try {
     await untilItAnswers(program, at, container)
     const child = Bun.spawn(['bun', 'test', '--timeout', '60000', './src/connectors/company-index/__tests__/programs.integration.ts'], {
-      cwd: join(root, 'packages/agent-runtime'), stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, NEXGILE_INDEX_PROGRAMS: `${name}=${program.address(at)}` },
+      cwd: join(root, 'packages/agent-runtime'), stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, NEXGILE_INDEX_PROGRAMS: `${name}=${program.address(at)}`, ...(parts > 0 && { NEXGILE_INDEX_PARTS: String(parts) }) },
     })
     return (await child.exited) === 0
   } finally {
@@ -153,16 +193,21 @@ async function tried(name: string, program: Program): Promise<boolean> {
 }
 
 if (import.meta.main) {
-  const wanted = Bun.argv.slice(2)
-  const unknown = wanted.filter((name) => !Object.hasOwn(PROGRAMS, name))
+  const { positionals: wanted, values } = parseArgs({ args: Bun.argv.slice(2), options: { parts: { type: 'string', default: '0' } }, allowPositionals: true })
+  const parts = Number(values.parts)
+  const unknown = wanted.filter((name) => !NAMES.includes(name))
   if (unknown.length > 0) {
-    console.error(`There is no program for ${unknown.join(', ')}. There are: ${Object.keys(PROGRAMS).join(', ')}.`)
+    console.error(`There is no program for ${unknown.join(', ')}. There are: ${NAMES.join(', ')}.`)
+    process.exit(2)
+  }
+  if (!Number.isInteger(parts) || (parts > 0 && wanted.length === 0)) {
+    console.error('Write a whole number behind --parts, and the names of the programs that get them.')
     process.exit(2)
   }
   const failed: string[] = []
-  for (const name of wanted.length > 0 ? wanted : Object.keys(PROGRAMS)) {
+  for (const name of wanted.length > 0 ? wanted : NAMES) {
     console.log(`== ${name}`)
-    const isWell = await tried(name, PROGRAMS[name]!).catch((error: unknown) => {
+    const isWell = await tried(name, parts).catch((error: unknown) => {
       console.error(error instanceof Error ? error.message : error)
       return false
     })

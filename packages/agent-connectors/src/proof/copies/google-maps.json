@@ -1,0 +1,25 @@
+{
+"lines": {
+  "GET /places/{place}": {"200":{"accessibilityOptions":{"wheelchairAccessibleEntrance":"yes_no"},"attributions":[{"provider":"text","providerUri":"text"}],"businessStatus":"text","currentOpeningHours":{"openNow":"yes_no"},"displayName":{"languageCode":"text","text":"text"},"formattedAddress":"text","googleMapsUri":"text","id":"text","internationalPhoneNumber":"text","location":{"latitude":"number","longitude":"number"},"primaryTypeDisplayName":{"languageCode":"text","text":"text"},"rating":"number","regularOpeningHours":{"weekdayDescriptions":["text"]},"timeZone":{"id":"text"},"userRatingCount":"number"}},
+  "GET @geocode /geocode/address/{address}": {"200":{"results":[{"formattedAddress":"text","granularity":"text","location":{"latitude":"number","longitude":"number"},"placeId":"text","postalAddress":{"addressLines":["text"],"administrativeArea":"text","languageCode":"text","locality":"text","postalCode":"text","regionCode":"text"},"types":["text"]}]}},
+  "GET @geocode /geocode/location/{spot}": {"200":{"results":[{"formattedAddress":"text","granularity":"text","location":{"latitude":"number","longitude":"number"},"placeId":"text","postalAddress":{"addressLines?":["text"],"administrativeArea":"text","languageCode":"text","locality":"text","postalCode?":"text","regionCode":"text"},"types":["text"]}]}},
+  "GET @geocode /geocode/places/{place}": {"200":{"formattedAddress":"text","granularity":"text","location":{"latitude":"number","longitude":"number"},"placeId":"text","postalAddress":{"addressLines":["text"],"administrativeArea":"text","languageCode":"text","locality":"text","postalCode":"text","regionCode":"text"},"types":["text"]}},
+  "GET @maps /elevation/json": {"200":{"results":[{"elevation":"number","location":{"lat":"number","lng":"number"},"resolution":"number"}],"status":"text"}},
+  "GET @maps /staticmap": {"200":null},
+  "GET @maps /timezone/json": {"200":{"dstOffset":"number","rawOffset":"number","status":"text","timeZoneId":"text","timeZoneName":"text"}},
+  "POST /places:searchText": {"200":{"places":[{"attributions?":[{"provider":"text","providerUri":"text"}],"businessStatus?":"text","displayName?":{"languageCode":"text","text":"text"},"formattedAddress?":"text","googleMapsUri?":"text","id":"text","location?":{"latitude":"number","longitude":"number"},"primaryTypeDisplayName?":{"languageCode":"text","text":"text"}}]}},
+  "POST @routes /directions/v2:computeRoutes": {"200":{"geocodingResults":{"destination":{"geocoderStatus":{},"placeId":"text","type":["text"]},"origin":{"geocoderStatus":{},"placeId":"text","type":["text"]}},"routes":[{"distanceMeters":"number","duration":"text","legs":[{"distanceMeters":"number","duration":"text","endLocation":{"latLng":{"latitude":"number","longitude":"number"}},"staticDuration":"text","steps":[{"distanceMeters":"number","navigationInstruction":{"instructions":"text","maneuver":"text"},"staticDuration":"text","transitDetails?":{"headsign":"text","stopCount":"number","stopDetails":{"arrivalStop":{"name":"text"},"arrivalTime":"text","departureStop":{"name":"text"},"departureTime":"text"},"transitLine":{"name":"text","nameShort":"text"}},"travelMode":"text"}]}],"polyline":{"encodedPolyline":"text"},"staticDuration":"text"}]}},
+  "POST @routes /distanceMatrix/v2:computeRouteMatrix": {"200":[{"condition":"text","destinationIndex?":"number","distanceMeters":"number","duration":"text","originIndex?":"number","staticDuration":"text","status":{}}]}
+},
+"ends": {
+  "find-address": ["done"],
+  "find-places": ["done"],
+  "find-way": ["done"],
+  "make-map-picture": ["done"],
+  "read-address-of-place": ["done"],
+  "read-height": ["done"],
+  "read-place": ["done"],
+  "read-time-zone": ["done"],
+  "table-of-ways": ["done"]
+}
+}

@@ -35,6 +35,7 @@ export * from './attempts.ts'
 export * from './budgets.ts'
 export * from './case-keys.ts'
 export * from './case-tests.ts'
+export * from './turns.ts'
 export * from './wrong.ts'
 export * from './new-parts.ts'
 export * from './not-right.ts'
@@ -42,6 +43,7 @@ export * from './channel-cards.ts'
 export * from './channels.ts'
 export * from './code.ts'
 export * from './computers.ts'
+export * from './workbenches.ts'
 export * from './connection-tests.ts'
 export * from './connection-uses.ts'
 export * from './connections.ts'
@@ -103,13 +105,15 @@ export {
   addRunView, ANY_MODEL, BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, factsOfRuns, findRuns, getRunView,
   type KnownOfRun, listRunChoices, listRunsToCount, listRunsToSum, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
   noteSummed, numbersOfRuns, oldestRunAt, roughMs, RUN_HAS, RUN_SUMS, type RunChoices, type RunFinder, type RunHas, type RunNumbers, type RunSum, type RunSums, type RunTag, type RunUse,
-  type RunView, summedSince, sumOldRuns, sumRunUses, type UseNumbers,
+  type KeptColumn, type RunView, summedSince, sumOldRuns, sumRunUses, type UseNumbers, type ViewLook,
 } from './run-facts.ts'
 export type { PartOfPackage, RunAsk, RunOwner } from './run-asks.ts'
 export { costOfOthers, getRunsAbove, listBelow, listRepeatsOf, listSameWork, listStarters, listTalkers, packagesOfRuns, repeatsOfRuns } from './run-family.ts'
+export * from './run-files.ts'
 export * from './run-news.ts'
 export * from './run-questions.ts'
 export * from './run-releases.ts'
+export { chooseRunColumns, countRunsOutsideTalks, findRunRows, type FoundRow, readRunRows, ROW_NUMBERS, type RowNumber, type RowPlace, ROWS_BY, type RowsAsked, type RowsBy, type RowSort, runColumnsOf, type RunRowFacts } from './run-rows.ts'
 export * from './run-search.ts'
 export * from './runs.ts'
 export * from './schedules.ts'

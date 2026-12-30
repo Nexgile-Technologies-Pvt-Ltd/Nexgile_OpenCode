@@ -74,7 +74,8 @@ describe('a chart', () => {
     expect(cards(await mia!.answer({ ...took, turn: sent.turn }, undefined, 30_000))).toEqual([['Turnover by month', 'read', { sheet: 1, version: 4 }]])
     const { versions, content } = await get(mia!, at(took, '/1'))
     expect(versions.map(({ version, basedOn, form }: any) => [version, basedOn, form])).toEqual([[1, null, 'columns'], [2, 1, 'columns'], [3, 2, 'line'], [4, 2, 'columns']])
-    expect(content.chart).toEqual({ form: 'columns', isStacked: true, colours: { Lamps: 'blue' } })
+    // the bulbs have the colour that they had in the first version
+    expect(content.chart).toEqual({ form: 'columns', isStacked: true, colours: { Lamps: 'blue', Bulbs: 'orange' } })
     expect(content.data.rows).toHaveLength(4)
     expect((await get(mia!, at(took, '/1?version=3'))).content.chart.form).toBe('line')
   })

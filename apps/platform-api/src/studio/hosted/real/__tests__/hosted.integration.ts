@@ -4,8 +4,11 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { STUDIO_HOSTED_LIMITS as L, STUDIO_HOSTED_PARTS, STUDIO_HOSTED_STEPS } from '@nexgile/platform-client'
+import { FlagService } from '../../../../flags/flags.ts'
+import { dbFlagSource } from '../../../../flags/store.ts'
 import { AFTER_END_MS, DAY } from '../../steps.ts'
 import { HOSTED_RUNTIME_NAME } from '../service.ts'
+import { REAL_AREA } from '../../../runtimes/__tests__/made-up-runtime.ts'
 import { hostedWorld, type HostedWorld, ISSUER, ORDER } from './hosted-world.ts'
 
 const MINUTE = 60_000
@@ -66,6 +69,18 @@ test('ordered, made, used, taken along and ended, and the page says each of it',
   for (let i = 0; i < 100 && (await rowOf(id)).next_at.getTime() > w.clock.now; i++) await Bun.sleep(10)
   await all.run(id, '', all.env, async () => (await rowOf(id)).administrator_at !== null)
   expect((await all.look()).hosted!.steps.find(({ step }) => step === 'administrator')!.doneAt).not.toBeNull()
+
+  // so it is with the first release: the page knows as soon as the Runtime has told Studio, and what the Runtime says afterwards makes no work any more
+  const { runtime } = all.volumes.get(id)!
+  runtime.areas = [REAL_AREA]
+  await runtime.news()
+  expect((await rowOf(id)).next_at.getTime()).toBeLessThanOrEqual(w.clock.now)
+  await all.run(id, '', all.env, async () => (await rowOf(id)).release_at !== null)
+  expect((await all.look()).hosted!.steps.every(({ doneAt }) => doneAt)).toBe(true)
+  await all.settle(id)
+  const next = (await rowOf(id)).next_at
+  await runtime.news()
+  expect((await rowOf(id)).next_at).toEqual(next)
 
   // the end: an export first
   const leaves = await all.ok('POST', '/leave', { was: 1 })
@@ -148,11 +163,14 @@ describe('changes', () => {
     const text = `${first.text}\n# one more line\n`
     const set = await all.call('PUT', '/settings', { was: first.edits, text, secrets: { ERP_KEY: 'a-made-up-erp-key', MAIL_KEY: 'a-made-up-mail-key' } })
     expect([set.status, set.body]).toEqual([200, { edits: first.edits + 1, text, refusedText: null, secrets: ['ERP_KEY', 'MAIL_KEY'] }])
+    // it works, and takes them over
+    expect((await all.look()).hosted).toMatchObject({ state: 'ready', takesOver: true })
     // somebody else had the page of before open
     const late = await all.call('PUT', '/settings', { was: first.edits, text: first.text, secrets: {} })
     expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed' }])
     await all.settle(id)
     expect(all.volumes.get(id)!.told.at(-1)).toMatchObject({ settings: text, secrets: { ERP_KEY: 'a-made-up-erp-key', MAIL_KEY: 'a-made-up-mail-key' } })
+    expect((await all.look()).hosted).toMatchObject({ state: 'ready', takesOver: false })
 
     // it begins to start with these, and cannot
     const bad = `${text}# BREAKS-LATE\n`
@@ -249,6 +267,53 @@ describe('changes', () => {
     await all.run(id, 'ended')
     expect((await all.look()).hosted!.ended).toEqual({ why: 'over', by: null })
     expect(all.left()).toEqual([])
+  }, 60_000)
+})
+
+describe('the switches', () => {
+  const errorOf = ({ status, body }: { status: number; body: { error?: { code: string } } }) => [status, body.error?.code]
+  const OFF = [403, 'feature_disabled']
+
+  test('without a region, for other organisations alone, and with the switch of the organisation off, nobody orders and nothing in the browser leads to it', async () => {
+    const { w, c, config } = all
+    const { owner } = c.members.A
+    const path = `/api/v1/orgs/${c.orgA.id}/studio/hosted`
+    const flags = new FlagService({ env: 'test', source: dbFlagSource(w.t.db), logger: w.deps.logger })
+    const apps = {
+      'no region': w.app({ config: { hosted: null } }), 'nobody yet': w.app({ config: { hosted: { ...config, for: [] } } }), 'somebody else': w.app({ config: { hosted: { ...config, for: ['somebody-else'] } } }),
+      'the switch is off': w.app({ config: { hosted: config }, deps: { flags } }),
+    }
+    for (const [why, app] of Object.entries(apps)) {
+      for (const [method, more, body] of [['GET', '', undefined], ['POST', '', ORDER], ['GET', '/settings', undefined], ['POST', '/addresses', { address: 'erp.acme.test' }]] as const) {
+        expect([why, method, more, ...errorOf(await app.call(owner, method, path + more, body))]).toEqual([why, method, more, ...OFF])
+      }
+    }
+    expect(await w.t.admin`select 1 from studio_hosted`).toHaveLength(0)
+    // with neither trials nor these, the page of the Runtimes does not name them, although the switch is on
+    const switchOf = async (app: (typeof apps)['no region']) => (await app.call(owner, 'GET', `/api/v1/orgs/${c.orgA.id}/flags`)).body.flags['studio.gaps.hst']
+    expect([await switchOf(w.app({ config: { hosted: null, trials: null } })), await switchOf(w.app({ config: { hosted: config, trials: null } }))]).toEqual([false, true])
+    const [{ slug }] = (await w.t.admin`select slug from organizations where id = ${c.orgA.id}`) as unknown as [{ slug: string }]
+    const named = w.app({ config: { hosted: { ...config, for: [slug] } } })
+    expect((await named.call(owner, 'GET', path)).body.offer.regions).toHaveLength(2)
+  }, 60_000)
+
+  test('switched off for new orders, one that is there goes on, can be changed and ended, and no other one follows it', async () => {
+    const { w, c, config } = all
+    const { owner } = c.members.A
+    const id = await all.ready()
+    const app = w.app({ config: { hosted: { ...config, for: [] } } })
+    const call = (method: string, more: string, body?: object) => app.call(owner, method, `/api/v1/orgs/${c.orgA.id}/studio/hosted${more}`, body)
+    const looked = await call('GET', '')
+    expect([looked.status, looked.body.hosted.state, looked.body.offer.regions]).toEqual([200, 'ready', []])
+    expect((await call('POST', '/size', { was: looked.body.hosted.edits, size: 'medium' })).status).toBe(200)
+    await all.settle(id)
+    expect((await call('GET', '')).body.hosted).toMatchObject({ state: 'ready', size: 'medium' })
+    expect((await call('POST', '/end', { hostedId: id })).status).toBe(200)
+    await all.run(id, 'ended')
+    // its proof can still be read, and nothing new is made
+    expect((await call('GET', '')).body.hosted.deleted.parts).toHaveLength(STUDIO_HOSTED_PARTS.length)
+    expect(errorOf(await call('POST', '', ORDER))).toEqual(OFF)
+    expect(await w.t.admin`select 1 from studio_hosted where org_id = ${c.orgA.id}`).toHaveLength(1)
   }, 60_000)
 })
 

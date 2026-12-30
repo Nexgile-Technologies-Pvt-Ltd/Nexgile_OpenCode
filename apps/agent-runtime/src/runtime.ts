@@ -8,6 +8,7 @@ import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
+import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
@@ -34,6 +35,7 @@ import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/a
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
+import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
@@ -128,6 +130,8 @@ export interface Runtime {
   readonly calculations: Pick<StoredCalculations, 'again'>
   /** The computers on which agents work, for the people who watch, stop and take over. */
   readonly computers: Pick<StoredComputers, 'look' | 'picture' | 'take' | 'giveBack' | 'hand'>
+  /** The same for their workbenches, and the folders of those. */
+  readonly workbenches: Pick<StoredWorkbenches, 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
   hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */
@@ -236,6 +240,8 @@ export interface Runtime {
   readonly savedAlerts: SavedAlerts
   /** Questions about runs in plain language (OBS-6). */
   readonly runQuestions: RunQuestionDesk
+  /** The lists of runs that people save as files (SEE-2). */
+  readonly runFiles: RunFileDesk
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */

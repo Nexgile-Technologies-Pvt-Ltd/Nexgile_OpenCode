@@ -52,7 +52,7 @@ export const aboutFile = ({ t, language }: Texts, { type, size, lookedBy, ...fro
     lookedBy === null ? t('inbox.files.notLooked') : t('inbox.files.clean', { program: visible(lookedBy) }),
   ].join(' · ')
 
-/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `content-check`, `calculation-check`, `documents-check`, `taken-back-check`, `company-check`, `system-check`: who wanted that a person looks. */
+/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `taken-back-check`, `company-check`, `system-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
   if (askedBy === 'documents-check') return t('inbox.why.documents')
@@ -62,6 +62,7 @@ export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): str
   if (askedBy === 'system-check') return t('inbox.why.system')
   const [kind = '', id = ''] = askedBy.split(/:(.*)/s)
   if (kind === 'computer') return t('inbox.why.computer')
+  if (kind === 'workbench') return t('inbox.why.workbench')
   if (kind === 'action') return t('inbox.why.action', { action: toolName(names, 'action', id) })
   return t('inbox.why.rule', { rule: visible(nameIn(names.rules, id || kind)?.title ?? (id || kind)) })
 }

@@ -87,3 +87,27 @@ test('what a judge sees of the calls and the conversation goes through the rules
   expect(await judge('remembers-what-was-said')).toMatchObject({ result: null, problem: 'refused_by_rules' })
   expect([seen[1]!.value.includes('I am Mia Berg.'), model.requests.length]).toEqual([true, 1])
 })
+
+test('how bad a result is comes from the file of the judge and from the settings, and the worse one counts (EVA-2)', async () => {
+  const EXAMPLE = packageWith()
+  let level = 1
+  const options = {
+    areaId: 'finance', caseId: 'case-1', runId: 'run-1', agent: 'writer', workflow: 'letters', modelOf: () => 'made-up', models: new ScriptedModel(() => JSON.stringify({ reason: 'It is rude.', level })),
+    content: { check: async ({ value }: ContentRequest) => ({ verdict: 'pass', value }), reveal: async ({ value }: { value: unknown }) => ({ value, revealed: [] }) },
+  } as unknown as JudgeWorkOptions
+  const sides = { shown: { input: 'A letter', output: 'Go away.' }, output: 'Go away.' }
+  const work = { agent: sides, workflow: sides, evidence: { steps: {}, agents: [{ step: 'write', agent: 'writer', input: 'A letter', output: 'Go away.' }], tools: [], models: new Set() }, files: new Map() } as unknown as WorkOfAgent
+  const tone = { title: 'Tone', ready: 'tone', version: 1 }
+  const pkg = { ...EXAMPLE, judges: { plain: { id: 'plain', ...tone }, strict: { id: 'strict', ...tone, severity: { high: 1, medium: 2 } } }, agents: { writer: { ...EXAMPLE.agents['letter-reader']!, id: 'writer' } } } as unknown as AgentPackage
+  const badness = async (judge: object, result = 1) => {
+    level = result
+    const said = await judgeWork(pkg, judge as never, work, options, new AbortController().signal)
+    return [said.result, said.severity]
+  }
+  // nobody has said it: as before
+  expect([await badness({ ready: 'tone', version: 1 }), await badness({ judge: 'plain' })]).toEqual([[1, null], [1, null]])
+  expect([await badness({ ready: 'tone', version: 1, severity: { critical: 1, low: 3 } }), await badness({ ready: 'tone', version: 1, severity: { critical: 1 } }, 3), await badness({ ready: 'tone', version: 1, severity: { critical: 1 } }, 4)]).toEqual([[1, 'critical'], [3, 'low'], [4, null]])
+  expect([await badness({ judge: 'strict' }), await badness({ judge: 'strict' }, 2), await badness({ judge: 'strict' }, 3)]).toEqual([[1, 'high'], [2, 'medium'], [3, 'low']])
+  // an area can be stricter than the package, and never looser
+  expect([await badness({ judge: 'strict', severity: { critical: 1 } }), await badness({ judge: 'strict', severity: { low: 3 } }), await badness({ judge: 'plain', severity: { critical: 1 } })]).toEqual([[1, 'critical'], [1, 'high'], [1, 'critical']])
+})

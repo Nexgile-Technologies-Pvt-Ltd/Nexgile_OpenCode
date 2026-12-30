@@ -6,10 +6,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import { systemClock } from '../../../clock/index.ts'
 import { type OwnWork, tryOwnIndex } from '../../../search/index.ts'
-import { EVERYBODY, filterOf, type IndexFields, type IndexHit, type IndexPlace, NO_END, type OwnPart, ownName, readBy, stillFits, StoreProblem } from '../../../search/stores/index.ts'
+import { EVERYBODY, filterOf, type IndexFields, type IndexHit, type IndexPlace, type IndexStore, NO_END, type OwnPart, ownName, readBy, stillFits, StoreProblem } from '../../../search/stores/index.ts'
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
+import { startRelay } from '../../../testing/relay.ts'
 import type { Fill } from './owners.ts'
-import { handbook, likenessAt, NASTY, type Part, question, vectorAt } from './handbook.ts'
+import { handbook, type Language, likenessAt, NASTY, type Part, question, TRIES, vectorAt } from './handbook.ts'
 
 export interface OpenedStore {
   settings: Pick<CompanyIndexSettings, 'store' | 'sign_in'> & Partial<CompanyIndexSettings>
@@ -29,6 +30,8 @@ export interface AboutTests {
   about?: number
   /** For the name of the tests: made up, or the program itself. */
   what: string
+  /** In which it is asked, where that is one in which somebody can write more than a value. */
+  language?: Language
   /** What it cannot do. */
   without?: {
     words?: true
@@ -74,7 +77,7 @@ const failureOf = async (work: Promise<unknown>): Promise<unknown> => {
   throw new Error('It went well, and it had to fail.')
 }
 
-export function everyStore({ store, about = 0.005, what, without = {}, most: largest = Infinity, open }: AboutTests): void {
+export function everyStore({ store, about = 0.005, what, language, without = {}, most: largest = Infinity, open }: AboutTests): void {
   describe(`${store}, ${what}`, () => {
     const parts = handbook(60, SIZE)
     let opened: OpenedStore
@@ -220,6 +223,37 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
       expect(error instanceof StoreProblem && error.code).toBe('cannot')
     })
 
+    if (language) {
+      test('forty tries to get out of a value: each stays one, finds nothing, and changes nothing', async () => {
+        const own = await ownOf(lines, 8)
+        await own(({ drop }) => drop()).catch(() => undefined)
+        await own(({ make }) => make())
+        const ours = parts.slice(0, 3).map(({ id }, n): OwnPart => ({ id, document: `document-${n}`, number: 0, vector: vectorAt(n, 8), since: 1, until: NO_END, readers: [EVERYBODY] }))
+        await own(({ put }) => put(ours))
+        const ask = <T>(work: (one: IndexStore<never>, line: never, signal: AbortSignal) => Promise<T>) => lines.with(store, around(), work as never) as Promise<T>
+        expect(TRIES[language]).toHaveLength(40)
+        for (const tried of TRIES[language]) {
+          const found = await Promise.all([
+            near([is('label', 'equals', [tried])]), near([is('label', 'one_of', [tried, 'nothing'])]), near([], [tried]), near([is('label', 'begins_with', [tried])]),
+            ask((one, line, signal) => one.byWords(line, place, { words: [`xylophone${tried}`], most: 5, filter: filterOf([is('label', 'equals', [tried])], place.look), signal })),
+            ask((one, line, signal) => one.one(line, place, tried, signal)).then((one) => (one ? [one] : [])),
+            own((it) => it.near({ version: 1, readers: [tried], documents: [tried] })),
+          ])
+          expect([tried, found.flat()]).toEqual([tried, []])
+          // a name is one, too: there is no index and no field that is called so
+          expect([tried, await failureOf(ask((one, line, signal) => one.look(line, tried, signal))).then((error) => error instanceof StoreProblem && error.code)]).toEqual([tried, 'no_index'])
+          // ours are UUIDs, and a store may refuse another one
+          await own(({ remove }) => remove([tried])).catch(() => undefined)
+        }
+        expect((await own((it) => it.near({ version: 1, readers: [], most: 9 }))).map(({ document }) => document)).toEqual(['document-0', 'document-1', 'document-2'])
+        // and as a reader, a document and a text it is kept as it is
+        await own(({ put }) => put([{ ...ours[0]!, document: TRIES[language][1]!, readers: [...TRIES[language]] }]))
+        for (const tried of TRIES[language]) expect((await own((it) => it.near({ version: 1, readers: [tried], most: 1 }))).map(({ document }) => document)).toEqual([TRIES[language][1]!])
+        await own(({ drop }) => drop())
+        expect((await place_(index, place.fields)).look.parts).toBe(parts.length)
+      }, 120_000)
+    }
+
     if (!without.nested) {
       test('fields that lie in another one: named with a point, they are found, compared and given back like the others', async () => {
         const filled = await opened.fill({ name: 'nested', parts, size: SIZE, element: 'float32', isNested: true })
@@ -305,6 +339,36 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
     })
 
     /** Another one of the same store, for vectors of another size. */
+    test('the line is cut: nobody notices one that was cut while it lay there, and one that is cut before the answer says that this passes', async () => {
+      const { url, host, port } = opened.settings
+      const there = url === undefined ? { host: host!, port: port! } : { host: new URL(url).hostname, port: Number(new URL(url).port) }
+      const relay = await startRelay(there)
+      const by = url === undefined ? { port: relay.port } : { url: url.replace(`:${there.port}`, `:${relay.port}`) }
+      const own = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'handbook', use: 'read', ...opened.settings, ...by } as CompanyIndexSettings, secret: opened.secret }) })
+      const look = (timeoutMs = WITHIN) => own.with(store, around({ timeoutMs }), (one, line, signal) => one.look(line, index, signal))
+      try {
+        for (let time = 0; time < 3; time++) {
+          expect((await look()).fields.length).toBeGreaterThan(5)
+          relay.cut()
+          await Bun.sleep(20)
+        }
+        await look()
+        const hasHeard = relay.silent()
+        const asked = failureOf(look(1_000))
+        await hasHeard
+        relay.cut()
+        const failure = (await asked) as IndexAway
+        expect(failure).toBeInstanceOf(IndexAway)
+        expect([failure.mayPass, /undefined|closed state|\bE[A-Z]{4,}\b/.test(failure.message)]).toEqual([true, false])
+        relay.again()
+        relay.cut()
+        expect((await look()).parts).toBe((await lines.with(store, around(), (one, line, signal) => one.look(line, index, signal))).parts)
+      } finally {
+        own.close()
+        await relay.close()
+      }
+    }, 60_000)
+
     const anew = async <T>(size: number, work: (other: { opened: OpenedStore; lines: CompanyIndexLines }) => Promise<T>): Promise<T> => {
       const other = await open(size)
       const own = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'handbook', use: 'read', ...other.settings } as CompanyIndexSettings, secret: other.secret }) })

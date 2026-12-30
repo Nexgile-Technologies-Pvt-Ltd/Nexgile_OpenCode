@@ -11,7 +11,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
-import { type AgentScore, agentName, keyOf, scoreIn } from '../words.ts'
+import { type AgentScore, agentName, howBad, keyOf, scoreIn } from '../words.ts'
 import { ChangeEntry, type EntrySettings, NewEntry, settingOf, TakeAway } from './EntryDialogs.tsx'
 
 type Scores = Shown<Answer<'quality.list'>>
@@ -96,17 +96,27 @@ interface EntryProps {
 function Entry({ area, one, name, settings, choices }: EntryProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { id, setting, locked, agentTitle, spentToday } = one
+  const { id, setting, locked, agentTitle, spentToday, fitting } = one
   const { judges, percent, atLeast, atMost, money, warnUnder } = setting
   const ofSettings = settings?.settings.find((other) => other.name === settingOf(id))
   const waits = settings?.proposals.some((other) => other.name === settingOf(id)) ?? false
+  /** As the form knows them: with what each of them begins with. */
+  const missing = choices.data?.agents.find((other) => keyOf(other) === keyOf(one))?.judges.filter((judge) => fitting.some((other) => other.id === judge.id)) ?? []
   const share = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 2 }).format(percent / 100)
   return (
     <li data-entry={id} className="rounded-lg border bg-paper px-4 py-3.5">
       <h2 className="text-label-lg font-semibold wrap-anywhere">{name}</h2>
       {agentTitle === null && <p className="text-label text-secondary">{t('quality.entry.gone')}</p>}
       <dl className="mt-2 grid gap-x-6 gap-y-2 text-label sm:grid-cols-2">
-        <Fact name={t('quality.entry.judges')}>{judges.map(({ title }) => visible(title)).join(', ')}</Fact>
+        <Fact name={t('quality.entry.judges')} className="sm:col-span-2">
+          <ul>
+            {judges.map((judge) => (
+              <li key={judge.id}>
+                {visible(judge.title)} <span className="text-secondary">· {t('quality.severity', { what: howBad(texts, judge) })}</span>
+              </li>
+            ))}
+          </ul>
+        </Fact>
         <Fact name={t('quality.entry.runs')}>{percent === 0 && atLeast === 0 ? t('quality.entry.onlyMarked', { most: atMost.toLocaleString(language) }) : t('quality.entry.sample', { share, least: atLeast.toLocaleString(language), most: atMost.toLocaleString(language) })}</Fact>
         <Fact name={t('quality.entry.money')}>{t('quality.entry.money.of', { money: dollarsIn(language, money), today: dollarsIn(language, spentToday) })}</Fact>
         <Fact name={t('quality.entry.warn')}>{warnUnder === null ? t('quality.entry.warn.release') : t('quality.entry.warn.under', { limit: scoreIn(language, warnUnder) })}</Fact>
@@ -121,6 +131,16 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
           </Link>
         </p>
       )}
+      {fitting.length > 0 && (
+        <div data-fitting className="mt-3 rounded-lg bg-sunken px-3 py-2 text-label">
+          <p>{t('quality.fitting', { count: fitting.length, names: new Intl.ListFormat(language).format(fitting.map(({ title }) => t('runs.quoted', { text: visible(title) }))) })}</p>
+          {settings && ofSettings && !locked && missing.length > 0 && (
+            <div className="mt-2">
+              <ChangeEntry one={one} name={name} setting={ofSettings} rest={settings} choices={choices} adding={missing} />
+            </div>
+          )}
+        </div>
+      )}
       {settings && ofSettings && !locked && (
         <div className="mt-3 flex flex-wrap gap-2">
           <ChangeEntry one={one} name={name} setting={ofSettings} rest={settings} choices={choices} />
@@ -131,8 +151,8 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
   )
 }
 
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="min-w-0">
+const Fact = ({ name, className = '', children }: { name: string; className?: string; children: ReactNode }) => (
+  <div className={`min-w-0 ${className}`}>
     <dt className="text-secondary">{name}</dt>
     <dd className="wrap-anywhere">{children}</dd>
   </div>

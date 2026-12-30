@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sketch of the page</title>
+<style>
+  body { margin: 0; width: 1200px; height: 820px; background: #fdfcf8; color: #2b2b2b; font: 20px/1.45 "Comic Neue", "Comic Sans MS", "DejaVu Sans", sans-serif }
+  .frame { position: absolute; inset: 30px; border: 3px solid #2b2b2b; border-radius: 10px }
+  .bar { display: flex; gap: 40px; align-items: center; padding: 16px 26px; border-bottom: 3px solid #2b2b2b }
+  .bar b { font-size: 24px; margin-right: 30px }
+  .here { border-bottom: 4px solid #2b2b2b }
+  .red { display: inline-block; background: #d23; color: #fff; border-radius: 16px; padding: 0 11px; margin-left: 6px }
+  .page { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; padding: 26px }
+  .paper { border: 2px dashed #777; height: 520px; display: grid; place-items: center; color: #777 }
+  label { display: block; margin-bottom: 10px }
+  .box { border: 2px solid #2b2b2b; border-radius: 6px; padding: 6px 12px; background: #fff }
+  .check { margin: 18px 0 }
+  .square { display: inline-block; width: 18px; height: 18px; border: 2px solid #2b2b2b; vertical-align: -3px; margin-right: 8px }
+  .button { display: inline-block; border: 3px solid #2b2b2b; border-radius: 8px; padding: 8px 14px; margin: 0 6px 12px 0; background: #fff }
+  .main { background: #2b2b2b; color: #fff }
+  .say { border: 2px solid #b80; background: #fff6da; border-radius: 6px; padding: 8px 12px; margin-top: 10px; font-size: 17px }
+  .note { color: #777; font-size: 15px }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="bar"><b>Invoices <span class="red">3</span></b><span class="here">To approve</span><span>All</span><span>Credit notes</span><span>Suppliers</span></div>
+  <div class="page">
+    <div><div class="paper">picture of the invoice</div><p class="note">Sketch by Ilvy, 9 December 2026</p></div>
+    <div>
+      <label>Supplier<div class="box">Vellbrook Castings</div></label>
+      <label>Number<div class="box">2026-1187</div></label>
+      <label>Amount<div class="box">12,480.00 euros</div></label>
+      <label>Order<div class="box">PO-40731, matches</div></label>
+      <div class="check"><span class="square"></span>Bank details checked</div>
+      <div><span class="button main">Approve and pay</span><span class="button">Reject</span><span class="button">Open the order</span></div>
+      <div class="say">You have approved this already. Next: Corin Dask.</div>
+      <div class="say">The ledger does not answer. We try again.</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

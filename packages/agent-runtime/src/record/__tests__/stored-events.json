@@ -2515,6 +2515,190 @@
       },
       "private": null,
       "digest": "45904cd2f8a79e822d04851a2067080a3847ca8823820c8e62d1aaa5d3a566d4"
+    },
+    {
+      "number": 95,
+      "key": "example-95",
+      "at": "2026-12-04T10:01:35.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "workbench.opened",
+      "v": 1,
+      "previousDigest": "45904cd2f8a79e822d04851a2067080a3847ca8823820c8e62d1aaa5d3a566d4",
+      "details": {
+        "type": "workbench.opened",
+        "v": 1,
+        "step": "repair",
+        "times": 2,
+        "image": "python",
+        "sites": [
+          "files.acme.test"
+        ],
+        "never": [],
+        "packages": [
+          {
+            "from": "pypi",
+            "host": "pypi.acme.test",
+            "only": [
+              "pandas"
+            ]
+          }
+        ],
+        "entries": 305,
+        "ms": 640
+      },
+      "private": null,
+      "digest": "9921fbbcaa1f4e0e67c3e5c247211be1b1a5649d2af7582cbea3fb343311dcbe"
+    },
+    {
+      "number": 96,
+      "key": "example-96",
+      "at": "2026-12-04T10:01:36.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "workbench.did",
+      "v": 1,
+      "previousDigest": "9921fbbcaa1f4e0e67c3e5c247211be1b1a5649d2af7582cbea3fb343311dcbe",
+      "details": {
+        "type": "workbench.did",
+        "v": 1,
+        "step": "repair",
+        "number": 5,
+        "act": "run",
+        "end": "failed",
+        "code": 1,
+        "outputBytes": 25,
+        "receipt": "observation-4",
+        "reached": [
+          "files.acme.test"
+        ],
+        "loaded": 1,
+        "files": [],
+        "approvalId": null,
+        "entries": 306,
+        "bytes": 48000,
+        "ms": 820
+      },
+      "private": "AAFExryQQN7/VI//Q2Vov46B3kYAD6uDCEmCFewiyMPlj1+hNJpHOUgUfqGhls+jAiqbTWH1gNJdB63umgYNK7/UE3xSdjUaxdAdCXi0eF6KUBmzFFbBy/kA1ejAfLUwuubXMQmykvhfAmV6O13rBZQ6Wc0ZzP9F1R95rGq2dINYgWIA9kSdy3Azg/0baKaofghqkPz0LWsarL2qhnkyWsBBkEWAq91IRNLoha9il8qUbWGf9cu16y3YoLe6fHDOafS2eiYKIlEGbGqIXVOOXdQLV1XJmzl9wl/bOSqSxVFnbz67vdJe7XjAZMOy5nmOVj3CtC9A12JxqgMHWX22XOKG/OQdbT2ZjA==",
+      "digest": "72c874346a545fcae41bfeed149348f80c97477ee8311baea0b85f3e38b12b1e"
+    },
+    {
+      "number": 97,
+      "key": "example-97",
+      "at": "2026-12-04T10:01:37.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "workbench.loaded",
+      "v": 1,
+      "previousDigest": "72c874346a545fcae41bfeed149348f80c97477ee8311baea0b85f3e38b12b1e",
+      "details": {
+        "type": "workbench.loaded",
+        "v": 1,
+        "step": "repair",
+        "number": 5,
+        "packages": [
+          {
+            "from": "pypi",
+            "name": "pandas",
+            "version": "3.0.1",
+            "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "bytes": 11000000,
+            "because": "listed"
+          }
+        ]
+      },
+      "private": null,
+      "digest": "79b556cd6225ed7c333f12ac75323d8ccfac63a37b1296b4597555350751003e"
+    },
+    {
+      "number": 98,
+      "key": "example-98",
+      "at": "2026-12-04T10:01:38.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "workbench.taken",
+      "v": 1,
+      "previousDigest": "79b556cd6225ed7c333f12ac75323d8ccfac63a37b1296b4597555350751003e",
+      "details": {
+        "type": "workbench.taken",
+        "v": 1,
+        "step": "repair",
+        "person": "person-4"
+      },
+      "private": null,
+      "digest": "dc6d3e7197c9c0cd2074c2de52a0ad239eaf0a3536f5b2cca130f972779db9b4"
+    },
+    {
+      "number": 99,
+      "key": "example-99",
+      "at": "2026-12-04T10:01:39.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "workbench.given_back",
+      "v": 1,
+      "previousDigest": "dc6d3e7197c9c0cd2074c2de52a0ad239eaf0a3536f5b2cca130f972779db9b4",
+      "details": {
+        "type": "workbench.given_back",
+        "v": 1,
+        "step": "repair",
+        "person": "person-4",
+        "because": "quiet"
+      },
+      "private": null,
+      "digest": "1c854ff2e942172a709022af6ca5e9c2231e933c15f8865c7c28def935109d1e"
+    },
+    {
+      "number": 100,
+      "key": "example-100",
+      "at": "2026-12-04T10:01:40.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "workbench.ended",
+      "v": 1,
+      "previousDigest": "1c854ff2e942172a709022af6ca5e9c2231e933c15f8865c7c28def935109d1e",
+      "details": {
+        "type": "workbench.ended",
+        "v": 1,
+        "step": "repair",
+        "acts": 9,
+        "times": 2,
+        "entries": 306,
+        "bytes": 48000,
+        "keptUntil": "2027-01-18T08:00:00Z"
+      },
+      "private": null,
+      "digest": "708ffa33454b89d49735c0a7bed38aa6bc17cac3d333f06a95de7965e9409aef"
+    },
+    {
+      "number": 101,
+      "key": "example-101",
+      "at": "2026-12-04T10:01:41.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "workbench.folder_deleted",
+      "v": 1,
+      "previousDigest": "708ffa33454b89d49735c0a7bed38aa6bc17cac3d333f06a95de7965e9409aef",
+      "details": {
+        "type": "workbench.folder_deleted",
+        "v": 1,
+        "step": "repair"
+      },
+      "private": null,
+      "digest": "7c198a8e2eafd8e59349f0c8e1c9eb213a2cb0922a984067e5bd45bb58366022"
     }
   ]
 }

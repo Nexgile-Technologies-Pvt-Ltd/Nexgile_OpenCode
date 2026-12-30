@@ -30,6 +30,8 @@ import { areaFileRoutes } from './area-files.ts'
 import { fileLinkRoutes } from './file-links.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
+import { runFileRoutes } from './run-files.ts'
+import { runRowRoutes } from './run-rows.ts'
 import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
@@ -61,6 +63,7 @@ import { runQuestionRoutes } from './run-questions.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
+import { runWorkbenchRoutes } from './run-workbenches.ts'
 import { runPlanRoutes } from './run-plans.ts'
 import { runRoutes } from './runs.ts'
 import { eventAddressRoutes } from './event-addresses.ts'
@@ -110,6 +113,7 @@ export const ROUTES: readonly Route[] = [
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...runComputerRoutes,
+  ...runWorkbenchRoutes,
   ...runPlanRoutes,
   ...repeatRunRoutes,
   ...troubleRoutes,
@@ -152,6 +156,7 @@ export const ROUTES: readonly Route[] = [
   ...toursRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,
   ...timeRoutes,

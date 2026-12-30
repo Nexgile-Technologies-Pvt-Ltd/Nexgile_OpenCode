@@ -39,6 +39,9 @@ describe('an alert in the settings', () => {
     expect(wrongOf({ when, tell: [EMAIL], quiet: { from: '7:00', to: '24:00' } })).toEqual(['quiet.from is no time such as "22:00"', 'quiet.to is no time such as "07:00"'])
     expect(wrongOf({ when, tell: [EMAIL], quiet: {} })).toEqual(['quiet.from is missing: quiet times begin and end'])
     expect(wrongOf({ when, tell: [EMAIL], againMinutes: 5 })).toHaveLength(1)
+    expect(wrongOf({ when: { kind: 'finding' }, tell: [EMAIL] })).toEqual([])
+    expect(wrongOf({ when: { kind: 'finding' }, forMinutes: 5, tell: [EMAIL] })).toEqual(['forMinutes is not there for what judges find: it is told at once, or once a day'])
+    expect(wrongOf({ when: { kind: 'finding', from: 'terrible' }, tell: [EMAIL] })).toHaveLength(1)
     expect(wrongOf({ when: { kind: 'moon' }, tell: [EMAIL] })).toHaveLength(1)
     expect(wrongOf({ when, tell: [EMAIL], text: 'hi' })).toHaveLength(1)
   })
@@ -88,6 +91,9 @@ describe('the words', () => {
       [{ kind: 'cost', usd: '1000', per: 'month' }, { about: { package: 'refunds' }, found: { usd: '1234.50' } }, 'The models of "refunds" have cost US$ 1,234.50 this month, which is more than US$ 1,000.00'],
       [{ kind: 'budget', percent: 80 }, { about: { budget: 'people' }, found: { percent: 100, until: NOW.toISOString(), subjects: 3 } }, 'The budget "people" is at 100 %, for 3 of those who have a part of it'],
       [{ kind: 'score', under: 4 }, { about: REFUNDS, found: { score: 3.4, judged: 40 } }, 'The score of the agent "clerk" of "refunds" is 3.4, which is under 4'],
+      [{ kind: 'finding', from: 'low' }, { about: { ...REFUNDS, judge: 'ready:leaks-nothing@1' }, found: { title: 'Leaks nothing', findings: 2, last: NOW.toISOString() } }, 'The judge "Leaks nothing" found something critical in the work of the agent "clerk" of "refunds"'],
+      [{ kind: 'finding', from: 'low' }, { about: { day: '2026-12-01' }, found: { findings: 1200, high: 200, medium: 400, low: 600 } }, 'Judges found 1,200 things that are not good: 200 high, 400 medium and 600 low'],
+      [{ kind: 'finding', from: 'high' }, { about: { ...REFUNDS, day: '2026-12-01' }, found: { findings: 1, high: 1 } }, 'Judges found one thing that is not good of the agent "clerk" of "refunds": 1 high'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: false } }, 'The connection "orders" does not answer'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: true } }, 'The connection "orders" does not take our sign-in'],
       [{ kind: 'approval_waits' }, { about: { role: 'finance-lead' }, found: { waiting: 3, oldest: '2026-11-29T09:00:00Z' } }, '3 approvals for "finance-lead" wait, the first one for 2 days 3 hours'],
@@ -104,6 +110,21 @@ describe('the words', () => {
     ]
     expect(new Set(cases.map(([{ kind }]) => kind))).toEqual(new Set(ALERT_KINDS))
     for (const [when, time, words] of cases) expect(titleOf(when, time, NOW, 'Europe/Berlin')).toBe(words)
+  })
+
+  test('of what judges found name the worst, and never say of a day that it is over', () => {
+    const found = {
+      findings: 9, high: 2, low: 7, from: '2026-11-30T07:00:00Z', until: '2026-12-01T07:00:00Z', more: 3,
+      worst: [{ package: 'refunds', agent: 'clerk', judge: 'ready:chose-the-right-tool@1', title: 'Chose the right tool', severity: 'high', findings: 2 }, { package: 'refunds', agent: 'clerk', judge: 'ready:tone@1', title: 'Tone', severity: 'low', findings: 4 }],
+    }
+    const day = said({ kind: 'finding', from: 'low' }, { about: { day: '2026-12-01' }, found })
+    expect(day.facts).toEqual([
+      ['The worst of them', '2 × "Chose the right tool", high (clerk of refunds); 4 × "Tone", low (clerk of refunds); 3 more'], ['Found from', '2026-11-30 at 08:00 (Europe/Berlin)'], ['Until', '2026-12-01 at 08:00 (Europe/Berlin)'],
+    ])
+    expect(day.lines).toEqual(['Such a message comes once a day at most. What is critical is told at once.'])
+    const critical = { about: { package: 'refunds', agent: 'clerk', judge: 'ready:leaks-nothing@1' }, found: { title: 'Leaks nothing', findings: 2, last: '2026-12-01T11:00:00Z' } }
+    expect(said({ kind: 'finding', from: 'low' }, critical).facts).toEqual([['Findings', '2'], ['The last one', '2026-12-01 at 12:00 (Europe/Berlin)'], ['Since', '2026-12-01 at 10:30 (Europe/Berlin)']])
+    expect(said({ kind: 'finding', from: 'low' }, { ...critical, overAt: NOW, overWhy: 'fine' }, 'over').lines).toEqual(['Nothing like it was found for 1 day 12 hours.'])
   })
 
   test('of a budget say what happens at its end, and that nothing is left when it is there', () => {

@@ -1024,6 +1024,7 @@ actions:
     changes: false
     right: *files_write
     right_with: &book_right { library: [Files.ReadWrite, Sites.Selected] }
+    bounds: &bound_book { library: { of: values }, file: { of: paths } }
     input: { type: object, properties: { file: &book { type: string, title: 'Workbook: its number, or its path such as "Invoices/List.xlsx"', maxLength: 1000 }, library: *library }, required: [file] }
     output:
       type: array
@@ -1053,6 +1054,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input:
       type: object
       properties:
@@ -1115,7 +1117,7 @@ actions:
         library: *library
       required: [file, rows]
     output: { type: object, properties: { rows: { type: integer, title: New rows }, table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet } }, required: [rows, table, sheet] }
-    bounds: &bound_book { library: { of: values }, file: { of: paths } }
+    bounds: *bound_book
     code: add-rows
 
   # Sheets: https://learn.microsoft.com/en-us/graph/api/resources/worksheet
@@ -1134,6 +1136,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input: { type: object, properties: { file: *book, sheet: { type: string, title: "Only this sheet, by its name", maxLength: 100 }, library: *library }, required: [file] }
     output:
       type: array
@@ -1165,6 +1168,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input: { type: object, properties: { file: *book, library: *library }, required: [file] }
     output:
       type: array
@@ -1196,6 +1200,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input: { type: object, properties: { file: *book, library: *library }, required: [file] }
     output: { type: array, items: { type: object, properties: { text: { type: string, title: Comment }, answers: { type: array, title: Answers to it, items: { type: string } } }, required: [text, answers] } }
     code: list-notes-in-workbook
@@ -1413,6 +1418,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input:
       type: object
       properties:
@@ -1466,6 +1472,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input:
       type: object
       properties:
@@ -1786,6 +1793,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input:
       type: object
       properties:
@@ -2221,6 +2229,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input: { type: object, properties: { file: *book, sheet: { type: string, title: "Only this sheet", maxLength: 100 }, library: *library }, required: [file] }
     output:
       type: array
@@ -2250,6 +2259,7 @@ actions:
     changes: false
     right: *files_write
     right_with: *book_right
+    bounds: *bound_book
     input:
       type: object
       properties:
@@ -3122,6 +3132,7 @@ starts:
         table: { type: string, title: Name of the table }
         sheet: { type: string, title: Name of the sheet }
         row: { type: integer, title: Number of the row in the sheet }
+        value: { type: string, title: 'What stands in the column that tells the rows apart, when "column" names one' }
         cells: *row_cells
       required: [entry, at, file, name, table, sheet, row, cells]
     ask:

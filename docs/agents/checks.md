@@ -2446,6 +2446,120 @@ An agent with helpers would work on a computer. Two agents on one page would und
 
 <!-- end -->
 
+## Agents with a workbench
+
+An agent can have [a workbench](workbench.md): a computer of its own with a shell, a folder and named packages, in a sealed box that reaches only what
+the package and the area both name. A step of the kind `workbench` has one, and an agent can have one as its tool. The check says where its commands could
+not work in any run, or could do more than the file says.
+
+<!-- codes: workbenches -->
+
+### WORKBENCH_SITE_UNKNOWN
+
+A workbench would reach a site that its connection does not allow. Only what stands in both places is reached, so every command that needs the site would fail.
+
+`connections.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: web
+-sites: [files.example.test]
++sites: [files.example.test, numbers.example.test]
+ title: What a workbench may reach
+```
+
+- **The check says:** The step "repair" would reach "numbers.example.test" from its workbench, and the connection "computers" allows only "files.example.test".
+- **Repair:** Add "numbers.example.test" to "sites" in connections.yaml, or take it out in line 26 of workflows/check-delivery.yaml.
+
+### WORKBENCH_CAN_SEND
+
+An agent that may only read has a workbench that reaches sites. A command can send something to a site as well as load from it, and nobody can see from outside which of the two it does. So such an agent does more than read.
+
+`agents/counter.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # the same as in a step "workbench", for every step in which this agent works. It begins with the first command
+-workbench: { image: general, network: { connection: computers, sites: [files.example.test] }, commands: 20, command_seconds: 60, memory_mb: 512, disk_mb: 512, keep: 1d }
++workbench: { image: general, commands: 20, command_seconds: 60, memory_mb: 512, disk_mb: 512, keep: 1d }
+ input:
+```
+
+- **The check says:** The agent "counter" may only read, and from its workbench a command can send something to "files.example.test". Nobody can see from outside whether it loads or sends.
+- **Repair:** Write "mode: act" into agents/counter.yaml, when it may do that. Or take "sites" out, and let a read of the business map load what it needs.
+
+### WORKBENCH_WITH_HELPERS
+
+An agent with helpers would work in a step of the kind "workbench". Such a step has one agent and one folder. Nobody would ever ask the helpers.
+
+`agents/data-clerk.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 80
+-team: { helpers: [{ agent: counter }] }
+ max_tool_calls: 200
+```
+
+- **The check says:** The agent "data-clerk" works on the workbench of the step "repair", and it has helpers in "team". A workbench has one agent, and nobody would ask the helpers.
+- **Repair:** Take "team" out of agents/data-clerk.yaml. Or give the agent a "workbench" there, and let it work in a step of the kind "agent": there it can ask its helpers.
+
+### WORKBENCH_TWICE
+
+A step and its agent both say what the workbench is like. Only one of them can hold, and whoever reads the other one would believe something that is not so.
+
+`agents/data-clerk.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 80
+-workbench: { image: python, keep: 14d }
+ max_tool_calls: 200
+```
+
+- **The check says:** The step "repair" says what its workbench is like, and so does the agent "data-clerk". One of them would not hold.
+- **Repair:** Take "workbench" out of agents/data-clerk.yaml. Or make this a step of the kind "agent", which takes the one of the agent.
+
+### WORKBENCH_NOT_THERE
+
+An agent has a workbench, and works where there is none. A workbench belongs to one agent in one step of a case. Where several work side by side, or where people talk with the agent, its commands would be refused in every run.
+
+`workflows/check-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   title: Count again
+-  kind: plan
+-  agent: counter
+-  goal: Count the files.
+-  at_once: 2
+-  max: 4
+-  budget: { money: { amount: "0.50", currency: USD } }
+-  with: { archive: "${input.archive}" }
+-- id: same
+-  title: Is it the same number?
+-  kind: choose
+-  branches:
+-    - id: differs
+-      title: Another number
+-      when: ${steps.count.output.result.files} != ${steps.repair.output.result.files}
+-      steps:
+-        - { id: unsure, title: Somebody has to look, kind: end, result: unsure, state: failed, message: "One counted ${steps.repair.output.result.files} files and the other one ${steps.count.output.result.files}." }
++  kind: agent
++  agent: counter
++  with: { archive: "${input.archive}" }
++- id: same
++  title: Is it the same number?
++  kind: choose
++  branches:
++    - id: differs
++      title: Another number
++      when: ${steps.count.output.files} != ${steps.repair.output.result.files}
++      steps:
++        - { id: unsure, title: Somebody has to look, kind: end, result: unsure, state: failed, message: "One counted ${steps.repair.output.result.files} files and the other one ${steps.count.output.files}." }
+   otherwise: { steps: [] }
+```
+
+- **The check says:** The agent "counter" has a workbench, and the step "count" of the kind "plan" lets several workers work side by side, and all of them would work in one folder.
+- **Repair:** Take "workbench" out of agents/counter.yaml, or let the agent work in a step of the kind "agent" or "workbench".
+
+<!-- end -->
+
 ## Agents that calculate with code
 
 An agent with [`calculate`](calculate.md) writes programs while it works, so no check can read them. What it can see is where a number of

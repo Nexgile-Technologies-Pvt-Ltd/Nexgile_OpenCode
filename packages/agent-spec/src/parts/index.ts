@@ -37,9 +37,9 @@ export interface Tried {
 
 /**
  * What a part can need beside other parts: a model; the service of the sealed boxes, one that also makes boxes with a browser, or one that also
- * makes computers that stay open; the connection of the Runtime with Studio, a server that sends its emails, or the service that opens old Office files.
+ * makes computers that stay open, or one that makes workbenches with a shell; the connection of the Runtime with Studio, a server that sends its emails, or the service that opens old Office files.
  */
-export const NEED_KINDS = ['model', 'box', 'browser_box', 'computer_box', 'studio', 'mail', 'office'] as const
+export const NEED_KINDS = ['model', 'box', 'browser_box', 'computer_box', 'workbench_box', 'studio', 'mail', 'office'] as const
 export type NeedKind = (typeof NEED_KINDS)[number]
 
 /** What has to be there beside other parts. */

@@ -38,8 +38,8 @@ export function specOf(row: Pick<HostedRow, 'id' | 'generation' | 'signIn' | 'se
 /** Of those that the service says it knows, the ones that a Runtime uses: who somebody is, their groups, and to stay signed in for a day. */
 export const scopesOf = (supported: readonly string[] | null): string[] => (supported === null ? USUAL_SCOPES : ['openid', ...['profile', 'email', 'groups', 'offline_access'].filter((one) => supported.includes(one))])
 
-/** The parts of an area that need nothing beside it (`AREA_FEATURES` of apps/agent-runtime/src/features.ts). */
-export const HOSTED_FEATURES = ['alerts', 'answer_sources', 'budgets', 'channels', 'chat', 'connections', 'event_addresses', 'files', 'flows', 'hosted', 'knowledge', 'memory', 'models', 'programs', 'quality', 'questions', 'runs', 'schedules', 'settings', 'signs', 'tours', 'usage'] as const
+/** The parts of an area that need nothing beside it (`AREA_FEATURES` of apps/agent-runtime/src/features.ts), without `hosted`: that one is for trials, and offers made-up values at a start. */
+export const HOSTED_FEATURES = ['alerts', 'answer_sources', 'budgets', 'channels', 'chat', 'connections', 'event_addresses', 'files', 'flows', 'knowledge', 'memory', 'models', 'programs', 'quality', 'questions', 'runs', 'schedules', 'settings', 'signs', 'tours', 'usage'] as const
 
 /** `Süd: Service` is `sud-service`: it stands in addresses. */
 export function areaIdOf(name: string): string {
@@ -55,6 +55,9 @@ export function firstSettings({ area, administrators: { groups, people } }: Pick
   const who = [...(groups.length > 0 ? [`groups: ${inLine(groups)}`] : []), ...(people.length > 0 ? [`people: ${inLine(people)}`] : [])].join(', ')
   return `# Your part of the settings of your Runtime. docs/agents/runtime.md says what else can stand here: more areas and
 # roles, models, mail and channels. A secret has a name of its own here, such as { env: ERP_KEY }.
+studio:
+  # On its page "Studio", two administrators confirm a new key when your organisation signs its releases with another one.
+  onPages: true
 areas:
   ${areaIdOf(area.name)}:
     name: ${quoted(area.name)}
@@ -62,5 +65,7 @@ areas:
     features: [${HOSTED_FEATURES.join(', ')}]
     roles:
       administrator: { ${who} }
+      # They install and activate releases, and start and stop work. Put others here when these are not the same people.
+      operator: { ${who} }
 `
 }

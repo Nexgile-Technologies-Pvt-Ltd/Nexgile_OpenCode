@@ -38,6 +38,8 @@ const ROUTES = [
 
   // the form of a requirement's number and the language of the documents
   'specs.writingStandard.get',
+  // DPH-3: the cases that every requirement goes through, and how those of their pages stand
+  'specs.requirementCases.get',
 
   // specs and documents
   'specs.specs.list',
@@ -60,6 +62,7 @@ const ROUTES = [
   'specs.scope.document',
   // which goals it serves: the product documents that have them are not of a part, so there are none to name
   'specs.goals.document',
+  'specs.caseStates.get',
   'specs.designDocs.links',
   'specs.designDocs.backlinks',
   'specs.designDocs.mentions',

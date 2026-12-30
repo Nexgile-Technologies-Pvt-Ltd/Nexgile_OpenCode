@@ -35,6 +35,9 @@ export type WayOfCounting = (typeof WAYS_OF_COUNTING)[number]
 /** The colours that a chart knows, by names that everybody uses. Each is one of the theme, so that it can be read in the dark too. */
 export const SHEET_COLOURS = ['green', 'orange', 'blue', 'yellow', 'pink', 'purple', 'red', 'grey'] as const
 export type SheetColour = (typeof SHEET_COLOURS)[number]
+/** The second and the third thing with the same colour are darker, and lighter where the page is dark: so much of the colour is left, the rest is that of the words. */
+export const SHADES = { 1: 0.55, 2: 0.3 } as const
+export type Shade = keyof typeof SHADES
 export const CHART_FORMS = ['columns', 'bars', 'line', 'area', 'pie', 'points'] as const
 export type ChartForm = (typeof CHART_FORMS)[number]
 

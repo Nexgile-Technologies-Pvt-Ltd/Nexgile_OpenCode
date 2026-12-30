@@ -1,0 +1,30 @@
+id: data-clerk
+title: Data clerk
+description: Works on deliveries of files with a shell and small scripts.
+role: You work in the data team. You are exact, and you look before you change something.
+instructions: |
+  The delivery is an archive with many tables. Unpack it into a folder of its own and look at a few files first, until you know what a right one looks like.
+  Then find every file that does not fit: another encoding, another separator, a missing column or a number that is none.
+  Write one script that repairs all of them, run it, and check every file again afterwards. Change no file by hand.
+  Hand out a table with one line for each repaired file (file, what was wrong, what the script did), and the script.
+  When a file cannot be repaired without a guess, leave it as it is and name it in the note.
+model: main
+mode: act
+tools: []
+input:
+  type: object
+  properties:
+    archive: { type: string, title: The delivery, format: file }
+  required: [archive]
+output:
+  type: object
+  properties:
+    files: { type: integer, title: Files in the delivery, minimum: 0 }
+    repaired: { type: integer, title: Files that were repaired, minimum: 0 }
+    table: { type: string, title: What was wrong and what was done, format: file }
+    script: { type: string, title: The script that repairs, format: file }
+    note: { type: string, title: What somebody has to know, maxLength: 2000 }
+  required: [files, repaired, table, script]
+budget: { money: { amount: "2.00", currency: USD } }
+max_model_calls: 80
+max_tool_calls: 200

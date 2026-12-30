@@ -30,14 +30,6 @@ export function filesOf(events: readonly RunEventView[], step: string): Array<{ 
   return [...found].map(([id, name]) => ({ id, name }))
 }
 
-/** `2:14`, as a clock counts, and `1:02:14` from an hour on. */
-export function clockOf(ms: number): string {
-  const seconds = Math.floor(ms / 1000)
-  const [hours, minutes, rest] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
-  const two = (value: number): string => String(value).padStart(2, '0')
-  return hours > 0 ? `${hours}:${two(minutes)}:${two(rest)}` : `${minutes}:${two(rest)}`
-}
-
 /** `Press “Next page”`: the texts of the page that shows the computer. */
 const ON: Readonly<Partial<Record<ComputerDoes, TextKey>>> = {
   open: 'computers.act.open', press: 'computers.act.press', point: 'computers.act.press', enter: 'computers.act.enter', fill: 'computers.act.fill', choose: 'computers.act.choose', attach: 'computers.act.attach', tab: 'computers.act.tab', sign_in: 'computers.act.signIn', key: 'computers.act.key',

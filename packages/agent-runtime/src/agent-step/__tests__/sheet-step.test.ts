@@ -261,3 +261,19 @@ test('a rule of the area that lets nothing of a kind through keeps the sheet awa
   const { sheets, ...shown } = await show({ ...LETTER, text: 'Card 4111 1111 1111 1111' }, { content: createContentChecks({ policyOf: () => policy, values: new MemoryHiddenValues() }) })
   expect([shown.isError, shown.text, sheets.all.length]).toEqual([true, expect.stringContaining('Make it without that.'), 0])
 })
+
+test('what a rule hides stands in no sheet, whichever kind it is and wherever the model writes it', async () => {
+  const content = createContentChecks({ policyOf: () => parseContentPolicy({ places: { to_system: { card: 'hide' } } } as never), values: new MemoryHiddenValues() })
+  const CARD = '4111 1111 1111 1111'
+  const inputs: JsonObject[] = [
+    { ...LETTER, text: `Card ${CARD}` }, { ...LETTER, title: `Card ${CARD}` }, { kind: 'page', title: 'P', text: `<p title="${CARD}">Card ${CARD}</p>` }, { kind: 'code', title: 'C', language: 'text', text: `card = ${CARD}` },
+    { kind: 'table', title: 'T', data: [{ columns: [{ title: 'What' }, { title: `Card ${CARD}` }], values: [['card', CARD]] }] },
+  ]
+  for (const input of inputs) {
+    const { sheets, ...shown } = await show(input, { content })
+    expect([input.kind, shown.isError, sheets.all.length]).toEqual([input.kind, false, 1])
+    expect(JSON.stringify(sheets.all)).not.toContain('4111')
+    expect(shown.text).not.toContain('4111')
+    expect(JSON.stringify(sheets.all)).toContain('[card ')
+  }
+})

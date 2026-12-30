@@ -378,7 +378,8 @@ export class Reports {
       const [how, column] = [name[0]!, columns[name.slice(2)]]
       if (!column || name[1] !== '!' || !'samx'.includes(how)) throw bad(`${name} is no summary of this report.`)
       const all = some.map((row) => this.amount(row, column.field)).filter((one) => one !== null)
-      const value = how === 's' ? all.reduce((sum, one) => sum + one, 0) : all.length === 0 ? null : how === 'a' ? all.reduce((sum, one) => sum + one, 0) / all.length : how === 'm' ? all.reduce((a, b) => Math.min(a, b)) : all.reduce((a, b) => Math.max(a, b))
+      // it counts with whole cents, and not with the fractions of a computer
+      const value = how === 's' ? Number(all.reduce((sum, one) => sum + one, 0).toFixed(4)) : all.length === 0 ? null : how === 'a' ? all.reduce((sum, one) => sum + one, 0) / all.length : how === 'm' ? all.reduce((a, b) => Math.min(a, b)) : all.reduce((a, b) => Math.max(a, b))
       return { label: value === null ? '-' : column.type === 'currency' ? money(value, currency) : String(value), value }
     })
     interface Group { key: string; label: string; value: unknown; groupings: Group[]; rows: Set<Row> }

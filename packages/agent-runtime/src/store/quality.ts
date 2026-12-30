@@ -2,7 +2,8 @@
  * Scores for real work (QUA-2, #2042): which runs of an agent are judged, what came of it, the numbers of the days, and what people think of a
  * run. What a judge or a person wrote is encrypted with the key of the case before it comes here.
  */
-import type { JudgedPlace } from '@nexgile/agent-spec/judges'
+import { type JudgedPlace, rankOf, worstOf } from '@nexgile/agent-spec/judges'
+import type { Severity } from '@nexgile/agent-spec/schema'
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { WrongAnswer } from './not-right.ts'
@@ -117,7 +118,7 @@ export interface RunToJudgeRow extends AgentOfPackage {
   /** What its judges have said in an earlier try. */
   said: SaidOfRun[]
 }
-export interface SaidOfRun extends Pick<NewScore, 'judge' | 'title' | 'result' | 'least' | 'most' | 'goodFrom' | 'problem'> {}
+export interface SaidOfRun extends Pick<NewScore, 'judge' | 'title' | 'result' | 'least' | 'most' | 'goodFrom' | 'severity' | 'problem'> {}
 
 /**
  * The next run that waits for its judges, for this program alone until `until`. The sample first, in the order of the lot, and last those that could not be judged before. Of a program that
@@ -139,7 +140,7 @@ export async function takeRunToJudge(tx: AreaTx, of: AgentOfPackage, { program, 
     from next, runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
     where q.area_id = ${tx.area} and q.run_id = next.run_id and q.agent = ${of.agent} and r.area_id = q.area_id and r.id = q.run_id
     returning q.run_id as "runId", q.agent, q.package, q.day::text as day, q.version, q.why, q.tries, r.case_id as "caseId", r.workflow, l.digest as "releaseDigest",
-      (select coalesce(jsonb_agg(jsonb_build_object('judge', s.judge, 'title', s.title, 'result', s.result, 'least', s.least, 'most', s.most, 'goodFrom', s.good_from, 'problem', s.problem) order by s.judge), '[]')::text
+      (select coalesce(jsonb_agg(jsonb_build_object('judge', s.judge, 'title', s.title, 'result', s.result, 'least', s.least, 'most', s.most, 'goodFrom', s.good_from, 'severity', s.severity, 'problem', s.problem) order by s.judge), '[]')::text
         from quality_scores s where s.area_id = q.area_id and s.run_id = q.run_id and s.agent = q.agent) as said`
   return row ? { ...row, said: JSON.parse(row.said) as SaidOfRun[] } : null
 }
@@ -186,6 +187,8 @@ export interface NewScore {
   least: number
   most: number
   goodFrom: number
+  /** How bad it is. Null: it is good, or nobody has said how bad a result of this judge is. */
+  severity: Severity | null
   problem: string | null
   model: string | null
   reason: Uint8Array | null
@@ -200,10 +203,10 @@ export async function putScore(tx: AreaTx, run: Pick<RunToJudgeRow, 'package' | 
   const isMine = await sql`update quality_runs set taken_until = ${until} where area_id = ${tx.area} and run_id = ${run.runId} and agent = ${run.agent} and taken_by = ${program} and state = 'waits' returning 1`
   if (isMine.length === 0) return false
   await sql`
-    insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, cost_usd, points_at, at)
-    values (${tx.area}, ${run.runId}, ${run.agent}, ${score.judge}, ${score.title}, ${score.result}, ${score.least}, ${score.most}, ${score.goodFrom}, ${score.problem}, ${score.model}, ${score.reason}, ${score.costUsd}::numeric, ${score.pointsAt ? JSON.stringify(score.pointsAt) : null}::text::jsonb, ${at})
+    insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, severity, problem, model, reason, cost_usd, points_at, at)
+    values (${tx.area}, ${run.runId}, ${run.agent}, ${score.judge}, ${score.title}, ${score.result}, ${score.least}, ${score.most}, ${score.goodFrom}, ${score.severity}, ${score.problem}, ${score.model}, ${score.reason}, ${score.costUsd}::numeric, ${score.pointsAt ? JSON.stringify(score.pointsAt) : null}::text::jsonb, ${at})
     on conflict (area_id, run_id, agent, judge) do update set title = excluded.title, result = excluded.result, least = excluded.least, most = excluded.most, good_from = excluded.good_from,
-      problem = excluded.problem, model = excluded.model, reason = excluded.reason, cost_usd = quality_scores.cost_usd + excluded.cost_usd, points_at = excluded.points_at, at = excluded.at`
+      severity = excluded.severity, problem = excluded.problem, model = excluded.model, reason = excluded.reason, cost_usd = quality_scores.cost_usd + excluded.cost_usd, points_at = excluded.points_at, at = excluded.at`
   return true
 }
 
@@ -220,36 +223,38 @@ export interface JudgeScore {
   title: string
   score: Decimal
   isLow: boolean
+  severity: Severity | null
 }
 
 /** All judges are through with a run. Its numbers are added to those of its day in the same transaction, once. Without a result there is nothing to add but that. */
 export async function endJudging(tx: AreaTx, run: RunToJudgeRow, { program, score, scores, problem, at }: { program: string; score: Decimal | null; scores: readonly JudgeScore[]; problem: string | null; at: Date }): Promise<boolean> {
   const sql = sqlOf(tx)
   const isLow = scores.some((one) => one.isLow)
+  const severity = worstOf(scores.map((one) => one.severity))
   const [ended] = await sql<{ why: JudgedBecause }>`
-    update quality_runs set state = ${score === null ? 'none' : 'judged'}, score = ${score}::numeric, is_low = ${isLow}, problem = ${score === null ? problem : null}, ended_at = ${at}, next_at = null, taken_by = null, taken_until = null, held_usd = 0
+    update quality_runs set state = ${score === null ? 'none' : 'judged'}, score = ${score}::numeric, is_low = ${isLow}, severity = ${severity}, problem = ${score === null ? problem : null}, ended_at = ${at}, next_at = null, taken_by = null, taken_until = null, held_usd = 0
     where area_id = ${tx.area} and run_id = ${run.runId} and agent = ${run.agent} and taken_by = ${program} and state = 'waits' returning why`
   if (!ended) return false
-  if (ended.why === 'sample') await countJudged(tx, run, { score, scores, isLow, problem })
+  if (ended.why === 'sample') await countJudged(tx, run, { score, scores, isLow, isCritical: severity === 'critical', problem })
   return true
 }
 
-async function countJudged(tx: AreaTx, { day, package: name, agent, version }: RunToJudgeRow, { score, scores, isLow, problem }: { score: Decimal | null; scores: readonly JudgeScore[]; isLow: boolean; problem: string | null }): Promise<void> {
+async function countJudged(tx: AreaTx, { day, package: name, agent, version }: RunToJudgeRow, { score, scores, isLow, isCritical, problem }: { score: Decimal | null; scores: readonly JudgeScore[]; isLow: boolean; isCritical: boolean; problem: string | null }): Promise<void> {
   const sql = sqlOf(tx)
   if (score === null) {
     await sql`update quality_days set no_result = no_result + 1, problem = ${problem} where area_id = ${tx.area} and day = ${day}::text::date and package = ${name} and agent = ${agent} and version = ${version}`
     return
   }
   await sql`
-    insert into quality_days as d (area_id, day, package, agent, version, judged, low, score_sum, score_squares)
-    values (${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, 1, ${isLow ? 1 : 0}, ${score}::numeric, ${score}::numeric * ${score}::numeric)
-    on conflict (area_id, day, package, agent, version) do update set judged = d.judged + 1, low = d.low + excluded.low, score_sum = d.score_sum + excluded.score_sum, score_squares = d.score_squares + excluded.score_squares`
+    insert into quality_days as d (area_id, day, package, agent, version, judged, low, critical, score_sum, score_squares)
+    values (${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, 1, ${isLow ? 1 : 0}, ${isCritical ? 1 : 0}, ${score}::numeric, ${score}::numeric * ${score}::numeric)
+    on conflict (area_id, day, package, agent, version) do update set judged = d.judged + 1, low = d.low + excluded.low, critical = d.critical + excluded.critical, score_sum = d.score_sum + excluded.score_sum, score_squares = d.score_squares + excluded.score_squares`
   await addStudioScore(tx, { day, package: name, score })
   await sql`
-    insert into quality_day_scores as d (area_id, day, package, agent, version, judge, title, judged, low, score_sum)
-    select ${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, x.judge, x.title, 1, case when x."isLow" then 1 else 0 end, x.score
-    from jsonb_to_recordset(${JSON.stringify(scores)}::text::jsonb) as x (judge text, title text, score numeric, "isLow" boolean) order by x.judge
-    on conflict (area_id, day, package, agent, version, judge) do update set title = excluded.title, judged = d.judged + 1, low = d.low + excluded.low, score_sum = d.score_sum + excluded.score_sum`
+    insert into quality_day_scores as d (area_id, day, package, agent, version, judge, title, judged, low, critical, score_sum)
+    select ${tx.area}, ${day}::text::date, ${name}, ${agent}, ${version}, x.judge, x.title, 1, case when x."isLow" then 1 else 0 end, case when x.severity = 'critical' then 1 else 0 end, x.score
+    from jsonb_to_recordset(${JSON.stringify(scores)}::text::jsonb) as x (judge text, title text, score numeric, "isLow" boolean, severity text) order by x.judge
+    on conflict (area_id, day, package, agent, version, judge) do update set title = excluded.title, judged = d.judged + 1, low = d.low + excluded.low, critical = d.critical + excluded.critical, score_sum = d.score_sum + excluded.score_sum`
 }
 
 // --- What the days say -------------------------------------------------------------------------------------------------------------------------
@@ -261,6 +266,8 @@ export interface QualityDayRow extends AgentOfPackage {
   chosen: number
   judged: number
   low: number
+  /** In so many of them a judge found something critical. */
+  critical: number
   /** The sum of the scores, and of their squares. */
   sum: number
   squares: number
@@ -282,7 +289,7 @@ export async function listQualityDays(tx: AreaTx, { from, to, of }: { from: stri
   const sql = sqlOf(tx)
   return all(
     await sql<QualityDayRow>`
-      select d.day::text as day, d.package, d.agent, d.version, d.runs, d.chosen, d.judged, d.low, d.score_sum::float8 as sum, d.score_squares::float8 as squares, d.no_result as "noResult", d.left_out as "leftOut",
+      select d.day::text as day, d.package, d.agent, d.version, d.runs, d.chosen, d.judged, d.low, d.critical, d.score_sum::float8 as sum, d.score_squares::float8 as squares, d.no_result as "noResult", d.left_out as "leftOut",
         w.waits, coalesce(w.problem, d.problem) as problem, d.marks_good as "marksGood", d.marks_bad as "marksBad", d.warned,
         (select l.installed_at from releases l where l.area_id = d.area_id and l.package = d.package and l.version = d.version) as "installedAt"
       from quality_days d cross join lateral (
@@ -298,6 +305,7 @@ export interface QualityJudgeDays {
   title: string
   judged: number
   low: number
+  critical: number
   sum: number
   /** In so many runs that are still here it gave no result, and why in the last one. */
   noResult: number
@@ -309,7 +317,7 @@ export async function listJudgesOfDays(tx: AreaTx, of: AgentOfPackage, { from, t
   return all(
     await sqlOf(tx)<QualityJudgeDays>`
       with said as (
-        select judge, (array_agg(title order by day desc))[1] as title, sum(judged)::int as judged, sum(low)::int as low, sum(score_sum)::float8 as sum
+        select judge, (array_agg(title order by day desc))[1] as title, sum(judged)::int as judged, sum(low)::int as low, sum(critical)::int as critical, sum(score_sum)::float8 as sum
         from quality_day_scores where area_id = ${tx.area} and package = ${of.package} and agent = ${of.agent} and day between ${from}::text::date and ${to}::text::date group by judge
       ), silent as (
         select s.judge, (array_agg(s.title order by q.day desc, s.at desc))[1] as title, count(*)::int as no_result, (array_agg(s.problem order by q.day desc, s.at desc))[1] as problem
@@ -317,10 +325,38 @@ export async function listJudgesOfDays(tx: AreaTx, of: AgentOfPackage, { from, t
         where q.area_id = ${tx.area} and q.package = ${of.package} and q.agent = ${of.agent} and q.why = 'sample' and q.state in ('judged', 'none') and q.day between ${from}::text::date and ${to}::text::date and s.result is null
         group by s.judge
       )
-      select coalesce(said.judge, silent.judge) as judge, coalesce(said.title, silent.title) as title, coalesce(said.judged, 0) as judged, coalesce(said.low, 0) as low, coalesce(said.sum, 0) as sum,
+      select coalesce(said.judge, silent.judge) as judge, coalesce(said.title, silent.title) as title, coalesce(said.judged, 0) as judged, coalesce(said.low, 0) as low, coalesce(said.critical, 0) as critical, coalesce(said.sum, 0) as sum,
         coalesce(silent.no_result, 0) as "noResult", silent.problem
       from said full join silent on silent.judge = said.judge order by 1`,
   )
+}
+
+export interface QualityVersion {
+  version: string
+  runs: number
+  judged: number
+  critical: number
+  sum: number
+  /** What said something about it, and in how many runs each found something critical. The most first. */
+  judges: Array<{ judge: string; title: string; critical: number }>
+  /** Since when it is here. Null: it is not here any more. */
+  installedAt: Date | null
+}
+/** The releases of an agent that worked in these days, the newest first: what is critical stands before every average (EVA-2). */
+export async function listVersionsOfDays(tx: AreaTx, of: AgentOfPackage, { from, to }: { from: string; to: string }): Promise<QualityVersion[]> {
+  const sql = sqlOf(tx)
+  const rows = all(
+    await sql<Omit<QualityVersion, 'judges'> & { judges: string }>`
+      select d.version, sum(d.runs)::int as runs, sum(d.judged)::int as judged, sum(d.critical)::int as critical, sum(d.score_sum)::float8 as sum,
+        (select l.installed_at from releases l where l.area_id = ${tx.area} and l.package = ${of.package} and l.version = d.version) as "installedAt",
+        (select coalesce(jsonb_agg(jsonb_build_object('judge', j.judge, 'title', j.title, 'critical', j.critical) order by j.critical desc, j.judge), '[]')::text from (
+          select s.judge, (array_agg(s.title order by s.day desc))[1] as title, sum(s.critical)::int as critical from quality_day_scores s
+          where s.area_id = ${tx.area} and s.package = ${of.package} and s.agent = ${of.agent} and s.version = d.version and s.judged > 0 and s.day between ${from}::text::date and ${to}::text::date group by s.judge
+        ) j) as judges
+      from quality_days d where d.area_id = ${tx.area} and d.package = ${of.package} and d.agent = ${of.agent} and d.day between ${from}::text::date and ${to}::text::date
+      group by d.version order by "installedAt" desc nulls last, max(d.day) desc, d.version desc`,
+  )
+  return rows.map(({ judges, ...row }) => ({ ...row, judges: JSON.parse(judges) as QualityVersion['judges'] }))
 }
 
 /** Notes after which day somebody was warned. Nobody is warned twice of the same day. */
@@ -357,6 +393,7 @@ export interface ScoreRow {
   least: number
   most: number
   goodFrom: number
+  severity: Severity | null
   problem: string | null
   pointsAt: JudgedPlace | null
   model: string | null
@@ -373,23 +410,39 @@ export interface JudgedRunRow extends AgentOfPackage {
   problem: string | null
   score: number | null
   isLow: boolean
+  /** The worst that a judge found. */
+  severity: Severity | null
   scores: ScoreRow[]
 }
 
-/** `forPerson`: only those in the name of this person. `runId`: what is known of one run. The newest day first. A run in which two agents were judged stands there twice, and a page may end between them. */
-export async function listJudgedRuns(tx: AreaTx, { of, runId, low, before, limit, forPerson }: { of?: AgentOfPackage; runId?: string; low?: boolean; before?: { day: string; runId: string; agent?: string | undefined }; limit?: number; forPerson?: string }): Promise<JudgedRunRow[]> {
-  const sql = sqlOf(tx)
+/** As `rankOf` counts: 0 for critical, and 4 for a run in which nobody said how bad it is. */
+const RANK = (tx: AreaTx) => partOf(tx)`(case q.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 when 'low' then 3 else 4 end)`
+export interface ListedRuns {
+  of?: AgentOfPackage
+  runId?: string
+  low?: boolean
+  worstFirst?: boolean
+  /** The last one of the page before. `severity` counts where the worst stand first. */
+  before?: { day: string; runId: string; agent?: string | undefined; severity?: Severity | null } | undefined
+  limit?: number
+  forPerson?: string
+}
+/** `forPerson`: only those in the name of this person. `runId`: what is known of one run. The newest day first, or with `worstFirst` those with the worst finding, and of the same kind the newest day. A run in which two agents were judged stands there twice, and a page may end between them. */
+export async function listJudgedRuns(tx: AreaTx, { of, runId, low, worstFirst = false, before, limit, forPerson }: ListedRuns): Promise<JudgedRunRow[]> {
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const isRanked = worstFirst && before !== undefined
   const rows = all(
     await sql<Omit<JudgedRunRow, 'scores'> & { scores: string }>`
-      select q.run_id as "runId", r.case_id as "caseId", q.agent, q.package, q.day::text as day, q.version, q.why, q.state, q.problem, q.score::float8 as score, q.is_low as "isLow",
-        (select coalesce(jsonb_agg(jsonb_build_object('judge', s.judge, 'title', s.title, 'result', s.result, 'least', s.least, 'most', s.most, 'goodFrom', s.good_from, 'problem', s.problem, 'model', s.model, 'reason', encode(s.reason, 'base64'), 'pointsAt', s.points_at, 'at', s.at) order by s.judge), '[]')::text from quality_scores s where s.area_id = q.area_id and s.run_id = q.run_id and s.agent = q.agent) as scores
+      select q.run_id as "runId", r.case_id as "caseId", q.agent, q.package, q.day::text as day, q.version, q.why, q.state, q.problem, q.score::float8 as score, q.is_low as "isLow", q.severity,
+        (select coalesce(jsonb_agg(jsonb_build_object('judge', s.judge, 'title', s.title, 'result', s.result, 'least', s.least, 'most', s.most, 'goodFrom', s.good_from, 'severity', s.severity, 'problem', s.problem, 'model', s.model, 'reason', encode(s.reason, 'base64'), 'pointsAt', s.points_at, 'at', s.at) order by s.judge), '[]')::text from quality_scores s where s.area_id = q.area_id and s.run_id = q.run_id and s.agent = q.agent) as scores
       from quality_runs q join runs r on r.area_id = q.area_id and r.id = q.run_id
       where q.area_id = ${tx.area} and (${runId ?? null}::text is null or q.run_id = ${runId ?? null}) and (not ${low ?? false}::boolean or q.is_low)
         and (${of?.package ?? null}::text is null or (q.package = ${of?.package ?? null} and q.agent = ${of?.agent ?? null}))
-        and (${before?.day ?? null}::text is null or ((q.day, q.run_id) <= (${before?.day ?? null}::text::date, ${before?.runId ?? null})
+        ${isRanked ? part`and ${RANK(tx)} >= ${rankOf(before?.severity)}` : part``}
+        and (${before?.day ?? null}::text is null ${isRanked ? part`or ${RANK(tx)} > ${rankOf(before?.severity)}` : part``} or ((q.day, q.run_id) <= (${before?.day ?? null}::text::date, ${before?.runId ?? null})
           and ((q.day, q.run_id) <> (${before?.day ?? null}::text::date, ${before?.runId ?? null}) or q.agent > ${before?.agent ?? null}::text)))
         and (${forPerson ?? null}::text is null or exists (select 1 from starts s where s.area_id = r.area_id and s.run_id = r.id and s.for_person = ${forPerson ?? null}))
-      order by q.day desc, q.run_id desc, q.agent limit ${pageSize(limit)}`,
+      order by ${worstFirst ? part`${RANK(tx)},` : part``} q.day desc, q.run_id desc, q.agent limit ${pageSize(limit)}`,
   )
   return rows.map(({ scores, ...row }) => ({ ...row, scores: (JSON.parse(scores) as Array<Omit<ScoreRow, 'reason' | 'at'> & { reason: string | null; at: string }>).map(({ reason, at, ...one }) => ({ ...one, reason: reason === null ? null : new Uint8Array(Buffer.from(reason, 'base64')), at: new Date(at) })) }))
 }
@@ -461,3 +514,25 @@ export async function forgetScores(tx: AreaTx, runIds: readonly string[]): Promi
   await sql`delete from quality_runs where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
   await sql`delete from run_marks where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
 }
+
+// --- What judges found, for whoever is told of it ----------------------------------------------------------------------------------------------
+
+export interface FoundByJudge extends AgentOfPackage {
+  judge: string
+  title: string
+  severity: Severity
+  findings: number
+  first: Date
+  last: Date
+}
+/** What judges found between two moments, for each agent, judge and severity: the worst first, and of the same kind the most. No word of a case is in it. */
+export async function listFoundByJudges(tx: AreaTx, { from, to, package: name, agent }: { from: Date; to: Date; package?: string | undefined; agent?: string | undefined }): Promise<FoundByJudge[]> {
+  return all(
+    await sqlOf(tx)<FoundByJudge>`
+      select q.package, q.agent, s.judge, (array_agg(s.title order by s.at desc))[1] as title, s.severity, count(*)::int as findings, min(s.at) as first, max(s.at) as last
+      from quality_scores s join quality_runs q on q.area_id = s.area_id and q.run_id = s.run_id and q.agent = s.agent
+      where s.area_id = ${tx.area} and s.severity is not null and s.at > ${from} and s.at <= ${to} and (${name ?? null}::text is null or q.package = ${name ?? null}) and (${agent ?? null}::text is null or q.agent = ${agent ?? null})
+      group by q.package, q.agent, s.judge, s.severity order by min(${RANK_OF_SCORE(tx)}), count(*) desc, q.package, q.agent, s.judge`,
+  )
+}
+const RANK_OF_SCORE = (tx: AreaTx) => partOf(tx)`(case s.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end)`

@@ -276,6 +276,10 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   // SCP-12: the topics of a project; the entry has the topic's id, not its name
   'specs.topics.systems_set': 'specs.project.activity.topicsSystemsSet',
   'specs.topics.checked': 'specs.project.activity.topicsChecked',
+  'specs.requirement_cases.updated': 'specs.project.activity.casesUpdated',
+  'specs.requirement_cases.reset': 'specs.project.activity.casesReset',
+  'specs.requirement_case.said': 'specs.project.activity.caseSaid',
+  'specs.requirement_case.checked': 'specs.project.activity.caseChecked',
   'specs.topic.excluded': 'specs.project.activity.topicExcluded',
   'specs.topic.included': 'specs.project.activity.topicIncluded',
   'specs.topic.point_set': 'specs.project.activity.topicPointSet',

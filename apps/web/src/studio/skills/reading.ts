@@ -4,7 +4,7 @@ import { isProgram } from '@nexgile/agent-spec/schema'
 import { lookAtSkill, skillsIn, type SkillsFound } from '@nexgile/agent-spec/skills'
 import type { StudioSkillFound } from '@nexgile/platform-client'
 
-export interface SkillInFile extends Omit<StudioSkillFound, 'has'> {
+export interface SkillInFile extends Omit<StudioSkillFound, 'has' | 'licence' | 'changed'> {
   /** The bytes as `wordsOf` writes them, which is how they are sent. */
   files: Array<{ path: string; content: string }>
 }

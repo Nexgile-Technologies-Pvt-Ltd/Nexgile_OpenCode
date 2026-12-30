@@ -142,17 +142,29 @@ describe('the organisation', () => {
     expect((await all.look(c.members.B.owner, c.orgB.id)).hosted).toMatchObject({ state: 'ready', stopped: null })
   }, 60_000)
 
-  test('is deleted, and nothing of the Runtime is left', async () => {
-    const { w, c } = all
+  test('is deleted and comes back: its Runtime stands still meanwhile, nothing of it is gone, and nobody is told of it', async () => {
+    const { w, c, host, s3 } = all
     const id = await all.ready({}, c.members.B.owner, c.orgB.id)
+    const kept = () => [host.volumes, s3.buckets, s3.users].map((one) => [...one.keys()])
+    const mails = async () => (await w.t.admin`select count(*)::int as many from email_outbox where template like 'studio.hosted%'`)[0].many
+    const [before, told] = [kept(), await mails()]
     await w.t.admin`update organizations set deleted_at = now() where id = ${c.orgB.id}`
     try {
-      await all.run(id, 'ended')
-      expect(await rowOf(id)).toMatchObject({ ended_why: 'organization', ended_by: null, secrets_encrypted: null, door_encrypted: null })
-      expect(all.left()).toEqual([])
+      await all.run(id, 'stopped')
+      await all.run(id, '', all.env, () => host.sandboxes.size === 0)
+      // hours of looks later it is still there: only the job that deletes the organisation ends it (hosted-deletion.integration.ts)
+      for (let turn = 0; turn < 5; turn++) {
+        await all.later(3_600_000)
+        await workOnHosted(all.env, id)
+      }
+      expect((await rowOf(id)).state).toBe('stopped')
+      expect([kept(), before.map((one) => one.length)]).toEqual([before, [1, 1, 1]])
     } finally {
       await w.t.admin`update organizations set deleted_at = null where id = ${c.orgB.id}`
     }
+    await all.run(id, 'ready')
+    expect((await all.look(c.members.B.owner, c.orgB.id)).hosted).toMatchObject({ state: 'ready', stopped: null })
+    expect(await mails()).toBe(told)
   }, 60_000)
 })
 
@@ -171,6 +183,24 @@ describe('when something fails', () => {
     expect([[...host.volumes.keys()], host.sandboxes.size]).toEqual([[volume!], 1])
     expect(host.requests.filter(({ op }) => op === 'deleteVolume')).toEqual([])
     expect((await all.look()).hosted).toMatchObject({ state: 'ready', problem: null })
+  }, 60_000)
+
+  test('a place that is full: the page says so, the same machine waits for its turn, and who asked for a larger one can go back', async () => {
+    const { host } = all
+    const id = await all.ready()
+    host.isFull = true
+    await all.ok('POST', '/size', { was: (await all.look()).hosted!.edits, size: 'medium' })
+    await all.run(id, '', all.env, async () => (await all.look()).hosted!.problem === 'no_room')
+    const waiting = [...host.sandboxes.keys()]
+    await forAWhile(id, HOUR)
+    expect([[...host.sandboxes.keys()], (await all.look()).hosted]).toMatchObject([waiting, { state: 'changing', size: 'medium', problem: 'no_room' }])
+    // the small one finds a place
+    await all.ok('POST', '/size', { was: (await all.look()).hosted!.edits, size: 'small' })
+    await all.run(id, '', all.env, () => host.sandboxes.size === 0)
+    host.isFull = false
+    await all.settle(id)
+    expect((await all.look()).hosted).toMatchObject({ state: 'ready', size: 'small', problem: null })
+    expect(host.sandboxes.size).toBe(1)
   }, 60_000)
 
   test('one that cannot be made says why, is tried again and again, and can be ended', async () => {
@@ -252,8 +282,41 @@ describe('when something fails', () => {
   const OPS: MockHostOp[] = ['getVolume', 'createVolume', 'putSecretFiles', 'createSandbox', 'getSandbox', 'startSandbox', 'stopSandbox', 'deleteSandbox', 'deleteSecretFiles', 'listSandboxes', 'listSnapshots', 'deleteVolume']
   const BUCKET = ['PUT bucket', 'CreateUser', 'PutUserPolicy', 'CreateAccessKey', 'ListAccessKeys', 'DeleteAccessKey', 'DeleteUser', 'DELETE bucket', 'GET bucket']
   const CODES: RunnerHostErrorCode[] = ['unavailable', 'quota', 'timeout', 'conflict', 'invalid']
-  const WAYS = ['place fails', 'place fails often', 'bucket fails', 'place hangs', 'is stopped before', 'is stopped after', 'is stopped after', 'machine falls over', 'is ended'] as const
+  const WAYS = ['place fails', 'place fails often', 'bucket fails', 'place hangs', 'is stopped before', 'is stopped after', 'is stopped after', 'machine falls over', 'is ended', 'database is away', 'database is away'] as const
   const WISHES = ['works', 'is resized', 'leaves', 'leaves and stays'] as const
+
+  test('it is ready only when it was told what people changed last, at whatever moment they do', async () => {
+    let calls = Infinity
+    for (let moment = 0; moment < calls; moment++) {
+      const { id } = (await all.order()).hosted!
+      await all.setSignIn()
+      const text = `${(await all.call('GET', '/settings')).body.text}# of moment ${moment}\n`
+      let at = 0
+      let readyAt = Infinity
+      const save = async () => {
+        const { edits } = await rowOf(id)
+        expect((await all.call('PUT', '/settings', { was: edits, text, secrets: {} })).status).toBe(200)
+      }
+      const program = all.another({ db: through(all.env.db, async (call) => {
+        const n = at++
+        if (n === moment) await save()
+        const answer = await call()
+        if (readyAt === Infinity && (await rowOf(id)).state === 'ready') readyAt = n
+        return answer
+      }) })
+      await all.run(id, 'ready', program)
+      const isTold = all.volumes.get(id)!.told.at(-1)!.settings === text
+      expect([moment, (await all.look()).hosted!.takesOver]).toEqual([moment, at > moment && !isTold])
+      // whatever came before it was called ready stands in what it was told
+      expect([moment, isTold]).toEqual([moment, moment <= readyAt && at > moment])
+      calls = Math.min(calls, at)
+      await all.ok('POST', '/end', { hostedId: id })
+      await all.run(id, 'ended')
+      await all.clear()
+    }
+    // it was tried at each of its steps
+    expect(calls).toBeGreaterThan(10)
+  }, 120_000)
 
   test('fifty failures at random places lose nothing of one that is wanted, and leave nothing of one that ended', async () => {
     const { w, c, host, s3, env } = all
@@ -289,17 +352,20 @@ describe('when something fails', () => {
       // a program that is stopped in the middle: from then on it reaches nothing any more
       let calls = 0
       let isStopped = false
+      let isBackAt = 0
       const alive = <T extends object>(what: T, counts: boolean, except: readonly (keyof T)[] = []): T =>
         through(
           what,
           async (call) => {
             if (isStopped) throw new Error('this program was stopped')
+            if (!counts && w.clock.now < isBackAt) throw new Error('the database does not answer')
             const isMoment = counts && calls++ === moment
             if (isMoment && way === 'is stopped before') isStopped = true
             if (isStopped) throw new Error('this program was stopped')
             const answer = await call()
             if (isMoment && way === 'is stopped after') isStopped = true
             if (isMoment && way === 'machine falls over') for (const one of host.sandboxes.keys()) host.crash(one)
+            if (isMoment && way === 'database is away') isBackAt = w.clock.now + 30_000
             if (isMoment && way === 'is ended') await all.ok('POST', '/end', { hostedId: id })
             if (isStopped) throw new Error('this program was stopped')
             return answer
@@ -316,7 +382,7 @@ describe('when something fails', () => {
       for (let turn = 0; turn < 60 && !isStopped && !(await isThere()); turn++) {
         if ((await workOnHosted(first, id, 0).catch(() => null)) !== null) worked++
         if (way === 'place hangs') host.hang(op, false)
-        await all.later(Math.max(0, ((await rowOf(id)).next_at?.getTime() ?? 0) - w.clock.now))
+        await all.later(Math.max(w.clock.now < isBackAt ? 5_000 : 0, ((await rowOf(id)).next_at?.getTime() ?? 0) - w.clock.now))
         await Bun.sleep(1)
       }
       // the program that comes after it finishes what was asked, whatever was left

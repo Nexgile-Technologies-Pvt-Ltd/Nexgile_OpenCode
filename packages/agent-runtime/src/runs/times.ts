@@ -19,7 +19,7 @@ export interface RowOfTime {
   runId: string
   /** The step without its places in loops, such as `assess/payments`. Empty: the run itself. */
   step: string
-  /** Of a tool its id, `@code` for a program that an agent has written, `@computer` for what it did on its computer. Of a rule its id, of a person the role or `person:` and an id. Null for the others. */
+  /** Of a tool its id, `@code` for a program that an agent has written, `@computer` for what it did on its computer, `@workbench` for what it did on its workbench. Of a rule its id, of a person the role or `person:` and an id. Null for the others. */
   name: string | null
   /** In milliseconds from the beginning of the run, in their order. */
   spans: Array<[from: number, to: number]>
@@ -219,6 +219,10 @@ class RunReader {
       case 'computer.acted':
         this.put({ part: 'tool', step, name: '@computer' }, [at - (numberOf(said.ms) ?? 0), at])
         break
+      case 'workbench.did':
+        // what a person does there is no work of the step
+        if (!this.open.has(`person computer ${step}`)) this.put({ part: 'tool', step, name: '@workbench' }, [at - (numberOf(said.ms) ?? 0), at])
+        break
       case 'approval.asked': {
         const key = `person approval ${textOf(said.approvalId)}`
         this.requests.set(key, tool)
@@ -235,9 +239,11 @@ class RunReader {
         this.end(`person question ${textOf(said.questionId)}`, at)
         break
       case 'computer.taken':
+      case 'workbench.taken':
         this.begin(`person computer ${step}`, { part: 'person', at, step, name: `person:${textOf(said.person)}` })
         break
       case 'computer.given_back':
+      case 'workbench.given_back':
         this.end(`person computer ${step}`, at)
         break
       case 'run.stopped':

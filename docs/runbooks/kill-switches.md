@@ -882,6 +882,22 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.word_changes`, then `set specs.word_changes --enabled true`. What was made goes on when somebody presses the
   button again. Guide: [../specs/terms.md](../specs/terms.md#change-a-word-everywhere).
 
+### specs.full_depth
+
+Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by default. While it is on for an organisation:
+
+- **Update from the code** on the map of a project's system gives parts the names that people use, says what goes over an arrow, joins parts of
+  several repositories, and says which repositories the person may not open and which build files do not read
+  ([../specs/design-documents.md](../specs/design-documents.md#in-full-depth)).
+- **The list of cases** that every requirement goes through is offered under Settings, Templates, and the agent writes by it
+  ([../specs/templates.md](../specs/templates.md#the-cases)). Off, changing it, or saying that a case is not needed, is refused
+  (403 `feature_disabled`), and the database goes on following the text, so nothing is missing when the switch is on again.
+
+- **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
+- **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.
+- **What people see**: pages, runs and the agent work as before the plan. **Keeps working**: what was written with it stays readable.
+- **Back on**: `set specs.full_depth --enabled true --allow-org <slug>`.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
@@ -2912,6 +2928,9 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   is not set. Take it away when trials cost too much, or when somebody gets into one that is not theirs. Every trial closes for everybody within seconds, its machine is
   stopped within a minute, and its models answer nothing. **Keeps working**: each trial still ends on its day and is deleted, and the operators
   still see and end them all. To delete them at once, end each on the operators' card ([how](../agents/trial-runtime-operators.md#switch-it-off)).
+  It also offers a Runtime for real work ([hosted-runtime.md](../agents/hosted-runtime.md)), where `STUDIO_HOSTED_REAL` allows the organisation. Taken away, nobody orders one
+  or changes one, and its page is gone. **Keeps working**: every Runtime that is there, with all its work, because a customer's business runs in it
+  ([how to stop one](../agents/hosted-runtime-operators.md#switch-it-off)).
 - **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, every route whose id begins with
   `studio.systems.` ([the fields of the company](../agents/connect-studio.md#the-fields-of-the-company)), and `studio.map.compare` as long as
   `studio.gaps.dat` is off too. The web app shows "Take in a service" in the business map and the ready connections only while it is on. Take it away

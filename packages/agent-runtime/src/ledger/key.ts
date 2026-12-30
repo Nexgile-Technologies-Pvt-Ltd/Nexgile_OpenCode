@@ -66,6 +66,30 @@ export const spelled = (part: string): string =>
     .replace(/\s+/gu, ' ')
     .trim()
 
+/** A key is read by people beside its attempt, so a long list stands there as a digest. */
+const READABLE = 200
+const known = (value: Json): Json => {
+  if (typeof value === 'string') return spelled(value)
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) {
+    const items = value.map(known)
+    return items.every((item) => item === null) ? null : items
+  }
+  const fields = Object.entries(value).map(([name, one]) => [name, known(one)] as const).filter(([, one]) => one !== null)
+  return fields.length > 0 ? Object.fromEntries(fields) : null
+}
+/**
+ * One field of a key as text. A list or a group is the same when the same values stand in it in the same order, and a field that is null says as
+ * much as one that is missing. Without any value it is an empty text, which no key takes.
+ */
+export function keyPart(value: Json): string {
+  if (value === null || typeof value !== 'object') return String(value)
+  const text = known(value)
+  if (text === null) return ''
+  const all = canonicalJson(text)
+  return all.length <= READABLE ? all : `sha256:${sha256(all)}`
+}
+
 /** A key without a value would make different work look the same, and a null byte or half a character cannot be kept. */
 export const isUsableKey = (parts: readonly string[]): boolean =>
   parts.length > 0 && parts.every((part) => typeof part === 'string' && spelled(part) !== '' && part.isWellFormed() && !part.includes('\0'))

@@ -8,6 +8,10 @@ const COMPLAINT = 'workflows/complaint.yaml'
 const PRICES = 'workflows/prices.yaml'
 const BUYER = 'agents/buyer.yaml'
 const OFFER_WRITER = 'agents/offer-writer.yaml'
+const CHECK_DELIVERY = 'workflows/check-delivery.yaml'
+const DATA_CLERK = 'agents/data-clerk.yaml'
+const COUNTER = 'agents/counter.yaml'
+const WITH_COUNTER = 'team: { helpers: [{ agent: counter }] }\n'
 const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
 const ONE_LETTER = 'workflows/one-letter.yaml'
@@ -1069,6 +1073,29 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'COMPUTER_ONLY_READS', name: 'a-question-that-never-comes', base: 'supplier-portal', at: { file: PRICES, path: 'steps[0].ask' },
     changes: [swap(BUYER, 'mode: act', 'mode: read')],
+  },
+  {
+    code: 'WORKBENCH_SITE_UNKNOWN', name: 'a-workbench-that-reaches-too-far', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[0].workbench.network.sites[1]' },
+    changes: [swap(CHECK_DELIVERY, 'connection: computers\n', 'connection: computers\n        sites: [files.example.test, numbers.example.test]\n')],
+    repair: [swap('connections.yaml', 'sites: [files.example.test]', 'sites: [files.example.test, numbers.example.test]')],
+  },
+  {
+    code: 'WORKBENCH_CAN_SEND', name: 'reads-and-could-send', base: 'data-delivery', at: { file: COUNTER, path: 'workbench.network.sites' },
+    changes: [swap(COUNTER, 'image: general, ', 'image: general, network: { connection: computers, sites: [files.example.test] }, ')],
+  },
+  {
+    code: 'WORKBENCH_WITH_HELPERS', name: 'two-agents-on-one-workbench', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[0].agent' },
+    changes: [swap(DATA_CLERK, 'max_model_calls: 80\n', `max_model_calls: 80\n${WITH_COUNTER}`)],
+    repair: [swap(DATA_CLERK, WITH_COUNTER, '')],
+  },
+  {
+    code: 'WORKBENCH_TWICE', name: 'two-workbenches-for-one-step', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[0].workbench' },
+    changes: [swap(DATA_CLERK, 'max_model_calls: 80\n', 'max_model_calls: 80\nworkbench: { image: python, keep: 14d }\n')],
+    repair: [swap(DATA_CLERK, 'workbench: { image: python, keep: 14d }\n', '')],
+  },
+  {
+    code: 'WORKBENCH_NOT_THERE', name: 'a-workbench-for-several-workers', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[1].agent' },
+    changes: [swap(CHECK_DELIVERY, 'kind: agent\n    agent: counter\n', 'kind: plan\n    agent: counter\n    goal: Count the files.\n    at_once: 2\n    max: 4\n    budget: { money: { amount: "0.50", currency: USD } }\n'), swap(CHECK_DELIVERY, '${steps.count.output.files} !=', '${steps.count.output.result.files} !='), swap(CHECK_DELIVERY, 'other one ${steps.count.output.files}', 'other one ${steps.count.output.result.files}')],
   },
   {
     code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },

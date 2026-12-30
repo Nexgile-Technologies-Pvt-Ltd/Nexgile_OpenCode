@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { BadFrame, FrameReader, piecesOf } from './frames.ts'
 import { MOST_SAID } from './benches.ts'
 import { MOST_ANSWER, saidOf, UNCLEAR } from './computers.ts'
+import { readAnswer } from './readers.ts'
 import { FRAMES, framesOfBenchAsk, framesOfCall, SAID } from './service.ts'
-import { BENCH_IMAGES, type BenchAnswer, type BenchAsk, type BenchCall, type Benches, type BenchNet, type BenchOpened, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type ComputerAnswer, type ComputerAsk, type ComputerCall, type ComputerOpened, type Computers, PACKAGE_KINDS, type ServiceState } from '../contracts/index.ts'
+import { BENCH_IMAGES, type BenchAnswer, type BenchAsk, type BenchCall, type Benches, type BenchNet, type BenchOpened, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type ComputerAnswer, type ComputerAsk, type ComputerCall, type ComputerOpened, type Computers, PACKAGE_KINDS, type PageReaders, type ReaderAnswer, type ReaderAsk, type ReaderCall, type ReaderOpened, type ServiceState } from '../contracts/index.ts'
 import { whyNoName } from './names.ts'
 
 /** How long the way there and back may take, beside the program itself and its place in the line. */
@@ -28,7 +29,7 @@ const OneState = z.object({
   triedAt: z.iso.datetime().nullable(),
 })
 // one of before the browser says nothing about it, and one of before the computers nothing about them
-const State = OneState.extend({ browser: OneState.nullable().default(null), computers: OneState.nullable().default(null), benches: OneState.extend({ images: z.array(z.enum(BENCH_IMAGES)), processors: Count }).nullable().default(null) })
+const State = OneState.extend({ browser: OneState.nullable().default(null), computers: OneState.nullable().default(null), readers: OneState.nullable().default(null), benches: OneState.extend({ images: z.array(z.enum(BENCH_IMAGES)), processors: Count }).nullable().default(null) })
 const Text = z.string().max(5_000)
 const Net = z.object({
   net: z.array(z.discriminatedUnion('kind', [
@@ -42,6 +43,7 @@ const Answered = z.object({
   answer: z.discriminatedUnion('kind', [z.object({ kind: z.literal('said'), is: z.enum(['done', 'no']), why: Text.nullable(), head: z.record(z.string(), z.unknown()) }), z.object({ kind: z.literal('gone'), why: Text })]),
 })
 const Opened = z.discriminatedUnion('kind', [z.object({ kind: z.literal('open'), isNew: z.boolean(), startMs: Count }), z.object({ kind: z.literal('refused'), code: z.enum(BOX_REFUSALS), message: z.string().max(2000) })])
+const ReaderIsOpen = z.discriminatedUnion('kind', [z.object({ kind: z.literal('open'), startMs: Count, seconds: Count }), z.object({ kind: z.literal('refused'), code: z.enum(BOX_REFUSALS), message: z.string().max(2000) })])
 const Gone = z.object({ kind: z.literal('gone'), why: z.string().max(2000), isUnclear: z.literal(true).optional() })
 const Times = z.object({ waitedMs: Count, startMs: Count, tookMs: Count })
 const End = z.discriminatedUnion('kind', [
@@ -96,6 +98,39 @@ export class RemoteBoxes implements Boxes {
       if (response.headers.get('content-type') !== SAID) return Gone.parse(await response.json())
       const text = await response.text()
       return (text.length <= MOST_ANSWER && saidOf(text)) || UNCLEAR
+    } catch (error) {
+      signal?.throwIfAborted()
+      return { kind: 'away', why: error instanceof z.ZodError ? 'The service of the sealed boxes gave no answer that makes sense.' : 'The service of the sealed boxes does not answer.' }
+    }
+  }
+
+  /** Those that read pages for a knowledge base (KNW-3). */
+  readonly readers: PageReaders = {
+    open: (call, signal) => this.openReader(call, signal),
+    ask: (id, page, ask, signal) => this.askReader({ id, page, ask }, signal),
+    close: async (id) => void (await this.post('/v1/readers/close', { id }, AbortSignal.timeout(STATE_MS * 10)).catch(() => {})),
+  }
+
+  private async openReader(call: ReaderCall, signal?: AbortSignal): Promise<ReaderOpened> {
+    const noBox = (message: string): ReaderOpened => ({ kind: 'refused', code: 'no_box', message })
+    try {
+      const response = await this.post('/v1/readers', call, within(signal, (this.options.waitMs ?? WAY_MS) + OPEN_MS))
+      if (response.status === 401) return noBox('The service of the sealed boxes does not take the key of this Runtime.')
+      if (response.status === 404) return noBox('The service of the sealed boxes is of an earlier version, which keeps no browsers that read pages.')
+      if (response.status === 400 || response.status === 413) return { kind: 'refused', code: 'bad_call', message: 'The service of the sealed boxes does not take this call. Is it of the same version as this Runtime?' }
+      return response.ok ? ReaderIsOpen.parse(await response.json()) : noBox(`The service of the sealed boxes has a mistake (${response.status}).`)
+    } catch (error) {
+      signal?.throwIfAborted()
+      return noBox(error instanceof z.ZodError ? 'The service of the sealed boxes gave no answer that makes sense.' : 'The service of the sealed boxes does not answer.')
+    }
+  }
+
+  private async askReader(asked: { id: string; page: string; ask: ReaderAsk }, signal?: AbortSignal): Promise<ReaderAnswer> {
+    try {
+      const response = await this.post('/v1/readers/ask', asked, within(signal, ACT_MS))
+      if (!response.ok) return { kind: 'away', why: `The service of the sealed boxes does not do this (${response.status}).` }
+      if (response.headers.get('content-type') !== SAID) return Gone.pick({ kind: true, why: true }).parse(await response.json())
+      return readAnswer({ kind: 'said', line: await response.text() })
     } catch (error) {
       signal?.throwIfAborted()
       return { kind: 'away', why: error instanceof z.ZodError ? 'The service of the sealed boxes gave no answer that makes sense.' : 'The service of the sealed boxes does not answer.' }

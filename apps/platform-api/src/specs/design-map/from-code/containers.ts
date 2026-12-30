@@ -14,6 +14,8 @@ export interface Container {
   command: string
   /** The names of others it waits for, or reaches at an address. */
   uses: string[]
+  /** Which setting holds the address of which host: only the names of both, never the address. */
+  reaches: Array<{ host: string; setting: string; isPublic: boolean }>
   /** Its settings, by name, as far as they are written there. */
   settings: Map<string, string>
   /** When a job starts, as cron says it. */
@@ -37,14 +39,19 @@ const SAID = 2000
 const words = (v: unknown): string => (typeof v === 'string' ? v : list(v).filter((w) => typeof w === 'string').join(' ')).slice(0, SAID)
 const imageOf = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? nameOf(v.slice(0, 500).replace(/\$\{[^}:]*:?-?([^}]*)\}/g, '$1').replace(/@.*$/, '')).replace(/:.*$/, '').toLowerCase() || null : null)
 
-/** The hosts of the addresses in a setting: `http://payments:8080/v1` is `payments`; `kafka:9092` too. */
-function hostsIn(all: string): string[] {
+/** The whole hosts of the addresses in a setting. */
+function wholeHostsIn(all: string): string[] {
   const value = all.slice(0, SAID)
   const hosts = [...value.matchAll(/\b[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?([a-z0-9._-]+)/gi)].map((m) => m[1]!)
   if (hosts.length === 0) for (const m of value.matchAll(/(?:^|,)([a-z][a-z0-9._-]*):\d{2,5}(?=$|,|\/)/gi)) hosts.push(m[1]!)
-  // `payments.shop.svc.cluster.local` is the service `payments`
-  return hosts.map((h) => h.split('.')[0]!)
+  return hosts
 }
+/** The hosts of the addresses in a setting: `http://payments:8080/v1` is `payments`; `kafka:9092` too, and `payments.shop.svc.cluster.local`. */
+const hostsIn = (all: string): string[] => wholeHostsIn(all).map((h) => h.split('.')[0]!)
+/** A host that others on the internet reach too: its first word is no name of a part. */
+const isPublic = (host: string): boolean => host.includes('.') && !/\.(?:svc|local|internal|cluster|localdomain)(?:\.|$)/i.test(host)
+
+const reachesOf = (settings: ReadonlyMap<string, string>): Container['reaches'] => [...settings].flatMap(([setting, value]) => wholeHostsIn(value).map((host) => ({ host: host.split('.')[0]!, setting, isPublic: isPublic(host) })))
 
 const settingsOf = (environment: unknown): Map<string, string> =>
   Array.isArray(environment)
@@ -72,6 +79,7 @@ function composeOf(path: string, source: string): Container[] {
         image: context === null ? imageOf(s.image) : null,
         command: `${words(s.entrypoint)} ${words(s.command)}`.trim(),
         uses: [...waits, ...links, ...[...settings.values()].flatMap(hostsIn)],
+        reaches: reachesOf(settings),
         settings,
         schedule: null,
         isOnce: s.restart === 'no' && list(s.ports).length === 0 && /\b(run|exec)\b/.test(words(s.command)) && !/\b(start|serve|dev)\b/.test(words(s.command)),
@@ -112,6 +120,7 @@ function workloadsOf(path: string, source: string): Container[] {
         image: imageOf(main.image),
         command: `${words(main.command)} ${words(main.args)}`.trim(),
         uses: [...settings.values()].flatMap(hostsIn),
+        reaches: reachesOf(settings),
         settings,
         schedule: w.kind === 'CronJob' && typeof spec.schedule === 'string' ? spec.schedule : null,
         isOnce: w.kind === 'Job',
@@ -124,7 +133,7 @@ function workloadsOf(path: string, source: string): Container[] {
 function processesOf(path: string, source: string): Container[] {
   return source.split('\n').flatMap((l): Container[] => {
     const m = /^([A-Za-z0-9_-]+):\s*(\S.*)$/.exec(l.trim())
-    return m && m[1] !== 'release' ? [{ name: m[1]!, folder: folderOf(path), image: null, command: m[2]!, uses: [], settings: new Map(), schedule: null, isOnce: false, file: path }] : []
+    return m && m[1] !== 'release' ? [{ name: m[1]!, folder: folderOf(path), image: null, command: m[2]!, uses: [], reaches: [], settings: new Map(), schedule: null, isOnce: false, file: path }] : []
   })
 }
 
@@ -139,4 +148,22 @@ export function containersOf(texts: ReadonlyMap<string, string>): Container[] {
       return []
     }
   })
+}
+
+/** The build and start files that do not read as what they are: a person hears which. A template of Helm is no broken file. */
+export function brokenFiles(texts: ReadonlyMap<string, string>): string[] {
+  const reads = (path: string, source: string): boolean => {
+    const name = nameOf(path)
+    try {
+      if (/^(package|composer)\.json$/.test(name)) return typeof JSON.parse(source.replace(/^\uFEFF/, '')) === 'object'
+      if (/^(pyproject|Cargo)\.toml$/.test(name)) Bun.TOML.parse(source)
+      else if (isCompose(path)) Bun.YAML.parse(source)
+      else if (isManifestFolder(path) && !/\{\{/.test(source)) for (const document of source.split(/^---(?=\s|$)/m)) Bun.YAML.parse(document)
+      else if (name === 'pom.xml') return /<\/project>\s*(?:<!--[^]{0,2000}-->\s*)?$/.test(source)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return [...texts].flatMap(([path, source]) => (source.trim() === '' || reads(path, source) ? [] : [path])).sort()
 }

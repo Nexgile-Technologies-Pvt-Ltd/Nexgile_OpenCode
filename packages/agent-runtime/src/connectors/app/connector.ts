@@ -92,6 +92,16 @@ export interface AppConnectorOptions extends HttpWayOptions {
   dayLimits?: DayLimitsHeard
   /** For a system that a function tells where its events go: our address for those of a connection, and the secret that is only for them. Null: nobody has given one. */
   eventsOf?(areaId: string, connection: string): Promise<{ address: string; secret: string } | null>
+  /** Hears each answer of a system before anybody makes something of it, for the check that holds a system against what its description expects. */
+  hears?(heard: HeardAnswer): void
+}
+/** One answer of a system, and to which request of the description. */
+export interface HeardAnswer {
+  /** `GET /tasks/{task}`, as the description writes it. With "@upload" behind the method for another address than the one of the interface. */
+  line: string
+  status: number
+  /** Undefined: it was empty, or a file. */
+  value: unknown
 }
 export interface DayLimitsHeard {
   usedUp(areaId: string, connection: string, system: string): Promise<void>
@@ -159,9 +169,11 @@ interface Sending {
   isStore?: boolean
   /** What a bad status means, for whoever has to hear of it too. */
   means?: Means
+  /** See `HeardAnswer`. */
+  line?: string
 }
 
-export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, ...options }: AppConnectorOptions): AppConnector {
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options)
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
@@ -199,7 +211,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     // some systems give the bytes of a file only to a request that names their word for it
     const namesType = Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'accept')
     const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(soap && soapHeaders({ version: '1.1' })), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
-    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body, ...(soap && { soap }) }, given.run, answer, { ...sending, part: at, isStore, ...(means && { means }) })
+    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body, ...(soap && { soap }) }, given.run, answer, { ...sending, part: at, isStore, line: lineOf(request, given.input), ...(means && { means }) })
     const { change_token: token } = system.settings.app
     return token === undefined || isStore || method === 'GET' || method === 'HEAD' ? send() : withToken(system, base, token, send)
   }
@@ -238,8 +250,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
-  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part }: Sending): Promise<Answered> {
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part, line }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
+    const heard = (status: number, value: unknown) => void (line !== undefined && hears?.({ line, status, value }))
     const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
@@ -248,6 +261,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       // where the file lies is all that such an answer says, and a store that took the bytes says it in words of its own, such as "OK - 14"
       if (isMoved(status) || (isStore && isAnswer && how.bytes && !/json/i.test(headers.get('content-type') ?? ''))) {
         await response.body?.cancel()
+        heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: null }
       }
       // a function that takes "there is one already" does not mean "ask again later", which some systems say with the same status and another code
@@ -262,8 +276,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         })
         if (failure && (!isWanted || (meant !== status && LATER.includes(meant)))) throw failure
       }
-      if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
+      if (how.asFile !== undefined && isAnswer) {
+        heard(status, undefined)
+        return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
+      }
       const { value, notes } = request.soap ? await xmlValueIn(response, { schema: null, system: system.name, secrets, namespaces: undefined, isSoap: true }) : await valueIn(response, system.name)
+      heard(status, value)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
@@ -271,7 +289,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return system.ask(request, take, {
       ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
-      means: means ?? ((body, status, headers, now) => meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })),
+      means: (body, status, headers, now) => {
+        heard(status, body)
+        return means ? means(body, status, headers, now) : meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })
+      },
     })
   }
 
@@ -291,7 +312,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     let at: PageAsk | { link: string } = {}
     for (let page = 1; ; page++) {
       const got: Answered = await ('link' in at
-        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json', ...system.settings.app.headers }), body: null }, given.run, answer, { part: action.request!.at ?? 'api', isRead: true })
+        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json', ...system.settings.app.headers }), body: null }, given.run, answer, { part: action.request!.at ?? 'api', isRead: true, line: lineOf(action.request!, given.input) })
         : asked(system, action.request!, given, answer, { page: both(sizeAsk, at), isRead: true }))
       first ??= got.at
       for (const note of got.notes) notes.add(note)
@@ -940,6 +961,13 @@ const inOrder = (a: AppEntry, b: AppEntry): number => a.at.getTime() - b.at.getT
 
 /** Systems take a time without parts of a second. `more`: to the end of this second. */
 const atSecond = (time: Date, more = 0): string => new Date((Math.floor(time.getTime() / 1000) + more) * 1000).toISOString().replace('.000Z', 'Z')
+
+/** See `HeardAnswer`. Everything of a system with GraphQL goes to one address, so the first thing that is asked for stands behind it. */
+function lineOf({ method, at = 'api', path, body }: AppRequest, input: JsonObject): string {
+  const text = [(body as JsonObject | undefined)?.query, input.query].find((one) => typeof one === 'string' && one.includes('{') && !one.startsWith('${'))
+  const field = typeof text === 'string' ? /\{\s*(?:\w+\s*:\s*)?(\w+)/.exec(text)?.[1] : undefined
+  return `${method}${at === 'api' ? '' : ` @${at}`} ${path.replaceAll('${', '{')}${/graphql/i.test(path) && field !== undefined ? ` ${field}` : ''}`
+}
 
 const both = (a: PageAsk, b: PageAsk): PageAsk => ({ ...((a.query ?? b.query) && { query: { ...a.query, ...b.query } }), ...((a.body ?? b.body) && { body: { ...a.body, ...b.body } }) })
 

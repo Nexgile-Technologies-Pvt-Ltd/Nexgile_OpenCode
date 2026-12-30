@@ -54,8 +54,8 @@ export function refuseLeftOut({ notes }: Pick<FoundSkill, 'notes'>): void {
   if (left.length > 0) refuse(left)
 }
 
-/** The folder with this name, which is that of its folder in every project, and what the look at it has found. */
-export async function incoming(found: FoundSkill, name: string): Promise<Incoming> {
+/** The folder with this name, which is that of its folder in every project, and what the look at it has found. `also`: what has to be known of the place where it stood. */
+export async function incoming(found: Pick<FoundSkill, 'name' | 'files'>, name: string, also: readonly SkillNotice[] = []): Promise<Incoming> {
   const path = filePath('skills', name)
   const files = new Map(found.files)
   const text = files.get(SKILL_TEXT)!
@@ -65,7 +65,7 @@ export async function incoming(found: FoundSkill, name: string): Promise<Incomin
   const { description, body } = valueOfFile(path, files.get(SKILL_TEXT)!) as { description: string; body: string }
   files.delete(SKILL_TEXT)
   return {
-    name, description, file: own.content, sha256: own.sha256, characters: Math.max(1, [...body.trim()].length), notices,
+    name, description, file: own.content, sha256: own.sha256, characters: Math.max(1, [...body.trim()].length), notices: [...also, ...notices],
     files: [...files].map(([at, bytes]) => packageFile(at, wordsOf(bytes))),
   }
 }

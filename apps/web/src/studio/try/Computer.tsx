@@ -6,6 +6,7 @@ import type { TryComputer, TryStep } from '@nexgile/agent-spec/studio-link'
 import { formatList, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 
+type OnIt = Pick<TryComputer, 'state' | 'workedMs' | 'since'>
 const LOOKS: Readonly<Record<TryComputer['state'], string>> = {
   works: 'bg-kind-unclear-tint text-kind-unclear', waits: 'bg-sunken text-secondary', asks: 'bg-info-tint text-info', taken: 'bg-info-tint text-info', over: 'bg-sunken text-secondary',
 }
@@ -23,13 +24,16 @@ export function clockOf({ workedMs, since }: Pick<TryComputer, 'workedMs' | 'sin
 /** What is pressed or filled in, for the frame around it. A look, a turn of the page and a sign-in have no place there. */
 const HAS_PLACE = new Set(['press', 'point', 'enter', 'fill', 'choose', 'attach'])
 
+/** `Works, 2:14`, as it stands now. */
+export const stateWords = (t: TFunction, { state, workedMs }: OnIt): string => t(STATE_WORDS[state], { clock: clockOf({ workedMs, since: null }) })
 /** The whole of it in one line, for the closed card of the step. */
-export function computerLine(t: TFunction, { state, workedMs, acts, files }: TryComputer): string {
-  return [t(STATE_WORDS[state], { clock: clockOf({ workedMs, since: null }) }), t('studio.computer.acts', { count: acts, number: formatNumber(acts) }), files.length > 0 && t('studio.computer.files', { names: formatList(files.map(({ name }) => name)) })].filter(Boolean).join(' · ')
+export function computerLine(t: TFunction, computer: TryComputer): string {
+  const { acts, files } = computer
+  return [stateWords(t, computer), t('studio.computer.acts', { count: acts, number: formatNumber(acts) }), files.length > 0 && t('studio.computer.files', { names: formatList(files.map(({ name }) => name)) })].filter(Boolean).join(' · ')
 }
 
-/** Goes on each second while it works. */
-function Clock({ computer }: { computer: TryComputer }) {
+/** Goes on each second while it works. The workbench of an agent has the same one. */
+export function Clock({ computer }: { computer: OnIt }) {
   const { t } = useTranslation()
   const [, tick] = useState(0)
   const isAtWork = computer.since !== null

@@ -1,0 +1,28 @@
+{
+"lines": {
+  "editMessageText": {"200":{"ok":"yes_no","result":{"chat":{"first_name":"text","id":"number","last_name":"text","type":"text","username":"text"},"date":"number","edit_date":"number","entities?":[{"length":"number","offset":"number","type":"text","url?":"text"}],"from":{"first_name":"text","id":"number","is_bot":"yes_no","username":"text"},"message_id":"number","reply_markup":{"inline_keyboard":[]},"text":"text"}}},
+  "getFile": {"200":{"ok":"yes_no","result":{"file_id":"text","file_path":"text","file_size":"number","file_unique_id":"text"}}},
+  "getMe": {"200":{"ok":"yes_no","result":{"can_join_groups":"yes_no","can_read_all_group_messages":"yes_no","first_name":"text","id":"number","is_bot":"yes_no","supports_inline_queries":"yes_no","username":"text"}}},
+  "getWebhookInfo": {"200":{"ok":"yes_no","result":{"has_custom_certificate":"yes_no","ip_address":"text","max_connections":"number","pending_update_count":"number","url":"text"}}},
+  "sendChatAction": {"200":{"ok":"yes_no","result":"yes_no"}},
+  "sendDocument": {"200":{"ok":"yes_no","result":{"chat":{"first_name":"text","id":"number","last_name":"text","type":"text","username":"text"},"date":"number","document":{"file_id":"text","file_name":"text","file_size":"number","file_unique_id":"text","mime_type":"text"},"from":{"first_name":"text","id":"number","is_bot":"yes_no","username":"text"},"message_id":"number"}}},
+  "sendMessage": {"200":{"ok":"yes_no","result":{"chat":{"first_name":"text","id":"number","last_name":"text","type":"text","username":"text"},"date":"number","entities?":[{"length":"number","offset":"number","type":"text"}],"from":{"first_name":"text","id":"number","is_bot":"yes_no","username":"text"},"message_id":"number","reply_markup":{"inline_keyboard":[[{"callback_data":"text","text":"text"}]]},"text":"text"}}},
+  "setWebhook": {"200":{"ok":"yes_no","result":"yes_no"}},
+  "update callback_query": {"200":{"callback_query":{"chat_instance":"text","data":"text","from":{"first_name":"text","id":"number","is_bot":"yes_no","language_code":"text","last_name":"text","username":"text"},"id":"text","message":{"chat":{"first_name":"text","id":"number","last_name":"text","type":"text","username":"text"},"date":"number","from":{"first_name":"text","id":"number","is_bot":"yes_no","username":"text"},"message_id":"number","reply_markup":{"inline_keyboard":[[{"callback_data":"text","text":"text"}]]},"text":"text"}},"update_id":"number"}},
+  "update edited_message": {"200":{"edited_message":{"chat":{"first_name":"text","id":"number","last_name":"text","type":"text","username":"text"},"date":"number","edit_date":"number","from":{"first_name":"text","id":"number","is_bot":"yes_no","language_code":"text","last_name":"text","username":"text"},"message_id":"number","text":"text"},"update_id":"number"}},
+  "update message": {"200":{"message":{"chat":{"first_name":"text","id":"number","last_name":"text","type":"text","username":"text"},"date":"number","document?":{"file_id":"text","file_name":"text","file_size":"number","file_unique_id":"text","mime_type":"text"},"from":{"first_name":"text","id":"number","is_bot":"yes_no","language_code":"text","last_name":"text","username":"text"},"message_id":"number","text?":"text"},"update_id":"number"}}
+},
+"ends": {
+  "account": ["done"],
+  "answer-grows": ["done"],
+  "answer-long": ["done"],
+  "answer-out": ["done"],
+  "approval": ["done"],
+  "file-in": ["done"],
+  "file-out": ["done"],
+  "first-word": ["done"],
+  "is-typing": ["done"],
+  "message-changed": ["done"],
+  "message-in": ["done"]
+}
+}

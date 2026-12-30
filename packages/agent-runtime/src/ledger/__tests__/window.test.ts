@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { dayAfter, dayOf, endOfDay, isTimeZone, momentOf, sameClockBefore, windowOf, type LimitWindow } from '../window.ts'
+import { dayAfter, dayOf, endOfDay, hourOfDay, isTimeZone, type LimitWindow, momentOf, sameClockBefore, windowOf } from '../window.ts'
 
 const at = (iso: string) => new Date(iso)
 const key = (per: LimitWindow, iso: string, zone: string) => windowOf(per, at(iso), zone, null).key
@@ -151,4 +151,12 @@ describe('the windows of a limit', () => {
     expect(() => windowOf('day', new Date(), 'Europe/Atlantis', null)).toThrow()
     expect(() => windowOf('day', new Date(Number.NaN), 'UTC', null)).toThrow('not a time')
   })
+})
+
+test('an hour of a day is what the clock on the wall shows, also on the two days on which the clocks change', () => {
+  const eight = (day: string, zone: string): string => hourOfDay(day, 8, zone).toISOString()
+  // in Berlin the clocks go forward on 28 March 2027 and back on 31 October
+  expect(['2027-03-27', '2027-03-28', '2027-03-29'].map((day) => eight(day, 'Europe/Berlin'))).toEqual(['2027-03-27T07:00:00.000Z', '2027-03-28T06:00:00.000Z', '2027-03-29T06:00:00.000Z'])
+  expect(['2027-10-30', '2027-10-31', '2027-11-01'].map((day) => eight(day, 'Europe/Berlin'))).toEqual(['2027-10-30T06:00:00.000Z', '2027-10-31T07:00:00.000Z', '2027-11-01T07:00:00.000Z'])
+  expect([eight('2027-03-28', 'Asia/Tokyo'), eight('2027-03-14', 'America/Los_Angeles'), eight('2027-07-01', 'Asia/Kathmandu')]).toEqual(['2027-03-27T23:00:00.000Z', '2027-03-14T15:00:00.000Z', '2027-07-01T02:15:00.000Z'])
 })

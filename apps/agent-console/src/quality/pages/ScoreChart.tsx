@@ -157,6 +157,7 @@ function Tip({ day, known, releases, at }: { day: string; known: ScoreDay | unde
       {releases.map((version) => (
         <p key={version} className="wrap-anywhere">{t('quality.chart.release', { version: visible(version) })}</p>
       ))}
+      {known !== undefined && known.critical > 0 && <p className="font-medium text-destructive">{t('quality.judges.critical', { count: known.critical })}</p>}
       {known?.warned != null && <p>{t('quality.day.warned')}</p>}
     </div>
   )

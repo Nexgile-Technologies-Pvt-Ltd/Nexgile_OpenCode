@@ -1,0 +1,55 @@
+id: release-drawing
+title: Release the drawing of an order
+object: order
+connection: purchasing
+call: { method: POST, path: "/orders/{number}/release" }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40 }
+    part: { type: string, minLength: 1, maxLength: 200 }
+  required: [number, part]
+effect: compensated
+undo: clear-price
+key: ["${input.number}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-order, with: { number: "${input.number}" }, expect: "${output.state} == 'released'" }
+limit: { count_of: actions, max: 50, per: day, for: area }
+# One of each group: purchasing says that the price is right, and quality that the drawing is
+approval:
+  when: always
+  by: role:buyer
+  deadline: 5d
+  stand_in: role:head-of-purchasing
+  mail:
+    design: customers
+    texts:
+      en:
+        subject: Is the drawing for order ${input.number} right?
+        text: Please check it, so that we can begin.
+        facts:
+          - { label: Order, value: "${input.number}" }
+          - { label: Part, value: "${input.part}" }
+        button: Yes, it is right
+        no: No, something is wrong
+      de:
+        subject: Stimmt die Zeichnung für den Auftrag ${input.number}?
+        text: Bitte prüfen Sie sie, damit wir anfangen können.
+        facts:
+          - { label: Auftrag, value: "${input.number}" }
+          - { label: Teil, value: "${input.part}" }
+        button: Ja, sie stimmt
+        no: Nein, etwas ist falsch
+    allow: [text]
+  outside:
+    people:
+      - { email: a.ruiz@supplier.test, name: Ana Ruiz, group: Purchasing }
+      - { email: k.berg@supplier.test, name: Kai Berg, group: Purchasing }
+      - { email: l.moreau@supplier.test, name: Lea Moreau, language: de, group: Quality }
+    enough: each_group
+    remind: 2d
+    end: 5d
+state: approved
+source: { kind: person, ref: "role:buyer", quote: Purchasing and quality of the customer look at every drawing. }
+owner: role:buyer
+valid: { from: 2026-01-01, until: null }

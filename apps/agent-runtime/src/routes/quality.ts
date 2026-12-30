@@ -8,11 +8,13 @@
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { pricesFor } from '@nexgile/agent-runtime/models'
 import {
-  averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, judgesFor, keyOfJudge, LONGEST_WHY, LOWEST, markRun, marksWithWords, type QualityWarning, type ReadMark, reasonsOf, round1, warningsOf, weekOf,
+  averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, howOfJudge, judgesFor, keyOfJudge, LONGEST_WHY, LOWEST, markRun, marksWithWords, notFor, type QualityWarning, type ReadMark, reasonsOf, round1, scaleOfJudge, warningsOf, weekOf,
 } from '@nexgile/agent-runtime/quality'
 import {
-  type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, type JudgedRunRow, listActivations, listEventsOfFamily, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listQualityDays, listRuns, namesOfIds, pageOf, type QualityDayRow, type RunSummary, WRONG_ANSWERS,
+  type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, type JudgedRunRow, listActivations, listEventsOfFamily, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listQualityDays, listRuns, listVersionsOfDays, namesOfIds, pageOf, type QualityDayRow, type RunSummary, WRONG_ANSWERS,
 } from '@nexgile/agent-runtime/store'
+import { PROPOSAL_REASONS, PROPOSAL_STATES } from '@nexgile/agent-spec/judges'
+import { type JudgeSeverity, SEVERITIES } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { agentsInUse, type AgentInUse } from '../agents/in-use.ts'
 import type { Caller } from '../http/caller.ts'
@@ -58,8 +60,21 @@ const JudgeNamed = z.object({
   id: z.string(),
   title: z.string(),
 })
+/** `critical: 2, high: 3`: up to this result a finding is how bad. A bad result above all of them is low. */
+const UpTo = z.object({ critical: z.int(), high: z.int(), medium: z.int(), low: z.int() }).partial()
+const REASONS = [...PROPOSAL_REASONS.offered, ...PROPOSAL_REASONS.possible, ...PROPOSAL_REASONS.nothing] as const
+/** How bad one finding is. Null: it is good, or nobody has said how bad a result of this judge is. */
+const Severity = z.enum(SEVERITIES).nullable()
+/** What a result can be, on the scale of the judge. Good from `goodFrom` on. */
+const Scale = z.object({ least: z.int(), most: z.int(), goodFrom: z.int() })
+const upTo = (severity: JudgeSeverity | null | undefined): z.input<typeof UpTo> | null => (severity ? Object.fromEntries(Object.entries(severity).filter(([, result]) => result !== undefined)) : null)
 const Setting = z.object({
-  judges: z.array(JudgeNamed),
+  judges: z.array(JudgeNamed.extend({
+    /** What the setting says about how bad a result is, and what the file of the package says. The worse one counts. Null: nothing. */
+    severity: UpTo.nullable(), ofPackage: UpTo.nullable(),
+    /** Null: the release in use has no such judge any more. */
+    scale: Scale.nullable(),
+  })),
   percent: z.number(), atLeast: z.int(), atMost: z.int(),
   /** For the judges on one day, in US dollars. */
   money: Usd,
@@ -81,6 +96,8 @@ const Agent = z.object({
   /** Of the last seven days: how many runs ended well, how many were judged, and their average from 1 to 5. Null: none was judged. */
   runs: z.int(),
   judged: z.int(),
+  /** In so many of them a judge found something critical. */
+  critical: z.int(),
   average: Score.nullable(),
   /** By how much it changed: since the first day of a release that made it worse, or, with `since` null, since the seven days before. Null: too few were judged to say it. */
   change: z.object({ by: z.number(), since: Day.nullable() }).nullable(),
@@ -91,6 +108,8 @@ const Agent = z.object({
   newest: z.object({ day: Day, chosen: z.int(), judged: z.int(), waits: z.int(), leftOut: z.int(), noResult: z.int(), problem: Problem }).nullable(),
   /** What its judges have cost today. */
   spentToday: Usd,
+  /** Ready judges that fit this agent as it is now, and that do not look at its work yet: it got a tool or a base since somebody chose them, or nobody took them. */
+  fitting: z.array(z.object({ id: z.string(), title: z.string() })),
 })
 
 const nameOf = ({ package: name, agent }: AgentOfPackage): string => `${name}/${agent}`
@@ -115,14 +134,23 @@ const DaysOfAgent = z.object({
     day: Day, average: Score.nullable(), runs: z.int(), chosen: z.int(), judged: z.int(), waits: z.int(), leftOut: z.int(), noResult: z.int(), problem: Problem,
     /** What people thought of runs of this day, whether they were judged or not. */
     marksGood: z.int(), marksBad: z.int(),
+    /** In so many runs of this day a judge found something critical. */
+    critical: z.int(),
     warned: z.enum(['under', 'fell']).nullable(),
     /** Each release that worked on this day, in the order in which they came. */
     versions: z.array(z.object({ version: z.string(), average: Score.nullable(), judged: z.int(), runs: z.int() })),
   })),
   /** When a release became the active one. */
   releases: z.array(z.object({ version: z.string(), day: Day, at: Time })),
+  /**
+   * The releases that were judged in these days, the newest first. What is critical comes before the average: `isNew` is a judge that found something critical in this release and nothing in the
+   * one before it, although it looked at that one too.
+   */
+  versions: z.array(z.object({
+    version: z.string(), critical: z.int(), found: z.array(JudgeNamed.extend({ critical: z.int(), isNew: z.boolean() })), average: Score.nullable(), judged: z.int(), runs: z.int(),
+  })),
   /** What each judge said, on the scale from 1 to 5 that all share. `noResult`: in so many runs it gave none, and `problem` says why in the last one. `average` is null when it never gave one. */
-  judges: z.array(JudgeNamed.extend({ average: Score.nullable(), judged: z.int(), low: z.int(), noResult: z.int(), problem: Problem })),
+  judges: z.array(JudgeNamed.extend({ average: Score.nullable(), judged: z.int(), low: z.int(), critical: z.int(), noResult: z.int(), problem: Problem })),
   /** Runs that both a person and the judges have looked at, and in how many of them both say that it was good, or that it was not. */
   people: z.object({ good: z.int(), bad: z.int(), compared: z.int(), agreed: z.int() }),
 })
@@ -130,6 +158,7 @@ const DaysOfAgent = z.object({
 const JudgedBy = JudgeNamed.extend({
   /** On the scale of the judge, `least` to `most`. Good from `goodFrom` on. Null: there is none, and `problem` says why. */
   result: z.number().nullable(), least: z.number(), most: z.number(), goodFrom: z.number(), problem: Problem,
+  severity: Severity,
   /** The model that judged. Null: a program did. */
   model: z.string().nullable(),
   /** Why it says so. Null when there is none, when the personal data of the case is deleted, or when `words` is not `shown`. */
@@ -159,6 +188,8 @@ const JudgedRun = z.object({
   problem: Problem,
   score: Score.nullable(),
   isLow: z.boolean(),
+  /** The worst that a judge found in it. */
+  severity: Severity,
   judges: z.array(JudgedBy),
   /** `hidden`: the role of the caller does not show the values of a case. `others_data`: something of it was read with the access of somebody else, or said in their conversation. */
   words: z.enum(WORDS),
@@ -170,12 +201,12 @@ async function shownRuns(runtime: Runtime, area: string, rows: readonly JudgedRu
   const byId = new Map(runs.map((run) => [run.id, run]))
   const testOf = await caseTestsOf(runtime, area, runs, caller)
   return Promise.all(rows.map(async (row) => {
-    const { runId, package: name, agent, day, version, why, state, problem, score, isLow } = row
+    const { runId, package: name, agent, day, version, why, state, problem, score, isLow, severity } = row
     const words = await wordsFor(runtime, area, runId, caller)
     const scores = words === 'shown' ? await reasonsOf(runtime.quality.words, area, row) : row.scores.map((one) => ({ ...one, reason: null }))
     return {
-      run: runId, ...runNames(byId.get(runId)), package: name, agent, agentTitle: titles.agent(row), day, version, why, state, problem, score: score === null ? null : round1(score), isLow, words, ...testOf(runId, words),
-      judges: scores.map(({ judge, title, result, least, most, goodFrom, problem: none, model, reason, pointsAt, at }) => ({ id: judge, title, result, least, most, goodFrom, problem: none, model, reason, pointsAt, at })),
+      run: runId, ...runNames(byId.get(runId)), package: name, agent, agentTitle: titles.agent(row), day, version, why, state, problem, score: score === null ? null : round1(score), isLow, severity, words, ...testOf(runId, words),
+      judges: scores.map(({ judge, title, result, least, most, goodFrom, severity: bad, problem: none, model, reason, pointsAt, at }) => ({ id: judge, title, result, least, most, goodFrom, severity: bad, problem: none, model, reason, pointsAt, at })),
     }
   }))
 }
@@ -190,6 +221,15 @@ async function titlesOf(runtime: Runtime, area: string): Promise<Titles> {
   const all = await agentsInUse(runtime, area).catch(() => [])
   const found = new Map(all.map((one) => [nameOf({ package: one.release.package, agent: one.agent.id }), one]))
   return { all, package: (of) => all.find(({ release }) => release.package === of.package)?.pkg.manifest.title ?? null, agent: (of) => found.get(nameOf(of))?.agent.title ?? null }
+}
+
+/** The ready judges that fit an agent as its release in use is, without those that it has, in whatever version. */
+function fittingOf(titles: Titles, of: AgentOfPackage, has: ReadonlyArray<{ ready?: string | undefined; judge?: string | undefined }>): Array<{ id: string; title: string }> {
+  const one = titles.all.find(({ release, agent }) => release.package === of.package && agent.id === of.agent)
+  if (!one) return []
+  // a judge of the package that is made of a ready one looks at the same thing
+  const taken = new Set(has.map(({ ready, judge }) => ready ?? one.pkg.judges[judge!]?.ready))
+  return judgesFor(one.pkg, one.agent.id, one.workflows.map(({ id }) => id)).flatMap(({ judge, title, fits }) => (fits?.state === 'offered' && !taken.has(judge.ready) ? [{ id: keyOfJudge(judge), title }] : []))
 }
 
 const rulesOf = (runtime: Runtime, area: string, id: string): { locked: boolean; twoPeople: boolean } => {
@@ -252,12 +292,17 @@ export const qualityRoutes = [
           return {
             id, ...of, packageTitle: titles.package(of), agentTitle: titles.agent(of), ...(id === null ? { locked: false, twoPeople: false } : rulesOf(runtime, area, id)), ...week,
             setting: setting && {
-              judges: setting.judges.map((judge) => ({ id: keyOfJudge(judge), title: fileOfJudge(pkg ?? { judges: {} }, judge)?.title ?? judge.judge ?? judge.ready! })), percent: setting.percent, atLeast: setting.atLeast, atMost: setting.atMost, money: setting.money, warnUnder: warnUnder ?? null,
+              judges: setting.judges.map((judge) => {
+                const [file, how] = [fileOfJudge(pkg ?? { judges: {} }, judge), howOfJudge(pkg ?? { judges: {} }, judge)]
+                return { id: keyOfJudge(judge), title: file?.title ?? judge.judge ?? judge.ready!, severity: upTo(judge.severity), ofPackage: upTo(judge.judge === undefined ? null : file?.severity), scale: how && scaleOfJudge(how) }
+              }), percent: setting.percent, atLeast: setting.atLeast, atMost: setting.atMost, money: setting.money, warnUnder: warnUnder ?? null,
             },
+            critical: sumOf(its.filter(({ day }) => day < today && day >= dayAfter(today, -7)), ({ critical }) => critical),
             warnings: warnings.map(shownWarning),
             isUnsure: warnings.length === 0 && warnUnder !== undefined && week.average !== null && week.average < warnUnder,
             newest: last === undefined ? null : { day: last, ...countsOf(newest), problem: problemOf(newest) },
             spentToday: costs.find((one) => nameOf(one) === nameOf(of))?.usd ?? '0',
+            fitting: setting ? fittingOf(titles, of, setting.judges) : [],
           }
         }).toSorted((a, b) => (a.agentTitle ?? a.agent).localeCompare(b.agentTitle ?? b.agent, 'en')),
       }
@@ -274,21 +319,28 @@ export const qualityRoutes = [
     answer: DaysOfAgent,
     async handle({ runtime, area, query: { days: count, ...of } }) {
       const setting = runtime.quality.settingsOf(area).find((one) => nameOf(one) === nameOf(of))
-      const { timeZone, from, to, rows, judges, both, releases } = await runtime.store.inArea(area, async (tx) => {
+      const { timeZone, from, to, rows, judges, both, releases, versions } = await runtime.store.inArea(area, async (tx) => {
         const { timeZone } = (await getArea(tx))!
         const to = dayAfter(dayOf(runtime.clock.now(), timeZone), -1)
         const span = { from: dayAfter(to, 1 - count), to }
-        return { timeZone, ...span, rows: await listQualityDays(tx, { ...span, of }), judges: await listJudgesOfDays(tx, of, span), both: await compareMarks(tx, of, span), releases: await listActivations(tx, of.package, span) }
+        return { timeZone, ...span, rows: await listQualityDays(tx, { ...span, of }), judges: await listJudgesOfDays(tx, of, span), both: await compareMarks(tx, of, span), releases: await listActivations(tx, of.package, span), versions: await listVersionsOfDays(tx, of, span) }
       }, 'quality.days')
       return {
         timeZone, from, to, warnUnder: setting?.warnUnder ?? null,
         days: [...Map.groupBy(rows.filter(({ runs, marksGood, marksBad }) => runs + marksGood + marksBad > 0), ({ day }) => day)].map(([day, its]) => ({
-          day, average: roundedOf(its), runs: sumOf(its, ({ runs }) => runs), ...countsOf(its), problem: problemOf(its), marksGood: sumOf(its, ({ marksGood }) => marksGood), marksBad: sumOf(its, ({ marksBad }) => marksBad),
+          day, average: roundedOf(its), runs: sumOf(its, ({ runs }) => runs), ...countsOf(its), problem: problemOf(its), marksGood: sumOf(its, ({ marksGood }) => marksGood), marksBad: sumOf(its, ({ marksBad }) => marksBad), critical: sumOf(its, ({ critical }) => critical),
           warned: its.find(({ warned }) => warned !== null)?.warned ?? null,
           versions: its.toSorted((a, b) => (a.installedAt?.getTime() ?? 0) - (b.installedAt?.getTime() ?? 0)).map((one) => ({ version: one.version, average: roundedOf([one]), judged: one.judged, runs: one.runs })),
         })),
         releases: releases.map(({ version, at }) => ({ version, day: dayOf(at, timeZone), at })),
-        judges: judges.map(({ judge, title, judged, low, sum, noResult, problem }) => ({ id: judge, title, judged, low, average: judged === 0 ? null : round1(sum / judged), noResult, problem })),
+        versions: versions.filter(({ judged }) => judged > 0).map(({ version, runs, judged, critical, sum, judges: those }, index, all) => {
+          const before = all[index + 1]
+          return {
+            version, critical, runs, judged, average: round1(sum / judged),
+            found: those.filter((one) => one.critical > 0).map(({ judge, title, critical: count }) => ({ id: judge, title, critical: count, isNew: before?.judges.find((other) => other.judge === judge)?.critical === 0 })),
+          }
+        }),
+        judges: judges.map(({ judge, title, judged, low, critical, sum, noResult, problem }) => ({ id: judge, title, judged, low, critical, average: judged === 0 ? null : round1(sum / judged), noResult, problem })),
         people: { good: sumOf(rows, ({ marksGood }) => marksGood), bad: sumOf(rows, ({ marksBad }) => marksBad), compared: both.both, agreed: both.same },
       }
     },
@@ -299,25 +351,26 @@ export const qualityRoutes = [
     path: '/api/v1/areas/:area/quality/runs',
     feature: 'quality',
     who: READS,
-    summary: 'The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good.',
+    summary: 'The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day.',
     query: z.object({
       package: Id.optional(),
       agent: Id.optional(),
       low: z.enum(['true', 'false']).default('false'),
+      order: z.enum(['newest', 'worst']).default('newest'),
       /** `next` of the page before. */
-      before: z.string().regex(/^\d{4}-\d{2}-\d{2}~[^~]{1,200}(~[^~]{1,200})?$/, 'is not one that a list has given').transform((text) => {
-        const [day = '', runId = '', agent] = text.split('~')
-        return { day, runId, agent }
+      before: z.string().regex(/^\d{4}-\d{2}-\d{2}~[^~]{1,200}(~[^~]{1,200}(~(critical|high|medium|low|none))?)?$/, 'is not one that a list has given').transform((text) => {
+        const [day = '', runId = '', agent, word] = text.split('~')
+        return { day, runId, agent, severity: SEVERITIES.find((one) => one === word) ?? null }
       }).refine(({ day, runId, agent }) => Day.safeParse(day).success && [runId, agent ?? runId].every((id) => Id.safeParse(id).success), 'is not one that a list has given').optional(),
       limit: z.coerce.number().int().min(1).max(RUNS_ON_A_PAGE).default(RUNS_ON_A_PAGE),
     }).refine((asked) => (asked.package === undefined) === (asked.agent === undefined), { error: 'needs "package" and "agent" together', path: ['agent'] }),
     answer: z.object({ runs: z.array(JudgedRun), next: z.string().nullable() }),
-    async handle({ runtime, area, caller, query: { package: name, agent, low, before, limit } }) {
+    async handle({ runtime, area, caller, query: { package: name, agent, low, order, before, limit } }) {
       const { rows, runs, last } = await runtime.store.inArea(area, async (tx) => {
-        const { page: rows, last } = pageOf(await listJudgedRuns(tx, { ...(name !== undefined && agent !== undefined && { of: { package: name, agent } }), low: low === 'true', before, limit: limit + 1, ...runsOf(caller, area) }), limit)
+        const { page: rows, last } = pageOf(await listJudgedRuns(tx, { ...(name !== undefined && agent !== undefined && { of: { package: name, agent } }), low: low === 'true', worstFirst: order === 'worst', before, limit: limit + 1, ...runsOf(caller, area) }), limit)
         return { rows, last, runs: rows.length === 0 ? [] : await listRuns(tx, { ids: rows.map(({ runId }) => runId), limit: rows.length }) }
       }, 'quality.runs')
-      return { runs: await shownRuns(runtime, area, rows, runs, caller), next: last ? `${last.day}~${last.runId}~${last.agent}` : null }
+      return { runs: await shownRuns(runtime, area, rows, runs, caller), next: last ? [last.day, last.runId, last.agent, ...(order === 'worst' ? [last.severity ?? 'none'] : [])].join('~') : null }
     },
   }),
   route({
@@ -342,7 +395,14 @@ export const qualityRoutes = [
           isMissing: z.boolean(),
           /** Of one run, in US dollars. Null: nobody knows the price of the model. */
           costUsd: z.number().nullable(),
+          scale: Scale,
+          /** What the file of the package says about how bad a result is, and what a ready judge begins with. */
+          severity: UpTo.nullable(), proposed: UpTo.nullable(),
+          /** Whether it fits this agent, and why: the name of a sentence that the Console has, with `what`, a title out of the package, and `count` in it. Null: a judge of the package itself. */
+          fits: z.object({ state: z.enum(PROPOSAL_STATES), why: z.enum(REASONS), what: z.string().nullable(), count: z.int() }).nullable(),
         })),
+        /** Ready judges that have nothing to look at in the work of this agent, each with the reason. */
+        others: z.array(z.object({ ready: z.string(), title: z.string(), why: z.enum([...REASONS, 'needs_known', 'at_end']), what: z.string().nullable(), count: z.int() })),
       })),
     }),
     async handle({ runtime, area }) {
@@ -363,9 +423,10 @@ export const qualityRoutes = [
           const [of, ids] = [{ package: release.package, agent: agent.id }, workflows.map(({ id }) => id)]
           return {
             package: of.package, packageTitle: pkg.manifest.title, agent: agent.id, agentTitle: agent.title, runsADay: round1((counts.find((one) => nameOf(one) === nameOf(of))?.runs ?? 0) / 7),
-            judges: await Promise.all(judgesFor(pkg, agent.id, ids).map(async ({ judge, title, about, role }) => ({
-              judge, id: keyOfJudge(judge), title, about, role, isMissing: role !== null && !Object.hasOwn(models, role), costUsd: role === null ? 0 : await costOfJudging(pkg, agent.id, ids, judge, prices),
+            judges: await Promise.all(judgesFor(pkg, agent.id, ids).map(async ({ judge, title, about, role, scale, severity, proposed, fits }) => ({
+              judge, id: keyOfJudge(judge), title, about, role, scale, severity: upTo(severity), proposed: upTo(proposed), fits, isMissing: role !== null && !Object.hasOwn(models, role), costUsd: role === null ? 0 : await costOfJudging(pkg, agent.id, ids, judge, prices),
             }))),
+            others: notFor(pkg, agent.id, ids),
           }
         })),
       }

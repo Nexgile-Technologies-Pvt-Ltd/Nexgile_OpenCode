@@ -122,7 +122,7 @@ export function ReadyDialog({ files, company, wanted, hasWorkflow, first, proble
           <span className="mb-1.5 block">{t('studio.ready.group')}</span>
           <select value={group} onChange={({ target }) => { setGroup(target.value as Group | ''); setSystem(null) }} className={`${CONTROL} h-9`} data-ready-group="">
             <option value="">{t('studio.ready.group.all')}</option>
-            {GROUPS.map((one) => <option key={one} value={one}>{t(`studio.ready.group.${one}`)}</option>)}
+            {GROUPS.filter((one) => apps.some((app) => app.group === one)).map((one) => <option key={one} value={one}>{t(`studio.ready.group.${one}`)}</option>)}
           </select>
         </label>
       </div>
@@ -179,7 +179,7 @@ function Known({ files, company, what, problem, onAdd, onClose, onBack }: { file
   const read = useCallback(async () => (await factsFor([app]))[app] ?? null, [app])
   const { value: facts, error, reading, again } = useRead(read)
   const summary = SUMMARIES.find(({ id }) => id === app)
-  if (facts) return <TakeIn files={files} company={company} facts={facts} what={what} isTried={summary?.triedWith !== 'made_up_service'} problem={problem} onAdd={onAdd} onClose={onClose} onBack={onBack} />
+  if (facts) return <TakeIn files={files} company={company} facts={facts} what={what} tried={summary?.tried} problem={problem} onAdd={onAdd} onClose={onClose} onBack={onBack} />
   return (
     <SettingsDialog
       name="ready-connections" title={t('studio.ready.title')} wide="lg" scrollBody onClose={onClose}

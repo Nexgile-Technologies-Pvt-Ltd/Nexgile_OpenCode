@@ -27,6 +27,7 @@ import { Decide } from './Decide.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
+import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
@@ -38,6 +39,8 @@ import { OutsideBox, Values } from './Values.tsx'
 const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
+/** The same for its workbench. */
+const ON_WORKBENCH = { path: 'inbox/workbench', load: async () => (await withLateTexts(import('./OnWorkbench.tsx'), 'content.kind', 'plans', 'runs.fact', 'workbenches')).OnWorkbench }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
@@ -58,7 +61,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
           <Standing place={place} view={view} times={times} />
           <Head place={place} view={view} times={times} />
           <TrueValues kinds={view.trueValues} />
-          {view.values === 'shown' && <Basis place={place} view={view} times={times} />}
+          {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} />}
           <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
           {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />}
@@ -108,7 +111,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
   const now = useNow()
   return (
     <div className="space-y-3">
-      <p>{t(view.takesBack ? 'inbox.what.takesBack' : 'inbox.what')}</p>
+      <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
       {view.limits.map((limit) => {
@@ -135,7 +138,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
 }
 
 /** What it is done with, the data behind it, what is different from the last time, and why a person is asked. */
-function Basis({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
+function Basis({ place, view, times, refresh }: { place: InboxPlace; view: Approval; times: Times; refresh(): Promise<void> }) {
   const texts = useTexts()
   const { t } = texts
   return (
@@ -143,6 +146,8 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
       {view.shows && <OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} />}
       {view.computer ? (
         <OpenPage<OnComputerProps> page={ON_COMPUTER} area={place.area.id} view={view} />
+      ) : view.workbench ? (
+        <OpenPage<OnWorkbenchProps> page={ON_WORKBENCH} place={place} view={{ ...view, workbench: view.workbench }} times={times} refresh={refresh} />
       ) : (
         <Section title={t('inbox.input')}>
           <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>

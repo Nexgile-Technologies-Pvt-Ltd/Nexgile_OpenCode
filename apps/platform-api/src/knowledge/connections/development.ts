@@ -15,6 +15,9 @@ export const FAKE_DOCUMENT_HOSTS = ['login.microsoftonline.com', 'graph.microsof
 /** The host of `infra/dev/fake-service-files.ts`, from which Studio reads the file of a service on a development machine (CNX-12). */
 export const FAKE_SERVICE_FILE_HOSTS = ['files.ledgerly.test'] as const
 
+/** The Git hosts of `infra/dev/fake-open-git.ts`, whose repositories everybody can read (BLD-7): the two largest, and one that nobody knows. */
+export const FAKE_OPEN_GIT_HOSTS = ['github.com', 'gitlab.com', 'git.northwind.test'] as const
+
 /** A public address (of example.com's range, never called): the fake's own is this machine's, which the rules refuse. */
 const SHOWN_ADDRESS = '93.184.215.14'
 

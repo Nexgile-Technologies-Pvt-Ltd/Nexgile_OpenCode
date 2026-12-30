@@ -8,6 +8,7 @@ import { compareDecimals } from '../schema/data.ts'
 import type { JudgeSeverity } from '../schema/judges.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
+import { USUAL_WORKBENCH } from '../schema/workbench.ts'
 import { PICTURE_KIND } from '../schema/written-files.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
@@ -288,7 +289,14 @@ const ACTION_CALL: Shape = {
 
 /** What a person outside reads before they answer, and what stands in a mailbox. */
 const mailText: Field = { as: 'text', risk: unclear }
-const MAIL_WORDS: Shape = { name: 'mail', fields: { subject: mailText, text: mailText, page: { ...mailText, optional: true } } }
+const maybeText: Field = { ...mailText, optional: true }
+const MAIL_WORDS: Shape = {
+  name: 'mail',
+  fields: {
+    subject: mailText, text: mailText, page: maybeText, button: maybeText, no: maybeText,
+    facts: { as: 'items', covers: ['label', 'value'], like: (fact) => String(fact.label), one: unclear, optional: true },
+  },
+}
 const QUESTION_WORDS: Shape = {
   name: 'mail',
   and: MAIL_WORDS,
@@ -297,15 +305,31 @@ const QUESTION_WORDS: Shape = {
 }
 const mailWith = (words: Shape): Field => {
   const language: Field = { as: 'group', shape: words, risk: unclear, optional: true }
-  return { as: 'group', shape: { name: 'mail', fields: { texts: { as: 'group', shape: { name: 'mail.texts', fields: { en: language, de: language } } }, allow: { as: 'set', one: gives(), optional: true } } }, risk: unclear, optional: true }
+  return { as: 'group', shape: { name: 'mail', fields: { texts: { as: 'group', shape: { name: 'mail.texts', fields: { en: language, de: language } } }, allow: { as: 'set', one: gives(), optional: true }, design: value(neutral, optional) } }, risk: unclear, optional: true }
 }
-/** More people outside who can answer, and more that they can open. */
-const outside: Field = {
+/** So many of them have to say yes. Null: with one of each group, nobody can say it from the word. */
+const yesNeeded = (enough: Json | undefined): number | null => (enough === undefined ? 0 : enough === 'one' ? 1 : enough === 'all' ? Infinity : typeof enough === 'number' ? enough : null)
+const compareEnough: Compare = (a, b) => {
+  const [before, after] = [yesNeeded(a), yesNeeded(b)]
+  return before === null || after === null ? null : before === after ? 0 : after > before ? 1 : -1
+}
+/** More people outside who can answer, fewer of them who have to say yes, more time for it, and more that they can open. */
+const outsideWith = (own: Readonly<Record<string, Field>>): Field => ({
   as: 'group',
-  shape: { name: 'outside', fields: { people: { as: 'items', covers: ['email', 'name', 'language'], like: (person) => String(person.email), one: gives() }, files: { as: 'set', one: gives(), optional: true } } },
+  shape: {
+    name: 'outside',
+    fields: {
+      people: { as: 'items', covers: ['email', 'name', 'language', 'group'], like: (person) => String(person.email), one: gives() },
+      enough: value(less(compareEnough), optional),
+      ...own,
+      remind: time(neutral, optional),
+      end: time(more(duration), optional),
+      files: { as: 'set', one: gives(), optional: true },
+    },
+  },
   risk: gives(),
   optional: true,
-}
+})
 
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
@@ -339,7 +363,7 @@ const APPROVAL: Shape = {
             { ...optional, covers: ['max_amount', 'max_amount.amount', 'max_amount.currency', 'reason'] },
           ),
           mail: mailWith(MAIL_WORDS),
-          outside,
+          outside: outsideWith({}),
         },
       },
     },
@@ -512,6 +536,36 @@ const answerSources = (name: string): Field => ({
   },
 })
 
+/** What the computer of an agent is like. More time, memory or disk gives it no more rights, because its box has no other way out than its sites. */
+const PACKAGES: Field = { as: 'set', one: gives(), optional: true }
+const WORKBENCH: Shape = {
+  name: 'workbench',
+  fields: {
+    image: value(unclear),
+    network: {
+      as: 'group', optional: true, risk: gives(),
+      shape: {
+        name: 'workbench.network',
+        fields: {
+          connection: value(unclear),
+          sites: { as: 'set', one: gives(), optional: true },
+          // code of others runs in the box from then on
+          packages: { as: 'group', optional: true, risk: gives(), shape: { name: 'workbench.packages', fields: { npm: PACKAGES, pypi: PACKAGES, maven: PACKAGES } } },
+        },
+      },
+    },
+    commands: value(neutral, absent(USUAL_WORKBENCH.commands)),
+    command_seconds: value(neutral, absent(USUAL_WORKBENCH.command_seconds)),
+    processors: value(neutral, absent(USUAL_WORKBENCH.processors)),
+    memory_mb: value(neutral, absent(USUAL_WORKBENCH.memory_mb)),
+    disk_mb: value(neutral, absent(USUAL_WORKBENCH.disk_mb)),
+    // what is in it stays longer with the case
+    keep: time(more(duration)),
+    // without it a package that is not named is refused, and with it somebody can say yes
+    ask: { as: 'group', optional: true, risk: gives(), shape: { name: 'workbench.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } } },
+  },
+}
+
 const AGENT: Shape = {
   name: 'agent',
   fields: {
@@ -540,6 +594,8 @@ const AGENT: Shape = {
     } } } } } },
     // code of a model runs from then on. More time or more memory gives it no more rights
     calculate: { as: 'group', optional: true, risk: gives(), shape: { name: 'agent.calculate', fields: { seconds: value(), memory_mb: value(neutral, optional) } } },
+    // commands of a model run from then on
+    workbench: { as: 'group', optional: true, risk: gives(), shape: WORKBENCH },
     // people get files that a model has written from then on, and nothing leaves by it
     write_files: {
       as: 'group', optional: true, risk: gives(),
@@ -704,10 +760,10 @@ const COMPUTER_BROWSER: Shape = {
   name: 'step.browser',
   fields: {
     connection: value(unclear),
-    sites: { as: 'set', one: more(yes) },
+    sites: { as: 'set', one: gives() },
     start: value(neutral, optional),
-    sign_in: value(more(yes), optional),
-    without_asking: { as: 'set', one: more(yes), optional: true },
+    sign_in: value(gives(), optional),
+    without_asking: { as: 'set', one: gives(), optional: true },
   },
 }
 const COMPUTER_ASKS: Shape = { name: 'step.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
@@ -742,7 +798,7 @@ export const STEP: Shape = {
         stand_in: value(guards(), optional),
         give_up: giveUp,
         mail: mailWith(QUESTION_WORDS),
-        outside,
+        outside: outsideWith({ yes: value(unclear, { ...optional, covers: ['field', 'is'] }) }),
         on_failure,
       }),
       choose: step({
@@ -814,7 +870,14 @@ export const STEP: Shape = {
         // a box has no way out, so a program gives the agent no more rights
         commands: { as: 'group', shape: { name: 'step.commands', fields: { seconds: value(neutral), memory_mb: value(neutral, optional) } }, optional: true },
         // without it nothing is sent at all, and with it somebody can say yes
-        ask: { as: 'group', shape: COMPUTER_ASKS, risk: more(yes), optional: true },
+        ask: { as: 'group', shape: COMPUTER_ASKS, risk: gives(), optional: true },
+        budget: scored.budget, timeout: time(more(duration)), on_failure,
+      }),
+      workbench: step({
+        agent: value(unclear),
+        goal: { as: 'text', risk: unclear },
+        with: with_,
+        workbench: { as: 'group', shape: WORKBENCH },
         budget: scored.budget, timeout: time(more(duration)), on_failure,
       }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one
@@ -1073,7 +1136,7 @@ const TEST: Shape = {
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },
     input: { as: 'values', one: neutral },
     // the messages stand in their order, so another order is another conversation
-    talk: value(guards(), { ...optional, covers: ['says', 'files', 'files.name', 'files.text', 'answer', 'answer.has', 'answer.has_not', 'answer.sources', 'answer.rows', 'answer.in_order', 'answer.judge'] }),
+    talk: value(guards(), { ...optional, covers: ['says', 'files', 'files.name', 'files.text', 'files.files', 'files.files.name', 'files.files.text', 'answer', 'answer.has', 'answer.has_not', 'answer.sources', 'answer.rows', 'answer.in_order', 'answer.judge'] }),
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     events: value(neutral, { ...optional, covers: ['step', 'brings', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },

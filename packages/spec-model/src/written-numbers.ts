@@ -80,3 +80,15 @@ export function numbersInDigits(text: string): string {
       })
   );
 }
+
+/** The Chinese and Japanese numerals of a text that a unit or a counted thing follows, with where they stand: 三天, 五千元. */
+export function cjkNumbers(text: string): Array<{ from: number; to: number; value: number }> {
+  if (!/[一二两兩三四五六七八九十百千万萬亿億]/.test(text)) return [];
+  const spelled = [...text.matchAll(new RegExp(`(${NUMERAL})(?=\\s*(?:${COUNTED}|(?:時間|日間|週間|ヶ月|か月|カ月|ユーロ|ドル|欧元|美元|営業日|パーセント)))`, 'gu'))].flatMap((m) => {
+    const value = m[1] === '一' ? null : numeral(m[1]!);
+    return value === null || !Number.isFinite(value) ? [] : [{ from: m.index, to: m.index + m[0].length, value }];
+  });
+  // 1.5 万元, ５万円, 5千円
+  const mixed = [...text.matchAll(/(?<!\d|\d[.,])(\d+(?:[.,]\d+)*)\s*([千万萬亿億])/gu)].map((m) => ({ from: m.index, to: m.index + m[0].length, value: Math.round(Number(m[1]!.replaceAll(',', '')) * (m[2] === '千' ? 1000 : LARGE.get(m[2]!)!) * 100) / 100 }));
+  return [...mixed, ...spelled];
+}

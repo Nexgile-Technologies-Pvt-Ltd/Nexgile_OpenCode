@@ -6,7 +6,7 @@
 import type { TFunction } from 'i18next'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
-import { isScriptLanguage, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
@@ -135,6 +135,18 @@ export const outsidePerson: Phrase = (value, say) => {
   return has(name) ? say.t('studio.changes.value.outsidePerson', { name: any(name, say), email: any(email, say) }) : any(email, say)
 }
 export const outside: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).people).map((one) => outsidePerson(one, say))) || MISSING
+/** How many of those outside have to say yes: "3 of them", "one of each group". */
+export const enough: Phrase = (value, say) => (typeof value === 'number' ? say.t('studio.changes.value.enough', { number: numberWords(value) }) : wordOf('enough', raw(value), say))
+/** Which answer of a form is a yes. */
+export const yesAnswer: Phrase = (value, say) => {
+  const { field, is } = fieldsOf(value)
+  return say.t('studio.changes.value.yesAnswer', { field: any(field, say), answer: any(is, say) })
+}
+/** One line of an email that says what the question is about. */
+export const mailFact: Phrase = (value, say) => {
+  const { label, value: own } = fieldsOf(value)
+  return `${any(label, say)}: ${any(own, say)}`
+}
 /** The subject of an email in the first of its languages. */
 export const mail: Phrase = (value, say) => {
   const texts = fieldsOf(fieldsOf(value).texts)
@@ -403,7 +415,7 @@ export const step: Phrase = (value, say) => {
   if (typeof one.kind !== 'string') return any(value, say)
   if (one.kind === 'keep-in-knowledge') return wordOf('step', one.look !== undefined ? 'keep-in-knowledgeLook' : one.take_out !== undefined ? 'keep-in-knowledgeTakeOut' : one.kind, say, { name: raw(one.connection) })
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
-  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, workbench: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
 /** How many steps, also inside others. */
@@ -433,6 +445,25 @@ export const retry: Phrase = (value, say) => {
 }
 export const seconds: Phrase = (value, say) => (typeof value === 'number' ? duration(`${value}s`, say) : raw(value))
 export const megabytes: Phrase = (value) => (typeof value === 'number' ? numberFormat(activeLanguage(), { style: 'unit', unit: 'megabyte' }).format(value) : raw(value))
+/** A package that may be installed on a workbench. `*` is every one that the area allows. */
+export const packageOf: Phrase = (value, say) => (value === '*' ? say.t('studio.changes.value.packagesAll') : raw(value))
+/** By where they come from: "pandas from PyPI; prettier from npm". */
+export const packagesOf: Phrase = (value, say) => {
+  const given = fieldsOf(value)
+  return PACKAGES_FROM.filter((from) => itemsOf(given[from]).length > 0)
+    .map((from) => say.t('studio.changes.value.packagesFrom', { names: formatList(itemsOf(given[from]).map((one) => packageOf(one, say))), from: wordOf('packages', from, say) })).join('; ')
+}
+/** What the commands of a workbench reach outside. */
+export const reachedOf: Phrase = (value, say) => {
+  const { sites, packages } = fieldsOf(value)
+  const said = [...(itemsOf(sites).length > 0 ? [names(sites, say)] : []), ...(has(packages) ? [packagesOf(packages, say)] : [])]
+  return said.length > 0 ? said.join('; ') : say.t('studio.changes.value.reachesNothing')
+}
+/** What a workbench is like: what is installed on it, and what it reaches. */
+export const workbenchOf: Phrase = (value, say) => {
+  const { image, network } = fieldsOf(value)
+  return say.t('studio.changes.value.workbench', { image: word('image')(image, say), reaches: reachedOf(network, say) })
+}
 /** Of a script: what is not written is the usual one. */
 export const scriptLimits: Phrase = (value, say) => {
   const limits = { ...USUAL_SCRIPT_LIMITS, ...fieldsOf(value) }

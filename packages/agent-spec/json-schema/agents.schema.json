@@ -226,6 +226,160 @@
           "additionalProperties": false,
           "description": "The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is \"calculate\". The files of its input are inside, and charts and tables that a program writes become files of the case."
         },
+        "workbench": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "enum": [
+                "general",
+                "python",
+                "node",
+                "java"
+              ],
+              "description": "What is installed on it: \"general\" has a shell with the usual tools, git, unzip and jq. \"python\", \"node\" and \"java\" have the language and its tools beside them."
+            },
+            "network": {
+              "type": "object",
+              "properties": {
+                "connection": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "A connection of the kind \"web\" in connections.yaml. The settings of the area say there what programs may reach, and from where packages come."
+                },
+                "sites": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:\\*\\.)?(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$",
+                    "maxLength": 255
+                  },
+                  "description": "What the commands may reach by https, when the area allows it too: [\"files.example.com\"]. \"*.example.com\" is everything below it. A command can also send something there, so the agent needs \"mode: act\"."
+                },
+                "packages": {
+                  "type": "object",
+                  "properties": {
+                    "npm": {
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 250,
+                        "pattern": "^(?:\\*|@[a-z0-9~-][a-z0-9._~-]*\\/(?:\\*|[a-z0-9~-][a-z0-9._~-]*)|[a-z0-9~-][a-z0-9._~-]*)$"
+                      },
+                      "description": "Packages for Node: [\"typescript\", \"@acme/*\"]."
+                    },
+                    "pypi": {
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 250,
+                        "pattern": "^(?:\\*|[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?:\\[[A-Za-z0-9][A-Za-z0-9._, -]*\\])?)$"
+                      },
+                      "description": "Packages for Python: [\"pandas\"]."
+                    },
+                    "maven": {
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 250,
+                        "pattern": "^(?:\\*|[A-Za-z0-9_][A-Za-z0-9_.-]*:(?:\\*|[A-Za-z0-9_][A-Za-z0-9_.-]*))$"
+                      },
+                      "description": "Packages for Java, with their group: [\"org.apache.commons:commons-lang3\"]."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "What may be installed beside the image, by its name. What such a package needs itself comes with it. \"*\" is every package that the area allows."
+                }
+              },
+              "required": [
+                "connection"
+              ],
+              "additionalProperties": false,
+              "description": "What it may reach. Without it, nothing: the box has no way out."
+            },
+            "commands": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "The most commands of one step. 200 when nothing is written."
+            },
+            "command_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7200,
+              "description": "The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written."
+            },
+            "processors": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "description": "2 when nothing is written."
+            },
+            "memory_mb": {
+              "type": "integer",
+              "minimum": 128,
+              "maximum": 32768,
+              "description": "The most memory of everything that runs on it together, in MB. 2048 when nothing is written."
+            },
+            "disk_mb": {
+              "type": "integer",
+              "minimum": 128,
+              "maximum": 32768,
+              "description": "The most that its folder /work holds, in MB. 1024 when nothing is written."
+            },
+            "keep": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "How long the folder /work stays with the case after the step: \"14d\". Until then people can open it there. After it, it is deleted. What the agent hands out stays with the case as every other file."
+            },
+            "ask": {
+              "type": "object",
+              "properties": {
+                "to": {
+                  "type": "string",
+                  "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                  "description": "Who is asked: \"role:platform-team\"."
+                },
+                "deadline": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "After this time the stand-in is asked too."
+                },
+                "stand_in": {
+                  "type": "string",
+                  "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                  "description": "Who is asked when nobody answered before the deadline."
+                },
+                "give_up": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "After this time the agent goes on without the package. Twice the deadline when nothing is written."
+                }
+              },
+              "required": [
+                "to",
+                "deadline"
+              ],
+              "additionalProperties": false,
+              "description": "Who says yes when the agent needs a package that is not named here, for this run only. The area has to allow it too. They can also take over the workbench. Without it, nobody is asked, and such a package is refused."
+            }
+          },
+          "required": [
+            "image",
+            "keep"
+          ],
+          "additionalProperties": false,
+          "description": "The agent has a computer of its own in every step of the kind \"agent\" that it does: a shell, a folder and named packages in a sealed box with a kernel of its own. The box begins with the first command. A step of the kind \"workbench\" says the same for one step only."
+        },
         "write_files": {
           "type": "object",
           "properties": {
@@ -500,7 +654,7 @@
                   "code"
                 ]
               },
-              "description": "What the agent may put beside the chat, with versions: [chart, table, document]. \"page\" is a page without scripts, \"diagram\" one drawn from a text, \"code\" a text of code. A program takes the numbers of a chart and of a table from what the agent has read. Without it, the agent answers in words."
+              "description": "What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words."
             }
           },
           "required": [

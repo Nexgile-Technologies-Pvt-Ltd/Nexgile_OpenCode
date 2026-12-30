@@ -1,6 +1,7 @@
 /** Projects of Studio that only some people see, for the tests of ORG-1: two organisations, and what each test says and reads about a project. */
 import { StudioProject, StudioProjectAccess, type StudioFileInput, type StudioProjectRight } from '@nexgile/platform-client'
 import { trialsConfig } from '../../hosted/__tests__/trials-world.ts'
+import { hostedConfig } from '../../hosted/real/__tests__/hosted-world.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 
 export const FILE: StudioFileInput = { path: 'workflows/pay.yaml', content: '# How a bill is paid\nid: pay\ntitle: Pay\nlimit: 100\n' }
@@ -26,7 +27,7 @@ export interface AccessWorld {
 }
 
 export async function accessWorld(tag: string): Promise<AccessWorld> {
-  const w = await orgsWorld({ config: { trials: trialsConfig(), givenCheckers: ['check@nexgile.test'] } })
+  const w = await orgsWorld({ config: { trials: trialsConfig(), hosted: hostedConfig(), givenCheckers: ['check@nexgile.test'] } })
   const c = await twoOrgs(w, tag)
   const [A, B] = [c.orgA.id, c.orgB.id]
   const { editor, admin } = c.members.A

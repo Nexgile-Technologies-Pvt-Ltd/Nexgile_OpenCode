@@ -262,7 +262,7 @@ export function deskTests(system: DeskSystem): void {
   if (refusals) {
     describe('what a refusal means, in the words of the system', () => {
       test('each one that the description names is tried', () => {
-        expect(refusals.map(({ entry }) => entry).toSorted()).toEqual(refusalsIn(app.refusals!).toSorted())
+        expect(refusals.map(({ entry }) => entry).toSorted()).toEqual(refusalsIn(app.refusals!, app.actions).toSorted())
       })
       test.each(refusals.map((one) => [one.entry, one] as const))('%s', async (_, { status, headers, body, means, read }) => {
         const said = () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': typeof body === 'string' ? 'text/plain' : 'application/json', ...headers } })

@@ -3,7 +3,7 @@ import type { DurableEngine, RunState } from '../contracts/index.ts'
 import type { InterpreterServices } from './services.ts'
 import { tellParent } from './workflow-run.ts'
 
-type CancelServices = Pick<InterpreterServices, 'journal' | 'approvals' | 'runs'> & { computers?: Pick<NonNullable<InterpreterServices['computers']>, 'endAll'> } & { engine: Pick<DurableEngine, 'signal' | 'cancel' | 'status'> }
+type CancelServices = Pick<InterpreterServices, 'journal' | 'approvals' | 'runs'> & { computers?: Pick<NonNullable<InterpreterServices['computers']>, 'endAll'>; workbenches?: Pick<NonNullable<InterpreterServices['workbenches']>, 'endAll'> } & { engine: Pick<DurableEngine, 'signal' | 'cancel' | 'status'> }
 
 export interface CancelRequest {
   areaId: string
@@ -23,7 +23,7 @@ export interface CancelRequest {
  * is. True: the run is canceled now, and it was open before.
  */
 export async function cancelRun(services: CancelServices, { areaId, runId, parentRunId, reason }: CancelRequest): Promise<boolean> {
-  const { engine, journal, approvals, runs, computers } = services
+  const { engine, journal, approvals, runs, computers, workbenches } = services
   await engine.cancel(runId, reason)
   const state: RunState | null = await engine.status(runId)
   // It came to its end by itself, and has written that before the engine knew it. Only a run that could not is still open for the people
@@ -31,6 +31,7 @@ export async function cancelRun(services: CancelServices, { areaId, runId, paren
   await approvals.withdraw(areaId, runId, reason)
   await runs.cancelAll(areaId, runId, reason)
   await computers?.endAll(areaId, runId)
+  await workbenches?.endAll(areaId, runId)
   const isNew = await journal.runIsCanceled(areaId, runId, reason)
   // One that was being started a moment ago. From here on, the row of this run lets none begin
   await runs.cancelAll(areaId, runId, reason)

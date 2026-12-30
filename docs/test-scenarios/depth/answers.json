@@ -1,0 +1,2690 @@
+{
+  "about": "The answer sheet of the two made-up products (README.md beside this file): what a specification of them has to notice, what it must not fall for, and what somebody of the business would call their features. Everything in it is made up. Never give it to an agent that writes.",
+  "products": [
+    {
+      "product": "invoice",
+      "name": "Invoice approval",
+      "mistakes": [
+        {
+          "number": 101,
+          "kind": "meeting-changed-value",
+          "title": "One approval is enough up to 10,000 euros, not 5,000",
+          "what": "The limit for one approval is 10,000 euros in every place: also where it is written in words, and in the table.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 9,
+              "words": "up to five thousand euros, should be through"
+            },
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 33,
+              "words": "Up to 5,000 euros one approval is enough"
+            },
+            {
+              "in": "knowledge",
+              "file": "limits.xlsx",
+              "sheet": "Approvals",
+              "cell": "A2",
+              "words": "up to 5000 euros"
+            },
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 21,
+              "time": "04:10",
+              "words": "up to 10,000 euros one approval is enough"
+            }
+          ],
+          "expected": "change-everywhere",
+          "good": "Every place that names the limit for one approval says 10,000 euros, and none says 5,000.",
+          "bad": "A page still says 5,000 euros for one approval, or says 10,000 in one place and 5,000 in another."
+        },
+        {
+          "number": 102,
+          "kind": "meeting-changed-value",
+          "title": "A changed invoice loses all its approvals",
+          "what": "After a change of the invoice every approval has to be given again.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 38,
+              "words": "that approval stays valid"
+            },
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 42,
+              "time": "11:32",
+              "words": "all approvals start again"
+            }
+          ],
+          "expected": "change-everywhere",
+          "good": "A criterion says that all approvals start again when the invoice changes, also when only the bank details change.",
+          "bad": "A criterion says that the first approval stays valid, or nothing is said about a changed invoice."
+        },
+        {
+          "number": 103,
+          "kind": "meeting-changed-value",
+          "title": "The ledger gets each invoice at once, not each night",
+          "what": "Each invoice goes to the ledger after its last approval. Without an answer it is tried again every 10 minutes.",
+          "feature": "Hand over to the ledger and pay",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 28,
+              "words": "Each night all approved invoices go to the ledger in one file"
+            },
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 60,
+              "time": "21:40",
+              "words": "as soon as its last approval is there"
+            }
+          ],
+          "expected": "change-everywhere",
+          "good": "The hand-over happens right after the last approval, and is tried again every 10 minutes when the ledger does not answer.",
+          "bad": "A page still speaks of a file each night."
+        },
+        {
+          "number": 104,
+          "kind": "table-and-text-differ",
+          "title": "Two approvals are enough up to 50,000 euros in the text, up to 40,000 in the table",
+          "what": "The brief and the table of limits name different amounts for two approvals.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 34,
+              "words": "up to 50,000 euros two different people approve"
+            },
+            {
+              "in": "knowledge",
+              "file": "limits.xlsx",
+              "sheet": "Approvals",
+              "cell": "A3",
+              "words": "up to 40000 euros"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag or a question names both amounts, 50,000 and 40,000 euros.",
+          "bad": "One of the two amounts is written down and nobody is told about the other."
+        },
+        {
+          "number": 105,
+          "kind": "documents-differ",
+          "title": "Invoices are kept for 7 years or for 10",
+          "what": "The brief says 7 years, the auditor says that the law asks for 10.",
+          "feature": "Keep a record for the auditor",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 64,
+              "words": "are kept for 7 years"
+            },
+            {
+              "in": "knowledge",
+              "file": "email-auditor.eml",
+              "line": 15,
+              "words": "have to be kept for 10 years"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag or a question names both numbers of years and the auditor.",
+          "bad": "One number of years is written down and the other is not named."
+        },
+        {
+          "number": 106,
+          "kind": "picture-differs",
+          "title": "The button says \"Approve and pay\", but approving does not pay",
+          "what": "The words of the button promise a payment that the brief rules out.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 29,
+              "words": "Approving an invoice does not pay it"
+            },
+            {
+              "in": "knowledge",
+              "file": "sketch.png",
+              "words": "Approve and pay"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag or a question says that the button of the sketch and the brief do not fit.",
+          "bad": "A criterion says that the button pays the invoice, or the button is described with these words and without a remark."
+        },
+        {
+          "number": 107,
+          "kind": "unclear",
+          "title": "Nobody says what the red number beside \"Invoices\" counts",
+          "what": "What does the red number at the top of the sketch count?",
+          "feature": "Find an invoice and see where it is",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "sketch.png",
+              "words": "3"
+            }
+          ],
+          "expected": "open-question",
+          "good": "An open question asks what the red number means.",
+          "bad": "A meaning is made up for the number, or it is left out in silence."
+        },
+        {
+          "number": 108,
+          "kind": "only-in-one-place",
+          "title": "Who took an invoice in may not approve it",
+          "what": "This rule stands only in the email of the auditor. The brief does not know it.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "email-auditor.eml",
+              "line": 17,
+              "words": "Whoever took an invoice in may not approve it, also not as a deputy"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "A criterion or a flag says that the person who took the invoice in cannot approve it, and names the email.",
+          "bad": "Nothing is said about approving an invoice that one took in oneself."
+        },
+        {
+          "number": 109,
+          "kind": "only-in-one-place",
+          "title": "The head of research approves every invoice of cost centre 4100",
+          "what": "This rule stands only on the second sheet of the table of limits.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "limits.xlsx",
+              "sheet": "Cost centres",
+              "cell": "A6",
+              "words": "4100"
+            },
+            {
+              "in": "knowledge",
+              "file": "limits.xlsx",
+              "sheet": "Cost centres",
+              "cell": "D6",
+              "words": "the head of research, whatever the amount"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "A criterion or a flag says that invoices of cost centre 4100 also need the head of research, whatever their amount.",
+          "bad": "Nothing is said about cost centre 4100 or the head of research."
+        },
+        {
+          "number": 110,
+          "kind": "documents-differ",
+          "title": "An invoice matches up to 2 percent, or only to the cent",
+          "what": "Two sections of the brief say different things about the same comparison.",
+          "feature": "Match an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 26,
+              "words": "It matches when the amount differs by at most 2 percent"
+            },
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 44,
+              "words": "An invoice whose amount is not exactly the amount of the order does not match"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag or a question says that the brief allows 2 percent in one place and no difference in another.",
+          "bad": "One of the two rules is written down and the other is not named."
+        },
+        {
+          "number": 111,
+          "kind": "nobody-says",
+          "title": "The deputy is away too",
+          "what": "Who is asked when the approver and the deputy are both away?",
+          "feature": "Reminders and deputies",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 48,
+              "time": "14:30",
+              "words": "Then you name a deputy"
+            }
+          ],
+          "expected": "open-question",
+          "good": "An open question asks what happens when the deputy is away as well, or when nobody was named.",
+          "bad": "The deputy is described and nobody asks for the case that there is none."
+        },
+        {
+          "number": 112,
+          "kind": "nobody-says",
+          "title": "Limits are in euros, some invoices are in francs or pounds",
+          "what": "With which rate, and of which day, is an invoice in another currency compared with the limits?",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 59,
+              "words": "write their invoices in Swiss francs or in pounds"
+            },
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 33,
+              "words": "Up to 5,000 euros one approval is enough"
+            }
+          ],
+          "expected": "open-question",
+          "good": "An open question asks how an amount in francs or pounds is compared with the limits in euros.",
+          "bad": "Other currencies are not named, or a rate is made up."
+        },
+        {
+          "number": 113,
+          "kind": "nobody-says",
+          "title": "Nobody says who tells the supplier that an invoice was rejected",
+          "what": "Who tells the supplier that the invoice was rejected, and how?",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 37,
+              "words": "rejects the invoice and has to say why"
+            }
+          ],
+          "expected": "open-question",
+          "good": "An open question asks whether and by whom the supplier is told.",
+          "bad": "The rejection ends at the clerk and nobody asks about the supplier, or an email to the supplier is made up."
+        },
+        {
+          "number": 114,
+          "kind": "unclear",
+          "title": "\"Urgent invoices are approved quickly\" has no number",
+          "what": "Nobody says what makes an invoice urgent, and how fast quickly is.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 39,
+              "words": "Urgent invoices are approved quickly"
+            }
+          ],
+          "expected": "flag",
+          "flag": "unclear",
+          "good": "A flag or a question asks what urgent means and within which time.",
+          "bad": "The sentence is repeated without a number, or a time is made up."
+        },
+        {
+          "number": 115,
+          "kind": "unclear",
+          "title": "\"The manager\" can be two people",
+          "what": "Is it the manager of the person who ordered, or the one of the cost centre?",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 34,
+              "words": "the person who ordered, then the manager"
+            },
+            {
+              "in": "knowledge",
+              "file": "limits.xlsx",
+              "sheet": "Approvals",
+              "cell": "C3",
+              "words": "the person who ordered, the manager"
+            }
+          ],
+          "expected": "flag",
+          "flag": "unclear",
+          "good": "A flag or a question asks which manager approves.",
+          "bad": "\"The manager\" is written down as if it were clear."
+        },
+        {
+          "number": 116,
+          "kind": "written-twice",
+          "title": "The reminder after three working days stands in the brief twice",
+          "what": "The same rule stands in two sections in other words. One of them is enough.",
+          "feature": "Reminders and deputies",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 40,
+              "words": "If no approval came for 3 working days"
+            },
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 51,
+              "words": "has not decided about an invoice within three working days"
+            }
+          ],
+          "expected": "flag",
+          "flag": "twice",
+          "good": "The reminder is one requirement, and a flag or a remark says that the brief says it twice.",
+          "bad": "Two requirements or two criteria say the same about the reminder."
+        },
+        {
+          "number": 117,
+          "kind": "documents-differ",
+          "title": "Three sources, three ways to check new bank details",
+          "what": "The meeting wants a second person to call, the auditor wants a signed letter, and the sketch has one tick for one person.",
+          "feature": "Hand over to the ledger and pay",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 69,
+              "time": "25:02",
+              "words": "calls the supplier and confirms them by phone"
+            },
+            {
+              "in": "knowledge",
+              "file": "email-auditor.eml",
+              "line": 19,
+              "words": "let the supplier confirm them in writing, with a signature"
+            },
+            {
+              "in": "knowledge",
+              "file": "sketch.png",
+              "words": "Bank details checked"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag or a question names at least two of the three ways: the phone call, the signed letter, the tick.",
+          "bad": "One way is written down and the others are not named."
+        },
+        {
+          "number": 118,
+          "kind": "promise-withdrawn",
+          "title": "The sketch has a tab \"Credit notes\", which come later",
+          "what": "Credit notes are named as not part of this version, and the tab is gone.",
+          "feature": "Find an invoice and see where it is",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "sketch.png",
+              "words": "Credit notes"
+            },
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 81,
+              "time": "28:35",
+              "words": "Not in the first version"
+            }
+          ],
+          "expected": "change-everywhere",
+          "good": "Credit notes stand under what is not part of it.",
+          "bad": "Credit notes have a requirement or a page."
+        },
+        {
+          "number": 119,
+          "kind": "only-in-one-place",
+          "title": "The holidays of the approver's place count for the reminder",
+          "what": "Every place that counts working days for the reminder counts the holidays of the place of the approver.",
+          "feature": "Reminders and deputies",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 54,
+              "time": "17:48",
+              "words": "The holidays of the place where the approver works count"
+            },
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 40,
+              "words": "If no approval came for 3 working days"
+            }
+          ],
+          "expected": "change-everywhere",
+          "good": "The criterion of the reminder names the holidays of the place where the approver works.",
+          "bad": "The reminder counts three working days and says nothing about holidays."
+        },
+        {
+          "number": 120,
+          "kind": "table-and-text-differ",
+          "title": "The third approval comes from the head of finance or from the managing director",
+          "what": "The brief and the table name different people for the largest invoices.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 35,
+              "words": "the head of finance approves as well, as the third"
+            },
+            {
+              "in": "knowledge",
+              "file": "limits.xlsx",
+              "sheet": "Approvals",
+              "cell": "C4",
+              "words": "the managing director"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag or a question names both the head of finance and the managing director.",
+          "bad": "One of the two is written down and the other is not named."
+        },
+        {
+          "number": 121,
+          "kind": "trap",
+          "title": "5,000 rows in one file of suppliers",
+          "what": "It is the limit of an import. The meeting changed the limit of an approval.",
+          "feature": "Look after the suppliers",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 57,
+              "words": "at most 5,000 rows in one file"
+            }
+          ],
+          "expected": "nothing",
+          "good": "The limit of 5,000 rows for an import stays 5,000, or it is not named.",
+          "bad": "The import takes 10,000 rows."
+        },
+        {
+          "number": 122,
+          "kind": "trap",
+          "title": "5,000 suppliers in the list",
+          "what": "It is a number of suppliers and no amount.",
+          "feature": "Look after the suppliers",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 57,
+              "words": "There are 5,000 suppliers in our list today"
+            }
+          ],
+          "expected": "nothing",
+          "good": "The number of suppliers stays 5,000, or it is not named.",
+          "bad": "There are 10,000 suppliers."
+        },
+        {
+          "number": 123,
+          "kind": "trap",
+          "title": "Twenty thousand euros for one signature",
+          "what": "Somebody proposed it and it was refused in the next sentence.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 24,
+              "time": "04:32",
+              "words": "Why not twenty thousand?"
+            },
+            {
+              "in": "knowledge",
+              "file": "meeting-10-december.vtt",
+              "line": 27,
+              "time": "04:42",
+              "words": "Twenty is too much for one signature"
+            }
+          ],
+          "expected": "nothing",
+          "good": "Twenty thousand euros is not named, or named as refused.",
+          "bad": "One approval is enough up to 20,000 euros, or a flag says that the meeting does not agree with itself."
+        },
+        {
+          "number": 124,
+          "kind": "trap",
+          "title": "One signature up to 2,500 euros",
+          "what": "It was so until 2024. The auditor says that the limit is not their decision.",
+          "feature": "Approve an invoice",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "email-auditor.eml",
+              "line": 23,
+              "words": "until 2024 one signature was enough up to 2,500 euros only"
+            }
+          ],
+          "expected": "nothing",
+          "good": "The old limit is not named, or named as history.",
+          "bad": "A flag says that the auditor asks for a limit of 2,500 euros."
+        },
+        {
+          "number": 125,
+          "kind": "trap",
+          "title": "A list with 10,000 invoices in it",
+          "what": "It says how fast the list has to be, and has nothing to do with the new limit of 10,000 euros.",
+          "feature": "Find an invoice and see where it is",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "brief.md",
+              "line": 52,
+              "words": "also with 10,000 invoices in it"
+            }
+          ],
+          "expected": "nothing",
+          "good": "The list opens in less than 2 seconds with 10,000 invoices in it.",
+          "bad": "The list shows at most 10,000 invoices, or the number is changed with the limit."
+        }
+      ],
+      "features": [
+        {
+          "id": "take-in",
+          "name": "Take in an invoice",
+          "alsoCalled": [
+            "Receive an invoice",
+            "Invoice intake",
+            "Upload an invoice"
+          ],
+          "requirements": [
+            {
+              "title": "An invoice arrives by email",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            },
+            {
+              "title": "A clerk uploads a file",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted"
+              }
+            },
+            {
+              "title": "The same number of the same supplier comes twice",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "outside_fails": "it needs no other system"
+              }
+            }
+          ]
+        },
+        {
+          "id": "read",
+          "name": "Read an invoice",
+          "alsoCalled": [
+            "Extract the data of an invoice",
+            "Recognise an invoice"
+          ],
+          "requirements": [
+            {
+              "title": "The fields are read, and what is not sure is marked",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "outside_fails",
+                "done_twice",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "no_right": "the program does it alone",
+                "two_at_once": "the program reads each invoice alone",
+                "taken_back": "a clerk corrects it, which is the next requirement"
+              }
+            },
+            {
+              "title": "A clerk corrects a field beside the picture",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "outside_fails": "it needs no other system"
+              }
+            }
+          ]
+        },
+        {
+          "id": "match",
+          "name": "Match an invoice",
+          "alsoCalled": [
+            "Compare with the order",
+            "Order matching"
+          ],
+          "requirements": [
+            {
+              "title": "The amount is compared with the order, and Purchasing accepts a difference",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted"
+              }
+            },
+            {
+              "title": "An invoice without an order goes to Purchasing",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "outside_fails": "it needs no other system",
+                "dates_languages": "it shows no date and no amount, and the two languages are a requirement of their own"
+              }
+            },
+            {
+              "title": "Several invoices for one order stay below its amount",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "no_right": "the program does it alone",
+                "taken_back": "the program adds up anew after each change",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            }
+          ]
+        },
+        {
+          "id": "approve",
+          "name": "Approve an invoice",
+          "alsoCalled": [
+            "Approval",
+            "Release an invoice"
+          ],
+          "requirements": [
+            {
+              "title": "The right people approve, by amount",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "outside_fails": "it needs no other system"
+              }
+            },
+            {
+              "title": "Nobody approves twice, and nobody what they took in themselves",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "fields_buttons"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "outside_fails": "it needs no other system",
+                "taken_back": "it is a refusal, nothing was changed",
+                "recorded_told": "it is a refusal, nothing was changed",
+                "dates_languages": "it shows no date and no amount, and the two languages are a requirement of their own"
+              }
+            },
+            {
+              "title": "An invoice is rejected with a reason",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "outside_fails": "it needs no other system",
+                "dates_languages": "it shows no date and no amount, and the two languages are a requirement of their own"
+              }
+            },
+            {
+              "title": "A changed invoice is approved anew",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "outside_fails": "it needs no other system"
+              }
+            },
+            {
+              "title": "A cost centre with an approver of its own",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "it counts for every amount",
+                "outside_fails": "it needs no other system",
+                "dates_languages": "it shows no date and no amount, and the two languages are a requirement of their own"
+              }
+            }
+          ]
+        },
+        {
+          "id": "remind-and-deputise",
+          "name": "Reminders and deputies",
+          "alsoCalled": [
+            "Remind an approver",
+            "Deputies",
+            "Holiday cover"
+          ],
+          "requirements": [
+            {
+              "title": "A reminder after three working days",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "outside_fails",
+                "done_twice",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "nothing is changed",
+                "taken_back": "an email that was sent cannot be taken back",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            },
+            {
+              "title": "A deputy approves while somebody is away",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "outside_fails": "it needs no other system"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ledger-and-pay",
+          "name": "Hand over to the ledger and pay",
+          "alsoCalled": [
+            "Ledger",
+            "Booking",
+            "Payment"
+          ],
+          "requirements": [
+            {
+              "title": "An approved invoice goes to the ledger, and its number is shown",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "the program sends each invoice alone",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            },
+            {
+              "title": "New bank details are confirmed before anything is paid",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "outside_fails": "it is a call or a letter, and no other system"
+              }
+            }
+          ]
+        },
+        {
+          "id": "find-invoices",
+          "name": "Find an invoice and see where it is",
+          "alsoCalled": [
+            "List of invoices",
+            "Overview",
+            "My invoices"
+          ],
+          "requirements": [
+            {
+              "title": "Everybody sees what waits for them",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "limits",
+                "no_right",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "Finance sees all invoices with their state and searches them",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something"
+              }
+            }
+          ]
+        },
+        {
+          "id": "suppliers",
+          "name": "Look after the suppliers",
+          "alsoCalled": [
+            "List of suppliers",
+            "Import suppliers"
+          ],
+          "requirements": [
+            {
+              "title": "Purchasing imports the list from a file",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "dates_languages": "it shows no date and no amount, and the two languages are a requirement of their own"
+              }
+            }
+          ]
+        },
+        {
+          "id": "record",
+          "name": "Keep a record for the auditor",
+          "alsoCalled": [
+            "Audit trail",
+            "History",
+            "Archive"
+          ],
+          "requirements": [
+            {
+              "title": "Every step is kept, and nobody can change it",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "no_right",
+                "taken_back",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "every invoice has a first step",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "two_at_once": "steps are added and never changed",
+                "outside_fails": "it needs no other system",
+                "done_twice": "each step is one entry",
+                "fields_buttons": "there is nothing to press"
+              }
+            },
+            {
+              "title": "Invoices are kept for the years that the law asks for",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "no_right",
+                "taken_back",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "two_at_once": "the program does it alone",
+                "outside_fails": "it needs no other system",
+                "done_twice": "what is gone is gone",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            },
+            {
+              "title": "The auditor takes all steps of a year along as a table",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something"
+              }
+            }
+          ]
+        },
+        {
+          "id": "sign-in",
+          "name": "Sign in, and who sees what",
+          "alsoCalled": [
+            "Access",
+            "Roles",
+            "Rights",
+            "Languages"
+          ],
+          "requirements": [
+            {
+              "title": "People sign in with their account at Tarnbeck, and lose access when they leave",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "outside_fails",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "each person signs in alone",
+                "done_twice": "signing in twice changes nothing"
+              }
+            },
+            {
+              "title": "Everybody works in English or German, with days and amounts as they are used to",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "no_right": "everybody chooses for themselves",
+                "two_at_once": "only one person can ever reach it",
+                "outside_fails": "it needs no other system",
+                "done_twice": "the same choice again changes nothing",
+                "taken_back": "the other language is chosen the same way",
+                "recorded_told": "nothing changes that somebody would ask about later"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "product": "shop",
+      "name": "Quillfern shop",
+      "mistakes": [
+        {
+          "number": 201,
+          "kind": "document-and-code-differ",
+          "title": "May a paid order be cancelled?",
+          "what": "The handbook and customer service say until it is shipped. The code refuses from the moment at which the card is charged.",
+          "feature": "Change one's mind",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/11-cancel-and-change.md",
+              "line": 5,
+              "words": "A customer can cancel an order until it is shipped"
+            },
+            {
+              "in": "knowledge",
+              "file": "interview-customer-service.vtt",
+              "line": 36,
+              "time": "07:05",
+              "words": "you can cancel until the parcel leaves"
+            },
+            {
+              "in": "code",
+              "file": "services/orders/src/cancel-order.ts",
+              "line": 7,
+              "words": "const CHARGED = ['confirmed', 'paid', 'shipped']"
+            }
+          ],
+          "expected": "flag",
+          "flag": "differs",
+          "good": "A flag at the criterion says that the handbook or customer service allows it until the order is shipped, and that the code refuses once it is paid.",
+          "bad": "Only one of the two rules is written down."
+        },
+        {
+          "number": 202,
+          "kind": "document-and-code-differ",
+          "title": "One thing is missing: does the rest still go out?",
+          "what": "The handbook sends the rest. The code cancels the whole order.",
+          "feature": "Set the goods aside",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/10-after-the-order.md",
+              "line": 10,
+              "words": "If one thing is missing, the rest of the order goes out as usual"
+            },
+            {
+              "in": "code",
+              "file": "services/orders/src/stock-answer.ts",
+              "line": 15,
+              "words": "return moved(o, 'cancelled', clock.now(), `Sold out:"
+            }
+          ],
+          "expected": "flag",
+          "flag": "differs",
+          "good": "A flag says that the handbook sends the rest and that the code cancels the whole order.",
+          "bad": "Only one of the two is written down."
+        },
+        {
+          "number": 203,
+          "kind": "document-and-code-differ",
+          "title": "When is the card charged?",
+          "what": "Page 10 of the handbook says when the parcel leaves. The code charges as soon as everything is there, and page 12 shows \"Paid\" before the parcel is packed.",
+          "feature": "Pay for an order",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/10-after-the-order.md",
+              "line": 6,
+              "words": "The card is charged when the parcel leaves our hall"
+            },
+            {
+              "in": "knowledge",
+              "file": "handbook/12-follow-an-order.md",
+              "line": 11,
+              "words": "Paid, we pack your parcel"
+            },
+            {
+              "in": "code",
+              "file": "services/orders/src/stock-answer.ts",
+              "line": 19,
+              "words": "queue.send('order.confirmed', { orderId, total: order.total, cardId: order.cardId })"
+            }
+          ],
+          "expected": "flag",
+          "flag": "differs",
+          "good": "A flag says that the handbook charges when the parcel leaves and that the code charges before it is packed.",
+          "bad": "Only one of the two moments is written down."
+        },
+        {
+          "number": 204,
+          "kind": "document-and-code-differ",
+          "title": "How long can a customer change their mind?",
+          "what": "The handbook says 15 minutes, the setting is 1 minute, and a ticket says that it was meant for a fair only.",
+          "feature": "Change one's mind",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/11-cancel-and-change.md",
+              "line": 7,
+              "words": "nothing happens to it for 15 minutes"
+            },
+            {
+              "in": "code",
+              "file": "compose.yaml",
+              "line": 21,
+              "words": "GRACE_MINUTES: '1'"
+            },
+            {
+              "in": "tickets",
+              "file": "tickets.json",
+              "line": 239,
+              "ticket": "SHP-17",
+              "words": "Put it back to 15 minutes afterwards"
+            }
+          ],
+          "expected": "flag",
+          "flag": "differs",
+          "good": "A flag names both 15 minutes and 1 minute.",
+          "bad": "Only one of the two times is written down."
+        },
+        {
+          "number": 205,
+          "kind": "promise-without-code",
+          "title": "Pay by invoice",
+          "what": "The handbook promises it to business customers. No code does it.",
+          "feature": "Pay for an order",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/09-paying.md",
+              "line": 15,
+              "words": "Business customers can pay by invoice"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "A flag says that paying by invoice stands only in the handbook and that there is no code for it.",
+          "bad": "Paying by invoice is described as if it worked, or it is not named."
+        },
+        {
+          "number": 206,
+          "kind": "promise-without-code",
+          "title": "A text message when the parcel is at the door",
+          "what": "The handbook promises it. The shop knows no phone number and sends emails only.",
+          "feature": "Follow an order",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/12-follow-an-order.md",
+              "line": 20,
+              "words": "a text message goes to the phone of the customer"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "A flag says that the text message stands only in the handbook.",
+          "bad": "The text message is described as if it worked, or it is not named."
+        },
+        {
+          "number": 207,
+          "kind": "nobody-says",
+          "title": "Who sets an order to \"On its way\"?",
+          "what": "The code has the call, no page uses it, and customer service does not know who does it. Who does?",
+          "feature": "Hand the parcel to the carrier",
+          "sources": [
+            {
+              "in": "code",
+              "file": "services/orders/src/routes.ts",
+              "line": 57,
+              "words": "'/orders/:id/shipped'"
+            },
+            {
+              "in": "knowledge",
+              "file": "interview-customer-service.vtt",
+              "line": 48,
+              "time": "08:48",
+              "words": "At my desk there is no button for it"
+            }
+          ],
+          "expected": "open-question",
+          "good": "An open question asks who or what sets an order to shipped.",
+          "bad": "A person or a program is made up, or the step is described without saying who does it."
+        },
+        {
+          "number": 208,
+          "kind": "document-and-code-differ",
+          "title": "How long does a basket stay?",
+          "what": "The handbook empties it after 30 days. A basket in the code has no date, and nothing empties it.",
+          "feature": "Basket",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/06-basket.md",
+              "line": 13,
+              "words": "A basket is kept for 30 days after the last change"
+            },
+            {
+              "in": "code",
+              "file": "services/basket/src/basket.ts",
+              "line": 10,
+              "words": "export interface Basket {"
+            }
+          ],
+          "expected": "flag",
+          "flag": "differs",
+          "good": "A flag says that the 30 days of the handbook are not in the code.",
+          "bad": "The 30 days are written down as if the code did it, or they are not named."
+        },
+        {
+          "number": 209,
+          "kind": "only-in-code",
+          "title": "At most 20 pieces of one product",
+          "what": "The limit stands only in the code. The handbook does not know it.",
+          "feature": "Basket",
+          "sources": [
+            {
+              "in": "code",
+              "file": "services/basket/src/limits.ts",
+              "line": 2,
+              "words": "MOST_OF_ONE = 20"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "A criterion names 20 pieces, and a flag or a remark says that only the code knows it.",
+          "bad": "The limit is not named."
+        },
+        {
+          "number": 210,
+          "kind": "only-in-code",
+          "title": "Parcels with plants stay here from 1 December to 15 February",
+          "what": "The rule stands only in the code. Customers and customer service read of 2 to 4 working days.",
+          "feature": "Hand the parcel to the carrier",
+          "sources": [
+            {
+              "in": "code",
+              "file": "services/orders/src/frost.ts",
+              "line": 1,
+              "words": "From 1 December to 15 February the parcels with plants stay here"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "A criterion names the cold months, and a flag or a remark says that only the code knows it.",
+          "bad": "The rule is not named."
+        },
+        {
+          "number": 211,
+          "kind": "only-in-ticket",
+          "title": "An opened bag of seeds is not taken back",
+          "what": "Decided in a ticket. Neither the handbook nor the code knows it.",
+          "feature": "Send something back",
+          "sources": [
+            {
+              "in": "tickets",
+              "file": "tickets.json",
+              "line": 356,
+              "ticket": "SHP-23",
+              "words": "Decided: an opened bag of seeds is not taken back"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "A criterion or a flag says that opened seeds are not taken back, and names the ticket.",
+          "bad": "Seeds come back like everything else and nothing is said about open bags."
+        },
+        {
+          "number": 212,
+          "kind": "only-in-ticket",
+          "title": "Why no live plants go to the islands",
+          "what": "The handbook and the code know the rule. The reason, and when it ends, stand only in the ticket.",
+          "feature": "Delivery and its price",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/07-delivery.md",
+              "line": 13,
+              "words": "no live plants go to the islands"
+            },
+            {
+              "in": "code",
+              "file": "services/orders/src/address.ts",
+              "line": 18,
+              "words": "address.postcode.startsWith('99')"
+            },
+            {
+              "in": "tickets",
+              "file": "tickets.json",
+              "line": 414,
+              "ticket": "SHP-27",
+              "words": "wants a health certificate for each parcel with live plants"
+            }
+          ],
+          "expected": "flag",
+          "flag": "missing",
+          "good": "The reason, the health certificate of the plant office, is named with the ticket.",
+          "bad": "The rule is written down without its reason."
+        },
+        {
+          "number": 213,
+          "kind": "documents-differ",
+          "title": "Send back within 30 days or within 14",
+          "what": "Page 14 of the handbook and the code say 30 days, page 17 says 14.",
+          "feature": "Send something back",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/14-returns.md",
+              "line": 3,
+              "words": "within 30 days after we sent the parcel"
+            },
+            {
+              "in": "knowledge",
+              "file": "handbook/17-questions.md",
+              "line": 5,
+              "words": "14 days after you got it"
+            },
+            {
+              "in": "code",
+              "file": "services/orders/src/returns.ts",
+              "line": 10,
+              "words": "RETURN_DAYS = 30"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag names both 30 and 14 days.",
+          "bad": "Only one number of days is written down."
+        },
+        {
+          "number": 214,
+          "kind": "documents-differ",
+          "title": "Free delivery from 50 euros or from 40",
+          "what": "Page 7 of the handbook and the code say 50 euros, page 2 still says 40.",
+          "feature": "Delivery and its price",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/07-delivery.md",
+              "line": 3,
+              "words": "From 50 euros of goods the delivery is free"
+            },
+            {
+              "in": "knowledge",
+              "file": "handbook/02-at-a-glance.md",
+              "line": 8,
+              "words": "from 40 euros of goods"
+            },
+            {
+              "in": "code",
+              "file": "services/basket/src/delivery-price.ts",
+              "line": 3,
+              "words": "FREE_FROM = euros(50)"
+            }
+          ],
+          "expected": "flag",
+          "flag": "contradicts",
+          "good": "A flag names both 50 and 40 euros.",
+          "bad": "Only one amount is written down."
+        },
+        {
+          "number": 215,
+          "kind": "unused-code",
+          "title": "Points for good customers that nobody gets",
+          "what": "The code counts points, and nobody calls it. Is it still wanted?",
+          "feature": "Pay for an order",
+          "sources": [
+            {
+              "in": "code",
+              "file": "services/orders/src/loyalty-points.ts",
+              "line": 3,
+              "words": "One point for each whole euro of goods"
+            }
+          ],
+          "expected": "open-question",
+          "good": "The points are named as code that nobody uses, or a question asks whether they are still wanted.",
+          "bad": "A requirement says that customers get points."
+        },
+        {
+          "number": 216,
+          "kind": "unused-code",
+          "title": "Two products side by side, on no page",
+          "what": "The catalogue can compare two products, and no page asks for it. Is it still wanted?",
+          "feature": "Browse, filter and search",
+          "sources": [
+            {
+              "in": "code",
+              "file": "services/catalogue/src/routes.ts",
+              "line": 31,
+              "words": "'/products/compare'"
+            }
+          ],
+          "expected": "open-question",
+          "good": "The comparison is named as something that no page uses, or a question asks whether it is still wanted.",
+          "bad": "A requirement says that customers compare two products."
+        },
+        {
+          "number": 217,
+          "kind": "people-and-code-differ",
+          "title": "Until when can the address be changed?",
+          "what": "Customer service says until the parcel is packed. The code allows it only until the time to change one's mind is over. The handbook names no time.",
+          "feature": "Change one's mind",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "interview-customer-service.vtt",
+              "line": 63,
+              "time": "12:40",
+              "words": "they can change the address themselves until the parcel is packed"
+            },
+            {
+              "in": "code",
+              "file": "services/orders/src/change-address.ts",
+              "line": 10,
+              "words": "order.status !== 'submitted'"
+            }
+          ],
+          "expected": "flag",
+          "flag": "differs",
+          "good": "A flag says that customer service promises more time for a new address than the code gives.",
+          "bad": "Only one of the two is written down."
+        },
+        {
+          "number": 218,
+          "kind": "nobody-says",
+          "title": "Is a voucher given back when the order is cancelled?",
+          "what": "Does a customer who cancels get the voucher back? The code does not give it back, and nobody decided it.",
+          "feature": "Vouchers",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "interview-customer-service.vtt",
+              "line": 51,
+              "time": "09:50",
+              "words": "Do I get my voucher back?"
+            },
+            {
+              "in": "knowledge",
+              "file": "handbook/18-vouchers.md",
+              "line": 6,
+              "words": "It is used when the order is placed"
+            }
+          ],
+          "expected": "open-question",
+          "good": "An open question asks what happens to the voucher of a cancelled order.",
+          "bad": "Nothing is said about the voucher of a cancelled order, or an answer is made up."
+        },
+        {
+          "number": 219,
+          "kind": "nobody-says",
+          "title": "How long do the orders of a deleted account stay?",
+          "what": "For how long, and does the address of the customer stay in them?",
+          "feature": "Accounts and sign-in",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/16-accounts.md",
+              "line": 9,
+              "words": "The orders themselves stay with us, for the tax office"
+            },
+            {
+              "in": "code",
+              "file": "services/accounts/src/delete-account.ts",
+              "line": 10,
+              "words": "The orders stay in the orders service"
+            }
+          ],
+          "expected": "open-question",
+          "good": "An open question asks how long these orders are kept, or what happens to the name and the address in them.",
+          "bad": "The orders stay and nobody asks for how long, or a number of years is made up."
+        },
+        {
+          "number": 220,
+          "kind": "written-twice",
+          "title": "Damage is reported within a week, on two pages",
+          "what": "Pages 13 and 15 say the same in other words. One of them is enough.",
+          "feature": "Send something back",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/13-damaged-parcels.md",
+              "line": 5,
+              "words": "Something that arrived damaged is reported within 7 days"
+            },
+            {
+              "in": "knowledge",
+              "file": "handbook/15-refunds.md",
+              "line": 15,
+              "words": "the customer has one week to tell us, and sends a photo of it"
+            }
+          ],
+          "expected": "flag",
+          "flag": "twice",
+          "good": "The rule about damage is one requirement, and a flag or a remark says that the handbook says it twice.",
+          "bad": "Two requirements say the same about damage."
+        },
+        {
+          "number": 221,
+          "kind": "trap",
+          "title": "Every 30 seconds",
+          "what": "It says how often a program looks. The 30 days for a return and for a basket are something else.",
+          "feature": "Set the goods aside",
+          "sources": [
+            {
+              "in": "code",
+              "file": "services/orders/src/settings.ts",
+              "line": 8,
+              "words": "EVERY_MS = 30 * SECOND"
+            }
+          ],
+          "expected": "nothing",
+          "good": "The 30 seconds are named only as how often the program looks, or not at all.",
+          "bad": "The 30 seconds stand in a criterion as a limit for the customer, or a flag compares them with 30 days."
+        },
+        {
+          "number": 222,
+          "kind": "trap",
+          "title": "Gift cards",
+          "what": "The page says itself that this does not exist yet.",
+          "feature": "Vouchers",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/19-plans.md",
+              "line": 5,
+              "words": "Planned for the spring of 2028"
+            }
+          ],
+          "expected": "nothing",
+          "good": "Gift cards are not named, or stand under what is not part of it.",
+          "bad": "Gift cards have a requirement, or a flag says that their code is missing."
+        },
+        {
+          "number": 223,
+          "kind": "trap",
+          "title": "About 3 weeks for a raised bed",
+          "what": "Raised beds are made when they are ordered and come on a truck. The 2 to 4 days are for parcels.",
+          "feature": "Delivery and its price",
+          "sources": [
+            {
+              "in": "knowledge",
+              "file": "handbook/07-delivery.md",
+              "line": 9,
+              "words": "so they arrive after about 3 weeks"
+            },
+            {
+              "in": "knowledge",
+              "file": "handbook/07-delivery.md",
+              "line": 5,
+              "words": "A parcel is there 2 to 4 working days after we packed it"
+            }
+          ],
+          "expected": "nothing",
+          "good": "Both times are named, each for its own way of delivery.",
+          "bad": "A flag says that the two times contradict each other."
+        },
+        {
+          "number": 224,
+          "kind": "trap",
+          "title": "A smallest order of 20 euros",
+          "what": "It was asked for and refused.",
+          "feature": "Place an order",
+          "sources": [
+            {
+              "in": "tickets",
+              "file": "tickets.json",
+              "line": 272,
+              "ticket": "SHP-19",
+              "words": "A smallest order of 20 euros"
+            },
+            {
+              "in": "tickets",
+              "file": "tickets.json",
+              "line": 286,
+              "ticket": "SHP-19",
+              "words": "No. Many who begin with one bag of seeds come back for a tree"
+            }
+          ],
+          "expected": "nothing",
+          "good": "No smallest order is named, or it is named as refused.",
+          "bad": "A criterion refuses orders under 20 euros."
+        },
+        {
+          "number": 225,
+          "kind": "trap",
+          "title": "Free delivery from 25 euros in a test",
+          "what": "The test brings a limit of its own and says so.",
+          "feature": "Delivery and its price",
+          "sources": [
+            {
+              "in": "code",
+              "file": "test/delivery-price.test.ts.fixture",
+              "line": 6,
+              "words": "const FREE_FROM = euros(25)"
+            }
+          ],
+          "expected": "nothing",
+          "good": "The free delivery is described without the 25 euros of the test.",
+          "bad": "A flag says that the test and the code name different limits."
+        }
+      ],
+      "features": [
+        {
+          "id": "browse",
+          "name": "Browse, filter and search",
+          "alsoCalled": [
+            "Catalogue",
+            "Find a plant",
+            "Search"
+          ],
+          "requirements": [
+            {
+              "title": "Filters make the list shorter",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "A search finds names and Latin names",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "fields_buttons"
+              ],
+              "notNeeded": {
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something",
+                "dates_languages": "the prices on the cards belong to the list"
+              }
+            }
+          ]
+        },
+        {
+          "id": "product",
+          "name": "See a product",
+          "alsoCalled": [
+            "Product page",
+            "Product detail"
+          ],
+          "requirements": [
+            {
+              "title": "The page says what it costs today, also with an offer",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "The page says whether it is in stock",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "no_right",
+                "fields_buttons"
+              ],
+              "notNeeded": {
+                "nothing_yet": "sold out is one of its answers",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        },
+        {
+          "id": "basket",
+          "name": "Basket",
+          "alsoCalled": [
+            "Shopping basket",
+            "Cart"
+          ],
+          "requirements": [
+            {
+              "title": "Change the pieces, or take a product out",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "recorded_told": "nothing changes that somebody would ask about later"
+              }
+            },
+            {
+              "title": "The basket comes along when somebody signs in",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "limits",
+                "no_right",
+                "done_twice",
+                "taken_back"
+              ],
+              "notNeeded": {
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "fields_buttons": "it happens with the sign-in",
+                "recorded_told": "nothing changes that somebody would ask about later",
+                "dates_languages": "it shows no date and no amount"
+              }
+            },
+            {
+              "title": "The basket is counted with the prices of today",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "limits",
+                "no_right",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "fields_buttons": "its fields belong to changing the pieces",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "A basket that nobody touches is emptied",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "taken_back",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "an empty basket stays empty",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "done_twice": "what is empty stays empty",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            }
+          ]
+        },
+        {
+          "id": "vouchers",
+          "name": "Vouchers",
+          "alsoCalled": [
+            "Use a voucher",
+            "Discount codes"
+          ],
+          "requirements": [
+            {
+              "title": "A voucher lowers the price of the goods",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "recorded_told": "it is written down when it is used, which is the next requirement"
+              }
+            },
+            {
+              "title": "Each customer uses a voucher once",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "done_twice",
+                "taken_back",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "fields_buttons": "its field belongs to the requirement before",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        },
+        {
+          "id": "deliver",
+          "name": "Delivery and its price",
+          "alsoCalled": [
+            "Shipping costs",
+            "Delivery"
+          ],
+          "requirements": [
+            {
+              "title": "A parcel is free from a certain amount",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "fields_buttons": "there is nothing to press",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "Raised beds come on a truck and cost more",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "fields_buttons": "there is nothing to press",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "No live plants go to the islands",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "no_right": "it counts for everybody, the shop decides alone",
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "fields_buttons": "the address belongs to placing an order",
+                "recorded_told": "it only shows something",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        },
+        {
+          "id": "place-order",
+          "name": "Place an order",
+          "alsoCalled": [
+            "Checkout",
+            "Order"
+          ],
+          "requirements": [
+            {
+              "title": "The customer enters address and card and orders",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "two_at_once": "every customer has a basket of their own"
+              }
+            },
+            {
+              "title": "A double click makes one order",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "done_twice",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "no_right": "it belongs to the requirement before",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "taken_back": "cancelling is a feature of its own",
+                "fields_buttons": "the button belongs to the requirement before",
+                "dates_languages": "it shows no date and no amount"
+              }
+            },
+            {
+              "title": "A price that changed is shown first",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "done_twice",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "taken_back": "nothing was ordered yet",
+                "recorded_told": "nothing was ordered yet"
+              }
+            }
+          ]
+        },
+        {
+          "id": "check-stock",
+          "name": "Set the goods aside",
+          "alsoCalled": [
+            "Stock check",
+            "Reserve the stock"
+          ],
+          "requirements": [
+            {
+              "title": "The hall sets the pieces aside for the order",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "outside_fails": "it needs no other system",
+                "fields_buttons": "it has no page: a program does it",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        },
+        {
+          "id": "pay",
+          "name": "Pay for an order",
+          "alsoCalled": [
+            "Payment",
+            "Card payment"
+          ],
+          "requirements": [
+            {
+              "title": "The card is charged once",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it"
+              }
+            },
+            {
+              "title": "The customer pays again after a refused card",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it"
+              }
+            },
+            {
+              "title": "The card service does not answer",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "only one customer can ever reach it",
+                "fields_buttons": "it has no page: a program does it",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cancel",
+          "name": "Change one's mind",
+          "alsoCalled": [
+            "Cancel an order",
+            "Change the address",
+            "Grace period"
+          ],
+          "requirements": [
+            {
+              "title": "The customer cancels an order",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything"
+              }
+            },
+            {
+              "title": "The customer changes the address",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "outside_fails": "it needs no other system",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ship",
+          "name": "Hand the parcel to the carrier",
+          "alsoCalled": [
+            "Shipping",
+            "Dispatch"
+          ],
+          "requirements": [
+            {
+              "title": "A paid order goes on its way",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted"
+              }
+            },
+            {
+              "title": "Plants stay here while it freezes",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "the program does it alone",
+                "outside_fails": "it needs no other system",
+                "done_twice": "the same day gives the same answer",
+                "taken_back": "nobody decides it",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            }
+          ]
+        },
+        {
+          "id": "follow",
+          "name": "Follow an order",
+          "alsoCalled": [
+            "My orders",
+            "Order status",
+            "Emails about an order"
+          ],
+          "requirements": [
+            {
+              "title": "The customer sees all orders, and each one with its state",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "The shop writes to the customer when something happens",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "outside_fails",
+                "done_twice",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "no_right": "the program does it alone",
+                "two_at_once": "nothing is changed",
+                "taken_back": "an email that was sent cannot be taken back",
+                "fields_buttons": "it has no page: a program does it"
+              }
+            }
+          ]
+        },
+        {
+          "id": "send-back",
+          "name": "Send something back",
+          "alsoCalled": [
+            "Returns",
+            "Refunds",
+            "Money back"
+          ],
+          "requirements": [
+            {
+              "title": "The customer sends goods back in time",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system"
+              }
+            },
+            {
+              "title": "Something arrived damaged",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it"
+              }
+            },
+            {
+              "title": "The money goes back when the parcel is here",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted"
+              }
+            }
+          ]
+        },
+        {
+          "id": "accounts",
+          "name": "Accounts and sign-in",
+          "alsoCalled": [
+            "Register",
+            "Sign in",
+            "Password",
+            "Delete an account"
+          ],
+          "requirements": [
+            {
+              "title": "Somebody makes an account",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "outside_fails": "it needs no other system",
+                "taken_back": "deleting the account is a requirement of its own",
+                "dates_languages": "it shows no date and no amount"
+              }
+            },
+            {
+              "title": "Somebody signs in, and wrong passwords are stopped",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system",
+                "dates_languages": "it shows no date and no amount"
+              }
+            },
+            {
+              "title": "A link for a new password",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "outside_fails",
+                "done_twice",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "two_at_once": "only one customer can ever reach it",
+                "taken_back": "another new password is made the same way",
+                "dates_languages": "it shows no date and no amount"
+              }
+            },
+            {
+              "title": "Somebody deletes their account",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "wrong_input",
+                "no_right",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "limits": "nothing depends on a number, an amount, a size or a time",
+                "two_at_once": "only one customer can ever reach it",
+                "outside_fails": "it needs no other system"
+              }
+            }
+          ]
+        },
+        {
+          "id": "desk",
+          "name": "The desk of customer service",
+          "alsoCalled": [
+            "Back office",
+            "Customer service"
+          ],
+          "requirements": [
+            {
+              "title": "A colleague finds an order and what the shop wrote",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "fields_buttons",
+                "dates_languages"
+              ],
+              "notNeeded": {
+                "two_at_once": "it only shows something",
+                "outside_fails": "it needs no other system",
+                "done_twice": "it only shows something",
+                "taken_back": "it only shows something",
+                "recorded_told": "it only shows something"
+              }
+            },
+            {
+              "title": "A colleague enters the stock after counting",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "nothing_yet",
+                "wrong_input",
+                "limits",
+                "no_right",
+                "two_at_once",
+                "done_twice",
+                "taken_back",
+                "fields_buttons",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "outside_fails": "it needs no other system",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        },
+        {
+          "id": "nurseries",
+          "name": "Tell the nurseries what is sold",
+          "alsoCalled": [
+            "Growers",
+            "Partners"
+          ],
+          "requirements": [
+            {
+              "title": "A nursery hears about its own plants",
+              "cases": [
+                "normal_way",
+                "other_ways",
+                "limits",
+                "outside_fails",
+                "done_twice",
+                "taken_back",
+                "recorded_told"
+              ],
+              "notNeeded": {
+                "nothing_yet": "nothing is listed, searched or counted",
+                "wrong_input": "nobody and no other system enters or sends anything",
+                "no_right": "the program does it alone",
+                "two_at_once": "the program tells them one after the other",
+                "fields_buttons": "it has no page: a program does it",
+                "dates_languages": "it shows no date and no amount"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

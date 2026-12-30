@@ -20,6 +20,7 @@ import type { AppCall } from '../schema/calls.ts'
 import { looseData, withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { isFileCall } from '../schema/file-calls.ts'
+import { askShape } from '../schema/asks.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import { personFieldsOf, withoutPerson } from '../schema/person-fields.ts'
@@ -34,6 +35,7 @@ import type { PackageJudge } from '../schema/judges.ts'
 import { changesBase, finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, waitsForBase, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { AppTrigger, DataStep, KeepStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
 import { outputOfComputer } from '../computers/output.ts'
+import { outputOfWorkbench } from '../workbenches/output.ts'
 import { PLAN_FORM } from '../plans/look.ts'
 import { outputOfPlan } from '../plans/output.ts'
 import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
@@ -86,6 +88,8 @@ const saidByRuntime = (field: string, of: RunPersonField): string => `The Runtim
 const CONDITION = ['boolean'] as const
 /** What can be written as one text: a key, a part of a sentence. */
 const ONE_VALUE = ['text', 'whole', 'decimal', 'money', 'date', 'time'] as const
+/** The key of an action can be a whole list too, such as the cells that it changes: the same ones are the same work. */
+const KEY_OF_ACTION = [...ONE_VALUE, 'list', 'object'] as const
 /** Behind "?" a list is the same name several times. */
 const IN_ADDRESS = [...ONE_VALUE, 'boolean', 'list'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
@@ -109,10 +113,13 @@ function placesOfMail({ mail, outside }: { mail?: AskMail; outside?: Outside }, 
   const place = (at: PlacePath, text: string, more?: { types?: ExprTypes; mayLack?: true }): Place => ({ form: 'template', path: [...path, ...at], text, types, result: ONE_VALUE, ...more })
   return [
     ...Object.entries(mail?.texts ?? {}).flatMap(([language, words]) =>
-      (['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })]))),
+      [
+        ...(['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })])),
+        ...(words?.facts ?? []).map(({ value }, index) => place(['mail', 'texts', language, 'facts', index, 'value'], value, { types: inWords, mayLack: true })),
+      ]),
     ...(outside?.people ?? []).flatMap((person, index) =>
       (['email', 'name', 'language'] as const).flatMap((name) => (person[name] === undefined ? [] : [place(['outside', 'people', index, name], person[name], name === 'email' ? {} : { mayLack: true })]))),
-    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text)),
+    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text, { mayLack: true })),
   ]
 }
 
@@ -326,6 +333,12 @@ class WorkflowPlaces {
         this.outputs.set(step.id, surely(agent ? typeOfData(outputOfComputer(agent)) : UNKNOWN))
         return
       }
+      case 'workbench': {
+        const agent = own(this.known.agents, step.agent)
+        input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfWorkbench(agent)) : UNKNOWN))
+        return
+      }
       case 'workflow': {
         if (step.package !== undefined) {
           input(step.with, step.expects.input)
@@ -339,7 +352,7 @@ class WorkflowPlaces {
       }
       case 'ask':
         this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE }, ...placesOfMail(step, path, types))
-        this.outputs.set(step.id, surely(typeOfData(formShape(step.form))))
+        this.outputs.set(step.id, surely(typeOfData(askShape(step))))
         return
       case 'choose': {
         // the first branch that fits is taken, so at each one those before it were false
@@ -642,7 +655,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   const read = own(known.reads, check.read)
   // without the person that it names, an action is refused before its key and its limit are looked at (`personNeededBy`)
   const needed: ExprTypes = { input, hasRunPerson: true }
-  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types: needed, result: ONE_VALUE }))
+  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types: needed, result: KEY_OF_ACTION }))
   limitsOf(action).forEach((limit, index) => {
     if ('sum_of' in limit) places.push({ form: 'expression', path: Array.isArray(action.limit) ? ['limit', index, 'sum_of'] : ['limit', 'sum_of'], text: limit.sum_of, types: needed, result: AMOUNT, currency: limit.currency })
   })

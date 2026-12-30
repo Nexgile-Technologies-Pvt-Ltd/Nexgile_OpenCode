@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../contracts/index.ts'
 import { randomFrom } from '../../testing/random.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { CallFailure, networkFailure, outcomeOf } from '../failure.ts'
+import { CallFailure, networkFailure, notLetOut, outcomeOf } from '../failure.ts'
 import { readJson, textOf } from '../json.ts'
 
 describe('a number in an answer', () => {
@@ -115,6 +115,25 @@ describe('a failure on the way', () => {
     const refused = (status: string) => networkFailure(Object.assign(new Error(`Proxy refused to open a tunnel: ${status}`), { code: 'ERR_PROXY_TUNNEL' }), 'the system')
     expect(refused('407 Proxy Authentication Required')).toMatchObject({ kind: 'not_sent', code: 'proxy_refused', mayPass: false })
     expect(refused('502 Bad Gateway')).toMatchObject({ kind: 'not_sent', code: 'not_reachable', mayPass: true, message: 'The proxy opens no way to the system (HTTP 502).' })
+    expect(refused('403 Forbidden')).toMatchObject({ kind: 'not_sent', code: 'not_reachable', mayPass: true, message: 'The proxy opens no way to the system (HTTP 403). Its address has to stand on the list of what this Runtime may reach.' })
+  })
+
+  test('an answer of the gateway in the place of the system is no answer of the system, and nobody else can say that it is one', () => {
+    const names = ['HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy']
+    const before = names.map((name) => [name, process.env[name]] as const)
+    const answer = (url: string, status = 403, reason: string | null = 'not_allowed') => notLetOut({ status, url, headers: new Headers(reason === null ? {} : { 'x-nexgile-egress-reason': reason }) }, 'the system')
+    try {
+      for (const name of names) process.env[name] = /^no/i.test(name) ? 'localhost' : 'http://127.0.0.1:3128'
+      expect(answer('http://erp.example.com/orders')).toMatchObject({ kind: 'not_sent', code: 'not_reachable', mayPass: true })
+      expect([answer('https://erp.example.com/orders'), answer('http://localhost:80/x'), answer('http://erp.example.com/orders', 403, null), answer('http://erp.example.com/orders', 200), answer('')]).toEqual([null, null, null, null, null])
+      for (const name of names) delete process.env[name]
+      expect(answer('http://erp.example.com/orders')).toBeNull()
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
   })
 
   test('an answer that cannot be used gives nothing to a read, and leaves a write open', () => {

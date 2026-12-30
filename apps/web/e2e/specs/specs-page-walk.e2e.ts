@@ -12,6 +12,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pressUntilFocused } from '../support/keys.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { asAgentInPanel } from './support/agent-acts.ts'
@@ -91,7 +92,7 @@ function hands(page: Page, way: Way) {
         const words = await entry(page, marker).evaluate((el) => el.querySelector('span')?.firstChild?.textContent ?? el.textContent ?? '')
         await page.locator('[data-page-bar-search]').focus()
         await page.keyboard.type(words)
-        for (let presses = 0; presses < 5 && !(await entry(page, marker).evaluate((el) => el === document.activeElement)); presses++) await page.keyboard.press('ArrowDown')
+        await pressUntilFocused(entry(page, marker), 'ArrowDown', 5)
         await expect(entry(page, marker)).toBeFocused()
         return await page.keyboard.press('Enter')
       }

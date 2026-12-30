@@ -3,6 +3,7 @@
  * was done, and how often it was done, asked of the Runtime itself. `buttons.e2e.ts` presses each of them while the answer goes wrong.
  */
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { filesOfDelivery, zipOf } from '../../../../infra/dev/made-up-data-clerk.ts'
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
@@ -550,6 +551,24 @@ async function onComputer(bench: Bench, context: BrowserContext, isTaken: boolea
   await expect(main(page).getByRole('button', { name: isTaken ? 'Give it back to the agent' : 'I do this step myself' })).toBeVisible()
   await settled(page)
   return { page, events, pill: page.locator('[data-computer]').getByText(/, \d+:\d\d$/) }
+}
+
+/** The workbench of a run whose agent waits for the test. `isTaken`: the person has it. */
+async function onWorkbench(bench: Bench, context: BrowserContext, isTaken: boolean) {
+  const area = 'deliveries-buttons'
+  await bench.tell('deliveries', { area, waitsFrom: 1 })
+  const { page, get } = await at(bench, context, area, 'overview', ['operator', 'data-team'])
+  const headers = { origin: new URL(bench.address).origin }
+  const api = `${bench.address}/api/v1/areas/${area}`
+  const given = await (await context.request.post(`${api}/files?name=delivery.zip`, { headers: { ...headers, 'content-type': 'application/octet-stream' }, data: Buffer.from(zipOf(filesOfDelivery())) })).json()
+  const { runId } = await (await context.request.post(`${api}/workflows/check-delivery/runs`, { headers, data: { input: { number: unique('D'), archive: given.id } } })).json()
+  const events = async (type: string): Promise<any[]> => (await get(`runs/${runId}/events?limit=500`)).events.filter(({ event }: { event: { type: string } }) => event.type === type)
+  await expect.poll(async () => (await events('workbench.did')).length, { timeout: 30_000 }).toBe(1)
+  if (isTaken) expect((await context.request.post(`${api}/runs/${runId}/workbenches/take`, { headers, data: { step: 'repair' } })).status()).toBe(204)
+  await page.goto(`${bench.address}/areas/${area}/runs/${runId}/workbench`)
+  await expect(main(page).getByRole('button', { name: isTaken ? 'Give it back to the agent' : 'Take over' })).toBeVisible()
+  await settled(page)
+  return { page, events }
 }
 
 /** The page of an address that is called. */
@@ -1465,6 +1484,36 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, events } = await onComputer(bench, context, true)
       const byHand = async (): Promise<number> => (await events('computer.acted')).filter(({ actor }) => actor.kind === 'person').length
       return { page, button: () => main(page).getByRole('button', { name: 'Next field' }), shows: () => expect(page.locator('[data-hands]')).toContainText('The keyboard of the page is at'), count: byHand }
+    },
+  },
+  'a workbench that a person takes over': {
+    route: 'runs.take_workbench',
+    hears: /^The workbench is yours, and the agent waits\.$/,
+    async open(bench, context) {
+      const { page, events } = await onWorkbench(bench, context, false)
+      return { page, button: () => main(page).getByRole('button', { name: 'Take over' }), shows: () => expect(main(page).getByText(/ works on it$/)).toBeVisible(), count: async () => (await events('workbench.taken')).length }
+    },
+  },
+  'a workbench that is given back': {
+    route: 'runs.give_workbench_back',
+    hears: /^The agent goes on from here\.$/,
+    async open(bench, context) {
+      const { page, events } = await onWorkbench(bench, context, true)
+      return { page, button: () => main(page).getByRole('button', { name: 'Give it back to the agent' }), shows: () => expect(main(page).getByText('Works now', { exact: true })).toBeVisible(), count: async () => (await events('workbench.given_back')).length }
+    },
+  },
+  'a command of their own on a workbench': {
+    route: 'runs.use_workbench',
+    // the command can be over before the page looks again, so only a second press says whether it ran
+    isToldBySecond: true,
+    hears: /^The command has begun\.$/,
+    async open(bench, context) {
+      const { page, events } = await onWorkbench(bench, context, true)
+      const command = main(page).getByRole('textbox', { name: 'Your command' })
+      const written = 'echo "by hand" >> note.txt; wc -l note.txt'
+      await command.fill(written)
+      const byHand = async (): Promise<number> => (await events('workbench.did')).filter(({ actor }) => actor.kind === 'person').length
+      return { page, button: () => main(page).getByRole('button', { name: 'Run it' }), shows: () => expect(main(page).locator('[data-shell]')).toContainText('1 note.txt'), count: byHand, written: () => command, words: written }
     },
   },
   'words for the planner': {

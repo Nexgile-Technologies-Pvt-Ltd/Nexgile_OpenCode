@@ -2,7 +2,7 @@
 import { CHAT_STEP } from '../chats/index.ts'
 import { closest } from '../expr/problem.ts'
 import { callsFrom } from '../others/calls.ts'
-import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, workflowsOf } from '../schema/index.ts'
+import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -80,8 +80,18 @@ export function checkNames(known: Known, add: Add): void {
     })
   }
 
+  /** The connection over which a workbench reaches something. */
+  const network = (from: string, path: ProblemPath, { network }: Workbench) => {
+    if (!network) return
+    const at = [...path, 'network', 'connection']
+    const kind = inside(from, at, 'connections', network.connection)
+    if (kind === null || kind === 'web') return
+    add({ code: 'WRONG_CONNECTION', file: from, path: at, message: `A workbench reaches sites and packages by a connection of the kind "web", and "${network.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "web" ${HERE}. Its settings say what programs may reach.` })
+  }
+
   for (const [id, agent] of Object.entries(pkg.agents)) {
     const from = filePath('agents', id)
+    if (agent.workbench) network(from, ['workbench'], agent.workbench)
     inside(from, ['model'], 'models', agent.model)
     if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     if (agent.memory?.propose?.model !== undefined) inside(from, ['memory', 'propose', 'model'], 'models', agent.memory.propose.model)
@@ -125,6 +135,7 @@ export function checkNames(known: Known, add: Add): void {
           add({ code: 'WRONG_CONNECTION', file: from, path: [...path, 'browser', 'connection'], message: `A computer opens pages with a connection of the kind "web", and "${step.browser.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "web" ${HERE}. Its settings say which sites may be opened.` })
         }
       }
+      if (step.kind === 'workbench') network(from, [...path, 'workbench'], step.workbench)
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
         else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
@@ -330,7 +341,8 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
     case 'agent':
     case 'improve':
     case 'plan':
-    case 'computer': return { part: 'agents', id: step.agent, field: 'agent' }
+    case 'computer':
+    case 'workbench': return { part: 'agents', id: step.agent, field: 'agent' }
     case 'read': return { part: 'reads', id: step.read, field: 'read' }
     case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
     case 'action': return { part: 'actions', id: step.action, field: 'action' }

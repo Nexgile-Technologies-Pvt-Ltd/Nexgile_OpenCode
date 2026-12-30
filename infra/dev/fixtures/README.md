@@ -58,6 +58,11 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   damaged and `imported/partner.bpmn` names an outside file to read, both on purpose. For the code index and
   `read_code_file_as_rules` (CIX-8) and Reverse engineering (`brownfield-rules`).
 
+- `depth-shop/` is the shop Quillfern (in no fake's list: `bun run specs:depth` puts it there): five services, two apps, a queue
+  and a database, with mistakes planted on purpose. `depth-shop.history.json` says how its 60 commits are made. What is
+  wrong in it stands in `docs/test-scenarios/depth/answers.json`, and how to change it in
+  [docs/test-scenarios/depth/README.md](../../../docs/test-scenarios/depth/README.md).
+
 - `figures-demo/` is `acme-dev/figures-demo` (in no installation: a test's own install copies it): the monthly figure of a
   freight company. A load package of SSIS computes it, a view and a report of SSRS show it, a program of SAS compares it
   and a notebook forecasts it. The package, the report and the program hold invented passwords and the notebook's outputs

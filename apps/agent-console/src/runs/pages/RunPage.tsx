@@ -24,6 +24,7 @@ import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
 import { hasComputer } from '../has-computer.ts'
 import { hasPlan } from '../has-plan.ts'
+import { hasWorkbench } from '../has-workbench.ts'
 import type { RunPictureProps } from '../picture/RunPicture.tsx'
 import { indexRun } from '../run-index.ts'
 import type { StepLine } from '../steps.ts'
@@ -47,9 +48,10 @@ import { useRunEvents } from './useRunEvents.ts'
 import { useWords } from './useWords.ts'
 import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
+import type { WorkbenchViewProps } from './WorkbenchView.tsx'
 
 type Run = Answer<'runs.get'>
-const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['plan', 'runs.depth.plan'], ['computer', 'runs.depth.computer'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
+const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['plan', 'runs.depth.plan'], ['computer', 'runs.depth.computer'], ['workbench', 'runs.depth.workbench'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 /** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
 const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'inbox.problem', 'inside', 'made', 'paper', 'written')).FilesView }
 /** Not everybody goes down to these three, and the picture needs none of them. */
@@ -58,12 +60,14 @@ const STEPS = { path: 'runs/steps', load: async () => (await withLateTexts(impor
 const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import('./PlanView.tsx'), 'plans', 'runs.fact', 'runs.problem', 'runs.scored')).PlanView }
 /** Only in a run with an agent that works on a computer. */
 const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
+/** Only in a run with an agent that works at a shell. */
+const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
 const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.fact', 'runs.problem', 'times')).AgentsView }
 const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only in an area where work is judged. */
-const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'wrong')).RunQuality }
+const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'severity', 'wrong')).RunQuality }
 /** Drawn only for whoever asks for it. */
 const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).RunPicture }
 const EVERY_MS = 3000
@@ -127,8 +131,9 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   )
   const computers = run !== undefined && isHere({ feature: 'computers' }, area) && hasComputer(run.names.steps, followed.events)
   const stop = isOpen && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />
+  const workbenches = run !== undefined && isHere({ feature: 'workbench' }, area) && hasWorkbench(run.names.steps, followed.events)
   // there it stands beside what the agent does
-  const isAtComputer = depth === 'computer' && computers
+  const isAtWork = (depth === 'computer' && computers) || (depth === 'workbench' && workbenches)
   // beside the picture it stands with the other ways to go on
   const isAgainBeside = isPicture && run?.door === null && followed.isComplete && followed.events.length > 0 && mayRepeat(area)
   return (
@@ -140,7 +145,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {mayDraw && run?.door === null && <ListOrPicture area={area.id} run={id} isPicture={isPicture} />}
             {isPicture && followed.isComplete && followed.events.length > 0 && run?.door === null && <Button onClick={() => setStarts(starts + 1)}>{t('runs.show.play')}</Button>}
-            {!isAtComputer && stop}
+            {!isAtWork && stop}
             {!isAgainBeside && again}
           </div>
         )
@@ -156,8 +161,8 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} times={times} isShort={isPicture} />
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
-          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me.id} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} computer={isAtComputer ? { stop, isHeld: holding.length > 0 } : null} />}
+          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
+          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me.id} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}
           {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
           {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}
         </>
@@ -331,10 +336,12 @@ const ENDED: ReadonlySet<StepLine['state']> = new Set(['done', 'failed', 'skippe
 const repeatFrom = (area: string, run: string, { key, state }: StepLine): string | null => (ENDED.has(state) && placeOf(key).callerKey === null ? `${areaPath(area, 'runs', run, 'repeat')}?step=${encodeURIComponent(key)}` : null)
 
 /** Files come in where they are switched on, and agents make them where code runs. */
-const hasFiles = (area: AreaOfMe): boolean => isHere({ feature: ['files', 'sealed_box'] }, area)
-const depthsOf = (area: AreaOfMe, { plans, computers }: { plans: boolean; computers: boolean }) => DEPTHS.filter(([path]) => (path === 'files' ? hasFiles(area) : path === 'plan' ? plans : path !== 'computer' || computers))
+const hasFiles = (area: AreaOfMe): boolean => isHere({ feature: ['files', 'sealed_box', 'workbench'] }, area)
+/** What only some runs have. `plans`: one of its steps plans its own work. `computers`, `workbenches`: one of its agents works on one. */
+interface Has { plans: boolean; computers: boolean; workbenches: boolean }
+const depthsOf = (area: AreaOfMe, { plans, computers, workbenches }: Has) => DEPTHS.filter(([path]) => (path === 'files' ? hasFiles(area) : path === 'plan' ? plans : path === 'computer' ? computers : path !== 'workbench' || workbenches))
 
-function Depths({ area, run, depth, ...has }: { area: AreaOfMe; run: string; depth: string; /** One of its steps plans its own work. */ plans: boolean; /** One of its agents works on a computer. */ computers: boolean }) {
+function Depths({ area, run, depth, ...has }: Has & { area: AreaOfMe; run: string; depth: string }) {
   const { t } = useTexts()
   const depths = depthsOf(area, has)
   // the focus stays on the link, and what it shows stands below
@@ -359,7 +366,7 @@ function Depths({ area, run, depth, ...has }: { area: AreaOfMe; run: string; dep
   )
 }
 
-function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, again, computer }: { area: AreaOfMe; me: string; run: Run; ask(): Promise<void>; at: number | null; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number; again: ReactNode; /** With the button that stops it. */ computer: Pick<ComputerViewProps, 'stop' | 'isHeld'> | null }) {
+function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, again, atWork }: { area: AreaOfMe; me: string; run: Run; ask(): Promise<void>; at: number | null; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number; again: ReactNode; /** On the page about its computer or its workbench, with the button that stops it. */ atWork: Pick<ComputerViewProps, 'stop' | 'isHeld'> | null }) {
   const { texts, address } = useConsole()
   const now = useNow()
   const { events } = followed
@@ -376,7 +383,7 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   }, [isAmongEvents])
   const shown = useMemo(() => {
     if (depth === 'steps') return <OpenPage page={STEPS} events={events} words={words} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
-    if (depth === 'picture' || depth === 'plan' || depth === 'computer') return null
+    if (depth === 'picture' || depth === 'plan' || depth === 'computer' || depth === 'workbench') return null
     if (depth === 'agents') return <OpenPage page={AGENTS} area={area} run={run} events={events} words={words} />
     if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
     if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} wanted={asked} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
@@ -385,7 +392,8 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0, asked, wanted, story])
   if (run.recordDeleted) return null
   if (depth === 'plan') return <div className="mt-4"><OpenPage<PlanViewProps> page={PLAN} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} at={at} /></div>
-  if (computer) return <div className="mt-4"><OpenPage<ComputerViewProps> page={COMPUTER} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} {...computer} /></div>
+  if (atWork && depth === 'workbench') return <div className="mt-4"><OpenPage<WorkbenchViewProps> page={WORKBENCH} area={area} me={me} run={run.id} isGoing={run.endedAt === null} times={times} ask={ask} {...atWork} /></div>
+  if (atWork) return <div className="mt-4"><OpenPage<ComputerViewProps> page={COMPUTER} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} {...atWork} /></div>
   if (depth === 'picture') return <OpenPage<RunPictureProps> page={PICTURE} area={area} run={run} followed={followed} words={words} times={times} starts={starts} again={again} />
   // the files are there before the first step
   if (depth === 'files') return <div className="mt-4">{shown}</div>

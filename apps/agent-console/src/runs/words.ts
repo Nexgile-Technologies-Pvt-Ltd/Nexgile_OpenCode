@@ -81,7 +81,7 @@ export class Words {
   /** A whole sentence: without a gap where a part is missing, and with a large letter when it begins with `an action` or with `something on the computer`. */
   sentence(key: TextKey, values?: TextValues): string {
     const text = this.t(key, values).replace(/\s+/g, ' ').trim()
-    return text.startsWith(this.t('runs.anAction')) || text.startsWith(this.t('runs.aPress')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
+    return text.startsWith(this.t('runs.anAction')) || text.startsWith(this.t('runs.aPress')) || text.startsWith(this.t('runs.aPackage')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
   }
 
   quoted(text: string): string {
@@ -118,7 +118,7 @@ export class Words {
   role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 
   /** What a rule or a policy is called, and who else asks for a person: `action:send-letter` when the action itself does. */
-  rule = (id: string): string => id.startsWith('computer:') ? this.t('runs.asker.computer') : id.startsWith('action:') ? this.t('runs.asker.action') : isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
+  rule = (id: string): string => id.startsWith('computer:') ? this.t('runs.asker.computer') : id.startsWith('workbench:') ? this.t('runs.asker.workbench') : id.startsWith('action:') ? this.t('runs.asker.action') : isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
 
   stepTitle(stepKey: string): string {
     const { id } = placeOf(stepKey)

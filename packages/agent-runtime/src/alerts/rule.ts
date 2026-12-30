@@ -3,7 +3,7 @@
  * long, and at which times nobody is told. docs/agents/alerts.md says it in words.
  */
 import { createHash } from 'node:crypto'
-import { IdSchema } from '@nexgile/agent-spec/schema'
+import { IdSchema, SEVERITIES } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { isAmount } from '../ledger/amount.ts'
 import type { AlertBy } from '../store/index.ts'
@@ -51,6 +51,8 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('budget'), budget: z.string().min(1).max(80).optional(), percent: z.number().min(1).max(100) }),
   /** The average score of an agent, from 1 to 5. */
   z.strictObject({ kind: z.literal('score'), ...whose, under: z.number().min(1).max(5) }),
+  /** Judges found something that is not good in the work of an agent (EVA-2). What is critical is told at once, and everything else that is at least as bad as `from` once a day in one message. */
+  z.strictObject({ kind: z.literal('finding'), ...whose, from: z.enum(SEVERITIES).default('low') }),
   /** A connection does not answer, or refuses our sign-in. */
   z.strictObject({ kind: z.literal('connection_away'), connection: z.string().min(1).max(200).optional() }),
   /** A model gives no answer, or refuses us. */
@@ -132,6 +134,7 @@ export const alertSchema = z
   .superRefine(({ when, forMinutes, tell }, ctx) => {
     const wrong = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
     if ('agent' in when && when.agent !== undefined && when.package === undefined) wrong(['when', 'agent'], 'needs "package" beside it')
+    if (when.kind === 'finding' && forMinutes > 0) wrong(['forMinutes'], 'is not there for what judges find: it is told at once, or once a day')
     if (TIMED_KINDS.has(when.kind) && forMinutes < 1) wrong(['forMinutes'], 'is missing: say after how many minutes somebody is told')
     const seen = new Set<string>()
     tell.forEach((way, index) => {

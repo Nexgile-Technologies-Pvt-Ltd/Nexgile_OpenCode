@@ -74,7 +74,7 @@ export function Fields({ fields: all, place, draft, change, wrong, beside, more:
 }
 
 /** An address is longer than half a row, and so is what has to be said about some fields. */
-const isWide = ({ type, name }: FormField): boolean => ['group', 'words', 'entries', 'list', 'long_text'].includes(type) || ['url', 'openapi', 'test_path', 'made_up'].includes(name)
+const isWide = ({ type, name }: FormField): boolean => ['group', 'words', 'entries', 'list', 'long_text'].includes(type) || ['url', 'openapi', 'test_path', 'made_up', 'address', 'browser', 'programs'].includes(name)
 
 /** `isShort`: its hint stands elsewhere, because the row has no room for it. `isHalf`: something stands beside it, also beside an address. */
 export function OneField({ field, place, draft, change, wrong, words = OF_SERVICE, isShort = false, isHalf = false }: Omit<FieldsProps, 'fields' | 'beside' | 'more'> & { field: FormField; isShort?: boolean; isHalf?: boolean }) {

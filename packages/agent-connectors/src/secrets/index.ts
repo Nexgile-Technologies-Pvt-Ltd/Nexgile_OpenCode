@@ -5,7 +5,7 @@
  */
 import { sitesWithSignIn } from './sites.ts'
 
-export { siteSecretName, sitesWithSignIn } from './sites.ts'
+export { mirrorSecret, siteSecretName, sitesWithSignIn } from './sites.ts'
 
 export interface SecretPart {
   name: string

@@ -1,0 +1,29 @@
+{
+"lines": {
+  "POST /v3/conversations": {"201":{"id":"text"}},
+  "POST /v3/conversations/{conversation}/activities": {"201":{"id":"text"}},
+  "PUT /v3/conversations/{conversation}/activities/{activity}": {"200":{"id":"text"}},
+  "activity invoke/fileConsent/invoke": {"200":{"channelData":{"tenant":{"id":"text"}},"channelId":"text","conversation":{"conversationType":"text","id":"text","tenantId":"text"},"from":{"aadObjectId":"text","id":"text","name":"text"},"id":"text","localTimestamp":"text","localTimezone":"text","locale":"text","name":"text","recipient":{"id":"text","name":"text"},"replyToId":"text","serviceUrl":"text","timestamp":"text","type":"text","value":{"action":"text","context":{"ref":"text"},"type":"text","uploadInfo":{"contentUrl":"text","fileType":"text","name":"text","tenantId":"text","uniqueId":"text","uploadUrl":"text"}}}},
+  "activity invoke/signin/tokenExchange": {"200":{"channelData":{"tenant":{"id":"text"}},"channelId":"text","conversation":{"conversationType":"text","id":"text","tenantId":"text"},"from":{"aadObjectId":"text","id":"text","name":"text"},"id":"text","localTimestamp":"text","localTimezone":"text","locale":"text","name":"text","recipient":{"id":"text","name":"text"},"replyToId":"text","serviceUrl":"text","timestamp":"text","type":"text","value":{"connectionName":"text","id":"text","token":"text"}}},
+  "activity message": {"200":{"attachments":[{"content":{"|":"text","{}":{"downloadUrl":"text","fileType":"text","uniqueId":"text"}},"contentType":"text","contentUrl?":"text","name?":"text"}],"channelData":{"channel?":{"id":"text"},"team?":{"id":"text"},"teamsChannelId?":"text","teamsTeamId?":"text","tenant":{"id":"text"}},"channelId":"text","conversation":{"conversationType":"text","id":"text","isGroup?":"yes_no","tenantId":"text"},"entities":[{"country?":"text","locale?":"text","mentioned?":{"id":"text","name":"text"},"platform?":"text","text?":"text","timezone?":"text","type":"text"}],"from":{"aadObjectId":"text","id":"text","name":"text"},"id":"text","localTimestamp":"text","localTimezone":"text","locale":"text","recipient":{"id":"text","name":"text"},"serviceUrl":"text","text":"text","textFormat":"text","timestamp":"text","type":"text"}},
+  "activity message/press": {"200":{"channelData":{"legacy":{"replyToId":"text"},"source":{"name":"text"},"tenant":{"id":"text"}},"channelId":"text","conversation":{"conversationType":"text","id":"text","tenantId":"text"},"from":{"aadObjectId":"text","id":"text","name":"text"},"id":"text","localTimestamp":"text","localTimezone":"text","locale":"text","recipient":{"id":"text","name":"text"},"replyToId":"text","serviceUrl":"text","timestamp":"text","type":"text","value":{"choice":"text","field:reason":"text"}}},
+  "activity messageDelete": {"200":{"channelData":{"eventType":"text","tenant":{"id":"text"}},"channelId":"text","conversation":{"conversationType":"text","id":"text","tenantId":"text"},"entities":[{"country":"text","locale":"text","platform":"text","timezone":"text","type":"text"}],"from":{"aadObjectId":"text","id":"text","name":"text"},"id":"text","localTimestamp":"text","localTimezone":"text","locale":"text","recipient":{"id":"text","name":"text"},"serviceUrl":"text","timestamp":"text","type":"text"}},
+  "activity messageUpdate": {"200":{"channelData":{"eventType":"text","tenant":{"id":"text"}},"channelId":"text","conversation":{"conversationType":"text","id":"text","tenantId":"text"},"entities":[{"country":"text","locale":"text","platform":"text","timezone":"text","type":"text"}],"from":{"aadObjectId":"text","id":"text","name":"text"},"id":"text","localTimestamp":"text","localTimezone":"text","locale":"text","recipient":{"id":"text","name":"text"},"serviceUrl":"text","text":"text","textFormat":"text","timestamp":"text","type":"text"}}
+},
+"ends": {
+  "account": ["done"],
+  "answer-grows": ["done"],
+  "answer-long": ["done"],
+  "answer-out": ["done"],
+  "approval": ["done"],
+  "file-in": ["done"],
+  "file-out": ["done"],
+  "first-word": ["done"],
+  "in-channel": ["done"],
+  "is-typing": ["done"],
+  "known-person": ["done"],
+  "message-changed": ["done"],
+  "message-deleted": ["done"],
+  "message-in": ["done"]
+}
+}

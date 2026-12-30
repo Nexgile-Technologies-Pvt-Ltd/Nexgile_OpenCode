@@ -1,5 +1,6 @@
 /** What a person writes for an alert, and the setting `alerts.<name>` that becomes of it, with the secrets of its ways (docs/agents/alerts.md). */
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
+import type { Severity } from '@nexgile/agent-spec/severity'
 import { decimalIn } from '@nexgile/agent-spec/values'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { EMAIL, listOf } from './addresses.ts'
@@ -55,6 +56,7 @@ export interface AlertDraft {
   budget: string
   budgetPercent: string
   under: string
+  from: Severity
   connection: string
   role: string
   runs: string
@@ -102,7 +104,7 @@ export function newSecret(): string {
 
 export const emptyDraft = (kind: Kind, sendsMail: boolean): AlertDraft => ({
   kind, of: '', percent: String(NUMBERS.failed.percent), within: spanOfMinutes(NUMBERS.failed.withinMinutes), atLeast: String(NUMBERS.failed.atLeast), slow: { count: String(NUMBERS.slowSeconds), unit: 'seconds' }, usd: '', per: 'day', budget: '',
-  budgetPercent: String(NUMBERS.budgetPercent), under: String(NUMBERS.scoreUnder), connection: '', role: '', runs: String(NUMBERS.queue.runs), days: String(NUMBERS.endsInDays), lasts: spanOfMinutes(LASTS[kind] ?? 0),
+  budgetPercent: String(NUMBERS.budgetPercent), under: String(NUMBERS.scoreUnder), from: 'low', connection: '', role: '', runs: String(NUMBERS.queue.runs), days: String(NUMBERS.endsInDays), lasts: spanOfMinutes(LASTS[kind] ?? 0),
   ways: WAY_KINDS.map((one) => newWay(one, { isOn: one === 'email' && sendsMail })), again: '240', quietFrom: '', quietTo: '', weekends: false, on: true,
 })
 /** Another question: its time is the one that is proposed for it. What stands there for the other questions stays. */
@@ -132,7 +134,7 @@ export function draftOf(language: Texts['language'], { alert, rule, secrets }: P
     ...empty, of: when.package === undefined ? '' : when.agent === undefined ? when.package : `${when.package}/${when.agent}`,
     percent: when.kind === 'runs_failed' ? number(when.percent, '') : empty.percent, budgetPercent: when.kind === 'budget' ? number(when.percent, '') : empty.budgetPercent,
     within: when.withinMinutes === undefined ? empty.within : spanOfMinutes(when.withinMinutes), atLeast: number(when.atLeast, empty.atLeast), slow: when.seconds === undefined ? empty.slow : spanOf(when.seconds, 'seconds'),
-    usd: when.usd === undefined ? '' : decimalIn(language, /\.\d{3}$/.test(when.usd) ? `${when.usd}0` : when.usd), per: when.per ?? 'day', budget: when.budget ?? '', under: number(when.under, empty.under), connection: when.connection ?? '', role: when.role ?? '',
+    usd: when.usd === undefined ? '' : decimalIn(language, /\.\d{3}$/.test(when.usd) ? `${when.usd}0` : when.usd), per: when.per ?? 'day', budget: when.budget ?? '', under: number(when.under, empty.under), from: when.from ?? empty.from, connection: when.connection ?? '', role: when.role ?? '',
     runs: number(when.runs, empty.runs), days: number(when.days, empty.days), lasts: spanOfMinutes(forMinutes),
     ways: inOrder([...has, ...WAY_KINDS.filter((kind) => !has.some((way) => way.kind === kind)).map((kind) => newWay(kind))]),
     again: againMinutes === null ? '' : String(againMinutes), quietFrom: quiet?.from ?? '', quietTo: quiet?.to ?? '', weekends: quiet?.weekends ?? false, on,
@@ -212,6 +214,7 @@ function whenOf(draft: AlertDraft, problems: Map<string, TextKey>): When {
     }
     case 'budget': return { kind, ...(draft.budget && { budget: draft.budget }), percent: read('budgetPercent', draft.budgetPercent, { from: 1, to: 100, isWhole: false }) }
     case 'score': return { kind, ...whose, under: read('under', draft.under, { from: 1, to: 5, isWhole: false }) }
+    case 'finding': return { kind, ...whose, from: draft.from }
     case 'connection_away': return { kind, ...(draft.connection && { connection: draft.connection }) }
     case 'approval_waits': return { kind, ...(draft.role.trim() && { role: draft.role.trim() }) }
     case 'queue_long': return { kind, runs: read('runs', draft.runs, { from: 1, to: 1_000_000, isWhole: true }) }
@@ -227,7 +230,8 @@ export function valueOf(draft: AlertDraft): { value: AlertValue } | { problems: 
   const when = whenOf(draft, problems)
   const count = draft.lasts.count.trim()
   let forMinutes = 0
-  if (count === '' || count === '0') {
+  if (draft.kind === 'finding') forMinutes = 0
+  else if (count === '' || count === '0') {
     if (TIMED.has(draft.kind)) problems.set('lasts', 'alerts.form.number.missing')
   } else {
     const found = numberIn(count, { from: 1, to: 999_999, isWhole: true })
@@ -267,7 +271,7 @@ export function isSame(a: AlertDraft, b: AlertDraft): boolean {
 }
 
 const NAMES: Readonly<Record<Kind, string>> = {
-  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', connection_away: 'connection-away', model_away: 'model-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
+  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', connection_away: 'connection-away', model_away: 'model-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
   action_unknown: 'action-unknown',
 }
 /** The name of a new alert says what it is, because the settings file, the record and a message have it. `taken`: names that an alert has or had. */
@@ -295,6 +299,6 @@ export function fieldOf(field: string, draft: AlertDraft): string | null {
   if (name === 'quiet') return 'quiet'
   if (name === 'againMinutes') return 'again'
   if (name !== 'when') return null
-  const FIELDS: Readonly<Record<string, string>> = { percent: draft.kind === 'budget' ? 'budgetPercent' : 'percent', withinMinutes: 'within', atLeast: 'atLeast', seconds: 'slow', usd: 'usd', budget: 'budget', under: 'under', connection: 'connection', role: 'role', runs: 'runs', days: 'days', package: 'of', agent: 'of' }
+  const FIELDS: Readonly<Record<string, string>> = { percent: draft.kind === 'budget' ? 'budgetPercent' : 'percent', withinMinutes: 'within', atLeast: 'atLeast', seconds: 'slow', usd: 'usd', budget: 'budget', under: 'under', connection: 'connection', from: 'from', role: 'role', runs: 'runs', days: 'days', package: 'of', agent: 'of' }
   return FIELDS[place ?? ''] ?? 'kind'
 }

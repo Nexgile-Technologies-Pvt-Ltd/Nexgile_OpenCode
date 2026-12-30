@@ -9,7 +9,7 @@
 import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
+import { type CameAlong, type Json, type JsonObject, placeOfFile, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
 import { isAway } from '../../store/index.ts'
 import { paused } from '../deadline.ts'
 import { CallFailure, SETTINGS_AWAY, VERSION_CHANGED } from '../failure.ts'
@@ -67,6 +67,9 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   /** Whether something was changed before the last request. */
   let wasChanged = false
   const came: CameAlong[] = []
+  const turns: Turn[] = []
+  /** Something is on its way, and nobody has seen its end. */
+  let isOpen = false
   const notSent = (code: string) => (message: string) => new CallFailure(isChanged ? 'not_known' : kind === 'read' ? 'refused' : 'not_sent', code, message)
   try {
     const value = await named({
@@ -78,6 +81,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         if (kind === 'read' && !isRead && request.method !== 'POST') throw new WrongFunction(`The function "${action.code}" for ${what} changes something, and this is a read.`)
         const changes = kind === 'write' && !isRead && how.prepares !== true
         wasChanged = isChanged
+        if (changes && turns.some((turn) => !turn.isOurs())) throw notSent(TOO_MANY_CALLS)('This took so long that another change of the same thing may have begun. Nothing more was asked of the system.')
         try {
           last = await ask(request, values, how, isRead || kind === 'read')
         } catch (error) {
@@ -100,12 +104,21 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
           throw notSent(!isChanged && isAway(error) ? SETTINGS_AWAY : 'not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
         })
       },
+      async turn(name, isOfAccount = false) {
+        if (kind === 'read' || memory?.turn === undefined) return
+        const turn = await memory.turn({ name: `${what} ${name}`, isOfAccount }, signal).catch(() => {
+          throw notSent('not_written')('Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
+        })
+        if (turn === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, 'Another change of the same thing is still at work. Try it again in a moment.', true)
+        turns.push(turn)
+      },
       // when the time of the call ends meanwhile, a change is on its way whose end nobody has seen
       wait: (ms) => paused(ms, signal).catch((error: unknown) => { throw isChanged ? new NotYet('The time of the call was over before the system had done it.') : error }),
     })
     const { at = new Date(), headers = new Headers(), notes = [] } = (last ?? {}) as Partial<Answered>
     return { value, at, headers, notes, files: came }
   } catch (error) {
+    isOpen = isChanged
     if (error instanceof WrongFunction) throw error
     if (error instanceof NotYet) throw new CallFailure('not_known', 'timeout', error.message, false, error.clearInMs)
     if (error instanceof NotDone) throw new CallFailure(wasChanged ? 'not_known' : 'refused', 'server_refused', error.message)
@@ -119,6 +132,8 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     if (isChanged) throw failure.kind === 'not_known' || failure.kind === 'unusable' ? failure : new CallFailure('not_known', failure.code, `A part of this was done, and then it went wrong. ${failure.message}`)
     // it was a question that went wrong, and nothing was changed before it
     throw beforeChange(failure)
+  } finally {
+    for (const turn of turns) await turn.end(!isOpen)
   }
 }
 

@@ -8,7 +8,7 @@ import { useAnswer, useNow, useTexts, type Shown } from '../../state/console.tsx
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
-import { agoIn, momentIn } from '../../ui/time.ts'
+import { agoIn, dayIn, momentIn } from '../../ui/time.ts'
 import { systemPath } from '../address.ts'
 import { Mark, StatePill } from '../parts.tsx'
 import { askedBefore, isAllowed, type Connected, type PackageUse, stateOf } from '../state.ts'
@@ -84,11 +84,9 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
           <p className="border-t border-subtle px-4 py-3 text-label text-secondary">{t('connections.account.several')}</p>
         </>
       )}
-      {app.triedWith === 'made_up_service' && (
-        <p className="border-t border-subtle px-4 py-3 text-label text-secondary">
-          {t('connections.tried.made_up_service')}. {t('connections.tried.made_up_service.more')}
-        </p>
-      )}
+      <p className="border-t border-subtle px-4 py-3 text-label text-secondary">
+        {app.tried ? t('connections.tried.real_account', { day: dayIn(language, app.tried.on) }) : `${t('connections.tried.made_up_service')}. ${t('connections.tried.made_up_service.more')}`}
+      </p>
     </section>
   )
 }

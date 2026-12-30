@@ -91,6 +91,7 @@ import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
 import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
+import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
 import { SPECS_GOALS_ROUTES } from './schemas/specs-goals.ts'
@@ -274,6 +275,7 @@ export const ROUTES = {
   ...SPECS_DEMAND_ROUTES,
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
+  ...SPECS_REQUIREMENT_CASE_ROUTES,
   ...SPECS_SCOPE_ROUTES,
   ...SPECS_GOALS_ROUTES,
   ...SPECS_VARIANT_ROUTES,

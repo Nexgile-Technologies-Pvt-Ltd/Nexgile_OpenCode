@@ -1,0 +1,15 @@
+id: quality-says-no
+title: Nobody else is of quality, so its no ends the question
+workflow: drawing
+start:
+  purchasing:
+    orders:
+      - { number: PO-2291, part: Pump housing, price: "4200.00", state: priced }
+input: { number: PO-2291 }
+answers:
+  - { step: release, by: outside, answer: "yes" }
+  - { step: release, by: outside, answer: "no", reason: The hole on the left is too small. }
+expect:
+  state: failed
+  actions:
+    - { action: release-drawing, times: 0 }

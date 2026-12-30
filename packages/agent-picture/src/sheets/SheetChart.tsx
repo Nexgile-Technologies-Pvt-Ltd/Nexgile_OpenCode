@@ -2,7 +2,7 @@
  * A chart beside a chat, drawn from the numbers of the sheet by `drawChart`, which also makes the picture that somebody saves. Here it stands in the tokens of the theme,
  * and each place is read with the pointer, a finger or the arrow keys. All its numbers stand in the table under it.
  */
-import { type Chart, drawChart, type Mark, type Paint, type SheetColour, type SheetData } from '@nexgile/agent-spec/sheets'
+import { type Chart, drawChart, type Mark, type Paint, type Shade, SHADES, type SheetColour, type SheetData } from '@nexgile/agent-spec/sheets'
 import { type PointerEvent, useMemo, useRef, useState } from 'react'
 import { useBeforePaint } from './parts.tsx'
 import { chartWords, headed, nameOf, type SheetWords, valueOf } from './words.ts'
@@ -18,6 +18,9 @@ const PAINTS: Readonly<Record<Paint, { fill: string; stroke: string }>> = {
 const DOTS: Readonly<Record<SheetColour, string>> = {
   green: 'bg-[var(--figure-1)]', orange: 'bg-[var(--figure-2)]', blue: 'bg-[var(--figure-3)]', yellow: 'bg-[var(--figure-4)]', pink: 'bg-[var(--figure-5)]', purple: 'bg-[var(--figure-6)]', red: 'bg-[var(--destructive-raw)]', grey: 'bg-[var(--figure-before)]',
 }
+const FIGURES: Readonly<Record<SheetColour, string>> = { green: '--figure-1', orange: '--figure-2', blue: '--figure-3', yellow: '--figure-4', pink: '--figure-5', purple: '--figure-6', red: '--destructive-raw', grey: '--figure-before' }
+/** The second and the third line with the same colour, as `toneOf` makes them for a file. */
+const shaded = (colour: SheetColour, shade: Shade): string => `color-mix(in srgb, var(${FIGURES[colour]}) ${SHADES[shade] * 100}%, var(--text))`
 
 export interface SheetChartProps {
   title: string
@@ -60,7 +63,7 @@ export function SheetChart({ title, data, chart, words, height: wanted }: SheetC
         <div className="flex min-w-0 items-start gap-x-4 text-label-sm text-secondary">
           <ul role="list" aria-label={words.say('legend')} className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
             {drawing.lines.map((line) => (
-              <li key={line.title} className="flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className={`size-2.5 shrink-0 rounded-sm ${DOTS[line.colour]}`} /><span dir="auto" className="min-w-0 wrap-anywhere">{drawing.unit === null ? headed(line, words) : nameOf(line.title, words)}</span></li>
+              <li key={line.title} className="flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className={`size-2.5 shrink-0 rounded-sm ${DOTS[line.colour]}`} {...(line.shade && { style: { backgroundColor: shaded(line.colour, line.shade) } })} /><span dir="auto" className="min-w-0 wrap-anywhere">{drawing.unit === null ? headed(line, words) : nameOf(line.title, words)}</span></li>
             ))}
           </ul>
           {drawing.unit !== null && <p dir="auto" className="max-w-32 shrink-0 text-end wrap-anywhere" data-sheet-unit="">{words.text(drawing.unit)}</p>}
@@ -103,7 +106,7 @@ export function SheetChart({ title, data, chart, words, height: wanted }: SheetC
               <p dir="auto" className="font-medium wrap-anywhere">{words.text(place.label)}</p>
               {drawing.lines.map((line, one) => (
                 <p key={line.title} className="flex items-center gap-1.5">
-                  {drawing.lines.length > 1 && <span className={`size-2 shrink-0 rounded-full ${DOTS[line.colour]}`} />}
+                  {drawing.lines.length > 1 && <span className={`size-2 shrink-0 rounded-full ${DOTS[line.colour]}`} {...(line.shade && { style: { backgroundColor: shaded(line.colour, line.shade) } })} />}
                   {drawing.lines.length > 1 && <span dir="auto" className="min-w-0 truncate text-secondary">{nameOf(line.title, words)}</span>}
                   <span className="ms-auto whitespace-nowrap tabular-nums">{valueOf(place.cells[one] ?? null, { kind: 'number', unit: line.unit ?? undefined }, words)}</span>
                 </p>
@@ -119,11 +122,12 @@ export function SheetChart({ title, data, chart, words, height: wanted }: SheetC
 function Drawn({ mark, isPale }: { mark: Mark; isPale: boolean }) {
   const { fill, stroke } = PAINTS[mark.paint]
   const pale = isPale ? 'opacity-40' : ''
+  const tone = 'shade' in mark && mark.shade ? shaded(mark.paint as SheetColour, mark.shade) : null
   const of = 'of' in mark && mark.of ? { 'data-of': mark.of.join('/') } : {}
   switch (mark.kind) {
-    case 'box': return <rect x={mark.x} y={mark.y} width={mark.width} height={mark.height} className={`${fill} ${pale}`} {...of} />
-    case 'path': return mark.as === 'fill' ? <path d={mark.d} className={`${fill} ${pale}`} {...(mark.isPale && { fillOpacity: 0.18 })} {...of} /> : <path d={mark.d} fill="none" strokeWidth={mark.as} strokeLinejoin="round" className={`${stroke} ${pale}`} {...(mark.isDashed && { strokeDasharray: '4 4' })} {...of} />
-    case 'dot': return <circle cx={mark.x} cy={mark.y} r={mark.radius} className={`${fill} ${pale}`} {...of} />
+    case 'box': return <rect x={mark.x} y={mark.y} width={mark.width} height={mark.height} className={`${fill} ${pale}`} {...(tone && { style: { fill: tone } })} {...of} />
+    case 'path': return mark.as === 'fill' ? <path d={mark.d} className={`${fill} ${pale}`} {...(tone && { style: { fill: tone } })} {...(mark.isPale && { fillOpacity: 0.18 })} {...of} /> : <path d={mark.d} fill="none" strokeWidth={mark.as} strokeLinejoin="round" className={`${stroke} ${pale}`} {...(tone && { style: { stroke: tone } })} {...(mark.isDashed && { strokeDasharray: '4 4' })} {...of} />
+    case 'dot': return <circle cx={mark.x} cy={mark.y} r={mark.radius} className={`${fill} ${pale}`} {...(tone && { style: { fill: tone } })} {...of} />
     case 'words': return <text x={mark.x} y={mark.y} textAnchor={mark.at} fontSize={mark.size} className={`${fill} tabular-nums`}>{mark.text}</text>
   }
 }

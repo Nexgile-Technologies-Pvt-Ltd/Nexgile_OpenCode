@@ -10,11 +10,14 @@ export const STILL_PX = 10
 
 /**
  * Calls `take` for a press on something that can be moved: at once for a mouse, for a finger once it rested there. What the browser itself
- * makes of a long press (its menu, marked words, a click at the end) does not come then. The page follows `pointermove`, `pointerup` and
+ * makes of a long press (its menu, marked words, a click at the end) does not come then, nor words that a mouse marks on its way. The page follows `pointermove`, `pointerup` and
  * `pointercancel` as for a mouse; the element, or what holds it, needs `useFingerHolds`.
  */
 export function whenHeld(press: PointerEvent, take: () => void): void {
-  if (press.pointerType !== 'touch') return take()
+  if (press.pointerType !== 'touch') {
+    marksNothing()
+    return take()
+  }
   // Two fingers make the page larger
   if (!press.isPrimary) return
   const over = new AbortController()
@@ -44,6 +47,17 @@ export function whenHeld(press: PointerEvent, take: () => void): void {
   window.addEventListener('touchstart', (event) => { if (!event.cancelable && !isHeld) end() }, { signal, passive: false })
   window.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
   document.addEventListener('selectionchange', () => { if (isHeld) getSelection()?.removeAllRanges() }, { signal })
+}
+
+/**
+ * What a mouse with something in its hand goes over is not marked as text. Firefox marks it, up to the end of the page, and takes the
+ * marked words into the hand at the next press on them: the thing under the mouse then stays where it is.
+ */
+function marksNothing(): void {
+  getSelection()?.removeAllRanges()
+  const over = new AbortController()
+  document.addEventListener('selectstart', (event) => event.preventDefault(), { signal: over.signal })
+  for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => over.abort(), { signal: over.signal })
 }
 
 /** A browser asks at the first touch whether the page may keep the finger from scrolling, so this is there before. */

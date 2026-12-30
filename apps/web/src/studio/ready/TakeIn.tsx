@@ -1,10 +1,11 @@
 /** The second view of "Take from a ready connection": through which connection, what it is called, what goes in and what comes back. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { AppSummary } from '@nexgile/agent-connectors/catalogue'
 import { givenFields, neededInput, newestOf, type AppActionFacts, type AppFacts } from '@nexgile/agent-spec/apps'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { idProblem, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { formatNumber } from '../../format'
+import { formatDay, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { idOf, idsOf } from '../edit/new-things'
@@ -21,8 +22,8 @@ export interface TakeInProps {
   company: Company
   facts: AppFacts
   what: What
-  /** Somebody has tried it with a real account. */
-  isTried: boolean
+  /** When somebody has tried it with a real account, and what was not seen to work there. */
+  tried: AppSummary['tried']
   problem: string | null
   onAdd(adding: Adding): void
   onClose(): void
@@ -36,7 +37,7 @@ const USUAL_LIMIT = 100
 
 const LABEL = 'text-label-sm font-medium text-foreground'
 
-export function TakeIn({ files, company, facts, what, isTried, problem, onAdd, onClose, onBack }: TakeInProps) {
+export function TakeIn({ files, company, facts, what, tried, problem, onAdd, onClose, onBack }: TakeInProps) {
   const { t } = useTranslation()
   const id = useId()
   const isStart = what.kind === 'start'
@@ -123,7 +124,8 @@ export function TakeIn({ files, company, facts, what, isTried, problem, onAdd, o
       }
     >
       <div ref={body} className="flex min-w-0 flex-col gap-4">
-        {!isTried && <Notice tone="info">{t('studio.ready.notTried', { system: facts.name })}</Notice>}
+        {!tried && <Notice tone="info">{t('studio.ready.notTried', { system: facts.name })}</Notice>}
+        {tried?.without?.includes(what.id) && <Notice tone="info">{t('studio.ready.notSeen', { system: facts.name, day: formatDay(tried.on) })}</Notice>}
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-connection`} className={LABEL}>{t('studio.ready.connection')}</label>
           <select id={`${id}-connection`} value={connection} onChange={({ target }) => setConnection(target.value)} aria-describedby={`${id}-connection-hint`} className={`${CONTROL} h-9`} data-ready-connection="">

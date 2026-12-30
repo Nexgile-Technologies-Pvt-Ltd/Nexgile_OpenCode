@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { allowedSites, webSettingsProblem } from '../index.ts'
+import { allowedSites, filesOfMirror, webSettingsProblem } from '../index.ts'
 import { plainNames } from '../sites.ts'
 
 const sites = ['customs.example.test', '*.post.example.test']
@@ -27,6 +27,21 @@ test.each([
   [{ sites, forms: ['customs.example.test'] }, /"forms": Only a browser/],
   [{ sites, country: 'de' }, /"country": Write the two letters/],
   [{ sites, sign_in: 'bearer' }, /sign_in/],
+  // for an agent with a workbench
+  [{ sites, programs: true, packages: { npm: { address: 'https://registry.npmjs.org' } } }, null],
+  [{ sites: [], packages: { npm: { address: 'https://npm.example.test/all/', only: ['left-pad', '@acme/tools'], hosts: ['files.example.test'], login: { name: 'robot' } } } }, null],
+  [{ sites: [], programs: true, packages: { npm: { address: 'https://registry.npmjs.org' } } }, /Name at least one site/],
+  [{ sites: ['*'], search: 'brave', programs: true }, /"programs": Commands reach only sites with a name/],
+  [{ sites, programs: false }, /Write "programs: true", or leave it out/],
+  [{ sites, packages: {} }, /Name at least one of "npm", "pypi", "maven"/],
+  [{ sites, packages: { cargo: { address: 'https://crates.example.test' } } }, /cargo/],
+  [{ sites, packages: { npm: { address: 'http://registry.npmjs.org' } } }, /"packages\.npm\.address": Write the whole address with "https:\/\/"/],
+  [{ sites, packages: { npm: { address: 'https://robot:word@npm.example.test' } } }, /A name and a password stand in "login" and in the vault/],
+  [{ sites, packages: { npm: { address: 'https://npm.example.test/?token=word' } } }, /"packages\.npm\.address"/],
+  [{ sites, packages: { npm: { address: 'https://npm.example.test', only: ['left pad; rm -rf /'] } } }, /"packages\.npm\.only\.0"/],
+  [{ sites, packages: { npm: { address: 'https://npm.example.test', only: [] } } }, /"packages\.npm\.only"/],
+  [{ sites, packages: { npm: { address: 'https://npm.example.test', hosts: ['*.example.test'] } } }, /"packages\.npm\.hosts\.0": Name each host/],
+  [{ sites, packages: { npm: { address: 'https://npm.example.test', hosts: ['10.0.0.1'] } } }, /no number of a machine/],
 ])('%j', (settings, problem) => {
   const said = webSettingsProblem(settings)
   if (problem === null) expect(said).toBeNull()
@@ -40,4 +55,11 @@ test('what area and package allow together', () => {
   expect([some.sites, some.has('b.example.test'), some.has('a.example.test'), some.has('example.test'), some.has('b.example.com')]).toEqual([['*.example.test'], true, false, false, false])
   expect(allowedSites({ sites }, []).sites).toEqual([])
   expect(plainNames(['*.a.test', 'a.test', 'b.a.test', 'ba.test'])).toEqual(['a.test', 'ba.test'])
+})
+
+test('a mirror sends for its files only where the settings or the usual place say', () => {
+  expect(filesOfMirror({ address: 'https://pypi.org/simple' })).toEqual(['files.pythonhosted.org'])
+  expect(filesOfMirror({ address: 'https://registry.npmjs.org' })).toEqual([])
+  expect(filesOfMirror({ address: 'https://pypi.org.example.test/simple' })).toEqual([])
+  expect(filesOfMirror({ address: 'https://pypi.org/simple', hosts: ['files.example.test'] })).toEqual(['files.example.test'])
 })

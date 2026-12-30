@@ -90,7 +90,7 @@ describe('1,000 made-up workflows', () => {
   }, 30_000)
 
   test('they were no toys: every kind of step was begun at least 100 times, and many runs failed and many did not', () => {
-    expect(kinds.size).toBe(22) // all but "agent", which the tests of the kinds and of the flow have
+    expect(kinds.size).toBe(23) // all but "agent", which the tests of the kinds and of the flow have
     for (const [kind, times] of kinds) expect({ kind, isEnough: times >= 100 }).toEqual({ kind, isEnough: true })
     expect(results.get('done')).toBeGreaterThan(200)
     expect(results.get('failed')).toBeGreaterThan(200)

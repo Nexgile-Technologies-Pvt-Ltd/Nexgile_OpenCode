@@ -23,7 +23,7 @@ export function useStops(area: string): Shown<Answer<'stops.list'>> {
   return useAnswer('stops.list', input, { every: isRunning ? QUICK_MS : EVERY_MS })
 }
 
-const HELD = { path: 'agents/held', load: async () => (await withLateTexts(import('./HeldList.tsx'), 'agents.lift', 'inbox.problem')).HeldList }
+const HELD = { path: 'agents/held', load: async () => (await withLateTexts(import('./HeldList.tsx'), 'agents.lift', 'agents.stop', 'inbox.problem')).HeldList }
 
 /** Their code comes when something is stopped. */
 export const StopsThatHold = (props: StopsProps & { stops: readonly OpenStop[] }) => <OpenPage<StopsProps & { stops: readonly OpenStop[] }> page={HELD} {...props} />

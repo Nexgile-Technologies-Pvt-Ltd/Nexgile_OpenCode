@@ -3948,6 +3948,18 @@ actions:
           takes: [404]
         - request:
             method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AC1')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan, Due]]
+            formulas: [[Item, Plan, Due]]
+            numberFormat: [[General, General, General]]
+            valueTypes: [[String, String, String]]
+          takes: [404]
+        - request:
+            method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A2%3AC4')
             query: {$select: "values,formulas,numberFormat,valueTypes"}
             headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
@@ -3973,10 +3985,10 @@ actions:
           prepares: true
           takes: [404]
           tidies: true
-      written: {lines: 4, is: f665db515767bb31528b6fb65fb0cace, blank: false}
+      written: {lines: 4, before: f9f66aba4e5ab5d45d938ad87f39a895, is: f665db515767bb31528b6fb65fb0cace, blank: false}
       output: {range: April!2:2, close: up}
     - input: {file: Finance/Budget.xlsx, range: April!2:2}
-      known: {lines: 4, is: f665db515767bb31528b6fb65fb0cace, blank: false}
+      known: {lines: 4, before: f9f66aba4e5ab5d45d938ad87f39a895, is: f665db515767bb31528b6fb65fb0cace, blank: false}
       request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
       status: 201
       answer:
@@ -3993,6 +4005,18 @@ actions:
             query: {$select: address}
             headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
           answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:C5}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AC1')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan, Due]]
+            formulas: [[Item, Plan, Due]]
+            numberFormat: [[General, General, General]]
+            valueTypes: [[String, String, String]]
           takes: [404]
         - request:
             method: GET
@@ -4036,6 +4060,18 @@ actions:
           takes: [404]
         - request:
             method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AC2')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan, Due], [Rent, 1200, 46476]]
+            formulas: [[Item, Plan, Due], [Rent, 1200, 46476]]
+            numberFormat: [[General, General, General], [General, "#,##0.00", yyyy-mm-dd]]
+            valueTypes: [[String, String, String], [String, Double, Double]]
+          takes: [404]
+        - request:
+            method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A3%3AC4')
             query: {$select: "values,formulas,numberFormat,valueTypes"}
             headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
@@ -4061,10 +4097,10 @@ actions:
           prepares: true
           takes: [404]
           tidies: true
-      written: {lines: 3, is: "356e3d9945a5c04ed84a4fc0a77ed3d6", gone: "2e84b1720192f52df2788f13d7496a13", blank: false}
+      written: {lines: 3, before: "2fb4e0e35c3b6cf57ca0a0e27a021327", is: "356e3d9945a5c04ed84a4fc0a77ed3d6", gone: "2e84b1720192f52df2788f13d7496a13", blank: false}
       output: {range: April!A3:C3, close: up}
     - input: {file: Finance/Budget.xlsx, range: April!A3:C3, mayHaveValues: true}
-      known: {lines: 3, is: "356e3d9945a5c04ed84a4fc0a77ed3d6", gone: "2e84b1720192f52df2788f13d7496a13", blank: false}
+      known: {lines: 3, before: "2fb4e0e35c3b6cf57ca0a0e27a021327", is: "356e3d9945a5c04ed84a4fc0a77ed3d6", gone: "2e84b1720192f52df2788f13d7496a13", blank: false}
       request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
       status: 201
       answer:
@@ -4081,6 +4117,18 @@ actions:
             query: {$select: address}
             headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
           answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:C3}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AC2')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Item, Plan, Due], [Rent, 1200, 46476]]
+            formulas: [[Item, Plan, Due], [Rent, 1200, 46476]]
+            numberFormat: [[General, General, General], [General, "#,##0.00", yyyy-mm-dd]]
+            valueTypes: [[String, String, String], [String, Double, Double]]
           takes: [404]
         - request:
             method: GET
@@ -5520,6 +5568,18 @@ actions:
           takes: [404]
         - request:
             method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='A2%3AA3')
+            query: {$select: "values,numberFormat,valueTypes,text"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Rent], [Power]]
+            numberFormat: [[General], [General]]
+            text: [[Rent], [Power]]
+            valueTypes: [[String], [String]]
+          takes: [404]
+        - request:
+            method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='C3%3AC3')
             query: {$select: "values,formulas,numberFormat,valueTypes"}
             headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
@@ -5584,15 +5644,15 @@ actions:
           takes: [404]
         - request:
             method: GET
-            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='A3%3AC3')
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='A2%3AC3')
             query: {$select: "values,formulas,numberFormat,valueTypes"}
             headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
           answer:
             "@odata.type": "#microsoft.graph.workbookRange"
-            values: [[Power, 310.5, 280]]
-            formulas: [[Power, 310.5, 280]]
-            numberFormat: [[General, General, General]]
-            valueTypes: [[String, Double, Double]]
+            values: [[Rent, 1200, 1200], [Power, 310.5, 280]]
+            formulas: [[Rent, 1200, 1200], [Power, 310.5, 280]]
+            numberFormat: [[General, General, General], [General, General, General]]
+            valueTypes: [[String, Double, Double], [String, Double, Double]]
           takes: [404]
         - request:
             method: DELETE
@@ -5607,10 +5667,26 @@ actions:
           prepares: true
           takes: [404]
           tidies: true
-      written: {table: Costs, sheet: Costs, row: 2, state: bdafae95dbb60814c66e5392d9a961c0, next: "4f53cda18c2baa0c0354bb5f9a3ecbe5", count: 2}
+      written:
+        table: Costs
+        sheet: Costs
+        row: 2
+        state: bdafae95dbb60814c66e5392d9a961c0
+        above: "067104020efc0a1586ff79e506fc1d36"
+        next: "4f53cda18c2baa0c0354bb5f9a3ecbe5"
+        count: 2
+        isLast: true
       output: {table: Costs, sheet: Costs, row: 3}
     - input: {file: Finance/Budget.xlsx, row: 3, column: Item, value: Power}
-      known: {table: Costs, sheet: Costs, row: 2, state: bdafae95dbb60814c66e5392d9a961c0, next: "4f53cda18c2baa0c0354bb5f9a3ecbe5", count: 2}
+      known:
+        table: Costs
+        sheet: Costs
+        row: 2
+        state: bdafae95dbb60814c66e5392d9a961c0
+        above: "067104020efc0a1586ff79e506fc1d36"
+        next: "4f53cda18c2baa0c0354bb5f9a3ecbe5"
+        count: 2
+        isLast: true
       agreed:
         parts: [{title: "Costs, 3", text: "Item: Power\nPlan: 310.5\nReal: 280", raw: {state: bdafae95dbb60814c66e5392d9a961c0, row: 2}}]
         records: 1
@@ -5649,6 +5725,18 @@ actions:
           answer:
             "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
             value: [{id: "1", name: Item}, {id: "2", name: Plan}, {id: "3", name: Real}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='A2%3AC2')
+            query: {$select: "values,formulas,numberFormat,valueTypes"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            values: [[Rent, 1200, 1200]]
+            formulas: [[Rent, 1200, 1200]]
+            numberFormat: [[General, General, General]]
+            valueTypes: [[String, Double, Double]]
           takes: [404]
         - request:
             method: POST
@@ -7338,10 +7426,10 @@ actions:
           prepares: true
           takes: [404]
           tidies: true
-      written: {charts: []}
+      written: {charts: [], made: "{00000001-0000-4000-A000-000000000000}"}
       output: {sheet: April, chart: Chart 1}
     - input: {file: Finance/Budget.xlsx, range: April!A1:C3, kind: columns, title: Costs in April, legend: bottom, place: E2:L18}
-      known: {charts: []}
+      known: {charts: [], made: "{00000001-0000-4000-A000-000000000000}"}
       request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
       status: 201
       answer:
@@ -7724,6 +7812,7 @@ actions:
           series: [Plan, Real]
           box: {top: "75", left: "192", width: "360", height: "216"}
         charts: ["{00000001-0000-4000-A000-000000000000}"]
+        made: "{00000002-0000-4000-A000-000000000000}"
       output: {sheet: April, chart: Chart 1, before: {kind: columns, range: April!A1:C3}}
   put-chart-back:
     - input: {file: Finance/Budget.xlsx, chart: Chart 1, before: {title: Costs, valueAxis: {title: "", from: "", to: "", step: ""}}}

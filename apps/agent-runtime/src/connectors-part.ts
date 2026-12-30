@@ -3,9 +3,10 @@
  * at each call. What an area no longer names is taken out again.
  */
 import { needsEventSecret } from '@nexgile/agent-connectors/all'
-import { siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
+import { mirrorSecret, siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { machineNow } from '@nexgile/agent-runtime/clock'
+import type { PackagesFrom } from '@nexgile/agent-spec/schema'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
 import { AppEvents, type AppEventsDeps, appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
@@ -17,7 +18,7 @@ import { McpSettingsSchema, programSigner } from '@nexgile/agent-runtime/connect
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
-import { type WebBrowser, WebSettingsSchema } from '@nexgile/agent-runtime/connectors/web'
+import { type Mirror, type WebBrowser, WebSettingsSchema } from '@nexgile/agent-runtime/connectors/web'
 import { SftpSettingsSchema } from '@nexgile/agent-runtime/connectors/sftp'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
@@ -152,6 +153,8 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (kind === 'a2a' && !features.includes('a2a')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is an agent of another platform, and those are off in this area. Write "features: [a2a]" beside "connections" to switch them on', input: undefined })
     if (kind === 'web' && !features.includes('web')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is the web, which is off in this area. Write "features: [web]" beside "connections" to switch it on', input: undefined })
     if (kind === 'web' && settings.sign_ins !== undefined && !features.includes('computers')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'sign_ins'], message: 'is for agents with a computer of their own, which are off in this area. Write "features: [computers]" beside "connections" to switch them on', input: undefined })
+    const ofBench = kind === 'web' && !features.includes('workbench') ? (['programs', 'packages'] as const).find((field) => settings[field] !== undefined) : undefined
+    if (ofBench) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ofBench], message: 'is for agents with a workbench, which are off in this area. Write "features: [workbench]" beside "connections" to switch them on', input: undefined })
     if (kind === 'index' && !(features.includes('knowledge') && features.includes('outside_index'))) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is an index outside of the Runtime for a knowledge base, which is off in this area. Write "features: [knowledge, outside_index]" beside "connections" to switch it on', input: undefined })
     if (kind === 'document_system' && !features.includes('knowledge')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a document system from which a knowledge base reads, and those are off in this area. Write "features: [knowledge]" beside "connections" to switch them on', input: undefined })
     const place = kind === 'mcp' && !features.includes('mcp') ? newInMcp(settings) : null
@@ -198,10 +201,10 @@ function newInMcp({ sign_in: signIn, pass_on, allow }: JsonObject): string[] | n
 }
 
 /** Each account has its password beside the settings, and there is no other one. */
-function checkSignIns({ settings, secrets = {} }: { settings: { sign_ins?: Record<string, unknown> }; secrets?: Record<string, unknown> }, ctx: z.RefinementCtx): void {
+function checkSignIns({ settings, secrets = {} }: { settings: { sign_ins?: Record<string, unknown>; packages?: Record<string, unknown> }; secrets?: Record<string, unknown> }, ctx: z.RefinementCtx): void {
   const sites = sitesWithSignIn(settings)
-  for (const site of sites) if (!Object.hasOwn(secrets, site)) ctx.addIssue({ code: 'custom', path: ['secrets', site], message: `is missing: the password with which an agent signs in there. ${SECRET_PLACES}` })
-  for (const site of Object.keys(secrets)) if (!sites.includes(site)) ctx.addIssue({ code: 'custom', path: ['secrets', site], message: 'goes to nobody: say in "settings.sign_ins" with which account an agent signs in there' })
+  for (const site of sites) if (!Object.hasOwn(secrets, site)) ctx.addIssue({ code: 'custom', path: ['secrets', site], message: `is missing: the password with which ${site.startsWith(mirrorSecret('')) ? 'the Runtime asks for packages' : 'an agent signs in'} there. ${SECRET_PLACES}` })
+  for (const site of Object.keys(secrets)) if (!sites.includes(site)) ctx.addIssue({ code: 'custom', path: ['secrets', site], message: site.startsWith(mirrorSecret('')) ? 'goes to nobody: say in "login" of these packages with which account the Runtime asks there' : 'goes to nobody: say in "settings.sign_ins" with which account an agent signs in there' })
 }
 
 function checkWorker({ settings: { functions }, secrets }: { settings: { functions: Record<string, { secrets: string[] }> }; secrets: Record<string, unknown> }, ctx: z.RefinementCtx): void {
@@ -331,6 +334,22 @@ export const signInsOfSites = (now: ConnectionsNow, secrets: Pick<AreaSecrets, '
   if (!settings || !sitesWithSignIn(settings).includes(site)) return null
   try {
     return { name: (settings.sign_ins as unknown as Record<string, { name: string }>)[site]!.name, password: await secrets.read(areaId, siteSecretName(connection, site)) }
+  } catch (error) {
+    if (error instanceof SecretUnreadable && error.code !== 'away') return null
+    throw error
+  }
+}
+
+/**
+ * The password for the mirror from which the commands on a workbench get their packages. It goes only to the address that the settings of this program
+ * name, whatever the database says of the connection.
+ */
+export const passwordsOfMirrors = (now: ConnectionsNow, secrets: Pick<AreaSecrets, 'read'>) => async (areaId: string, connection: string, { kind: from, address }: { kind: PackagesFrom; address: string }): Promise<string | null> => {
+  const { settings } = now.of(areaId).all.find(({ name, kind }) => kind === 'web' && name === connection) ?? {}
+  const mirror = (settings?.packages as Partial<Record<PackagesFrom, Mirror>> | undefined)?.[from]
+  if (!settings || mirror?.address !== address || !sitesWithSignIn(settings).includes(mirrorSecret(from))) return null
+  try {
+    return await secrets.read(areaId, siteSecretName(connection, mirrorSecret(from)))
   } catch (error) {
     if (error instanceof SecretUnreadable && error.code !== 'away') return null
     throw error

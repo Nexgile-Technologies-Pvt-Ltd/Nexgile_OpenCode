@@ -358,6 +358,17 @@ test('1,000 points are drawn in less than a second after the answer, and two she
   await expect(sheet.getByRole('grid')).toHaveAttribute('aria-rowcount', '1001')
   await looksRight(page)
 
+  // the whole page with the sheet beside it, from its address: `performance.now()` begins when the browser goes there
+  const opened: number[] = []
+  for (let time = 0; time < 12; time++) {
+    await page.reload()
+    await expect(sheet.locator('[data-sheet-chart=line] svg')).toBeVisible()
+    opened.push(Math.round((await times()).drawn))
+  }
+  const slowest = opened.toSorted((x, y) => x - y)[Math.ceil(opened.length * 0.95) - 1]!
+  console.log(`The page with a sheet of 1,000 lines is there after ${slowest} ms (p95 of ${opened.length})`)
+  expect(slowest).toBeLessThan(1_000)
+
   await write('A diagram with a mistake')
   await expect(sheet).toContainText('This could not be drawn:')
   await expect(sheet).toContainText('A[Shop --> B')

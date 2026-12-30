@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { gotoReady } from '../support/load.ts'
 import { allowClipboard } from '../support/clipboard.ts'
 import { en } from '../support/session-checks.ts'
 import { waitForMail } from '../support/notifications.ts'
@@ -119,8 +120,9 @@ test('signed out: by the provider, by the code of a mail and with the other acco
     await page.goto(place)
     await expect(page).toHaveURL(/\/sign-in\?returnTo=/)
     const other = await page.context().newPage()
-    await other.goto('/sign-in')
-    await other.getByRole('button', { name: en('web.signIn.continue') }).click()
+    const goOn = other.getByRole('button', { name: en('web.signIn.continue') })
+    await gotoReady(other, '/sign-in', () => expect(goOn).toBeVisible())
+    await goOn.click()
     await choose(other, /Mia Member/)
     await expect(other).toHaveURL((url) => url.origin === new URL(stack.web).origin && !url.pathname.startsWith('/sign-in'))
     await page.reload()

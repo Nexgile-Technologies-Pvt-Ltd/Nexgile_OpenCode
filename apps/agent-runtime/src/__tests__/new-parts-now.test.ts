@@ -144,7 +144,7 @@ describe('what works in the background', () => {
 })
 
 describe('what a part needs', () => {
-  const READY: ServiceState = { way: 'gvisor', why: null, browser: { way: null, why: 'This machine has no way to seal a browser.' }, computers: null } as unknown as ServiceState
+  const READY: ServiceState = { way: 'gvisor', why: null, browser: { way: null, why: 'This machine has no way to seal a browser.' }, computers: null, workbenches: null } as unknown as ServiceState
   const ask = (parts: AreaFeature[], { boxes = null, models = {}, services = {} }: { boxes?: ServiceState | null | 'none'; models?: object; services?: object } = {}) => {
     let asked = 0
     const needs = needsNow({
@@ -160,7 +160,7 @@ describe('what a part needs', () => {
     expect(asked).toBe(1)
     const boxNeeds = [...found].flatMap(([, needs]) => needs).filter(({ kind }) => kind.endsWith('box'))
     expect(new Set(boxNeeds.map(({ kind, isThere, why }) => `${kind} ${isThere} ${why}`))).toEqual(new Set([
-      'box true null', 'browser_box false This machine has no way to seal a browser.', 'computer_box false The service of the sealed boxes makes none of this kind.',
+      'box true null', 'browser_box false This machine has no way to seal a browser.', 'computer_box false The service of the sealed boxes makes none of this kind.', 'workbench_box false The service of the sealed boxes makes none of this kind.',
     ].filter((line) => boxNeeds.some(({ kind }) => line.startsWith(`${kind} `)))))
     expect((await ask(['sealed_box'], { boxes: null })).found.get('sealed_box')![0]).toMatchObject({ isThere: false, why: 'The service of the sealed boxes does not answer.' })
     // the installation has none: it is not asked, and the page says where one is set up

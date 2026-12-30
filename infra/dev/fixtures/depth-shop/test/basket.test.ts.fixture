@@ -1,0 +1,34 @@
+import { expect, test } from 'bun:test'
+import { added, withQuantity } from '../services/basket/src/change-basket.ts'
+import { mergedBaskets } from '../services/basket/src/merge-baskets.ts'
+import type { PricedBasket } from '../services/basket/src/priced-basket.ts'
+import { shopInMemory } from './shop-in-memory.ts'
+
+const EMPTY = { id: 'a', lines: [], voucher: null }
+
+test('the same product twice is one line, zero takes it out', () => {
+  const two = added(added(EMPTY, 'fern', 1), 'fern', 1)
+  expect(two.lines).toEqual([{ productId: 'fern', quantity: 2 }])
+  expect(withQuantity(two, 'fern', 0).lines).toEqual([])
+})
+
+test('at most 20 of one product', () => {
+  expect(withQuantity(EMPTY, 'fern', 20).lines[0]?.quantity).toBe(20)
+  expect(() => withQuantity(EMPTY, 'fern', 21)).toThrow('at most 20')
+  expect(() => added(withQuantity(EMPTY, 'fern', 20), 'fern', 1)).toThrow('at most 20')
+  for (const wrong of [-1, 1.5, Number.NaN]) expect(() => withQuantity(EMPTY, 'fern', wrong)).toThrow('whole number')
+})
+
+test('two baskets become one, with the larger quantity', () => {
+  const mine = { id: 'nela', lines: [{ productId: 'fern', quantity: 1 }, { productId: 'rake', quantity: 2 }], voucher: null }
+  const visitor = { id: 'visitor', lines: [{ productId: 'fern', quantity: 4 }, { productId: 'carrot', quantity: 1 }], voucher: 'GREEN10' }
+  expect(mergedBaskets(mine, visitor)).toEqual({ id: 'nela', lines: [{ productId: 'fern', quantity: 4 }, { productId: 'rake', quantity: 2 }, { productId: 'carrot', quantity: 1 }], voucher: 'GREEN10' })
+})
+
+test('a basket is counted with the prices of today', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ rake: 1 })
+  expect(await shop.services.basket.ask<PricedBasket>('GET', '/baskets/nela')).toMatchObject({ goods: 2840, delivery: 490, total: 3330 })
+  await shop.fill({ bed: 1 })
+  expect(await shop.services.basket.ask<PricedBasket>('GET', '/baskets/nela')).toMatchObject({ goods: 14_740, delivery: 1_900, total: 16_640 })
+})

@@ -100,6 +100,8 @@ export const ApprovalView = z.object({
   inFiles: z.array(z.object({ id: Id, name: z.string().nullable(), found: z.array(z.object({ kind: z.string(), by: z.string().nullable(), count: z.int() })), isUnread: z.boolean() })),
   /** An agent works on a computer of its own and wants to press this there: the step of the run that has it, and the page with a mark at what would be pressed. `input` says the rest. */
   computer: z.object({ step: z.string(), picture: ComputerPictureView.nullable() }).nullable(),
+  /** An agent wants a package on its workbench that nobody has named: the step of the run that has it. The yes is for this run. `input` holds the same three. */
+  workbench: z.object({ step: z.string(), from: z.string(), name: z.string(), why: z.string() }).nullable(),
   /** The same was done before, and this person has taken it back. A yes does it once more. */
   takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(),
   because: z.string().nullable(),
@@ -226,7 +228,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
     askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,

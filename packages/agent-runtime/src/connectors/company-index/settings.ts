@@ -23,6 +23,8 @@ interface AboutStore {
   isOnlyMadeUp?: true
   /** A service of Google: it is found by the project and the region, and not by an address. */
   google?: { regions: readonly string[]; at(region: string): string; /** The page that names them, and when it was read. */ page: string }
+  /** It has several databases at one address, and the settings name one. */
+  hasDatabase?: true
   /** It says which indexes it has, so that nobody has to know the name (`IndexStore.all`). */
   lists?: true
   /** It knows by itself who may see what, and can be asked in the name of a person. */
@@ -47,6 +49,8 @@ const RAG_REGIONS = [
 
 export const STORES = {
   pgvector: { title: 'PostgreSQL with pgvector', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
+  yugabytedb: { title: 'YugabyteDB', over: 'sql', ways: ['password', 'certificate'], example: 'documents-db.example.com' },
+  singlestore: { title: 'SingleStore', over: 'sql', ways: ['password'], example: 'documents-db.example.com' },
   'azure-ai-search': { title: 'Azure AI Search', over: 'http', ways: ['machine', 'key', 'oauth'], example: 'https://example.search.windows.net', audience: 'https://search.azure.com', isOnlyMadeUp: true },
   opensearch: { title: 'OpenSearch', over: 'http', ways: ['aws', 'password', 'none'], example: 'https://search.example.com:9200', signsAs: 'es' },
   elasticsearch: { title: 'Elasticsearch', over: 'http', ways: ['key', 'password', 'none'], example: 'https://search.example.com:9200' },
@@ -55,6 +59,7 @@ export const STORES = {
   milvus: { title: 'Milvus', over: 'http', ways: ['password', 'key', 'none'], example: 'https://vectors.example.com:19530' },
   pinecone: { title: 'Pinecone', over: 'http', ways: ['key'], example: 'https://handbook-abc123.svc.example.com' },
   'mongodb-atlas': { title: 'MongoDB Atlas', over: 'commands', ways: ['password', 'machine'], example: 'cluster0.example.com' },
+  arangodb: { title: 'ArangoDB', over: 'http', ways: ['password', 'key'], example: 'https://documents.example.com:8529', hasDatabase: true },
   neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182', signsAs: 'neptune-db', isOnlyMadeUp: true },
   'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com', signsAs: 'neptune-graph', isOnlyMadeUp: true },
   'vertex-ai-search': {
@@ -157,7 +162,8 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
   } else for (const name of OF_GOOGLE) if (settings[name] !== undefined) say([name], `Only a store at Google has a project and a region. Leave this out.`)
   if (about.over === 'http') {
     if (url === undefined && !about.google) say(['url'], `Write the address, such as "${about.example}".`)
-    for (const name of OF_DATABASE) if (settings[name] !== undefined) say([name], `${about.title} is found ${about.google ? 'by its project and its region' : 'at its address: "url"'}. Leave this out.`)
+    if (about.hasDatabase && settings.database === undefined) say(['database'], 'Write the name of the database.')
+    for (const name of OF_DATABASE) if (settings[name] !== undefined && !(about.hasDatabase && name === 'database')) say([name], `${about.title} is found ${about.google ? 'by its project and its region' : 'at its address: "url"'}. Leave this out.`)
     if ((way === 'password') !== (settings.user !== undefined)) say(['user'], way === 'password' ? 'Write the name of the account whose password is the secret.' : 'Only a sign-in with a password has a name.')
     if (way === 'password' && store !== 'milvus' && settings.user?.includes(':')) say(['user'], 'A name with ":" cannot be sent.')
     for (const [path, address] of [...(url === undefined ? [] : [[['url'], url] as [string[], string]]), ...signInAddresses(signIn)]) {
@@ -167,7 +173,7 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
   } else {
     if (url !== undefined) say(['url'], `${about.title} is a database: write "host" and "database" in place of an address.`)
     if (settings.host === undefined) say(['host'], `Write the machine, such as "${about.example}".`)
-    if (settings.database === undefined && (store === 'pgvector' || use === 'write')) say(['database'], 'Write the name of the database.')
+    if (settings.database === undefined && (about.over === 'sql' || use === 'write')) say(['database'], 'Write the name of the database.')
     if (settings.user === undefined && !(store === 'mongodb-atlas' && way === 'machine')) say(['user'], 'Write the name of the account.')
   }
   if (way === 'machine' && about.google) {
@@ -217,4 +223,5 @@ export const WAY_OF_INDEX = ['store', 'url', 'project', 'region', 'host', 'port'
 /** Where a store that speaks HTTP answers. */
 export const addressOf = ({ store, url, region }: Pick<CompanyIndexSettings, 'store' | 'url' | 'region'>): string => url ?? aboutStore(store).google!.at(region!)
 /** What stands before every path there, when the store serves all its customers at one address. */
-export const homeOf = ({ project, region }: Pick<CompanyIndexSettings, 'project' | 'region'>): string => (project === undefined ? '' : `projects/${project}/locations/${region}`)
+export const homeOf = ({ store, project, region, database }: Pick<CompanyIndexSettings, 'store' | 'project' | 'region' | 'database'>): string =>
+  project !== undefined ? `projects/${project}/locations/${region}` : aboutStore(store).hasDatabase ? `_db/${encodeURIComponent(database!)}` : ''

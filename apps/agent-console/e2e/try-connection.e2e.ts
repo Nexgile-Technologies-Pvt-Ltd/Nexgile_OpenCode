@@ -1,15 +1,14 @@
 /** "Try it" and "What came back" on the page of a system (#2142): one action, tried with a made-up GitHub before a package has it. */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { looksRight } from './support/looks-right.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const form = (page: Page) => main(page).getByRole('region', { name: /^Try it: / })
 const back = (page: Page) => main(page).getByRole('region', { name: 'What came back' })
 /** The tries, the newest first. */
-const tries = (page: Page): Locator => back(page).locator('tbody')
+const tries = (page: Page): Locator => back(page).locator('tbody[data-try-of]')
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 
 /** `person`: another one for each test, so that nobody has an account from the test before. */
@@ -33,22 +32,6 @@ async function press(page: Page): Promise<Locator> {
 const field = (page: Page, name: string | RegExp) => form(page).getByLabel(name)
 /** A name that no other test has. */
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
-/** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
-async function looksRight(page: Page): Promise<void> {
-  const before = page.viewportSize()!
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme })
-    await fits(page)
-    await expectAccessible(page)
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 700 })
-    await fits(page)
-  }
-  await expectAccessible(page)
-  await page.setViewportSize(before)
-}
 
 test('a commit with the made-up account: it is made in a branch for agents, and refused for the main branch and for a workflow before GitHub is asked', async ({ page, context, bench }) => {
   const branch = unique('agent/lamp-price')

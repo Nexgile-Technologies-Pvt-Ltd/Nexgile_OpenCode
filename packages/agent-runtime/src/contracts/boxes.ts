@@ -6,6 +6,7 @@
  */
 
 import type { BenchImage } from './benches.ts'
+import type { READER } from './readers.ts'
 
 export const BOX_LANGUAGES = ['python', 'javascript'] as const
 export type BoxLanguage = (typeof BOX_LANGUAGES)[number]
@@ -44,7 +45,7 @@ export interface BoxFile {
 }
 
 export interface BoxCall {
-  language: BoxLanguage | typeof BROWSER | typeof COMPUTER | typeof WORKBENCH
+  language: BoxLanguage | typeof BROWSER | typeof COMPUTER | typeof WORKBENCH | typeof READER
   /** The text of the program. It works in a folder with `files`. */
   program: string
   files: readonly BoxFile[]
@@ -126,7 +127,7 @@ export type AskedBoxes = Boxes & {
   /** Null: the service does not answer. */
   state(): Promise<BoxState | null>
 }
-/** The same of the boxes with a browser, of the computers that stay open and of the workbenches, where the service makes them. Null: it makes none. */
-export type ServiceState = BoxState & { browser: BoxState | null; computers: BoxState | null; benches: BenchesState | null }
+/** The same of the boxes with a browser, of the computers that stay open, of the workbenches and of the browsers that read pages, where the service makes them. Null: it makes none. */
+export type ServiceState = BoxState & { browser: BoxState | null; computers: BoxState | null; benches: BenchesState | null; readers: BoxState | null }
 /** `images`: what is in the workbenches that it can make. */
 export type BenchesState = BoxState & { images: BenchImage[]; processors: number }

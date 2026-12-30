@@ -88,6 +88,7 @@ export function mostOfRun(pkg: Parts, workflow: string, limits: LimitsOfPackages
       case 'plan':
       // and however often the agent begins on a new computer
       case 'computer':
+      case 'workbench':
         return { ...limitOf(step.budget), agents: new Map([[step.agent, limitOf(step.budget)]]) }
       case 'classify':
       case 'rank':

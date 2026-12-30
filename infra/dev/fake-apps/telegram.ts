@@ -328,7 +328,8 @@ export function createTelegram(around: Around): AppService {
     const chat = chatOf(args.chat_id)
     const found = messages.find(m => m.chat === chat && m.id === Number(args.message_id) && !m.deleted)
     if (!found) throw bad(`message to ${to} not found`)
-    if (!found.bot) throw bad(`message can't be ${to === 'edit' ? 'edited' : 'deleted'}`)
+    // "Bots can delete incoming messages in private chats", and "a message can only be deleted if it was sent less than 48 hours ago"
+    if (to === 'delete' ? (!found.bot && chat === GROUP.id) || seconds() - found.date >= 48 * 3600 : !found.bot) throw bad(`message can't be ${to === 'edit' ? 'edited' : 'deleted'}`)
     return found
   }
   function sendFile(args: Record<string, unknown>, field: 'document' | 'photo'): Record<string, unknown> {

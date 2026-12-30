@@ -17,9 +17,14 @@ export interface PageOrder {
   address: string
   /** Of the header `content-type`. */
   charset: string | null
+  /** What the source says about its pages (`readWebPage`). */
+  leavesOut?: string | null
+  waitsFor?: string | null
+  /** Addresses behind `#/` are pages of their own. */
+  withRoutes?: boolean
 }
 
-export interface ReadPage extends Pick<WebPage, 'isClosed' | 'isEnd' | 'changedOn' | 'asksForPassword' | 'needsScripts' | 'hasPictures'> {
+export interface ReadPage extends Pick<WebPage, 'isClosed' | 'isEnd' | 'changedOn' | 'asksForPassword' | 'needsScripts' | 'comesEmpty' | 'hasAwaited' | 'hasPictures'> {
   title: string | null
   /** In Markdown. Empty: there is nothing to read. */
   text: string
@@ -49,13 +54,13 @@ function withoutStray(bytes: Uint8Array): Uint8Array {
 }
 
 /** Null: these bytes are no text. */
-export function readPage(bytes: Uint8Array, { address, charset }: PageOrder): ReadPage | null {
+export function readPage(bytes: Uint8Array, { address, charset, leavesOut = null, waitsFor = null, withRoutes = false }: PageOrder): ReadPage | null {
   const said = charset ?? /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(Buffer.from(bytes.subarray(0, 4_000)).toString('latin1'))?.[1]
   const signs = decoded(withoutStray(bytes), said)
   if (!signs) return null
-  const page = readWebPage(signs.text)
+  const page = readWebPage(signs.text, { leavesOut, waitsFor })
   const base = URL.parse(page.base ?? '', address) ?? new URL(address)
-  const full = (written: string | null): string | null => (written === null ? null : (pageAddress(written, base)?.href ?? null))
+  const full = (written: string | null): string | null => (written === null ? null : (pageAddress(written, base, withRoutes)?.href ?? null))
   const { text: seen, places } = withoutUnseen(page.markdown)
   // a line that begins with "#" and is no heading stays marked as that
   const text = plainTextBut(seen.replaceAll('~~ (removed)', '~~').split(/\n{3,}/).join('\n\n'), (line) => /^\s*\\#/.test(line)).trim()
@@ -69,10 +74,10 @@ export function readPage(bytes: Uint8Array, { address, charset }: PageOrder): Re
     title: page.title === null ? null : [...page.title].slice(0, LONGEST_TITLE).join('').trim(), text,
     notes: noticed.map(sentenceOf), noticed: noticed.map(({ code, count }) => ({ code, count })),
     anchors: anchorsOf(text, page.headings),
-    links: [...new Set(page.links.flatMap((link) => (/^\s*(?:#|$)/.test(link) ? [] : (full(link) ?? []))))].slice(0, MOST_LINKS),
+    links: [...new Set(page.links.flatMap((link) => ((withRoutes ? /^\s*(?:#(?!!?\/.)|$)/ : /^\s*(?:#|$)/).test(link) ? [] : (full(link) ?? []))))].slice(0, MOST_LINKS),
     canonical: full(page.canonical), goesTo: full(page.goesTo),
     marks: [...(read.orders > 0 || isHiddenOrder ? ['speaks_to_model' as const] : []), ...(isHiddenOrder ? ['unseen_text' as const] : []), ...(read.invisible.length > 0 ? ['invisible_characters' as const] : []), ...(read.coded > 0 ? ['coded_part' as const] : [])],
-    isClosed: page.isClosed, isEnd: page.isEnd, changedOn: page.changedOn, asksForPassword: page.asksForPassword, needsScripts: page.needsScripts, hasPictures: page.hasPictures,
+    isClosed: page.isClosed, isEnd: page.isEnd, changedOn: page.changedOn, asksForPassword: page.asksForPassword, needsScripts: page.needsScripts, comesEmpty: page.comesEmpty, hasAwaited: page.hasAwaited, hasPictures: page.hasPictures,
   }
 }
 

@@ -509,7 +509,7 @@ export function createBox({ now, limits, at, next }: Around): AppService {
     },
     state: () => ({
       items: items.filter(({ isGone }) => !isGone).map((one) => ({ type: one.type, id: one.id, name: one.name, path: pathOf(one), owner: one.owner.login, etag: String(one.etag), versions: one.versions.length, sha1: one.versions.at(-1)?.sha1 ?? null, size: one.versions.at(-1)?.bytes.byteLength ?? null, by: one.modifiedBy.login, trashed: one.trashedAt !== null, link: one.link })),
-      shares: shares.map(({ id, item, invited, role, user, by }) => ({ id, item: item.name, who: invited, role, by: by.login, pending: user === null })), mails, sign_ins: signIn.state(),
+      shares: shares.map(({ id, item, invited, role, user, by }) => ({ id, item: item.name, trashed: [item, ...above(item)].some(({ trashedAt }) => trashedAt !== null), who: invited, role, by: by.login, pending: user === null })), mails, sign_ins: signIn.state(),
     }),
     signIns: () => ({ ...signIn.signIns(), api: `${at(API)}/2.0`, authorize: `${at('account.box.com')}/api/oauth2/authorize`, enterprise: DEV_BOX.enterprise, people: Object.fromEntries(users.map(({ login, id }) => [login, id])), program: program.id }),
     guide: {

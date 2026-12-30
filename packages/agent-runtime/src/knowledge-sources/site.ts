@@ -7,7 +7,7 @@
  * - What signs in goes only to the addresses below the one of its connection.
  */
 import { pause } from '../clock/index.ts'
-import type { Clock } from '../contracts/index.ts'
+import type { Clock, PartGiven, PartWanted } from '../contracts/index.ts'
 import { byWay, type Fetch, type InsideRules, wayTo } from '../http/index.ts'
 import { codeOf } from '../telemetry/post.ts'
 import { pageAddress } from './addresses.ts'
@@ -22,9 +22,11 @@ const ANSWER_WITHIN_MS = 30_000
 const PAGE_WITHIN_MS = 60_000
 const FILE_WITHIN_MS = 300_000
 const MOST_LEADS = 5
+/** Of a script or of data that a page asks for. */
+const MOST_OF_PART = 12 * MB
 /** The line can be gone for a moment. */
 const ONCE_MORE_AFTER_MS = 2_000
-const USER_AGENT = `${PRODUCT}/1.0 (reads pages for a knowledge base)`
+export const USER_AGENT = `${PRODUCT}/1.0 (reads pages for a knowledge base)`
 
 export interface SiteRules {
   /** With their ports: `help.example.com`, `intranet.example.com:8443`. No other one is asked. */
@@ -33,6 +35,8 @@ export interface SiteRules {
   /** Files behind links are taken too, beside pages. */
   files: boolean
   signIn: SiteSignIn | null
+  /** Further hosts from which a page may take its scripts and its data when a browser opens it. No page is read there. */
+  places?: ReadonlySet<string>
 }
 
 export interface SiteSignIn {
@@ -51,7 +55,7 @@ export type SiteWhy =
   | 'robots' | 'ai_input' | 'robots_away' | 'noindex' | 'sign_in' | 'forbidden' | 'not_found' | 'status' | 'other_site' | 'loop' | 'timeout' | 'no_host' | 'host_inside' | 'host_never' | 'certificate' | 'connection' | 'too_large' | 'type' | 'busy'
 
 export type Got =
-  | { kind: 'page' | 'file'; bytes: Uint8Array; type: string; charset: string | null; name: string | null; etag: string | null; modified: string | null }
+  | { kind: 'page' | 'file'; bytes: Uint8Array; type: string; charset: string | null; name: string | null; etag: string | null; modified: string | null; /** What a browser has to know of a page. */ headers: Record<string, string> }
   | { kind: 'same' }
   /** Another address of the source. */
   | { kind: 'moved'; to: string; status: number }
@@ -104,6 +108,12 @@ export interface SiteParts {
   onceMoreAfterMs?: number
 }
 
+/**
+ * What came of a part that a page has asked for. `why`: it was not asked for, or gave no answer. `waitMs`: the site wants to be left alone, for so
+ * long or for a while.
+ */
+export type SitePart = { given: Omit<PartGiven, 'number'>; why: SiteWhy | 'changes' | null; host: string; waitMs?: number | null }
+
 interface Answer {
   response: Response
   /** Ends when the time is over that a page may take. */
@@ -128,6 +138,49 @@ export class Site {
     return this.asked(url, { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', ...more }, signal, (answer) => this.taken(url, before, answer))
   }
 
+  /**
+   * A script, data or a frame for a page that is open in a browser. The same rules hold as for a page: only hosts of the source, and those that somebody
+   * has named for its parts; what robots.txt closes stays closed; each one waits for its turn. Nothing is asked that could change something at the site.
+   */
+  async part({ address, kind, method, headers, body }: PartWanted, signal: AbortSignal): Promise<SitePart> {
+    const not = (why: SitePart['why'], host = '', more: Pick<SitePart, 'waitMs'> = {}): SitePart => ({ given: { status: null, headers: {}, bytes: '' }, why, host, ...more })
+    let url = URL.parse(address)
+    if (!url || address.length > 8_000) return not('status')
+    if (method !== 'GET' && !(method === 'POST' && isQuestion(body))) return not('changes', url.host)
+    const asked = { ...Object.fromEntries(Object.entries(headers).filter(([name]) => MAY_BE_ASKED_WITH.test(name) && !NOT_ASKED_WITH.test(name))) }
+    for (let leads = 0; leads <= MOST_LEADS; leads++) {
+      const at: URL = url
+      const isOwn = this.rules.hosts.has(at.host)
+      if ((at.protocol !== 'https:' && at.protocol !== 'http:') || !(isOwn || this.rules.places?.has(at.host))) return not('other_site', at.host)
+      const robots = await this.robotsOf(at, signal)
+      if ('kind' in robots) return not(robots.why, at.host, robots.how === 'busy' ? { waitMs: robots.waitMs ?? null } : {})
+      if (!robots.mayRead(at)) return not('robots', at.host)
+      if (robots.isNotForModels && (kind === 'data' || kind === 'frame' || kind === 'page')) return not('ai_input', at.host)
+      let part: SitePart | null = null
+      // the first question alone has the words of the page with it: whoever is led on asks for what stands there
+      const init = method === 'POST' && leads === 0 ? { method, body } : {}
+      const got = await this.asked(at, asked, signal, async ({ response }) => {
+        const { status } = response
+        if ([301, 302, 303, 307, 308].includes(status)) return this.ledTo(at, response, true)
+        if ((status === 429 || status === 503) && isOwn) return no('busy', 'busy', status, { waitMs: waitOf(response.headers.get('retry-after'), this.parts.clock.now()) })
+        const bytes = await wholeOf(response, MOST_OF_PART)
+        if (bytes === null) return no('other', 'too_large', status)
+        part = { given: { status, headers: headersOf(response.headers), bytes: Buffer.from(bytes).toString('base64') }, why: null, host: at.host }
+        return { kind: 'same' }
+      }, init)
+      if (part !== null) return part
+      if (got.kind === 'no') return not(got.why, at.host, got.how === 'busy' ? { waitMs: got.waitMs ?? null } : {})
+      if (got.kind !== 'moved') return not('status', at.host)
+      url = new URL(got.to)
+    }
+    return not('loop', url.host)
+  }
+
+  /** So long this site wants to be left alone between two answers. */
+  pauseOf(address: string): number {
+    return this.parts.gates.pauseOf(new URL(address).host)
+  }
+
   /** Whether the site of this address says anything at all just now. */
   async answers(address: string, signal: AbortSignal): Promise<boolean> {
     const url = new URL(address)
@@ -136,19 +189,21 @@ export class Site {
   }
 
   /** One call when it is the turn of this host. Without an answer it is made once more: the line can be gone for a moment. */
-  private async asked(url: URL, headers: Record<string, string>, signal: AbortSignal, take: (answer: Answer) => Promise<Got>): Promise<Got> {
+  private async asked(url: URL, headers: Record<string, string>, signal: AbortSignal, take: (answer: Answer) => Promise<Got>, init: Asked = {}): Promise<Got> {
     const { gates, clock, onceMoreAfterMs = ONCE_MORE_AFTER_MS } = this.parts
     for (let tries = 1; ; tries++) {
-      const got = await gates.through(url.host, signal, () => this.call(url, headers, signal, take))
+      const got = await gates.through(url.host, signal, () => this.call(url, headers, signal, take, init))
       const isLost = got.kind === 'no' && got.how === 'broken' && got.status === null && (got.why === 'connection' || got.why === 'no_host')
       if (!isLost || tries === 2) return got
       await pause(clock, onceMoreAfterMs, signal)
     }
   }
 
-  private async call(url: URL, headers: Record<string, string>, signal: AbortSignal, take: (answer: Answer) => Promise<Got>): Promise<Got> {
+  private async call(url: URL, headers: Record<string, string>, signal: AbortSignal, take: (answer: Answer) => Promise<Got>, init: Asked): Promise<Got> {
     const { fetch, answerWithinMs = ANSWER_WITHIN_MS } = this.parts
-    const way = await wayTo(url, this.rules.inside)
+    // of the own network, nothing but the website itself is there for its scripts
+    const inside = this.rules.hosts.has(url.host) ? this.rules.inside : { ...this.rules.inside, insideHosts: [] }
+    const way = await wayTo(url, inside)
     if (way.kind === 'closed') return no('broken', way.why === 'unknown' ? 'no_host' : way.why === 'inside' ? 'host_inside' : 'host_never')
     const over = new AbortController()
     const timer = setTimeout(() => over.abort(), answerWithinMs)
@@ -157,6 +212,7 @@ export class Site {
     let response: Response | null = null
     try {
       response = await fetch(way.url, byWay(way, {
+        ...init,
         headers: { ...headers, ...(signIn?.isFor(url.href) && signIn.headers), 'user-agent': USER_AGENT },
         // the next address is looked at like the first one
         redirect: 'manual',
@@ -194,15 +250,17 @@ export class Site {
     const bytes = await wholeOf(response, most)
     if (bytes === null) return no('other', 'too_large', status)
     const charset = params.map((one) => /^charset\s*=\s*"?([^"]+)"?$/i.exec(one)?.[1]).find((one) => one !== undefined) ?? null
-    return { kind: kind.is, bytes, type: kind.type, charset, name: kind.is === 'file' ? nameOf(url, kind.type) : null, etag: short(headers.get('etag')), modified: short(headers.get('last-modified')) }
+    return { kind: kind.is, bytes, type: kind.type, charset, name: kind.is === 'file' ? nameOf(url, kind.type) : null, etag: short(headers.get('etag')), modified: short(headers.get('last-modified')), headers: headersOf(headers) }
   }
 
-  private ledTo(url: URL, { status, headers }: Response): Got {
-    const to = pageAddress(headers.get('location') ?? '', url)
+  /** `isPart`: nobody reads a page there, so its address stays as it is. */
+  private ledTo(url: URL, { status, headers }: Response, isPart = false): Got {
+    const written = headers.get('location') ?? ''
+    const to = isPart ? URL.parse(written, url.href) : pageAddress(written, url)
     if (to === null) return no('broken', 'status', status)
     // a sign-in page, or one that only counts who comes by: the same address once more
     if (to.href === url.href) return no('broken', 'loop', status)
-    return this.rules.hosts.has(to.host) ? { kind: 'moved', to: to.href, status } : no('broken', 'other_site', status, { leadsTo: to.href })
+    return isPart || this.rules.hosts.has(to.host) ? { kind: 'moved', to: to.href, status } : no('broken', 'other_site', status, { leadsTo: to.href })
   }
 
   // --- robots.txt ---------------------------------------------------------------------------------------------------------------------------
@@ -243,6 +301,36 @@ export class Site {
     return robots
   }
 }
+
+/** What makes one call different from the others. */
+type Asked = Pick<RequestInit, 'method' | 'body'>
+
+/** What a script may say with its question. Who asks, and from where, says the Runtime. */
+const MAY_BE_ASKED_WITH = /^[a-z0-9-]{1,100}$/
+const NOT_ASKED_WITH = /^(?:host|connection|content-length|transfer-encoding|user-agent|accept-encoding|te|trailer|upgrade|keep-alive|expect|via|forwarded|x-forwarded-.*|x-real-ip|proxy-.*|sec-.*|if-.*|range)$/
+/** What a browser has to know of an answer. The Runtime has taken it apart already, so its length and its coding are other ones. */
+const NOT_GIVEN = new Set(['content-length', 'content-encoding', 'transfer-encoding', 'connection', 'keep-alive', 'www-authenticate', 'proxy-authenticate'])
+function headersOf(headers: Headers): Record<string, string> {
+  const cookies = headers.getSetCookie()
+  const all = [...headers].filter(([name, value]) => name !== 'set-cookie' && !NOT_GIVEN.has(name) && value.length <= 20_000)
+  return { ...Object.fromEntries(all), ...(cookies.length > 0 && { 'set-cookie': cookies.slice(0, 50).join('\n') }) }
+}
+
+/** A question in the form that many sites ask with GraphQL (https://graphql.org/learn/serving-over-http/). It changes nothing, although it is sent as a POST. */
+function isQuestion(body: string | null): boolean {
+  let given: unknown
+  try {
+    given = JSON.parse(body ?? '')
+  } catch {
+    return false
+  }
+  const all = Array.isArray(given) ? given : [given]
+  return all.length > 0 && all.every((one: { query?: unknown } | null) => typeof one?.query === 'string' && ASKS.test(one.query) && !CHANGES.test(one.query.replace(IN_IT, ' ')))
+}
+const ASKS = /^(?:\s|#[^\n]*(?:\n|$)|,)*(?:query\b|fragment\b|\{)/
+const CHANGES = /(?:^|\})(?:\s|,)*(?:mutation|subscription)\b/
+/** Texts and remarks: a word in them does nothing. */
+const IN_IT = /"""[^]*?"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*/g
 
 function kindOf(type: string, url: URL): { is: 'page' | 'file'; type: string } | null {
   if (PAGES.has(type)) return { is: 'page', type }

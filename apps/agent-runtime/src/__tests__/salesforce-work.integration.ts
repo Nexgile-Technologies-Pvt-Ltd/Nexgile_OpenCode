@@ -119,3 +119,46 @@ test('forty companies of a colleague go to two others by the table after one yes
   expect(output.refused).toEqual([{ record: made[7], name: 'Company 07', why: expect.stringMatching(/lock/i) }])
   expect(owners()).toEqual(made.map((_, n) => (n === 7 ? eddie : n % 4 < 2 ? mia : victor)))
 }, 60_000)
+
+test('somebody presses Stop while a person is asked: not even a yes moves a company until it goes on, and after an end nothing ever does', async () => {
+  const { eddie, mia, victor } = there().users
+  const stop = async (form: 'pause' | 'end') => (await world.ask(otto, 'POST', `${AREA}/stops`, { covers: 'area', form, reason: 'We look at it' })).body.stop.stopId as string
+  const goOn = async (id: string) => expect((await world.ask(otto, 'DELETE', `${AREA}/stops/${id}`, { reason: 'It is well' })).status).toBe(204)
+  const one = await make('Account', { Name: 'Stopped company', BillingCity: 'Kiel', OwnerId: eddie })
+  const owner = () => there().accounts.find(({ Id }: any) => Id === one).OwnerId
+
+  const run = await start('leaves', { name: 'paused', from: eddie, mia, victor })
+  const asked = await waiting(run)
+  const pause = await stop('pause')
+  expect((await world.ask(olivia, 'POST', `${AREA}/approvals/${asked.id}/decide`, { answer: 'yes' })).body.outcome).toBe('refused')
+  await Bun.sleep(1_000)
+  expect(owner()).toBe(eddie)
+  await goOn(pause)
+  await decide(asked.id, 'yes')
+  await over(run)
+  expect(owner()).toBe(mia)
+
+  await world.apps.do('salesforce', 'change', { record: one, fields: { OwnerId: eddie } } as never)
+  const ended = await start('leaves', { name: 'ended', from: eddie, mia, victor })
+  await waiting(ended)
+  await goOn(await stop('end'))
+  await until('the run is over', async () => !['queued', 'running', 'waiting'].includes((await world.ask(otto, 'GET', `${AREA}/runs/${ended}`)).body.state), 20_000)
+  expect((await world.ask(olivia, 'GET', `${AREA}/inbox`)).body.entries).toEqual([])
+  expect(owner()).toBe(eddie)
+}, 60_000)
+
+test('the calls of the day are used up in the middle: the run waits and says until when, and nothing is half done', async () => {
+  const { id: report } = (await world.apps.do('salesforce', 'report', { name: 'Leads of a bad day', about: 'Lead', shape: 'TABULAR', columns: ['LAST_NAME'] } as never)) as { id: string }
+  const before = [there().campaigns.length, there().members.length, there().mails.length]
+  await world.apps.do('salesforce', 'day', { calls: 3 } as never)
+  const run = await start('week', { week: 'week 10', report, template: 'none', best: 10 })
+  const now = async () => (await world.ask(otto, 'GET', `${AREA}/runs/${run}`)).body
+  await until('the run waits for time', async () => (await now()).waitsFor[0]?.about === 'time', 20_000)
+  const { state, error, waitsFor } = await now()
+  expect([state, error, waitsFor.length, waitsFor[0].id]).toEqual(['waiting', null, 1, 'campaign'])
+  // not the next second, and not only tomorrow: a company may buy more calls at any time
+  const minutes = (Date.parse(waitsFor[0].until) - Date.now()) / 60_000
+  expect(minutes).toBeGreaterThan(1)
+  expect(minutes).toBeLessThan(60)
+  expect([there().campaigns.length, there().members.length, there().mails.length]).toEqual(before)
+}, 60_000)

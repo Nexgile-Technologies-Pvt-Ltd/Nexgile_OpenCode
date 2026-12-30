@@ -39,13 +39,13 @@ export function spanOf({ from, to }: { from: string; to: string }, timeZone: str
 
 const moment = (at: Date | null): string => at?.toISOString() ?? ''
 
-/** Page after page, as long as there is one. `on`: from where the next one goes on. */
+/** Page after page until one is empty: how many lines a page has at most is a matter of the store. `on`: from where the next one goes on. */
 async function* pages<Row, On>(read: (on: On | undefined) => Promise<readonly Row[]>, on: (last: Row) => On): AsyncGenerator<Row> {
   let place: On | undefined
   for (;;) {
     const page = await read(place)
+    if (page.length === 0) return
     yield* page
-    if (page.length < PAGE) return
     place = on(page.at(-1)!)
   }
 }

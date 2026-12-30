@@ -6,7 +6,7 @@
  *   goes on from what is written down, and nothing is made twice.
  * - **The machine is told, and says what holds** (`generation`). What a person changes counts up, and is told again until the machine works with it, or says why it cannot.
  * - **It goes on while something else is away.** Studio's own database, the customer's key or the place can be away: a machine that works is left alone. Only a key that the customer took away stops it, and an
- *   organisation that is shut.
+ *   organisation that is shut or deleted.
  * - **The end is proved.** The Runtime has ended only after the place says of each thing that it is not there any more. Three times in the day after, it is looked at once more.
  *
  * Only this file, in the jobs (jobs.ts), makes or deletes something at the place.
@@ -78,6 +78,8 @@ const LOOK_MS = MINUTE
 const SLOW_MS = 3 * MINUTE
 /** A machine that has not answered by then never does. */
 const DEAD_MS = 5 * MINUTE
+/** The place has no room for its machine: how often it is asked whether there is some now. */
+const FULL_MS = 15_000
 /** After a failure, by how many there were before. */
 const AGAIN_MS = [1_000, 5_000, 15_000, 30_000, MINUTE, 5 * MINUTE]
 /** So often it does not answer before a new machine takes its place. */
@@ -181,17 +183,14 @@ class Work {
     if (row.state === 'ended') return this.lookOnceMore(row)
     if (row.state === 'ending') return this.end(row)
     const organization = await this.inOrg('organization', organizationOf)
-    if (organization === 'gone') {
-      await this.inOrg('ends', (tx) => setState(tx, this.me, row, 'ending', this.now(), { why: 'organization' }))
-      return 0
-    }
     if (row.state === 'leaving') return this.leave(row)
-    const stop = organization === 'shut' ? 'shut' : await this.keyStop(row)
+    // one that is deleted may come back for some days: until then its Runtime stands still, and only the job that deletes the organisation ends it (jobs.ts)
+    const stop = organization === 'open' ? await this.keyStop(row) : 'shut'
     if (stop !== row.stopped) {
       const to = stop ? 'stopped' : row.readyAt ? 'changing' : 'making'
       const now = await this.inOrg('stops', (tx) => setState(tx, this.me, row, to, this.now(), stop ? { stopped: stop } : {}))
       this.env.logger.warn(stop ? 'A hosted Runtime is stopped' : 'A hosted Runtime begins again', { event: stop ? 'studio_hosted_stopped' : 'studio_hosted_goes_on', hosted_id: row.id, org_id: this.orgId, reason: stop ?? row.stopped })
-      if (stop) await this.tellPeople(now, stop)
+      if (stop && organization !== 'gone') await this.tellPeople(now, stop)
       return 0
     }
     if (row.state === 'stopped') return this.rest(row)
@@ -245,7 +244,12 @@ class Work {
     if (isRefused) return LOOK_MS
     if (row.signIn === null && row.state === 'making') return LOOK_MS
     if (!said.answers) return this.waitFor(row)
-    row = await this.inOrg('ready', (tx) => setState(tx, this.me, row, 'ready', this.now()))
+    row = await this.inOrg('ready', async (tx) => {
+      // somebody changes something at this moment: it is ready when it was told that too
+      const [now] = await tx.named('studio.hosted.lock_ready')<{ generation: number }>`select generation from studio_hosted where org_id = ${tx.orgId} and id = ${row.id} for no key update`
+      if (now?.generation !== row.generation) throw new Moved()
+      return setState(tx, this.me, row, 'ready', this.now())
+    })
     this.env.logger.info('A hosted Runtime is ready', { event: 'studio_hosted_ready', hosted_id: row.id, org_id: this.orgId, state: before.state, duration_ms: this.env.now() - before.stateAt.getTime() })
     return 0
   }
@@ -270,9 +274,14 @@ class Work {
       row = await this.inOrg('place', (tx) => change(tx, this.me, row, 'set_place', tx.fragment`machine_ref = ${ref}`))
       await machines.start(ref)
     }
-    const { phase, url } = await machines.look(row.machineRef!)
+    const { phase, url, isFull } = await machines.look(row.machineRef!)
     if (phase === 'stopped' || phase === 'gone') return this.startAnew(row)
     if (phase === 'made') await machines.start(row.machineRef!)
+    if (isFull) {
+      // another one would wait too, at the end of the line
+      if (row.problem !== 'no_room') await this.inOrg('full', (tx) => setProblem(tx, this.me, row, 'no_room', false))
+      return FULL_MS
+    }
     const said = url === null ? null : await askState(calls, { url, door })
     if (!said) {
       // one that worked is asked again before another one takes its place

@@ -116,8 +116,8 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   sbx: {
     title: 'Code and computers',
-    does: 'Agents calculate with code and work in a browser of their own, in a closed place that people watch and stop.',
-    needs: 'A Runtime that is connected with Studio, with the service of the sealed boxes', parts: ['sealed_box', 'computers'],
+    does: 'Agents calculate with code and work in a browser or at a shell of their own, in a closed place that people watch and stop.',
+    needs: 'A Runtime that is connected with Studio, with the service of the sealed boxes', parts: ['sealed_box', 'computers', 'workbench'],
     tried: { with: 'account', on: '2026-12-29', how: 'With a real model of a vendor and real boxes, on made-up sites of ours.' },
     off: 'No form offers code or a computer for an agent, and nobody tries a script by itself.',
     guide: 'sealed-box',

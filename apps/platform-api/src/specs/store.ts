@@ -83,6 +83,8 @@ export type SpecsLimitName =
   | 'quality_entries_per_org'
   // SCP-12: the organisation's own topics (`TOPIC_LIMITS.ownPerOrg`)
   | 'own_topics_per_org'
+  // DPH-3: the own cases of a project's or an organisation's list (`REQUIREMENT_CASE_LIMITS.own`)
+  | 'own_cases_per_list'
   // SCP-11: the requirements one Scope board holds, and those one requirement needs (`SCOPE_LIMITS`)
   | 'requirements_per_scope'
   | 'goals_per_requirement'

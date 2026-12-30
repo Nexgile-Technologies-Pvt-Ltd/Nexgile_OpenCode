@@ -1,18 +1,20 @@
 /** Turns judging on for an agent, changes it, and turns it off. It is a setting of the area, so each change has a reason, stands in the list of changes, and may need a second administrator. */
-import { useId, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import type { Answer } from '../../api/client.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { type SettingButtonProps, useSending } from '../../settings/pages/SettingButtons.tsx'
 import type { Setting } from '../../settings/words.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Choices as ChoicesOf, Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { type Choices, type DraftField, draftOf, expected, firstDraft, type JudgeChoice, newName, type Problems, type QualityDraft, type QualityValue, valueOf } from '../form.ts'
-import { type AgentScore, HIGHEST, keyOf, LOWEST } from '../words.ts'
+import { type Choices, type DraftField, draftOf, expected, firstDraft, type JudgeChoice, newName, offerOf, priceOf, type Problems, type QualityDraft, type QualityValue, RUNS_OF_PRICE, valueOf, withJudges, withoutJudge } from '../form.ts'
+import { type AgentScore, HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type ScaleOfJudge, type UpTo, whyText } from '../words.ts'
+import { SeverityFields } from './SeverityFields.tsx'
 
 export const settingOf = (id: string): string => `quality.${id}`
 
@@ -28,7 +30,7 @@ interface DraftProps {
   /** Of a new entry: the agents that have one, `package/agent`. */
   judged?: readonly string[]
   /** Of an entry that is there: the judges it has, also one that nobody can choose any more. */
-  has?: ReadonlyArray<{ id: string; title: string }>
+  has?: ReadonlyArray<JudgeOfEntry>
   isTwo: boolean
   change(draft: QualityDraft): void
 }
@@ -50,7 +52,7 @@ function DraftFields({ draft, problems, choices, judged, has = [], isTwo, change
         <Field field="agent" label={t('quality.form.agent')} error={errorOf('agent')}>
           {(shared) => (
             // another agent has other judges
-            <select {...shared} value={draft.agent} onChange={(event) => change({ ...draft, agent: event.target.value, judges: [] })}>
+            <select {...shared} value={draft.agent} onChange={(event) => change({ ...draft, agent: event.target.value, judges: [], severities: {} })}>
               <option value="">{t(choices.data ? 'inbox.field.choose' : 'shell.loading')}</option>
               {agents.map((one) => (
                 <option key={keyOf(one)} value={keyOf(one)}>
@@ -83,43 +85,125 @@ function DraftFields({ draft, problems, choices, judged, has = [], isTwo, change
   )
 }
 
-/** Those that can look at this agent, and what one run costs with each. */
-function Judges({ draft, agent, has, error, change }: { draft: QualityDraft; agent: Choices[number] | undefined; has: ReadonlyArray<{ id: string; title: string }>; error: string | null; change: DraftProps['change'] }) {
-  const { t } = useTexts()
-  const id = useId()
+/** Those that can look at this agent: the ones that fit it first, each with why, with what a hundred runs cost, and with how bad a finding is once it is taken. */
+function Judges({ draft, agent, has, error, change }: { draft: QualityDraft; agent: Choices[number] | undefined; has: ReadonlyArray<JudgeOfEntry>; error: string | null; change: DraftProps['change'] }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const box = useRef<HTMLDivElement>(null)
   const able = agent?.judges ?? []
   const past = has.filter((one) => !able.some((other) => other.id === one.id))
-  const turn = (judge: string, isOn: boolean): void => change({ ...draft, judges: isOn ? [...draft.judges, judge] : draft.judges.filter((one) => one !== judge) })
+  const { own, offered, possible, nothing } = offerOf(agent ?? { judges: [], others: [] }, draft.judges)
+  const left = offered.filter(({ id }) => !draft.judges.includes(id))
+  const price = priceOf(offered)
+  const row = (judge: Omit<RowProps, 'draft' | 'change'>) => <JudgeRow key={judge.id} {...judge} draft={draft} change={change} />
+  const rows = (judges: readonly JudgeChoice[]) => judges.map(({ severity, ...one }) => row({ ...one, ofPackage: severity, says: <>{one.fits && <span className="block">{whyText(texts, one.fits)}</span>}<CostOf judge={one} /></>}))
   return (
     <ChoicesOf field="judges" label={t('quality.form.judges')} error={error}>
-      {able.length + past.length === 0 && <p className="text-label text-secondary">{t('quality.form.judges.none')}</p>}
-      {[...past.map((one) => ({ ...one, about: null, says: t('quality.form.judge.past') })), ...able.map((one) => ({ ...one, says: <CostOf judge={one} /> }))].map(({ id: judge, title, about, says }) => (
-        <label key={judge} className="flex min-h-8 items-start gap-2 py-1.5 text-label pointer-coarse:min-h-11">
-          <input type="checkbox" aria-describedby={`${id}-${judge}`} className="mt-1 size-4 shrink-0" checked={draft.judges.includes(judge)} onChange={(event) => turn(judge, event.target.checked)} />
-          <span className="min-w-0">
-            <span className="block font-medium wrap-anywhere">{visible(title)}</span>
-            <span id={`${id}-${judge}`} className="block text-secondary">
-              {about !== null && <span className="block wrap-anywhere">{visible(about)}</span>}
-              <span className="block">{says}</span>
-            </span>
-          </span>
-        </label>
-      ))}
+      <div ref={box} tabIndex={-1} className="space-y-3">
+        {able.length + past.length === 0 && <p className="text-label text-secondary">{t('quality.form.judges.none')}</p>}
+        {past.length > 0 && <div>{past.map(({ id, title, scale, ofPackage }) => row({ id, title, about: null, scale, ofPackage, proposed: null, says: t('quality.form.judge.past')}))}</div>}
+        {own.length > 0 && <Group title={t('quality.fit.own')}>{rows(own)}</Group>}
+        {offered.length > 0 && (
+          <Group title={t('quality.fit.offered')}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-secondary">
+              {left.length > 0 ? (
+                <Button
+                  onClick={() => {
+                    change(withJudges(draft, left))
+                    // the button is gone then
+                    box.current?.focus()
+                  }}
+                >
+                  {t('quality.fit.take', { count: offered.length })}
+                </Button>
+              ) : <span>{t('quality.fit.taken')}</span>}
+              <span>{price === null ? t('quality.fit.togetherUnknown') : price === 0 ? t('quality.fit.togetherNothing') : t('quality.fit.together', { amount: dollarsIn(language, price.toFixed(6)) })}</span>
+            </div>
+            {rows(offered)}
+          </Group>
+        )}
+        {possible.length > 0 && <Group title={t('quality.fit.possible')}>{rows(possible)}</Group>}
+        {nothing.length > 0 && (
+          <details data-not-offered className="text-label">
+            <summary className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('quality.fit.nothing', { count: nothing.length })}</summary>
+            <ul className="mt-1 space-y-1.5">
+              {nothing.map(({ id, title, fits }) => (
+                <li key={id}>
+                  <span className="block font-medium wrap-anywhere">{visible(title)}</span>
+                  <span className="block text-secondary wrap-anywhere">{whyText(texts, fits)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
     </ChoicesOf>
   )
 }
 
-function CostOf({ judge: { role, isMissing, costUsd } }: { judge: JudgeChoice }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <div role="group" aria-labelledby={id}>
+      <p id={id} className="font-medium">{title}</p>
+      {children}
+    </div>
+  )
+}
+
+interface RowProps {
+  id: string
+  title: string
+  about: string | null
+  scale: ScaleOfJudge | null
+  ofPackage: UpTo | null
+  proposed: UpTo | null
+  says: ReactNode
+  draft: QualityDraft
+  change: DraftProps['change']
+}
+
+function JudgeRow({ id: judge, title, about, scale, ofPackage, proposed, says, draft, change }: RowProps) {
+  const id = useId()
+  const isOn = draft.judges.includes(judge)
+  return (
+    <div data-judge={judge}>
+      <label className="flex min-h-8 items-start gap-2 py-1.5 text-label pointer-coarse:min-h-11">
+        <input type="checkbox" aria-describedby={id} className="mt-1 size-4 shrink-0" checked={isOn} onChange={(event) => change(event.target.checked ? withJudges(draft, [{ id: judge, proposed }]) : withoutJudge(draft, judge))} />
+        <span className="min-w-0">
+          <span className="block font-medium wrap-anywhere">{visible(title)}</span>
+          <span id={id} className="block text-secondary wrap-anywhere">
+            {about !== null && <span className="block">{visible(about)}</span>}
+            <span className="block">{says}</span>
+          </span>
+        </span>
+      </label>
+      {isOn && scale && (
+        <div className="ps-6">
+          <SeverityFields
+            title={title} scale={scale} value={draft.severities[judge]} ofPackage={ofPackage} proposed={proposed}
+            onChange={(upTo) => {
+              const { [judge]: _, ...rest } = draft.severities
+              change({ ...draft, severities: upTo ? { ...rest, [judge]: upTo } : rest })
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CostOf({ judge: { role, isMissing, costUsd } }: { judge: Pick<JudgeChoice, 'role' | 'isMissing' | 'costUsd'> }) {
   const { t, language } = useTexts()
   if (role === null) return t('quality.form.judge.program')
   if (isMissing) return t('quality.form.judge.noModel', { role: visible(role) })
-  return costUsd === null ? t('quality.form.judge.noPrice') : t('quality.form.judge.cost', { amount: dollarsIn(language, String(costUsd)) })
+  return costUsd === null ? t('quality.form.judge.noPrice') : t('quality.form.judge.cost', { amount: dollarsIn(language, (costUsd * RUNS_OF_PRICE).toFixed(6)) })
 }
 
 /** What it is going to cost, from what the last seven days were like. */
 function Expected({ draft, agent }: { draft: QualityDraft; agent: Choices[number] }) {
   const { t, language } = useTexts()
-  const read = valueOf(draft)
+  const read = valueOf(draft, scalesOf(agent))
   // as long as something is missing, nobody can say it
   if ('problems' in read) return null
   const { runs, judged, costUsd, forMoney } = expected(agent, { ...read.value, judges: draft.judges })
@@ -138,24 +222,32 @@ function Expected({ draft, agent }: { draft: QualityDraft; agent: Choices[number
   )
 }
 
+const scalesOf = (agent: Choices[number] | undefined): Map<string, ScaleOfJudge> => new Map(agent?.judges.map(({ id, scale }) => [id, scale]))
+
 /** The fields of a dialog, with what is wrong at them. */
-function useDraft(first: () => QualityDraft) {
+function useDraft(first: () => QualityDraft, choices: KnownChoices) {
   const [draft, setDraft] = useState(first)
   const [problems, setProblems] = useState<Problems>({})
   const box = useRef<HTMLDivElement>(null)
+  const read = () => valueOf(draft, scalesOf(choices.data?.agents.find((one) => keyOf(one) === draft.agent)))
   return {
     draft, problems, box, setDraft, setProblems,
     /** False, and the first wrong field has the focus: nothing is sent. */
     isReady(): boolean {
-      const read = valueOf(draft)
-      const found = 'problems' in read ? read.problems : {}
+      const now = read()
+      const found = 'problems' in now ? now.problems : {}
       setProblems(found)
       const wrong = Object.keys(found)
       // in the order in which they stand there
-      if (wrong.length > 0) [...(box.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])].find(({ dataset }) => wrong.includes(dataset.field!))?.querySelector<HTMLElement>('input, select')?.focus()
+      if (wrong.length > 0) {
+        const field = [...(box.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])].find(({ dataset }) => wrong.includes(dataset.field!))
+        const at = field?.querySelector<HTMLElement>('input[aria-invalid=true], select[aria-invalid=true]') ?? field?.querySelector<HTMLElement>('input, select')
+        at?.closest('details')?.setAttribute('open', '')
+        at?.focus()
+      }
       return wrong.length === 0
     },
-    value: (): QualityValue => (valueOf(draft) as { value: QualityValue }).value,
+    value: (): QualityValue => (read() as { value: QualityValue }).value,
   }
 }
 
@@ -168,7 +260,7 @@ export interface NewEntryProps extends EntrySettings {
 export function NewEntry({ area, me, settings, proposals, at, refresh, choices, judged, isTwo }: NewEntryProps) {
   const { t, language } = useTexts()
   const { client } = useConsole()
-  const form = useDraft(() => firstDraft(language))
+  const form = useDraft(() => firstDraft(language), choices)
   const sent = useRef<string | null>(null)
   const state = useRef<Answer<'settings.set'>['state']>('changed')
   const isMine = (one: { by: { id: string }; reason: string }, reason: string): boolean => one.by.id === me && one.reason === reason
@@ -216,18 +308,19 @@ export interface OneEntryProps {
   rest: EntrySettings
 }
 
-export function ChangeEntry({ one, name, setting, rest, choices }: OneEntryProps & { choices: KnownChoices }) {
+/** `adding`: judges that fit this agent and do not look at its work yet. Then the button takes them, and the form has them already. */
+export function ChangeEntry({ one, name, setting, rest, choices, adding = [] }: OneEntryProps & { choices: KnownChoices; adding?: readonly JudgeChoice[] }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const { area, refresh, at } = rest
   const sending = useSending({ ...rest, setting })
-  const first = (): QualityDraft => draftOf(language, one, one.setting)
-  const form = useDraft(first)
+  const first = (): QualityDraft => withJudges(draftOf(language, one, one.setting), adding)
+  const form = useDraft(first, choices)
   const has = useRef(one.setting.judges)
   const [isNew, setNew] = useState(true)
   return (
     <ReasonDialog
-      label={t('changes.change')}
+      label={adding.length > 0 ? t('quality.fitting.take', { count: adding.length }) : t('changes.change')}
       title={t('quality.change.title', { name })}
       confirm={t('changes.change.now')}
       offBecause={sending.offBecause}

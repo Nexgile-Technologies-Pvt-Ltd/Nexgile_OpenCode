@@ -59,6 +59,16 @@ export function mayBeSeen(tx: AreaTx, { from, to, forPerson }: RunFinder): SqlFr
     ${forPerson === undefined ? part`` : part`and f.run_id in (${ownRuns(tx, { kind: 'person', id: forPerson }, false)})`}`
 }
 
+/**
+ * What somebody looks for: the beginning of the key of a case, or of what a run is about, a whole receipt, or the id of a run. All four are joined to the
+ * facts once more, because PostgreSQL cannot join what stands behind an "or", and would look into four tables for each run.
+ */
+const isCalled = (tx: AreaTx, text: string): SqlFragment => partOf(tx)`exists (
+      select 1 from run_facts g left join cases c on c.area_id = g.area_id and c.id = g.case_id and c.search_key ^@ lower(${text})
+        left join runs r on r.area_id = g.area_id and r.id = g.run_id and r.search_subject ^@ lower(${text})
+        left join action_attempts a on a.area_id = g.area_id and a.run_id = g.run_id and a.receipt = ${text}
+      where g.area_id = ${tx.area} and g.run_id = f.run_id and (c.id is not null or r.id is not null or a.id is not null or g.run_id = ${text}))`
+
 /** What else is asked of the facts `f`. Nothing: every run that may be seen. */
 export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   const part = partOf(tx)
@@ -67,11 +77,8 @@ export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   return part`true
     ${asksOf(finder).map((ask) => part`and ${askedOf(tx, ask)}`).reduce((before, one) => part`${before} ${one}`, nothing)}
     ${endedAfter === undefined ? nothing : part`and f.run_id in (select id from runs where area_id = ${tx.area} and ended_at > ${endedAfter} ${endedBefore === undefined ? nothing : part`and ended_at <= ${endedBefore}`} and record_deleted_by is null)`}
-    ${onlyCases ? part`and f.workflow not like 'chat:%' and f.run_id in (select id from runs where area_id = ${tx.area} and parent_run_id is null)` : nothing}
-    ${text === undefined ? nothing : part`and (f.case_id in (select id from cases where area_id = ${tx.area} and search_key ^@ lower(${text})) or f.run_id in (
-      select id from runs where area_id = ${tx.area} and search_subject ^@ lower(${text})
-      union all select run_id from action_attempts where area_id = ${tx.area} and receipt = ${text}
-      union all select id from runs where area_id = ${tx.area} and id = ${text}))`}`
+    ${onlyCases ? part`and not f.workflow ^@ 'chat:' and f.run_id in (select id from runs where area_id = ${tx.area} and parent_run_id is null)` : nothing}
+    ${text === undefined ? nothing : part`and ${isCalled(tx, text)}`}`
 }
 
 /** What the single fields ask, and behind them what stands in `asks`. The quick ones come first. */
@@ -98,14 +105,40 @@ function asksOf({ package: name, workflow, releaseId, states, startedBy, error, 
   ] satisfies RunAsk[] as RunAsk[]).map((ask) => (ask.by === 'events' && ask.since === undefined && from !== undefined ? { ...ask, since: from } : ask))
 }
 
-/** The ids of the runs that fit, the newest first. */
-export async function findRuns(tx: AreaTx, { before, limit, ...finder }: RunFinder & Pick<RunFilter, 'before' | 'limit'>): Promise<string[]> {
-  const rows = await sqlOf(tx)<{ id: string }>`
-    select f.run_id as id from run_facts f where ${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)}
-      ${before === undefined ? partOf(tx)`` : partOf(tx)`and (f.at, f.run_id) < (${before.createdAt}::timestamptz, ${before.id})`}
-    order by f.at desc, f.run_id desc limit ${pageSize(limit)}`
-  return rows.map(({ id }) => id)
+/** So many of the newest runs are looked at first. In most lists the page is full with them. */
+const FIRST_LOOK = 20_000
+
+/** A run in a list that goes by time. */
+export interface RunPlace {
+  id: string
+  caseId: string
+  at: Date
 }
+
+/**
+ * The newest runs that fit, behind `before` when it is there. PostgreSQL cannot know how far it has to go for a page: along the time it is there at
+ * once when many runs fit, and it takes a second for a million of them when almost none does. So the newest ones are looked at along the time, and
+ * all others together, with several cores.
+ */
+export async function newestRuns(tx: AreaTx, { before, limit, ...finder }: RunFinder & Pick<RunFilter, 'before'> & { limit: number }, also: SqlFragment = partOf(tx)``): Promise<RunPlace[]> {
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const fits = part`${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} ${also}`
+  const behind = before === undefined ? part`` : part`and (f.at, f.run_id) < (${before.createdAt}::timestamptz, ${before.id})`
+  const edge = one(await sql<{ at: Date; id: string }>`
+    select f.at, f.run_id as id from run_facts f where f.area_id = ${tx.area} ${finder.from === undefined ? part`` : part`and f.at >= ${finder.from}`} ${finder.to === undefined ? part`` : part`and f.at < ${finder.to}`} ${behind}
+    order by f.at desc, f.run_id desc offset ${FIRST_LOOK} limit 1`)
+  const found = await sql<RunPlace>`
+    select f.run_id as id, f.case_id as "caseId", f.at from run_facts f where ${fits} ${behind} ${edge === null ? part`` : part`and (f.at, f.run_id) > (${edge.at}::timestamptz, ${edge.id})`}
+    order by f.at desc, f.run_id desc limit ${limit}`
+  if (edge === null || found.length === limit) return all(found)
+  // the inner question knows nothing of the order, so nobody walks along the time for it
+  const others = await withOwnPlan(tx, finder, () => sql<RunPlace>`
+    select id, "caseId", at from (select f.run_id as id, f.case_id as "caseId", f.at from run_facts f where ${fits} and (f.at, f.run_id) <= (${edge.at}::timestamptz, ${edge.id}) offset '0'::bigint) o order by at desc, id desc limit ${limit - found.length}`)
+  return [...found, ...others]
+}
+
+/** The ids of the runs that fit, the newest first. */
+export const findRuns = async (tx: AreaTx, { limit, ...finder }: RunFinder & Pick<RunFilter, 'before' | 'limit'>): Promise<string[]> => (await newestRuns(tx, { ...finder, limit: pageSize(limit) })).map(({ id }) => id)
 
 export interface RunNumbers {
   runs: number
@@ -160,19 +193,24 @@ export const roughOf = (tx: AreaTx, ms: SqlFragment): SqlFragment => {
 
 /**
  * For questions over all runs of a time. PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and
- * alone. And from the sixth time on it would take one plan for whatever is asked, which is four times as slow.
+ * alone. And from the sixth time on it would take one plan for whatever is asked, which is four times as slow. To compile it takes longer than it saves.
  */
-export async function withOwnPlan<T>(tx: AreaTx, work: () => Promise<T>): Promise<T> {
+export async function withOwnPlan<T>(tx: AreaTx, { asks = [] }: Pick<RunFinder, 'asks'>, work: () => Promise<T>): Promise<T> {
   const sql = sqlOf(tx)
-  await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true),
-    set_config('plan_cache_mode', 'force_custom_plan', true)`
+  // of the rows that have no partner in a table that all helpers share, only one of them tells. With a table for each they all do
+  const parallelHash = asks.some(({ not }) => not) ? 'off' : 'on'
+  await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true), set_config('min_parallel_table_scan_size', '0', true),
+    set_config('enable_parallel_hash', ${parallelHash}, true), set_config('plan_cache_mode', 'force_custom_plan', true), set_config('jit', 'off', true)`
   // after a failure the transaction is over, and the settings with it
   const done = await work()
   await sql`set local enable_sort to default`
   await sql`set local work_mem to default`
   await sql`set local parallel_setup_cost to default`
   await sql`set local parallel_tuple_cost to default`
+  await sql`set local min_parallel_table_scan_size to default`
+  await sql`set local enable_parallel_hash to default`
   await sql`set local plan_cache_mode to default`
+  await sql`set local jit to default`
   return done
 }
 
@@ -202,24 +240,39 @@ export async function numbersOfRuns(
   const part = partOf(tx)
   const asked = (sum: RunSum, words: SqlFragment): SqlFragment => (sums.includes(sum) ? words : part``)
   const places = edges.length + 1
-  const fits = part`(${thatFit(tx, { ...finder, from: edges[0]! })})`
-  const rows = await withOwnPlan(tx, () => sqlOf(tx)<{ place: number; every: string; runs: string; errors: string; cost: string; whole: string; priced: string; times: string | null } & SumRow>`
-    with groups as (
-      select ((case when ${fits} and ${isTimed(tx)} then ${roughOf(tx, part`f.worked_ms`)} + 1 else 0 end) * 4 + case when ${fits} then 2 else 0 end + case when f.state = any(string_to_array(${BAD_RUN_STATES.join(',')}, ',')) then 1 else 0 end)
+  const seen = mayBeSeen(tx, { ...finder, from: edges[0]!, to: edges.at(-1)! })
+  type Row = { place: number; runs: string; errors: string; cost: string; whole: string; priced: string; times: string | null } & SumRow
+  const { forPerson: _, ...more } = finder
+  const isAll = Object.values(more).every((value) => value === undefined)
+  // - `offset` hides from PostgreSQL what the keys are made of. Then it believes in few of them, and lets each of its helpers add up what it has joined.
+  // - So many there are at all is a question of its own, because PostgreSQL can join only what each row has to have.
+  const { rows, every: there } = await withOwnPlan(tx, finder, async () => {
+    const rows = await sqlOf(tx)<Row>`
+    with found as (
+      select ((case when ${isTimed(tx)} then ${roughOf(tx, part`f.worked_ms`)} + 1 else 0 end) * 2 + case when f.state = any(string_to_array(${BAD_RUN_STATES.join(',')}, ',')) then 1 else 0 end)
           * ${places}::int + ${placeOf(tx, edges)} as key,
-        count(*) as n, sum(f.cost_usd) as cost, count(*) filter (where ${RUNS_WITH.cost(tx)}) as priced
-        ${asked('tokens', part`, count(*) filter (where ${RUNS_WITH.tokens(tx)}) as told, sum(f.tokens_in) as input, sum(f.tokens_out) as output`)}
-        ${asked('toolCalls', part`, count(*) filter (where ${RUNS_WITH.tool(tx)}) as busy, sum(f.tool_calls) as calls`)}
-        ${asked('saved', part`, count(*) filter (where ${RUNS_WITH.cache(tx)}) as cached, sum(f.saved_usd) as saved`)}
-      from run_facts f where ${mayBeSeen(tx, { ...finder, from: edges[0]!, to: edges.at(-1)! })} group by 1
-    ), known as (select *, (key % ${places}::int)::int as place, key / ${places}::int % 4 >= 2 as fits, key / ${places}::int % 2 = 1 as is_bad, key / ${places}::int / 4 - 1 as ms from groups)
-    select place, sum(n)::text as every, coalesce(sum(n) filter (where fits), 0)::text as runs, coalesce(sum(n) filter (where fits and is_bad), 0)::text as errors,
-      trim_scale(coalesce(sum(cost) filter (where fits), 0))::text as cost, trim_scale(coalesce(sum(sum(cost) filter (where fits)) over (), 0))::text as whole,
-      coalesce(sum(priced) filter (where fits), 0)::text as priced, json_agg(json_build_array(ms, n)) filter (where ms >= 0)::text as times
-      ${asked('tokens', part`, (sum(told) filter (where fits))::text as told, (sum(input) filter (where fits))::text as input, (sum(output) filter (where fits))::text as output`)}
-      ${asked('toolCalls', part`, (sum(busy) filter (where fits))::text as busy, (sum(calls) filter (where fits))::text as calls`)}
-      ${asked('saved', part`, (sum(cached) filter (where fits))::text as cached, trim_scale(sum(saved) filter (where fits))::text as saved, trim_scale(sum(sum(saved) filter (where fits)) over ())::text as whole_saved`)}
-    from known group by place`)
+        f.cost_usd as cost, ${RUNS_WITH.cost(tx)} as is_priced
+        ${asked('tokens', part`, ${RUNS_WITH.tokens(tx)} as is_told, f.tokens_in as input, f.tokens_out as output`)}
+        ${asked('toolCalls', part`, ${RUNS_WITH.tool(tx)} as is_busy, f.tool_calls as calls`)}
+        ${asked('saved', part`, ${RUNS_WITH.cache(tx)} as is_cached, f.saved_usd as saved`)}
+      from run_facts f where ${seen} and ${thatFit(tx, { ...finder, from: edges[0]! })}
+      ${isAll ? part`` : part`offset '0'::bigint`}
+    ), groups as (
+      select key, count(*) as n, sum(cost) as cost, count(*) filter (where is_priced) as priced
+        ${asked('tokens', part`, count(*) filter (where is_told) as told, sum(input) as input, sum(output) as output`)}
+        ${asked('toolCalls', part`, count(*) filter (where is_busy) as busy, sum(calls) as calls`)}
+        ${asked('saved', part`, count(*) filter (where is_cached) as cached, sum(saved) as saved`)}
+      from found group by key
+    ), known as (select *, (key % ${places}::int)::int as place, key / ${places}::int % 2 = 1 as is_bad, key / ${places}::int / 2 - 1 as ms from groups)
+    select place, sum(n)::text as runs, coalesce(sum(n) filter (where is_bad), 0)::text as errors, trim_scale(sum(cost))::text as cost, trim_scale(sum(sum(cost)) over ())::text as whole,
+      sum(priced)::text as priced, json_agg(json_build_array(ms, n)) filter (where ms >= 0)::text as times
+      ${asked('tokens', part`, sum(told)::text as told, sum(input)::text as input, sum(output)::text as output`)}
+      ${asked('toolCalls', part`, sum(busy)::text as busy, sum(calls)::text as calls`)}
+      ${asked('saved', part`, sum(cached)::text as cached, trim_scale(sum(saved))::text as saved, trim_scale(sum(sum(saved)) over ())::text as whole_saved`)}
+    from known group by place`
+    if (isAll) return { rows, every: null }
+    return { rows, every: one(await sqlOf(tx)<{ n: string }>`select count(*)::text as n from run_facts f where ${seen}`)!.n }
+  })
 
   const known = edges.slice(1).map((_, index) => rows.find(({ place }) => place === index + 1))
   /** Of each part, and behind them of all together. */
@@ -239,7 +292,7 @@ export async function numbersOfRuns(
     ...(sums.includes('toolCalls') && { toolCalls: { runs: busy[index]!, calls: calls[index]! } }),
     ...(sums.includes('saved') && { saved: { runs: cached[index]!, usd: saved[index]! } }),
   }))
-  return { all: rows.reduce((sum, row) => sum + Number(row.every), 0), total: numbers.at(-1)!, parts: numbers.slice(0, -1) }
+  return { all: there === null ? numbers.at(-1)!.runs : Number(there), total: numbers.at(-1)!, parts: numbers.slice(0, -1) }
 }
 const withSum = (counts: number[]): number[] => [...counts, counts.reduce((sum, one) => sum + one, 0)]
 
@@ -450,6 +503,19 @@ export async function changeRunTags(tx: AreaTx, runId: string, { add, remove, by
 
 // --- Views -----------------------------------------------------------------------------------------------------------------------------------
 
+/** A column of the table of the runs, as somebody has chosen it. `width`: in points of the screen. Null: as wide as it needs to be. */
+export interface KeptColumn {
+  id: string
+  width: number | null
+}
+/** The rows, the order and the columns of a view, by their names in an address. A later version may know others. `columns` null: those that each person sees anyway. */
+export interface ViewLook {
+  rows: string
+  sort: string
+  order: string
+  columns: KeptColumn[] | null
+}
+
 /** A filter that a person keeps under a name. */
 export interface RunView {
   id: string
@@ -460,21 +526,24 @@ export interface RunView {
   isShared: boolean
   /** The fields of the filter as they stand in the address. */
   query: Record<string, string>
+  /** How the table is arranged. Null: a view from before, which says nothing of it. */
+  look: ViewLook | null
   version: number
   changedAt: Date
 }
 
-interface RawView extends Omit<RunView, 'query'> {
+interface RawView extends Omit<RunView, 'query' | 'look'> {
   query: string
+  look: string | null
 }
-const toView = ({ query, ...view }: RawView): RunView => ({ ...view, query: JSON.parse(query) as Record<string, string> })
+const toView = ({ query, look, ...view }: RawView): RunView => ({ ...view, query: JSON.parse(query) as Record<string, string>, look: look === null ? null : (JSON.parse(look) as ViewLook) })
 /** For each person. */
 export const MOST_VIEWS = 100
 
 /** The views of a person and those that others share, by name. */
 export async function listRunViews(tx: AreaTx, personId: string): Promise<RunView[]> {
   const rows = await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by lower(v.name) collate "C", v.id`
   return rows.map(toView)
 }
@@ -482,28 +551,29 @@ export async function listRunViews(tx: AreaTx, personId: string): Promise<RunVie
 /** Null: there is none, or it is somebody else's who does not share it. */
 export async function getRunView(tx: AreaTx, id: string, personId: string): Promise<RunView | null> {
   const row = one(await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and v.id = ${id} and (v.person_id = ${personId} or v.is_shared)`)
   return row && toView(row)
 }
 
 /** Keeps a new view. `name_taken`: this person has one of this name. `too_many`: they have `MOST_VIEWS`. */
-export async function addRunView(tx: AreaTx, view: Pick<RunView, 'id' | 'personId' | 'name' | 'isShared' | 'query'> & { at: Date }): Promise<'added' | 'name_taken' | 'too_many'> {
+export async function addRunView(tx: AreaTx, view: Pick<RunView, 'id' | 'personId' | 'name' | 'isShared' | 'query'> & { look?: ViewLook | null; at: Date }): Promise<'added' | 'name_taken' | 'too_many'> {
   const [{ n }] = (await sqlOf(tx)<{ n: number }>`select count(*)::int as n from run_views where area_id = ${tx.area} and person_id = ${view.personId}`) as [{ n: number }]
   if (n >= MOST_VIEWS) return 'too_many'
   const rows = await sqlOf(tx)`
-    insert into run_views (area_id, id, person_id, name, is_shared, query, created_at, changed_at)
-    values (${tx.area}, ${view.id}, ${view.personId}, ${view.name}, ${view.isShared}, ${JSON.stringify(view.query)}::text::jsonb, ${view.at}, ${view.at}) on conflict do nothing returning id`
+    insert into run_views (area_id, id, person_id, name, is_shared, query, look, created_at, changed_at)
+    values (${tx.area}, ${view.id}, ${view.personId}, ${view.name}, ${view.isShared}, ${JSON.stringify(view.query)}::text::jsonb, ${view.look ? JSON.stringify(view.look) : null}::text::jsonb, ${view.at}, ${view.at}) on conflict do nothing returning id`
   return rows.length > 0 ? 'added' : 'name_taken'
 }
 
-/** Changes a view that still is as whoever changes it has seen it. `changed`: somebody was faster, or it is gone. */
-export async function changeRunView(tx: AreaTx, id: string, { version, name, isShared, query, at }: Pick<RunView, 'version' | 'name' | 'isShared' | 'query'> & { at: Date }): Promise<'done' | 'changed' | 'name_taken'> {
+/** Changes a view that still is as whoever changes it has seen it. `look`: when it is not said, that stays as it is. `changed`: somebody was faster, or it is gone. */
+export async function changeRunView(tx: AreaTx, id: string, { version, name, isShared, query, look, at }: Pick<RunView, 'version' | 'name' | 'isShared' | 'query'> & { look?: ViewLook | null; at: Date }): Promise<'done' | 'changed' | 'name_taken'> {
   const rows = await sqlOf(tx)<{ id: string | null; is_taken: boolean }>`
     with taken as (
       select exists (select 1 from run_views o join run_views v on v.area_id = o.area_id and v.id = ${id} where o.area_id = ${tx.area} and o.person_id = v.person_id and lower(o.name) = lower(${name}) and o.id <> v.id) as is_taken
     ), moved as (
-      update run_views set name = ${name}, is_shared = ${isShared}, query = ${JSON.stringify(query)}::text::jsonb, version = version + 1, changed_at = ${at}
+      update run_views set name = ${name}, is_shared = ${isShared}, query = ${JSON.stringify(query)}::text::jsonb,
+        look = case when ${look === undefined} then look else ${look ? JSON.stringify(look) : null}::text::jsonb end, version = version + 1, changed_at = ${at}
       where area_id = ${tx.area} and id = ${id} and version = ${version} and not (select is_taken from taken) returning id
     ) select (select id from moved) as id, is_taken from taken`
   return rows[0]!.is_taken ? 'name_taken' : rows[0]!.id === null ? 'changed' : 'done'

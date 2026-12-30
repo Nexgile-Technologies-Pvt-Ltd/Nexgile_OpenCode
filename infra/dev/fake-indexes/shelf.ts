@@ -90,6 +90,10 @@ export class Reader {
   get next(): { kind: string; text: string } | undefined {
     return this.pieces[this.at]
   }
+  /** The one behind the next. */
+  get later(): { kind: string; text: string } | undefined {
+    return this.pieces[this.at + 1]
+  }
   is(text: string): boolean {
     return this.next?.text.toLowerCase() === text.toLowerCase() && this.next.kind !== 'text'
   }

@@ -1,0 +1,8 @@
+/** Nobody may be away for longer than this in one piece. */
+export const MAX_WORKING_DAYS_IN_ONE_PIECE = 20
+/** Long leave has to be asked for so many weeks before. */
+export const NOTICE_WEEKS = 4
+/** Rows of the list of requests on one page. */
+export const ROWS_PER_PAGE = 25
+
+export const daysLeft = (entitled: number, taken: number): number => Math.max(0, entitled - taken)

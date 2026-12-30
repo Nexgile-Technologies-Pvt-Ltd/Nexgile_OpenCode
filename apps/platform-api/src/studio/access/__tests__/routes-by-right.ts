@@ -13,7 +13,7 @@ export const NEEDS: Record<StudioProjectRight, string> = {
   change: `
     answers.mark answers.unmark locks.ask projects.update versions.save versions.restore store.take texts.take decisionTables.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
-    judges.use judges.measure judges.stop rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
+    judges.use judges.measure judges.stop judges.setSeverity judges.takeAll rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
     tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.signAgain releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check trial.send`,
   release: `
     answers.done locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
@@ -30,7 +30,8 @@ export const OF_THE_ORGANISATION = idsOf(`
   home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete
   decisionTables.list decisionTables.create decisionTables.get decisionTables.change decisionTables.delete decisionTables.write decisionTables.version decisionTables.decide
   skills.list skills.create skills.look skills.get skills.change skills.write skills.file skills.decide
-  judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
+  skills.addresses skills.allow skills.take skills.decideAll skills.together skills.lookAgain skills.newer skills.takeNewer
+  judges.severity judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
   store.list store.putIn store.use store.delete store.withdraw store.bringBack store.compare store.package store.decide store.takeBack
   given.list given.get given.compare given.package given.report giving.get giving.allow giving.send giving.takeBack
   packages.list packages.get registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
@@ -41,5 +42,6 @@ export const OF_THE_ORGANISATION = idsOf(`
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
   contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.setsSeen contentRules.setReport contentRules.timeReport contentRules.timeFile
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
+  hosted.allow hosted.disallow hosted.end hosted.export hosted.exportKeys hosted.get hosted.leave hosted.lookAtDomain hosted.order hosted.renewKey hosted.resize hosted.setDomain hosted.setKey hosted.setSettings hosted.setSignIn hosted.settings hosted.stay hosted.useDomain
   allRuntimes.get allRuntimes.csv tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
   parts.list parts.stops parts.turn parts.ask`)

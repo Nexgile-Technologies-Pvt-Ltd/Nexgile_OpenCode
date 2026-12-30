@@ -1,6 +1,6 @@
 /** What a chart shows: every number at its place, and nothing where nothing is (TLK-1). */
 import { describe, expect, test } from 'bun:test'
-import { type Chart, type ChartWords, coloursOf, drawChart, type Drawing, type Mark, pageOfDocument, pictureOf, SHEET_LIMITS, type SheetData, shownPage, ticksOf } from '../index.ts'
+import { type Chart, type ChartWords, COLOURS, coloursOf, drawChart, type Drawing, type Mark, pageOfDocument, pictureOf, SHEET_COLOURS, SHEET_LIMITS, type Shade, type SheetData, shownPage, ticksOf, toneOf } from '../index.ts'
 
 const words: ChartWords = { cell: (cell) => cell ?? '–', tick: String, rest: 'Others' }
 const SIZE = { width: 640, height: 300, words }
@@ -83,8 +83,35 @@ test('nothing to draw is said', () => {
 
 test('a chosen colour holds, and the others stay different from it', () => {
   expect(draw(data([['a', '1', '2', '3']], 'x', 'y', 'z'), { form: 'columns', colours: { y: 'green' } }).lines.map(({ colour }) => colour)).toEqual(['orange', 'green', 'blue'])
-  expect(new Set(draw(data([['a', ...Array.from({ length: 12 }, () => '1')]], ...Array.from({ length: 12 }, (_, at) => `s${at}`)), { form: 'line' }).lines).size).toBe(SHEET_LIMITS.lines)
+  const twelve = draw(data([['a', ...Array.from({ length: 12 }, () => '1')]], ...Array.from({ length: 12 }, (_, at) => `s${at}`)), { form: 'line' }).lines
+  expect(new Set(twelve.map(({ colour, shade }) => `${colour} ${shade}`)).size).toBe(SHEET_LIMITS.lines)
 })
+
+test('"make the bars blue" means all of them, and they stay apart by their shade, on the page and in a file, light and dark', () => {
+  const colours = { x: 'blue', y: 'blue', z: 'blue' } as const
+  const drawing = draw(data([['a', '1', '2', '3']], 'x', 'y', 'z'), { form: 'columns', colours })
+  expect(drawing.lines.map(({ colour, shade }) => [colour, shade])).toEqual([['blue', undefined], ['blue', 1], ['blue', 2]])
+  expect(marks(drawing, 'box').map(({ paint, shade }) => [paint, shade])).toEqual([['blue', undefined], ['blue', 1], ['blue', 2]])
+  expect(coloursOf(data([['a', '1', '2', '3']], 'x', 'y', 'z'), { form: 'columns', colours })).toEqual(colours)
+  for (const theme of ['light', 'dark'] as const) {
+    const { svg } = pictureOf(drawing, { title: 'T', theme })
+    const blues = [undefined, 1, 2].map((shade) => toneOf(COLOURS[theme], 'blue', shade as Shade | undefined))
+    expect(new Set(blues).size).toBe(3)
+    // each stands in the legend and as a column
+    for (const blue of blues) expect(svg.split(`fill="${blue}"`)).toHaveLength(3)
+  }
+  for (const theme of ['light', 'dark'] as const) for (const colour of SHEET_COLOURS) {
+    const [none, one, two] = [undefined, 1, 2].map((shade) => contrast(toneOf(COLOURS[theme], colour, shade as Shade | undefined), COLOURS[theme].ground))
+    // a shade is never paler than the colour itself, and each can be told from the one before
+    expect([theme, colour, one! > none! * 1.35, two! > one! * 1.2]).toEqual([theme, colour, true, true])
+  }
+  // grey is the eighth piece of a pie, and what is drawn together is grey too
+  const many = data(Array.from({ length: 20 }, (_, at) => [`p${at}`, String(100 - at)]), 'N')
+  const pieces = marks(draw(many, { form: 'pie' }), 'box').map(({ paint, shade }) => `${paint} ${shade}`)
+  expect(new Set(pieces).size).toBe(pieces.length)
+})
+const brightness = (hex: string): number => [1, 3, 5].map((from) => parseInt(hex.slice(from, from + 2), 16) / 255).map((one) => (one <= 0.03928 ? one / 12.92 : ((one + 0.055) / 1.055) ** 2.4)).reduce((sum, one, at) => sum + one * [0.2126, 0.7152, 0.0722][at]!, 0)
+const contrast = (a: string, b: string): number => { const [low, high] = [brightness(a), brightness(b)].toSorted((x, y) => x - y) as [number, number]; return (high + 0.05) / (low + 0.05) }
 
 test('each piece of a pie can have a colour of its own, by the name that it has in the table', () => {
   const goods = data([['Lamps', '10'], ['Bulbs', '30'], ['Cables', null], ['toString', '5']], 'N')

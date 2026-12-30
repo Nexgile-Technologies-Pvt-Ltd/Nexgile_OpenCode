@@ -1,0 +1,675 @@
+{
+ "people": {
+  "adam": "Adam Penhale <adam@quillfern.test>",
+  "suri": "Suri Falk <suri@quillfern.test>",
+  "benno": "Benno Quist <benno@quillfern.test>"
+ },
+ "commits": [
+  {
+   "at": "2025-01-13T09:12:00Z",
+   "by": "adam",
+   "message": "An empty shop",
+   "add": [
+    "README.md",
+    "package.json",
+    "tsconfig.json",
+    ".gitignore"
+   ]
+  },
+  {
+   "at": "2025-01-13T15:40:00Z",
+   "by": "adam",
+   "message": "Money in whole cents, and one clock for everybody",
+   "add": [
+    "packages/common/src/money.ts",
+    "packages/common/src/clock.ts",
+    "packages/common/src/ids.ts"
+   ]
+  },
+  {
+   "at": "2025-01-14T10:05:00Z",
+   "by": "suri",
+   "message": "Records in PostgreSQL, and in memory for the tests",
+   "add": [
+    "packages/common/src/table.ts",
+    "packages/common/src/postgres-table.ts",
+    "db/001-tables.sql"
+   ]
+  },
+  {
+   "at": "2025-01-15T11:30:00Z",
+   "by": "suri",
+   "message": "Routes, and words for what somebody may not have",
+   "add": [
+    "packages/common/src/router.ts",
+    "packages/common/src/refused.ts",
+    "packages/common/src/neighbour.ts",
+    "packages/common/src/settings.ts"
+   ]
+  },
+  {
+   "at": "2025-01-17T16:20:00Z",
+   "by": "suri",
+   "message": "A queue between the services",
+   "add": [
+    "packages/common/src/queue.ts",
+    "packages/common/src/valkey-queue.ts",
+    "packages/common/src/events.ts",
+    "packages/common/src/service.ts",
+    "test/queue.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-01-21T09:45:00Z",
+   "by": "benno",
+   "message": "Products and their prices",
+   "add": [
+    "services/catalogue/src/product.ts",
+    "services/catalogue/src/price.ts",
+    "services/catalogue/src/stock.ts",
+    "services/catalogue/src/shown-product.ts",
+    "services/catalogue/src/planting-time.ts"
+   ]
+  },
+  {
+   "at": "2025-01-22T14:10:00Z",
+   "by": "benno",
+   "message": "Browse with filters, twelve on a page (SHP-6, SHP-8)",
+   "add": [
+    "services/catalogue/src/browse.ts",
+    "services/catalogue/src/routes.ts",
+    "services/catalogue/src/main.ts"
+   ]
+  },
+  {
+   "at": "2025-01-24T10:25:00Z",
+   "by": "benno",
+   "message": "Search by name and Latin name (SHP-7)",
+   "add": [
+    "services/catalogue/src/search.ts",
+    "packages/common/src/plain-text.ts",
+    "test/catalogue.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-01-27T13:00:00Z",
+   "by": "adam",
+   "message": "Something to sell on a computer of our own",
+   "add": [
+    "tools/seed.ts",
+    "tools/seed/plants.ts",
+    "tools/seed/seeds-and-bulbs.ts",
+    "tools/seed/tools-and-beds.ts",
+    "tools/seed/people.ts"
+   ]
+  },
+  {
+   "at": "2025-01-29T09:30:00Z",
+   "by": "suri",
+   "message": "Pages without a framework",
+   "add": [
+    "packages/pages/src/html.ts",
+    "packages/pages/src/layout.ts",
+    "packages/pages/src/forms.ts"
+   ]
+  },
+  {
+   "at": "2025-01-31T17:05:00Z",
+   "by": "suri",
+   "message": "The first pages of the shop",
+   "add": [
+    "apps/shop-web/src/main.ts",
+    "apps/shop-web/src/routes.ts",
+    "apps/shop-web/src/services.ts",
+    "apps/shop-web/src/show.ts",
+    "apps/shop-web/src/pages.ts",
+    "apps/shop-web/src/visitor.ts",
+    "apps/shop-web/src/pages/browse.ts",
+    "apps/shop-web/src/pages/product.ts"
+   ]
+  },
+  {
+   "at": "2025-02-04T11:15:00Z",
+   "by": "benno",
+   "message": "A basket",
+   "add": [
+    "services/basket/src/basket.ts",
+    "services/basket/src/change-basket.ts",
+    "services/basket/src/limits.ts",
+    "services/basket/src/routes.ts",
+    "services/basket/src/main.ts",
+    "services/basket/src/priced-basket.ts",
+    "apps/shop-web/src/pages/basket.ts"
+   ]
+  },
+  {
+   "at": "2025-02-05T10:00:00Z",
+   "by": "benno",
+   "message": "What the delivery costs, with a truck for raised beds (SHP-15)",
+   "add": [
+    "services/basket/src/delivery-price.ts",
+    "test/delivery-price.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-02-11T09:20:00Z",
+   "by": "suri",
+   "message": "A search finds words with accents (SHP-9)",
+   "change": [
+    {
+     "file": "packages/common/src/plain-text.ts",
+     "from": "text.toLowerCase().trim()",
+     "to": "text.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase().trim()"
+    }
+   ]
+  },
+  {
+   "at": "2025-02-14T15:30:00Z",
+   "by": "benno",
+   "message": "The whole shop with one command",
+   "add": [
+    "compose.yaml"
+   ]
+  },
+  {
+   "at": "2025-02-18T10:40:00Z",
+   "by": "suri",
+   "message": "Accounts and sign-in",
+   "add": [
+    "services/accounts/src/account.ts",
+    "services/accounts/src/passwords.ts",
+    "services/accounts/src/register.ts",
+    "services/accounts/src/sign-in.ts",
+    "services/accounts/src/sessions.ts",
+    "services/accounts/src/routes.ts",
+    "services/accounts/src/main.ts",
+    "apps/shop-web/src/pages/account.ts"
+   ]
+  },
+  {
+   "at": "2025-02-20T16:00:00Z",
+   "by": "suri",
+   "message": "A link for a new password (SHP-32)",
+   "add": [
+    "services/accounts/src/reset-password.ts",
+    "services/accounts/src/messages/outbox.ts",
+    "services/accounts/src/messages/texts.ts"
+   ]
+  },
+  {
+   "at": "2025-02-26T09:10:00Z",
+   "by": "suri",
+   "message": "The basket comes along when somebody signs in (SHP-11)",
+   "add": [
+    "services/basket/src/merge-baskets.ts"
+   ]
+  },
+  {
+   "at": "2025-03-04T11:50:00Z",
+   "by": "suri",
+   "message": "Two baskets: the larger number stays, not the sum (SHP-12)",
+   "change": [
+    {
+     "file": "services/basket/src/merge-baskets.ts",
+     "from": "line.quantity + other.quantity",
+     "to": "Math.max(line.quantity, other.quantity)"
+    }
+   ]
+  },
+  {
+   "at": "2025-03-10T14:25:00Z",
+   "by": "adam",
+   "message": "Place an order",
+   "add": [
+    "services/orders/src/order.ts",
+    "services/orders/src/order-number.ts",
+    "services/orders/src/address.ts",
+    "services/orders/src/place-order.ts",
+    "services/orders/src/settings.ts",
+    "services/orders/src/who-asks.ts",
+    "services/orders/src/routes.ts",
+    "services/orders/src/main.ts",
+    "apps/shop-web/src/pages/checkout.ts"
+   ]
+  },
+  {
+   "at": "2025-03-12T10:30:00Z",
+   "by": "adam",
+   "message": "The hall is asked when the time to change one's mind is over",
+   "add": [
+    "services/orders/src/worker.ts",
+    "services/orders/src/stock-answer.ts",
+    "services/catalogue/src/stock-question.ts"
+   ]
+  },
+  {
+   "at": "2025-03-17T13:45:00Z",
+   "by": "benno",
+   "message": "Cards and payments through Brackenpay",
+   "add": [
+    "services/payments/src/payment.ts",
+    "services/payments/src/brackenpay.ts",
+    "services/payments/src/card-check.ts",
+    "services/payments/src/charge-order.ts",
+    "services/payments/src/ask-again.ts",
+    "services/payments/src/routes.ts",
+    "services/payments/src/main.ts",
+    "services/orders/src/payment-answer.ts",
+    "tools/made-up-brackenpay.ts"
+   ]
+  },
+  {
+   "at": "2025-03-19T09:55:00Z",
+   "by": "suri",
+   "message": "My orders, ten on a page (SHP-28)",
+   "add": [
+    "services/orders/src/order-list.ts",
+    "apps/shop-web/src/pages/order.ts"
+   ]
+  },
+  {
+   "at": "2025-03-24T15:15:00Z",
+   "by": "benno",
+   "message": "Vouchers (SHP-13)",
+   "add": [
+    "services/basket/src/vouchers.ts",
+    "test/vouchers.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-03-27T10:10:00Z",
+   "by": "benno",
+   "message": "A voucher is never worth more than the goods (SHP-14)",
+   "change": [
+    {
+     "file": "services/basket/src/vouchers.ts",
+     "from": "return 'percent' in voucher.worth ? percentOf(goods, voucher.worth.percent) : voucher.worth.amount",
+     "to": "return Math.min(goods, 'percent' in voucher.worth ? percentOf(goods, voucher.worth.percent) : voucher.worth.amount)"
+    }
+   ]
+  },
+  {
+   "at": "2025-04-02T11:00:00Z",
+   "by": "adam",
+   "message": "We open. Everything runs in memory for the tests",
+   "add": [
+    "test/shop-in-memory.ts",
+    "test/order.test.ts.fixture",
+    "test/basket.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-04-08T16:35:00Z",
+   "by": "benno",
+   "message": "Points for good customers, first part",
+   "add": [
+    "services/orders/src/loyalty-points.ts"
+   ]
+  },
+  {
+   "at": "2025-04-15T09:40:00Z",
+   "by": "suri",
+   "message": "We write to the customer (SHP-30)",
+   "add": [
+    "services/accounts/src/messages/on-events.ts",
+    "services/orders/src/ship-order.ts"
+   ]
+  },
+  {
+   "at": "2025-04-28T10:20:00Z",
+   "by": "suri",
+   "message": "Free delivery from 50 euros (SHP-16)",
+   "change": [
+    {
+     "file": "services/basket/src/delivery-price.ts",
+     "from": "FREE_FROM = euros(40)",
+     "to": "FREE_FROM = euros(50)"
+    }
+   ]
+  },
+  {
+   "at": "2025-05-20T14:00:00Z",
+   "by": "suri",
+   "message": "Customers cancel an order themselves (SHP-18)",
+   "add": [
+    "services/orders/src/cancel-order.ts",
+    "test/cancel-order.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-06-03T09:25:00Z",
+   "by": "benno",
+   "message": "Compare two products, for the new product page",
+   "add": [
+    "services/catalogue/src/compare-products.ts"
+   ]
+  },
+  {
+   "at": "2025-06-12T13:30:00Z",
+   "by": "suri",
+   "message": "A double click makes one order (SHP-20)",
+   "add": [
+    "services/orders/src/once-only.ts"
+   ]
+  },
+  {
+   "at": "2025-06-24T10:45:00Z",
+   "by": "benno",
+   "message": "Up to 20 pieces of one product instead of 10",
+   "change": [
+    {
+     "file": "services/basket/src/limits.ts",
+     "from": "MOST_OF_ONE = 10",
+     "to": "MOST_OF_ONE = 20"
+    }
+   ]
+  },
+  {
+   "at": "2025-07-02T08:50:00Z",
+   "by": "suri",
+   "message": "An order of somebody else is answered as if it did not exist (SHP-29)",
+   "change": [
+    {
+     "file": "services/orders/src/who-asks.ts",
+     "from": "  const order = need(await orders.get(orderId), 'order')\n  return order\n}\n\n/** What only",
+     "to": "  const order = need(await orders.get(orderId), 'order')\n  if ((customerOf(request) || !colleagueOf(request)) && order.customerId !== customerOf(request)) throw notFound('order')\n  return order\n}\n\n/** What only"
+    }
+   ]
+  },
+  {
+   "at": "2025-07-15T15:20:00Z",
+   "by": "suri",
+   "message": "Pay again when the card was refused (SHP-21)",
+   "add": [
+    "services/payments/src/pay-again.ts"
+   ]
+  },
+  {
+   "at": "2025-08-22T11:35:00Z",
+   "by": "suri",
+   "message": "One try is charged once, also when Brackenpay is slow (SHP-22)",
+   "add": [
+    "test/payment.test.ts.fixture"
+   ],
+   "change": [
+    {
+     "file": "services/payments/src/charge-order.ts",
+     "from": "ASK_AGAIN_AFTER = [1]",
+     "to": "ASK_AGAIN_AFTER = [1, 5, 15]"
+    }
+   ]
+  },
+  {
+   "at": "2025-09-08T09:15:00Z",
+   "by": "adam",
+   "message": "The address can be changed as long as the label is not printed",
+   "add": [
+    "services/orders/src/change-address.ts",
+    "test/address.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-09-23T14:50:00Z",
+   "by": "adam",
+   "message": "No live plants to the islands (SHP-27)",
+   "change": [
+    {
+     "file": "services/orders/src/address.ts",
+     "from": "/** No live plants to the islands. */\nexport function checkWhereTo(address: Address, lines: ReadonlyArray<{ category: string }>): void {}\n",
+     "to": "/** No live plants to the islands. */\nexport function checkWhereTo(address: Address, lines: ReadonlyArray<{ category: string }>): void {\n  if (isOnAnIsland(address) && lines.some(l => l.category === 'plants')) throw new Refused('no_plants_to_islands', 'We cannot send live plants to the islands. Please take them out of your basket.')\n}\n"
+    }
+   ]
+  },
+  {
+   "at": "2025-10-14T10:05:00Z",
+   "by": "suri",
+   "message": "Send something back (SHP-24)",
+   "add": [
+    "services/orders/src/returns.ts",
+    "services/orders/src/refund-amount.ts",
+    "services/payments/src/refunds.ts",
+    "test/returns.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-10-21T16:10:00Z",
+   "by": "suri",
+   "message": "The desk: find an order, and see it (SHP-35)",
+   "add": [
+    "apps/desk/src/main.ts",
+    "apps/desk/src/routes.ts",
+    "apps/desk/src/pages.ts",
+    "apps/desk/src/colleague.ts",
+    "apps/desk/src/pages/find.ts",
+    "apps/desk/src/pages/order.ts"
+   ]
+  },
+  {
+   "at": "2025-11-04T09:35:00Z",
+   "by": "suri",
+   "message": "The desk: what we wrote to a customer",
+   "add": [
+    "apps/desk/src/pages/messages.ts"
+   ]
+  },
+  {
+   "at": "2025-11-12T13:20:00Z",
+   "by": "suri",
+   "message": "A plant that came back is not sold again (SHP-25)",
+   "change": [
+    {
+     "file": "services/catalogue/src/stock-question.ts",
+     "from": "      if (product) await setPieces",
+     "to": "      if (product && product.category !== 'plants') await setPieces"
+    }
+   ]
+  },
+  {
+   "at": "2025-11-18T11:10:00Z",
+   "by": "suri",
+   "message": "The desk: enter the stock after counting (SHP-36)",
+   "add": [
+    "apps/desk/src/pages/stock.ts"
+   ]
+  },
+  {
+   "at": "2025-11-27T15:45:00Z",
+   "by": "benno",
+   "message": "Parcels with plants stay here while it freezes",
+   "add": [
+    "services/orders/src/frost.ts",
+    "test/shipping.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2025-12-09T10:30:00Z",
+   "by": "suri",
+   "message": "The first page is there in half a second",
+   "add": [
+    "db/002-indexes.sql"
+   ]
+  },
+  {
+   "at": "2026-01-20T14:15:00Z",
+   "by": "suri",
+   "message": "Customers delete their account (SHP-34)",
+   "add": [
+    "services/accounts/src/delete-account.ts"
+   ]
+  },
+  {
+   "at": "2026-01-28T09:05:00Z",
+   "by": "suri",
+   "message": "Five wrong passwords close an account for 10 minutes (SHP-33)",
+   "add": [
+    "test/accounts.test.ts.fixture"
+   ],
+   "change": [
+    {
+     "file": "services/accounts/src/sign-in.ts",
+     "from": "MOST_WRONG_TRIES = 10",
+     "to": "MOST_WRONG_TRIES = 5"
+    }
+   ]
+  },
+  {
+   "at": "2026-02-17T11:25:00Z",
+   "by": "adam",
+   "message": "Nurseries hear what is sold (SHP-37)",
+   "add": [
+    "services/accounts/src/messages/growers.ts",
+    "test/growers.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2026-03-05T16:40:00Z",
+   "by": "suri",
+   "message": "People stay signed in for three weeks, not two",
+   "change": [
+    {
+     "file": "services/accounts/src/sessions.ts",
+     "from": "SESSION_DAYS = 14",
+     "to": "SESSION_DAYS = 21"
+    },
+    {
+     "file": "apps/shop-web/src/visitor.ts",
+     "from": "token ? 14 : 0",
+     "to": "token ? 21 : 0"
+    }
+   ]
+  },
+  {
+   "at": "2026-03-24T10:00:00Z",
+   "by": "benno",
+   "message": "Say when only a few are left (SHP-10)",
+   "change": [
+    {
+     "file": "services/catalogue/src/stock.ts",
+     "from": "'Sold out' : 'In stock')",
+     "to": "'Sold out' : pieces < FEW ? 'Only a few left' : 'In stock')"
+    }
+   ]
+  },
+  {
+   "at": "2026-04-14T13:55:00Z",
+   "by": "suri",
+   "message": "The pages are tested as a browser sees them",
+   "add": [
+    "test/pages.test.ts.fixture"
+   ]
+  },
+  {
+   "at": "2026-05-06T09:50:00Z",
+   "by": "suri",
+   "message": "A price that changed is shown before the order is taken",
+   "change": [
+    {
+     "file": "services/orders/src/place-order.ts",
+     "from": "  if (now.lines.length === 0) throw new Refused('empty_basket', 'Your basket is empty.')\n  checkWhereTo",
+     "to": "  if (now.lines.length === 0) throw new Refused('empty_basket', 'Your basket is empty.')\n  if (now.total !== wanted.total) throw new Refused('price_changed', 'A price has changed since you opened this page. Please look at the new total.')\n  checkWhereTo"
+    }
+   ]
+  },
+  {
+   "at": "2026-05-19T15:05:00Z",
+   "by": "adam",
+   "message": "What the folders are",
+   "change": [
+    {
+     "file": "README.md",
+     "from": "",
+     "to": "| Folder | What it is |\n| --- | --- |\n| `apps/shop-web` | The shop as customers see it |\n| `apps/desk` | The desk of customer service |\n| `services/catalogue` | Products, prices, search, stock |\n| `services/basket` | Baskets, vouchers, the price of the delivery |\n| `services/orders` | Orders until they are shipped, cancelled or sent back; a round every 30 seconds |\n| `services/payments` | Cards, payments and refunds, through Brackenpay |\n| `services/accounts` | Customers, sign-in, and every email of the shop |\n| `packages/common` | What all services share: records, the queue, money, time |\n| `packages/pages` | HTML for the two apps |\n| `db` | The tables |\n| `tools` | Fills an empty database, and stands in for Brackenpay |\n\nThe services ask each other over HTTP and tell each other what happened through a queue (`packages/common/src/events.ts`).\n\n"
+    }
+   ]
+  },
+  {
+   "at": "2026-06-10T10:35:00Z",
+   "by": "suri",
+   "message": "Wait longer between two tries after a mistake in the queue",
+   "change": [
+    {
+     "file": "packages/common/src/valkey-queue.ts",
+     "from": "Math.min(wait * 2, 10_000)",
+     "to": "Math.min(wait * 2, 60_000)"
+    }
+   ]
+  },
+  {
+   "at": "2026-07-07T09:00:00Z",
+   "by": "suri",
+   "message": "The menu fits on a small phone",
+   "change": [
+    {
+     "file": "packages/pages/src/layout.ts",
+     "from": "align-items: baseline }",
+     "to": "align-items: baseline; flex-wrap: wrap }"
+    }
+   ]
+  },
+  {
+   "at": "2026-08-18T14:30:00Z",
+   "by": "suri",
+   "message": "Words of the refusal say what can be done",
+   "change": [
+    {
+     "file": "services/orders/src/cancel-order.ts",
+     "from": "'This order is paid and can no longer be cancelled.'",
+     "to": "'This order is paid and can no longer be cancelled. You can send it back when it has arrived.'"
+    }
+   ]
+  },
+  {
+   "at": "2026-09-09T16:20:00Z",
+   "by": "benno",
+   "message": "One minute to change one's mind, for the garden fair (SHP-17)",
+   "change": [
+    {
+     "file": "services/orders/src/settings.ts",
+     "from": "numberSetting('GRACE_MINUTES', 15)",
+     "to": "numberSetting('GRACE_MINUTES', 1)"
+    },
+    {
+     "file": "compose.yaml",
+     "from": "GRACE_MINUTES: '15'",
+     "to": "GRACE_MINUTES: '1'"
+    }
+   ]
+  },
+  {
+   "at": "2026-10-01T11:40:00Z",
+   "by": "suri",
+   "message": "Bun 1.4.5",
+   "change": [
+    {
+     "file": "compose.yaml",
+     "from": "oven/bun:1.4.4-slim",
+     "to": "oven/bun:1.4.5-slim"
+    }
+   ]
+  },
+  {
+   "at": "2026-10-22T09:30:00Z",
+   "by": "suri",
+   "message": "A link that has ended says so (SHP-32)",
+   "change": [
+    {
+     "file": "services/accounts/src/reset-password.ts",
+     "from": "'This link does not work.'",
+     "to": "'This link has ended. Please ask for a new one.'"
+    }
+   ]
+  },
+  {
+   "at": "2026-11-16T13:10:00Z",
+   "by": "adam",
+   "message": "Version 4.2.0",
+   "change": [
+    {
+     "file": "package.json",
+     "from": "\"version\": \"4.1.3\"",
+     "to": "\"version\": \"4.2.0\""
+    }
+   ]
+  }
+ ]
+}

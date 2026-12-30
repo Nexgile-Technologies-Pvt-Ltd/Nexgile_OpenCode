@@ -9,7 +9,8 @@ import { BadFrame, fileFrames, frameOf, FrameReader, piecesOf } from './frames.t
 import { type BoxKeeper, MOST_PROGRAM } from './keeper.ts'
 import type { BenchKeeper } from './benches.ts'
 import type { ComputerKeeper } from './computers.ts'
-import { BENCH_IMAGES, type BenchAnswer, type BenchAsk, type BenchOpened, BOX_LANGUAGES, type BoxCall, type BoxEnd, BROWSER, COMPUTER_KEYS, PACKAGE_KINDS, type ComputerAsk, type ComputerOpened, type ServiceState } from '../contracts/index.ts'
+import type { ReaderKeeper } from './readers.ts'
+import { BENCH_IMAGES, type BenchAnswer, type BenchAsk, type BenchOpened, BOX_LANGUAGES, type BoxCall, type BoxEnd, BROWSER, COMPUTER_KEYS, PACKAGE_KINDS, type ComputerAsk, type ComputerOpened, type ReaderOpened, type ServiceState } from '../contracts/index.ts'
 
 /** The type of what goes to the service and comes back: frames (`frames.ts`). */
 export const FRAMES = 'application/x-nexgile-box'
@@ -63,7 +64,7 @@ function framesOfEnd(end: BoxEnd): Uint8Array[] {
   ]
 }
 
-/** The type of the answer to an act: the line of the program in the box, which the Runtime reads for itself. */
+/** The type of the answer to an act on a computer, and to what a page is asked: the line of the program in the box, which the Runtime reads for itself. */
 export const SAID = 'application/x-nexgile-computer'
 const Id = z.string().min(1).max(500)
 const Sites = z.array(z.string().max(300)).max(1000)
@@ -119,6 +120,20 @@ const framesOfBenchAnswer = (answer: BenchAnswer): Uint8Array[] => {
   return [frameOf({ is: 'answer', answer: rest }), ...fileFrames({ is: 'body' }, body)]
 }
 
+const PartHeaders = z.record(z.string().max(500), z.string().max(100_000))
+const ReaderCallBody = z.object({ id: Id, language: z.string().max(100).nullable(), agent: z.string().max(500), keepSeconds: z.number().positive().max(86_400) })
+const Answered = { status: z.int().min(100).max(599).nullable(), headers: PartHeaders, bytes: z.base64() }
+const ReaderAskBody = z.object({
+  id: Id, page: z.string().min(1).max(100),
+  ask: z.discriminatedUnion('do', [
+    z.object({ do: z.literal('begin'), address: Name, document: z.object(Answered), waitsFor: z.string().max(1_000).nullable(), most: Whole, withPicture: z.boolean(), pauseMs: z.number().min(0) }),
+    z.object({ do: z.literal('next'), ms: Whole.max(60_000) }), z.object({ do: z.literal('give'), parts: z.array(z.object({ number: Whole, ...Answered })).max(1_000) }), z.object({ do: z.literal('end') }),
+  ]),
+})
+/** Of what a page is given in one ask: its document, or a script. */
+const MOST_GIVEN = 64 * 1024 * 1024
+const NO_READERS: ReaderOpened = { kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes keeps no browsers that read pages here.' }
+
 const sameKey = (one: string, other: string): boolean => timingSafeEqual(createHash('sha256').update(one).digest(), createHash('sha256').update(other).digest())
 
 type Keeper = Pick<BoxKeeper, 'run' | 'state' | 'stop'> & { hasTried?: boolean }
@@ -132,6 +147,8 @@ export interface ServiceOptions {
   computers?: { boxes: Keeper; keeper: Pick<ComputerKeeper, 'open' | 'act' | 'close' | 'stop'> }
   /** The workbenches, and the keeper of their boxes. Without it, there are none. */
   benches?: { boxes: Keeper; keeper: Pick<BenchKeeper, 'open' | 'ask' | 'net' | 'close' | 'stop' | 'images' | 'processors'> }
+  /** The browsers that read pages, and the keeper of their boxes. Without it, there are none. */
+  readers?: { boxes: Keeper; keeper: Pick<ReaderKeeper, 'open' | 'ask' | 'close' | 'stop'> }
   /** The Runtime sends it with each request. */
   key: string
   listen: { host: string; port: number }
@@ -139,8 +156,8 @@ export interface ServiceOptions {
 }
 
 /** Opens the port. */
-export function serveBoxes({ keeper, browser, computers, benches, key, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
-  const mostBytes = Math.max(keeper.state.limits.disk + MOST_PROGRAM, benches ? MOST_ASKED : 0) + 4 * 1024 * 1024
+export function serveBoxes({ keeper, browser, computers, benches, readers, key, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
+  const mostBytes = Math.max(keeper.state.limits.disk + MOST_PROGRAM, benches ? MOST_ASKED : 0, readers ? MOST_GIVEN : 0) + 4 * 1024 * 1024
   const server = Bun.serve({
     hostname: listen.host,
     port: listen.port,
@@ -152,7 +169,7 @@ export function serveBoxes({ keeper, browser, computers, benches, key, listen, o
       // whether it lives, and not whether boxes work: a new start of the service makes no Docker
       if (pathname === '/health/live') return new Response('ok')
       if (!sameKey(request.headers.get('authorization') ?? '', `Bearer ${key}`)) return Response.json({ error: 'This key is not right.' }, { status: 401 })
-      if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, browser: browser?.state ?? null, computers: computers?.boxes.state ?? null, benches: benches ? { ...benches.boxes.state, images: benches.keeper.images, processors: benches.keeper.processors } : null, hasTried: keeper.hasTried && browser?.hasTried !== false && computers?.boxes.hasTried !== false && benches?.boxes.hasTried !== false } satisfies ServiceState & { hasTried?: boolean })
+      if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, browser: browser?.state ?? null, computers: computers?.boxes.state ?? null, readers: readers?.boxes.state ?? null, benches: benches ? { ...benches.boxes.state, images: benches.keeper.images, processors: benches.keeper.processors } : null, hasTried: keeper.hasTried && browser?.hasTried !== false && computers?.boxes.hasTried !== false && benches?.boxes.hasTried !== false } satisfies ServiceState & { hasTried?: boolean })
       if (pathname.startsWith('/v1/computers') && request.method === 'POST') {
         // an act may wait for the one before it, and for a site
         own.timeout(request, 0)
@@ -161,6 +178,10 @@ export function serveBoxes({ keeper, browser, computers, benches, key, listen, o
       if (pathname.startsWith('/v1/benches') && request.method === 'POST') {
         own.timeout(request, 0)
         return ofBenches(pathname, request, benches?.keeper)
+      }
+      if (pathname.startsWith('/v1/readers') && request.method === 'POST') {
+        own.timeout(request, 0)
+        return ofReaders(pathname, request, readers?.keeper)
       }
       if (pathname !== '/v1/run' || request.method !== 'POST') return Response.json({ error: 'There is nothing here.' }, { status: 404 })
       // a program may take longer than a line may be silent
@@ -189,8 +210,8 @@ export function serveBoxes({ keeper, browser, computers, benches, key, listen, o
     url: `http://${listen.host.includes(':') ? `[${listen.host}]` : listen.host}:${server.port}`,
     async stop() {
       await server.stop(true)
-      await Promise.all([computers?.keeper.stop(), benches?.keeper.stop()])
-      await Promise.all([keeper.stop(), browser?.stop(), computers?.boxes.stop(), benches?.boxes.stop()])
+      await Promise.all([computers?.keeper.stop(), benches?.keeper.stop(), readers?.keeper.stop()])
+      await Promise.all([keeper.stop(), browser?.stop(), computers?.boxes.stop(), benches?.boxes.stop(), readers?.boxes.stop()])
     },
   }
 }
@@ -219,6 +240,33 @@ async function ofComputers(path: string, request: Request, keeper?: Pick<Compute
     // nobody waits for the answer any more. The act goes on, and its answer is there for whoever asks again
     if (request.signal.aborted) return new Response(null, { status: 499 })
     if (error instanceof z.ZodError || error instanceof SyntaxError) return Response.json({ error: 'This is no call for a computer.' }, { status: 400 })
+    throw error
+  }
+}
+
+async function ofReaders(path: string, request: Request, keeper?: Pick<ReaderKeeper, 'open' | 'ask' | 'close'>): Promise<Response> {
+  try {
+    const given: unknown = await request.json()
+    switch (path) {
+      case '/v1/readers': {
+        const call = ReaderCallBody.parse(given)
+        return Response.json(keeper ? await keeper.open(call, request.signal) : NO_READERS)
+      }
+      case '/v1/readers/ask': {
+        const { id, page, ask } = ReaderAskBody.parse(given)
+        const answer = keeper ? await keeper.ask(id, page, ask, request.signal) : { kind: 'gone' as const, why: 'There are no such browsers here.' }
+        return answer.kind === 'said' ? new Response(answer.line, { headers: { 'content-type': SAID } }) : Response.json(answer)
+      }
+      case '/v1/readers/close':
+        await keeper?.close(z.object({ id: Id }).parse(given).id)
+        return Response.json({})
+      default:
+        return Response.json({ error: 'There is nothing here.' }, { status: 404 })
+    }
+  } catch (error) {
+    // nobody waits for the answer any more
+    if (request.signal.aborted) return new Response(null, { status: 499 })
+    if (error instanceof z.ZodError || error instanceof SyntaxError) return Response.json({ error: 'This is no call for a browser that reads pages.' }, { status: 400 })
     throw error
   }
 }

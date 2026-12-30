@@ -24,6 +24,10 @@ export interface LettersOptions {
   models?: string
   /** At the end of the settings file. */
   more?: string
+  /** What is different in the settings file that every test begins with. */
+  change?(text: string): string
+  /** False: no rule of the test looks for names or for harmful content, so there is no small process beside the program. */
+  finds?: boolean
   env?: Record<string, string>
   /** Another package with the workflow `reply` and the agent `writer`, and how its model writes. */
   files?: Record<string, string>
@@ -41,12 +45,15 @@ export class KilledLetters {
   readonly given: Array<{ number: string; body: JsonObject }> = []
   /** Everything that the model was sent. */
   readonly heard: string[] = []
+  /** Every program that ran, with the lines of its log. */
+  readonly programs: OwnProcess[] = []
   /** The run of each letter, and how those ended that are over. */
   readonly runs = new Map<string, string>()
   readonly ends = new Map<string, string>()
   /** What somebody does beside the letters, once in each round. The program can die in the middle of it. */
   beside: (program: OwnProcess) => Promise<unknown> = async () => {}
   private readonly finders = new Set<number>()
+  private finds = true
   private settings = ''
   private says: JsonObject = { goOn: true }
   private input: JsonObject = {}
@@ -56,8 +63,8 @@ export class KilledLetters {
   private otto!: TestCaller
   private lea!: TestCaller
 
-  async open({ area, models = '', more = '', env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
-    Object.assign(this, { says, input })
+  async open({ area, models = '', more = '', change = (text) => text, finds = true, env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
+    Object.assign(this, { says, input, finds })
     const { given, heard } = this
     this.model = startScriptedModel()
     this.model.script = (asked) => (heard.push(JSON.stringify([asked.system, asked.asked, asked.answers])), writes(asked))
@@ -80,7 +87,7 @@ export class KilledLetters {
     })
     this.t = await createInstallation(
       (text) =>
-        (this.settings = `${text.replace('    roles:\n', `${area}    connections:\n      post: { kind: http, settings: { url: "${this.office.url.origin}", sign_in: none } }\n    roles:\n`)}models:
+        (this.settings = `${change(text).replace('    roles:\n', `${area}    connections:\n      post: { kind: http, settings: { url: "${this.office.url.origin}", sign_in: none } }\n    roles:\n`)}models:
   exchangeRates: { EUR: "1.10" }
   connections:
     own: { kind: openai-compatible, address: "${this.model.url}", key: none }
@@ -152,8 +159,10 @@ ${more}`),
   }
 
   /** A program that nobody kills. `env`: what is different for this one. */
-  start(env: Record<string, string> = {}): Promise<OwnProcess> {
-    return startProcess({ folder: this.t.folder, env: { ...this.t.env, ...env } }, this.settings)
+  async start(env: Record<string, string> = {}): Promise<OwnProcess> {
+    const program = await startProcess({ folder: this.t.folder, env: { ...this.t.env, ...env } }, this.settings)
+    this.programs.push(program)
+    return program
   }
 
   /** Every letter comes to its end in this program, whatever `meanwhile` does to it. */
@@ -181,7 +190,7 @@ ${more}`),
     const lives = [...Array.from({ length: 7 }, () => 150 + random() * 1_300), 10_200 + random() * 1_500, 10_200 + random() * 1_500]
     for (const [n, life] of lives.entries()) {
       onLife(n)
-      const program = await startProcess(this.t, this.settings)
+      const program = await this.start()
       let isOver = false
       const working = this.work(program, letterOf, () => isOver)
       await Bun.sleep(life)
@@ -206,7 +215,8 @@ ${more}`),
     for (const pid of finderOf(program)) finders.add(pid)
     console.log(`seed ${seed}: the program was killed ${lives.length} times with ${lost.join(', ')} letters on their way, the process beside it ${findersKilled} times before it; ${this.heard.length} calls of the model for ${LETTERS} letters`)
     expect(Math.max(...lost)).toBeGreaterThan(20)
-    expect(finders.size).toBeGreaterThan(3)
+    if (this.finds) expect(finders.size).toBeGreaterThan(3)
+    else expect(finders.size).toBe(0)
     return program
   }
 

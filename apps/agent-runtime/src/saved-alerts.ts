@@ -53,7 +53,7 @@ export interface SavedAlertsOptions {
 }
 
 /** So many are proposed for a new area. */
-const PROPOSED = 6
+const PROPOSED = 7
 const BY_EMAIL: AlertWay = { by: 'email', roles: ['operator', 'administrator'] }
 /** The most useful first. Those whose part is off in the area are left out, and the next ones take their place. */
 const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & Partial<Pick<AlertRule, 'forMinutes' | 'tell'>>]> = [
@@ -61,6 +61,8 @@ const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & P
   // nothing fails while a model is away: everything waits, so else nobody would hear of it
   ['model-away', { when: { kind: 'model_away' }, forMinutes: ALERT_NUMBERS.modelMinutes }],
   ['budget-nearly-used', { when: { kind: 'budget', percent: ALERT_NUMBERS.budgetPercent } }],
+  // one finding can be worse than any average: critical ones are told at once, the others once a day
+  ['bad-finding', { when: { kind: 'finding', from: 'low' }, tell: [{ by: 'email', owner: true }] }],
   ['score-falls', { when: { kind: 'score', under: ALERT_NUMBERS.scoreUnder }, tell: [{ by: 'email', owner: true }] }],
   ['connection-away', { when: { kind: 'connection_away' }, forMinutes: ALERT_NUMBERS.connectionMinutes }],
   ['approval-waits', { when: { kind: 'approval_waits' }, forMinutes: ALERT_NUMBERS.approvalMinutes, tell: [{ by: 'email', group: true }] }],

@@ -54,6 +54,17 @@ export interface RouteFixture {
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
+/** A list of runs that the caller has saved. */
+const savedRuns = (path = '') => async ({ runtime: { runFiles, clock } }: Program, _: unknown, caller?: TestCaller) => {
+  const owner = { kind: caller?.headers.cookie ? 'person' : 'access_key', id: caller?.id || 'somebody' } as const
+  const person = owner.kind === 'person' ? owner.id : null
+  const asked = { rows: { by: 'run', sort: 'at', finder: {}, until: clock.now().toISOString() }, reader: { person, seesAll: false, seesValues: false }, form: { columns: ['name'], format: 'csv', language: null, separator: null, timeZone: 'UTC' }, name: 'runs.csv' }
+  const file = await runFiles.ask('finance', { owner, asked, told: {} })
+  if (file === 'too_many') throw new Error('too many files on their way')
+  while ((await runFiles.get('finance', owner, file.id))?.state !== 'done') if ((await runFiles.work('finance', new AbortController().signal)) === 'none') await Bun.sleep(5)
+  return { path: `/api/v1/areas/finance/run-files/${file.id}${path}` }
+}
+
 /** With a boundary that stands in its type, as `fetch` would write it. */
 const formOf = (fields: Record<string, string>): Blob =>
   new Blob([...Object.entries(fields).map(([name, value]) => `--made-up\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`), '--made-up--\r\n'], { type: 'multipart/form-data; boundary=made-up' })
@@ -566,6 +577,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.test': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { url: 'http://127.0.0.1:1' })}/test` }) },
   // a door that nobody answers: the test says so, and that is an answer
   'connections.try': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/tried-${crypto.randomUUID().slice(0, 8)}/try`, body: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 1, database: 'orders', user: 'reads', tls: 'off' }, secret: { password: 'made-up' }, test: false, replaces: null } }) },
+  // no connection here is a ready one. What comes of a try is in connection-tries.integration.ts
+  'connections.tries.start': { who: ['administrator', 'builder', 'operator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/tries', body: { id: crypto.randomUUID(), action: 'read-issue', input: {} } }) },
+  'connections.tries.look': { who: ['administrator', 'builder', 'operator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/connections/none/tries/${crypto.randomUUID()}` }) },
+  'connections.tries.answer': { who: ['administrator', 'builder', 'operator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/connections/none/tries/${crypto.randomUUID()}/answer`, body: { ask: 'a', answer: 'yes' } }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
@@ -749,6 +764,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.take_computer': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/take`, body: { step: 'book' } }) },
   'runs.give_computer_back': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/give-back`, body: { step: 'book' } }) },
   'runs.use_computer': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/hand`, body: { step: 'book', act: { do: 'key', name: 'Tab' } } }) },
+  // and no agent of it has a workbench: workbench.integration.ts and workbench-rules.integration.ts
+  'runs.workbenches': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches` }) },
+  'runs.workbench_acts': { who: 'any_role', onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/acts?step=book` }) },
+  'runs.workbench_folder': { who: 'any_role', onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/folder?step=book` }) },
+  'runs.workbench_file': { who: 'any_role', onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/folder/file?step=book&path=a.txt` }) },
+  'runs.take_workbench': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/take`, body: { step: 'book' } }) },
+  'runs.give_workbench_back': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/give-back`, body: { step: 'book' } }) },
+  'runs.use_workbench': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/hand`, body: { step: 'book', act: { do: 'run', command: 'ls' } } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },
   'runs.repeat': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat`, body: { step: FIRST_STEP, reason: 'The shop answers again' } }) },
   'runs.failed': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/failed') },
@@ -796,6 +819,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a role that only a package names shows the runs in the name of its person: open-starts.integration.ts
   'runs.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.numbers': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/numbers?last=7d&tool=book-refund') },
+  'run_files.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/run-files') },
+  'run_files.make': { who: 'any_role', status: 201, request: async () => ({ path: '/api/v1/areas/finance/run-files', body: { filter: { last: '7d' }, columns: ['name', 'tokens'] } }) },
+  'run_files.get': { who: 'any_role', status: 200, request: savedRuns() },
+  'run_files.content': { who: 'any_role', status: 200, request: savedRuns('/content') },
+  'run_files.delete': { who: 'any_role', status: 204, request: savedRuns() },
+  'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
   'runs.choices': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/choices?last=90d') },
   'runs.tag': { who: EVERY_ROLE, keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/tags`, body: { add: ['look again'] } }) },

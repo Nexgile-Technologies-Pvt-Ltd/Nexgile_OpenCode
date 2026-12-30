@@ -1,8 +1,10 @@
 /** What the scores of real work are called on the pages (docs/agents/quality.md). */
+import { rangesOf, rankOf, worseOf } from '@nexgile/agent-spec/severity'
 import { daysLater } from '../agents/cost.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
+import type { WhyOf } from './form.ts'
 import { shortDayIn, weekdayIn } from '../ui/time.ts'
 
 export type AgentScore = Answer<'quality.list'>['agents'][number]
@@ -13,6 +15,10 @@ export type ScoreDays = Answer<'quality.days'>
 export type ScoreDay = ScoreDays['days'][number]
 export type JudgedRun = Answer<'quality.runs'>['runs'][number]
 export type Judgement = JudgedRun['judges'][number]
+export type JudgeOfEntry = NonNullable<AgentScore['setting']>['judges'][number]
+/** Up to which result a finding is how bad, as the settings and a package say it. */
+export type UpTo = NonNullable<JudgeOfEntry['severity']>
+export type ScaleOfJudge = NonNullable<JudgeOfEntry['scale']>
 
 /** All judges are brought to this scale. */
 export const [LOWEST, HIGHEST] = [1, 5]
@@ -31,21 +37,21 @@ export function agentName({ t }: Pick<Texts, 't'>, one: AgentScore, all: readonl
   return isAlone ? name : t('quality.agent.of', { agent: name, package: visible(one.packageTitle ?? one.package) })
 }
 
-/** Whoever has to be looked at comes first, and the others by their names, as the Runtime gives them. */
-export const byNeed = (agents: readonly AgentScore[]): AgentScore[] => agents.toSorted((a, b) => needOf(a) - needOf(b))
+/** Whoever has to be looked at comes first: the most critical findings before every average. The others stand by their names, as the Runtime gives them. */
+export const byNeed = (agents: readonly AgentScore[]): AgentScore[] => agents.toSorted((a, b) => b.critical - a.critical || needOf(a) - needOf(b))
 const needOf = ({ warnings, isUnsure }: AgentScore): number => (warnings.length > 0 ? 0 : isUnsure ? 1 : 2)
 
 export interface Badge {
   text: string
   /** What the number is compared with, for whoever hears the page. */
   more: string | null
-  tone: 'good' | 'waiting' | 'plain'
+  tone: 'bad' | 'good' | 'waiting' | 'plain'
 }
 
-/** Beside the name of an agent: by how much its score changed, and whether it is under the limit. */
-export function badgesOf(texts: Texts, { change, warnings, setting }: Pick<AgentScore, 'change' | 'warnings' | 'setting'>, today: string): Badge[] {
+/** Beside the name of an agent: whether something critical was found, by how much its score changed, and whether it is under the limit. */
+export function badgesOf(texts: Texts, { change, critical, warnings, setting }: Pick<AgentScore, 'change' | 'critical' | 'warnings' | 'setting'>, today: string): Badge[] {
   const { t, language } = texts
-  const badges: Badge[] = []
+  const badges: Badge[] = critical > 0 ? [{ text: t('quality.critical', { count: critical }), more: t('quality.critical.week'), tone: 'bad' }] : []
   const under = warnings.find((one) => one.why === 'under')
   if (change !== null) {
     const by = scoreIn(language, change.by, { isChange: true })
@@ -101,6 +107,49 @@ export function resultText(texts: Texts, { result, least, most, problem }: Pick<
   if (least === 0 && most === 1) return t(result >= 1 ? 'quality.result.yes' : 'quality.result.no')
   if (least === 0 && most === 100) return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(result / 100)
   return t('quality.result.of', { result: result.toLocaleString(language, { maximumFractionDigits: 1 }), most: most.toLocaleString(language) })
+}
+
+// --- How bad (EVA-2) --------------------------------------------------------------------------------------------------------------------------
+
+/** One result of a scale, as short as it can be: `2`, `40 %`, `“no”`. */
+export const markOf = (texts: Texts, scale: Pick<ScaleOfJudge, 'least' | 'most'>, result: number): string => {
+  const { least, most } = scale
+  if (least !== 0 || (most !== 1 && most !== 100)) return result.toLocaleString(texts.language)
+  const words = resultText(texts, { result, least, most, problem: null })
+  return most === 1 ? texts.t('runs.quoted', { text: words }) : words
+}
+
+/** `1 or 2 is critical, 3 is medium` */
+export function severityWords(texts: Texts, upTo: UpTo, scale: ScaleOfJudge): string {
+  const { t, language } = texts
+  const each = rangesOf(upTo, scale).map(({ from, to, severity }) => {
+    const [first, last] = [markOf(texts, scale, from), markOf(texts, scale, to)]
+    return t('quality.severity.is', { mark: from === to ? first : t(to === from + 1 ? 'quality.severity.or' : 'quality.severity.to', { from: first, to: last }), severity: t(`severity.${severity}`) })
+  })
+  return new Intl.ListFormat(language, { type: 'unit' }).format(each)
+}
+
+/** What counts for this judge: the worse one of what the setting and the package say. */
+export function howBad(texts: Texts, { severity, ofPackage, scale }: Pick<JudgeOfEntry, 'severity' | 'ofPackage' | 'scale'>): string {
+  const upTo = scale && worseOf(severity, ofPackage, scale)
+  return upTo && scale ? severityWords(texts, upTo, scale) : texts.t('quality.severity.unsaid')
+}
+
+/** Whether a judge fits an agent, and why, in one sentence. */
+export function whyText(texts: Texts, { why, what, count }: WhyOf): string {
+  const { t } = texts
+  // one place or several are one sentence with a number in it
+  return t(`quality.why.${why === 'searches_one' || why === 'searches_many' ? 'searches' : why}`, { what: what === null ? '' : t('runs.quoted', { text: visible(what) }), count })
+}
+
+/** What a judge found comes with the worst first, and of the same kind in the order of the settings. */
+export const worstFirst = <T extends Pick<Judgement, 'severity'>>(judges: readonly T[]): T[] => judges.toSorted((a, b) => rankOf(a.severity) - rankOf(b.severity))
+
+/** What the newest release did that the one before it did not. Null: nothing critical is new, or there is none before it. */
+export function newlyCritical({ versions }: Pick<ScoreDays, 'versions'>): { version: string; before: string; found: ScoreDays['versions'][number]['found'] } | null {
+  const [newest, before] = versions
+  const found = newest?.found.filter(({ isNew }) => isNew) ?? []
+  return newest && before && found.length > 0 ? { version: newest.version, before: before.version, found } : null
 }
 
 export const isLowResult = ({ result, goodFrom }: Pick<Judgement, 'result' | 'goodFrom'>): boolean => result !== null && result < goodFrom

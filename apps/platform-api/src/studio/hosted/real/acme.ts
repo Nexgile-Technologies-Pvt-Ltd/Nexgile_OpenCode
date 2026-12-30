@@ -26,6 +26,8 @@ export interface Authority {
 
 const ANSWER_MS = 20_000
 const LOOK_MS = 1_000
+/** So often a request is signed anew because its number was too old. An authority that is made of many programs says so several times in a row. */
+const NONCES = 5
 /** The authority looks at the name from several places. */
 const PROOF_MS = 90_000
 const ERRORS = 'urn:ietf:params:acme:error:'
@@ -105,7 +107,7 @@ class Account {
   }
 
   /** `body` null: a look (POST-as-GET). */
-  private async ask(url: string, body: object | null, isAgain = false): Promise<Answer> {
+  private async ask(url: string, body: object | null, tries = 0): Promise<Answer> {
     if (this.nonce === null) this.nonce = (await this.send((await this.addresses()).newNonce, { method: 'HEAD' })).headers.get('replay-nonce')
     const head = b64u(JSON.stringify({ alg: 'ES256', nonce: this.nonce, url, ...(this.url ? { kid: this.url } : { jwk: this.jwk }) }))
     const payload = body === null ? '' : b64u(JSON.stringify(body))
@@ -124,7 +126,7 @@ class Account {
     if (answer.status < 300) return { status: answer.status, headers: answer.headers, body: said }
     const code = codeOf(said as { type?: string })
     // each signature counts once, and one that is too old is no mistake (RFC 8555, 6.5)
-    if (code === 'badNonce' && !isAgain) return this.ask(url, body, true)
+    if (code === 'badNonce' && tries < NONCES) return this.ask(url, body, tries + 1)
     if (answer.status >= 500) throw new AuthorityAway(`It answered ${answer.status}`)
     throw new AuthorityRefused(code)
   }

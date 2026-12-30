@@ -4,7 +4,7 @@
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { type AreaTx, type AttemptList, endLooksAtFailures, listAttempts, listPlainKeys, noteAttempt, wentOutBefore } from '../index.ts'
+import { type AreaTx, type AttemptList, endLooksAtFailures, listAttempts, listPlainKeys, noteAttempt, takeMemoryOver, wentOutBefore } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
@@ -70,6 +70,65 @@ describe('whether another attempt with the key went out before', () => {
   ])('no: %s', async (_, rows) => {
     await attempts(rows)
     expect(await asked()).toBe(false)
+  })
+})
+
+describe('whether an attempt goes on with what the one before has written down', () => {
+  /** Beside `before` stands the new attempt, of the same request. */
+  async function taken(rows: Record<string, Partial<Row>>, more: { request_key?: string; input_canonical?: string; case_id?: string; note?: string } = {}): Promise<unknown> {
+    await attempts({ ...rows, new: { state: 'claimed', sends: 0, claimed_at: hour(11), ended_at: null, settled_by: null as never } })
+    await owner.begin(async (sql) => {
+      await sql`set local session_replication_role = replica`
+      await sql`update action_attempts set request_key = 'refund', input_canonical = 'i', note = case when id = 'new' then '{"asked":"i"}'::jsonb else jsonb_build_object('memory', jsonb_build_object('of', id)) end`
+      const { request_key = 'refund', input_canonical = 'i', case_id = null, note } = more
+      await sql`update action_attempts set request_key = ${request_key}, input_canonical = ${input_canonical}, case_id = coalesce(${case_id}, (select case_id from action_attempts where id = 'new')), note = coalesce(${note ?? null}::text::jsonb, note) where id = 'before'`
+    })
+    const attempt = await inFinance((tx) => takeMemoryOver(tx, 'new', hour(10)))
+    const [{ note }] = (await owner`select note from action_attempts where id = 'new'`) as [{ note: { asked: string; memory?: unknown } }]
+    // whoever asks gets the row as it stands now
+    expect<unknown>(attempt?.note ?? { asked: 'i' }).toEqual(note)
+    return note.memory ?? null
+  }
+
+  test.each<[string, Partial<Row>, Parameters<typeof taken>[1]]>([
+    ['of the same request, however long ago', { ended_at: hour(0) }, {}],
+    ['a person said so', { settled_by: 'person' }, {}],
+    ['of another run, a moment ago', { run: 'other', ended_at: hour(11) }, {}],
+    ['of another step, a moment ago', { ended_at: hour(11) }, { request_key: 'again' }],
+  ])('yes: %s', async (_, change, more) => {
+    expect(await taken({ before: change }, more)).toEqual({ of: 'before' })
+  })
+
+  test.each<[string, Record<string, Partial<Row>>, Parameters<typeof taken>[1]]>([
+    ['there is none', {}, {}],
+    ['it was another action', { before: { action: 'send-letter' } }, {}],
+    ['it was for another invoice', { before: { key: 'invoice 2' } }, {}],
+    ['it never went out', { before: { sends: 0 } }, {}],
+    ['the business system itself said no', { before: { settled_by: 'answer' } }, {}],
+    ['of another run, long ago', { before: { run: 'other' } }, {}],
+    ['of another step, long ago', { before: {} }, { request_key: 'again' }],
+    ['with another input', { before: {} }, { input_canonical: 'j' }],
+    ['nothing was written down', { before: {} }, { note: '{}' }],
+    ['only the last one counts, and to that the system said no', { older: { claimed_at: hour(8) }, before: { settled_by: 'answer' } }, {}],
+  ])('no: %s', async (_, rows, more) => {
+    expect(await taken(rows, more)).toBeNull()
+  })
+
+  test('no: of another case, although the key is the same', async () => {
+    const [{ case_id: other }] = (await owner`select case_id from runs where id = ${otherRun}`) as [{ case_id: string }]
+    expect(await taken({ before: {} }, { case_id: other })).toBeNull()
+  })
+
+  test('of several the last one, and one that is out already keeps what it has', async () => {
+    expect(await taken({ older: { claimed_at: hour(8) }, before: {} })).toEqual({ of: 'before' })
+    await owner`delete from action_attempts`
+    await attempts({ before: {}, new: { state: 'sent', claimed_at: hour(11), ended_at: null } })
+    await owner.begin(async (sql) => {
+      await sql`set local session_replication_role = replica`
+      await sql`update action_attempts set request_key = 'refund', note = '{"memory":{}}'`
+      await sql`update action_attempts set note = '{}' where id = 'new'`
+    })
+    expect(await inFinance((tx) => takeMemoryOver(tx, 'new', hour(0)))).toBeNull()
   })
 })
 

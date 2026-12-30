@@ -88,6 +88,7 @@ export class NamesAt {
   tool(run: string, id: string): string {
     if (id === '@code') return this.words.t('times.row.code')
     if (id === '@computer') return this.words.t('times.row.computer')
+    if (id === '@workbench') return this.words.t('times.row.workbench')
     const kinds = ['read', 'action'] as const
     return (this.isOfPackage(run) ? kinds.map((kind) => nameIn(this.words.names.tools, `${kind}:${id}`)).find((title) => title !== undefined) : undefined) ?? id
   }

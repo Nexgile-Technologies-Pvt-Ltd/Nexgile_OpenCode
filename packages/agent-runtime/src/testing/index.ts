@@ -31,6 +31,7 @@ export { type Given, type MadeUpContent, MadeUpServer, type MadeUpTool } from '.
 export * from './made-up-scores.ts'
 export { type CameOfJob, type MadeUpPlans, planReply } from './made-up-plans.ts'
 export { MemoryComputers, type MadeUpComputer } from './memory-computers.ts'
+export { MemoryWorkbenches, type MadeUpWorkbench } from './memory-workbenches.ts'
 export { MemoryPlanTalk } from './memory-plan-talk.ts'
 export { likelyLetter, type LikelyText, logprobsOf, sayingHowLikely } from './made-up-chances.ts'
 export * from './made-up-vectors.ts'

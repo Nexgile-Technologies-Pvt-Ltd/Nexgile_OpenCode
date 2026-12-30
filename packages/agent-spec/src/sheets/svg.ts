@@ -1,16 +1,13 @@
 /** A drawn chart as a picture that can be saved and sent: SVG without a script, an address or a font from outside. The colours are those of `packages/ui/src/styles/tokens.css`. */
 import type { Drawing, Mark, Paint } from './chart.ts'
-import type { SheetColour } from './contents.ts'
+import { type Shade, SHADES, type SheetColour } from './contents.ts'
+import { escaped } from './escaped.ts'
 
 export const COLOURS: Readonly<Record<'light' | 'dark', Readonly<Record<Paint, string>>>> = {
   light: { green: '#009081', orange: '#d95f1e', blue: '#5468d4', yellow: '#b98500', pink: '#c4417f', purple: '#6a4ca8', red: '#db2c2b', grey: '#a3a7a9', grid: '#e7e8e8', axis: '#b9bcbd', words: '#1a1c1e', pale: '#5d6163', number: '#1a1c1e', ground: '#ffffff' },
   dark: { green: '#0ab3a5', orange: '#e06a2e', blue: '#6f86ee', yellow: '#c48f12', pink: '#dd5c97', purple: '#9a7fe0', red: '#f0605d', grey: '#6a6b6d', grid: '#303234', axis: '#5b5e60', words: '#ececed', pale: '#a9acae', number: '#ececed', ground: '#17181a' },
 }
 export const FONT = `system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", Arial, sans-serif`
-
-const NAMES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
-/** What XML does not allow at all is left out. */
-export const escaped = (text: string): string => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '').replace(/[&<>"]/g, (sign) => NAMES[sign]!)
 
 export interface PictureOptions {
   title: string
@@ -23,16 +20,25 @@ export interface PictureOptions {
 
 const EDGE = 24
 
+const threeOf = (hex: string): number[] => [1, 3, 5].map((from) => parseInt(hex.slice(from, from + 2), 16))
+/** A colour of the theme, or a shade of it. */
+export function toneOf(of: Readonly<Record<Paint, string>>, paint: Paint, shade?: Shade): string {
+  if (shade === undefined) return of[paint]
+  const [colour, words, left] = [threeOf(of[paint]), threeOf(of.words), SHADES[shade]]
+  return `#${colour.map((one, at) => Math.round(one * left + words[at]! * (1 - left)).toString(16).padStart(2, '0')).join('')}`
+}
+
 function markOf(mark: Mark, of: Readonly<Record<Paint, string>>): string {
+  const paint = toneOf(of, mark.paint, 'shade' in mark ? mark.shade : undefined)
   switch (mark.kind) {
     case 'box':
-      return `<rect x="${mark.x}" y="${mark.y}" width="${mark.width}" height="${mark.height}" fill="${of[mark.paint]}"/>`
+      return `<rect x="${mark.x}" y="${mark.y}" width="${mark.width}" height="${mark.height}" fill="${paint}"/>`
     case 'path':
-      return mark.as === 'fill' ? `<path d="${mark.d}" fill="${of[mark.paint]}"${mark.isPale ? ' fill-opacity="0.18"' : ''}/>` : `<path d="${mark.d}" fill="none" stroke="${of[mark.paint]}" stroke-width="${mark.as}" stroke-linejoin="round"${mark.isDashed ? ' stroke-dasharray="4 4"' : ''}/>`
+      return mark.as === 'fill' ? `<path d="${mark.d}" fill="${paint}"${mark.isPale ? ' fill-opacity="0.18"' : ''}/>` : `<path d="${mark.d}" fill="none" stroke="${paint}" stroke-width="${mark.as}" stroke-linejoin="round"${mark.isDashed ? ' stroke-dasharray="4 4"' : ''}/>`
     case 'dot':
-      return `<circle cx="${mark.x}" cy="${mark.y}" r="${mark.radius}" fill="${of[mark.paint]}"/>`
+      return `<circle cx="${mark.x}" cy="${mark.y}" r="${mark.radius}" fill="${paint}"/>`
     case 'words':
-      return `<text x="${mark.x}" y="${mark.y}" font-size="${mark.size}" text-anchor="${mark.at}" fill="${of[mark.paint]}">${escaped(mark.text)}</text>`
+      return `<text x="${mark.x}" y="${mark.y}" font-size="${mark.size}" text-anchor="${mark.at}" fill="${paint}">${escaped(mark.text)}</text>`
   }
 }
 
@@ -51,7 +57,7 @@ export function pictureOf(drawing: Drawing, { title, under = [], theme = 'light'
       const name = cut(legend(line), 40)
       const room = [...name].length * 7 + 32
       if (x > EDGE && x + room > width - EDGE) { x = EDGE; y += 20 }
-      parts.push(`<rect x="${x}" y="${y - 9}" width="10" height="10" fill="${of[line.colour]}"/><text x="${x + 16}" y="${y}" font-size="12" fill="${of.pale}">${escaped(name)}</text>`)
+      parts.push(`<rect x="${x}" y="${y - 9}" width="10" height="10" fill="${toneOf(of, line.colour, line.shade)}"/><text x="${x + 16}" y="${y}" font-size="12" fill="${of.pale}">${escaped(name)}</text>`)
       x += room
     }
     y += 12

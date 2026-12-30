@@ -1,0 +1,115 @@
+/**
+ * The tools with which an agent works on its workbench (TOL-4). One call is one act. Each try is a durable step: a long command is waited for in several
+ * of them, and while a person is asked, has taken the workbench over or has stopped the work, the run waits in the engine. After a restart it goes on from
+ * there. A command that has run is not run again, because every try of a call has the same name in the box and in the row of the workbench.
+ */
+import type { Workbench } from '@nexgile/agent-spec/schema'
+import type { OwnOutcome, OwnTool } from '../agent-step/types.ts'
+import { type Actor, approvalSignal, busyPauseMs, type DurableContext, type Json, type JsonObject, LONGEST_BUSY_MS, notNowPauseMs, questionSignal, type RunScope, type StepOptions } from '../contracts/index.ts'
+import { untilContinued } from '../stops/index.ts'
+import type { BeginsBench, BenchCallOf, DidOnBench, StoredWorkbenches } from './desk.ts'
+import { benchSignal, benchToolsOf, benchToolWords, wantedOnBench } from './words.ts'
+
+/** So long an agent waits for a service that does not answer. */
+const LONGEST_AWAY_MS = 300_000
+/** Whoever has taken a workbench over says when it goes on. For the case that the word was lost, the agent looks by itself. */
+const LOOK_AGAIN_MS = 5 * 60_000
+
+/** The same act may be asked for again after an error or a restart. */
+const ACT_OPTIONS: StepOptions = { timeoutMs: 600_000, attempts: 5, backoffMs: 1_000, retryOn: 'any_error' }
+
+export interface WorkbenchTools {
+  ctx: DurableContext
+  desk: Pick<StoredWorkbenches, 'act'>
+  scope: RunScope
+  /** The key of the workbench: of its step, or of the agent that has it as a tool. */
+  step: string
+  actor: Actor
+  of: Workbench
+  /** How it begins, when nobody has begun it yet. */
+  begins: BeginsBench
+  /** When the time of the run is over. */
+  until: Date | null
+  /** Hears when the step waits for people, and when it no longer does. */
+  waits(): Promise<unknown>
+  works(): Promise<unknown>
+}
+
+export function workbenchTools(tools: WorkbenchTools): OwnTool[] {
+  return benchToolsOf(tools.of).map((name) => {
+    const { title, description, input } = benchToolWords(name)
+    return { name, title, description, input, gives: 'calculation', call: (key: string, given: JsonObject): Promise<OwnOutcome> => doOne(tools, key, wantedOnBench(name, given)) }
+  })
+}
+
+async function doOne({ ctx, desk, scope, step, actor, begins, until, waits, works }: WorkbenchTools, key: string, wanted: BenchCallOf['wanted']): Promise<OwnOutcome> {
+  let ms = 0
+  const over = (text: string): OwnOutcome => ({ kind: 'told', text, isError: true, receipt: null, ms, files: [] })
+  let more: Pick<BenchCallOf, 'isAgain' | 'approvalId'> = {}
+  let [awayMs, away, busyMs, busy] = [0, 0, 0, 0]
+  for (let nth = 0; ; nth++) {
+    const call: BenchCallOf = { scope, step, key, actor, wanted, begins, ...more }
+    const did = (await ctx.step(nth === 0 ? key : `${key}/again-${nth}`, async (_, signal) => (await desk.act(call, signal)) as unknown as Json, ACT_OPTIONS)) as unknown as DidOnBench
+    ms += did.ms
+    const timeIsOver = () => until !== null && ctx.now() >= until
+    switch (did.is) {
+      case 'over':
+        return { kind: 'told', text: did.text, isError: did.isError, receipt: did.receipt, ms, files: did.files }
+      case 'runs':
+        // with the time of the run, the step ends its box, and the command with it
+        if (timeIsOver()) return over('The time of the run was over while this command was at work.')
+        continue
+      case 'failed':
+        throw new WorkbenchGone(did.code, did.message)
+      case 'stopped':
+        await untilContinued(ctx, did.stopId, key, until)
+        if (timeIsOver()) return over('The time of the run was over while a person had stopped it.')
+        more = { ...more, isAgain: true }
+        continue
+      case 'taken': {
+        await waits()
+        const look = new Date(ctx.now().getTime() + LOOK_AGAIN_MS)
+        await ctx.waitFor(benchSignal(step), { until: until !== null && until < look ? until : look, as: `${key}/taken-${nth}` })
+        await works()
+        if (timeIsOver()) return over('The time of the run was over while a person worked on the workbench.')
+        more = { ...more, isAgain: false }
+        continue
+      }
+      case 'later': {
+        const isBusy = did.why === 'busy'
+        if (isBusy ? busyMs >= LONGEST_BUSY_MS : awayMs >= LONGEST_AWAY_MS) throw new WorkbenchGone('no_workbench', `${isBusy ? 'No workbench was free for a long time' : 'The service of the sealed boxes does not answer'}: ${did.message}`)
+        const pauseMs = isBusy ? busyPauseMs(++busy, `${scope.runId}/${key}`) : notNowPauseMs(++away)
+        if (isBusy) busyMs += pauseMs
+        else awayMs += pauseMs
+        const next = new Date(ctx.now().getTime() + pauseMs)
+        await ctx.sleepUntil(until !== null && until < next ? until : next)
+        if (timeIsOver()) return over('The time of the run was over before a workbench was there. Nothing happened.')
+        continue
+      }
+      case 'operators': {
+        await waits()
+        const said = await ctx.waitFor(questionSignal(did.questionId), { ...(until && { until }), as: `${key}/operators` })
+        await works()
+        if (said.kind === 'deadline') return over('The time of the run was over before an operator had said what was done already. Nothing was run.')
+        // the desk reads the answer
+        continue
+      }
+      case 'asks': {
+        await waits()
+        const decided = await ctx.waitFor(approvalSignal(did.approvalId), { ...(until && { until }), as: `${key}/asked` })
+        await works()
+        if (decided.kind === 'deadline') return over('The time of the run was over before a person decided. Go on without this package.')
+        // the desk reads what was decided, and does not take it from the signal
+        more = { approvalId: did.approvalId }
+      }
+    }
+  }
+}
+
+/** There is no workbench any more. The step fails, and a person can let it go again when there is one. */
+export class WorkbenchGone extends Error {
+  override readonly name = 'WorkbenchGone'
+  constructor(readonly code: 'no_workbench' | 'data_deleted', readonly says: string) {
+    super(`[${code}] ${says}`)
+  }
+}

@@ -109,7 +109,7 @@ const SETTING_OF: ReadonlyArray<[verb: RegExp, tab: SettingsTab]> = [
   [/^specs\.pr_sync\./, 'pull-requests'],
   [/^specs\.(?:drift|new_code)\.settings_changed$/, 'drift-checks'],
   [/^specs\.feedback\.form_/, 'feedback-form'],
-  [/^specs\.template\./, 'templates'],
+  [/^specs\.(?:template|requirement_cases)\./, 'templates'],
   [/^specs\.term\./, 'terms'],
   [/^specs\.variants\./, 'variants'],
   [/^specs\.approval_default\./, 'approvals'],

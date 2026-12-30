@@ -6,11 +6,12 @@ import { DescriptionError, headOf, inWords, isEntry, isGroup, makeEntry, needs, 
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import { isOther, writtenOther, type OtherAgent } from './others.ts'
+import { workbenchOf, type WorkbenchSpec } from './workbenches.ts'
 import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'memory', 'calculate', 'workbench', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'keepFiles', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -149,6 +150,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   memory?: MemorySpec<NoInfer<keyof I & string>>
   /** The agent may calculate with code: `{ seconds: 60 }`. The files of its input are in the box, and charts and tables become files of the case. */
   calculate?: CalculateSpec
+  /** The agent has a computer with a shell in every step of the kind `agent` that it does: `{ image: 'python', keep: '14d' }`. The step `workbench` gives one for one piece of work. */
+  workbench?: WorkbenchSpec
   /** The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them, and fills a template of the package with values of the input. */
   writeFiles?: WriteFilesSpec<I>
   /** The shape of the answer. An answer of another shape is refused. */
@@ -263,6 +266,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         always_read: spec.alwaysRead && spec.alwaysRead.map((ref, index) => compiler.use(ref, `alwaysRead[${index}]`, 'skills').id),
         memory: spec.memory && memoryOf(spec.memory),
         calculate: spec.calculate && said({ seconds: spec.calculate.seconds, memory_mb: spec.calculate.memoryMb }),
+        workbench: spec.workbench === undefined ? undefined : workbenchOf(spec.workbench, '"workbench"'),
         write_files: spec.writeFiles && agentFilesOf(spec.writeFiles, spec.input, id, compiler),
         input: spec.input && objectOf(spec.input),
       }),

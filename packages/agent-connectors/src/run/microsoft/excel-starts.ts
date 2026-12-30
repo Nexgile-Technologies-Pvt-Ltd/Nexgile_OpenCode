@@ -17,7 +17,7 @@ import { marksAdded, rowsAdded } from '../rows-added.ts'
 import { listed } from './common.ts'
 import { lineOf, rowShown, tableIn } from './excel-tables.ts'
 import { below, type DriveItem, folderIn, isOurs, itemIn, LISTED, placeIn, shown } from './files.ts'
-import { bookIn, contentOf, countOf, heightOf, MOST_CELLS, type Seen, seenAll } from './workbook.ts'
+import { bookIn, contentOf, countOf, fieldsOf, heightOf, MOST_CELLS, type Seen, seenAll } from './workbook.ts'
 
 const isBook = (name: string): boolean => /\.(xlsx|xlsm|xlsb|xls)\s*$/i.test(name)
 const MOST_FILES = 1_000
@@ -131,10 +131,10 @@ const rowAdded: AppFunction = async (parts) => {
   const zone = zoneIn(input.zone) ?? 'UTC'
   const same = new Map<string, number>()
   const rows = all.slice(0, limit).map((place): JsonObject => {
-    const mark = marks[place]!
+    const [mark, { row }] = [marks[place]!, filled[place]!]
     const count = (same.get(mark) ?? 0) + 1
     same.set(mark, count)
-    return { ...rowShown(found, filled[place]!.row, zone), entry: `${next.begun}.${before.look}.${mark}.${count}`, at: instant(Math.max(changed, timeIn(run.since, 'since'))), file: item.id, name: item.name, link: item.webUrl ?? null }
+    return { ...rowShown(found, row, zone), ...(key !== null && { value: Object.values(fieldsOf(row[key]!.held, zone)).join('') }), entry: `${next.begun}.${before.look}.${mark}.${count}`, at: instant(Math.max(changed, timeIn(run.since, 'since'))), file: item.id, name: item.name, link: item.webUrl ?? null }
   })
   return told(rows, { ...next, rows: marks.filter((_, place) => !later.has(place)).join(''), ...(later.size > 0 && { rest: true as const }) }, later.size > 0)
 }

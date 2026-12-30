@@ -35,6 +35,7 @@ const WITHOUT: Record<string, string> = {
   meeting_choices: 'the same: which of their meetings a person lets into a project',
   org_word_templates: 'the organisation\'s Word template',
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
+  requirement_case_lists: 'the cases that every requirement of the project goes through (DPH-3), which each page of theirs shows; no word of a document',
   relay_orders: 'encrypted orders to a relay and their answers (SRC-10): read by the relay and by the job that waits; its Admins see how many wait',
   shared_requirement_versions: 'published for every project of the organisation (SGN-6); the lists of the publishing project are no route in AREA_ROUTES',
   shared_requirements: 'the same: whether a place of use is one to decide does not depend on who reads it',

@@ -15,6 +15,7 @@ const PLACES: Readonly<Record<Need['kind'], { guide: string; pages: readonly str
   box: { guide: 'sealed-box', pages: [] },
   browser_box: { guide: 'sealed-box', pages: [] },
   computer_box: { guide: 'computer', pages: [] },
+  workbench_box: { guide: 'workbench', pages: [] },
   studio: { guide: 'connect-studio', pages: ['studio'] },
   mail: { guide: 'runtime', pages: [] },
   office: { guide: 'files#files-of-old-office-programs', pages: [] },

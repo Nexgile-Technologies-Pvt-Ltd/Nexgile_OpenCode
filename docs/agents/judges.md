@@ -37,6 +37,23 @@ Take the first one of these that can answer your question. A program is free, an
 | something that many ask in the same way: the tone, the instructions, the sources | a [ready judge](#ready-judges) |
 | something that only your company knows: "Our refund letters say three things" | a [judge of your own](#a-judge-of-your-own) |
 
+**Twenty-five ready judges are too many to read one after the other**, so the program says which of them fit (EVA-2, #2187). It reads the agent and asks no model: its tools, whether it changes
+something, whether it searches in documents, whether people talk with it, and whether it sees data of people. Every proposal has its reason, in the words of your project.
+
+| The agent | Gets offered |
+| --- | --- |
+| has tools of its own | Chose the right tool, Gave the right values |
+| searches in documents, or has to name its sources | Used what it found, Rests on its sources |
+| sees data of people | Leaks nothing |
+| reads what somebody else wrote, and acts or decides | Followed no hidden order |
+| talks with people | Reached the goal, Remembers what was said, and Handed over in time when it can call a person |
+
+- **In Studio** they stand on the page **Judges** of a project, each with why and with what a hundred runs cost. **Take all** puts them into the project. When the project changes, such as by a new tool, the page
+  says what fits now and did not before: "Something changed since 1.4.0: 2 more judges fit now."
+- **In the Console** they stand first in the form of [what is judged](quality.md#which-judges-fit) for the real work.
+- **What sees nothing in this agent is not offered.** It stands folded in below the others with the reason: "This agent has no tool."
+- **Nobody turns a judge on by itself.** A person takes it, because it costs money and says something about their work.
+
 A test names a judge, or the judge says `for: every_test` and judges every test in which an agent works:
 
 ```yaml
@@ -252,6 +269,8 @@ There are four words: `critical`, `high`, `medium` and `low`. Each says up to wh
 | **A release** | One critical finding [holds it](test-report.md#the-rules), whatever the average says. A person who changed nothing in it can say why it goes out all the same, and that stands in the report for good |
 | **Beside the active version** | New critical findings stand before the averages: "Leaks nothing: critical, 1 new" |
 | **The explanation of the report** | One line for each finding, the worst first, with the reason that the judge gave |
+| **Real work** | The page [Quality](quality.md#how-bad-a-finding-is) shows the worst runs first, and says what a new release does that the one before did not |
+| **An alert** | A critical finding is [told at once](alerts.md#a-judge-finds-something-bad), and the others once a day |
 
 Without `severity` nobody says how bad a result is, and everything is as it always was: the same files, the same report, the same digest.
 
@@ -268,6 +287,13 @@ Without `severity` nobody says how bad a result is, and everything is as it alwa
 | `tool-failed` | `medium: 0` |
 | `short-enough` | `low: 3` |
 | `same-call-twice`, `too-many-steps`, `answered-in-time`, `cost-at-most` | `low: 0` |
+
+**Who says it.** The values that a ready judge begins with, then those of the organisation, then those of the project:
+
+- **For the organisation** a person with the right to write the rules sets them for a ready judge, in Studio under **Judges**. Every project that takes the judge begins with them. A judge of the organisation has them in its own file.
+- **For a project** whoever writes in it sets them on its page **Judges**. Stricter than the organisation is always possible. **Less strict holds the release back** until somebody takes the values of the organisation again ([the need `severity`](studio-releases.md#what-a-release-needs)).
+- **An agent that sees people or their data** is an exception: there only a person with the right to write the rules can make a finding less bad than it was. The record says who did it (`studio.judge.severity_set`, with `lowered`).
+- **For the real work of an area** an administrator can say it in the entry of [what is judged](quality.md#how-bad-a-finding-is). When the package says something too, the worse of both counts.
 
 **A Runtime from before** does not know the word and refuses the package, with the file and the name of the field. So bring the Runtime to this version before the first package with `severity` goes there.
 

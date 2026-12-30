@@ -1,9 +1,9 @@
 /** The common list of tests against the made-up stores. They run in each pull request; the programs themselves: `programs.integration.ts`. */
-import { PROJECT, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { PROJECT, startArango, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
 import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
-import { mongodb, OWNERS, pineconeDocuments } from './owners.ts'
+import { mongodb, OWNERS, pineconeDocuments, singlestore } from './owners.ts'
 
 interface Fake { url: string; called(): number; close(): Promise<void> }
 const overHttp = (store: StoreName, start: (size: number) => Promise<Fake>, settings: Omit<OpenedStore['settings'], 'store'>, secret: string | null, headers: Record<string, string>) => async (size: number): Promise<OpenedStore> => {
@@ -12,6 +12,7 @@ const overHttp = (store: StoreName, start: (size: number) => Promise<Fake>, sett
 }
 
 const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
+  { store: 'arangodb', language: 'aql', open: overHttp('arangodb', () => startArango(), { sign_in: 'password', user: 'reader', database: 'handbooks' }, 'made-up-word', { authorization: `Basic ${btoa('reader:made-up-word')}` }) },
   { store: 'azure-ai-search', without: { begins: true }, open: overHttp('azure-ai-search', () => startAzure(), { sign_in: 'key' }, 'made-up-search-key', { 'api-key': 'made-up-search-key' }) },
   { store: 'qdrant', without: { begins: true }, open: overHttp('qdrant', () => startQdrant(), { sign_in: 'key' }, 'made-up-qdrant-key', { 'api-key': 'made-up-qdrant-key' }) },
   { store: 'opensearch', open: overHttp('opensearch', () => startLucene('opensearch'), { sign_in: 'password', user: 'reader' }, 'made-up-word', { authorization: `Basic ${btoa('reader:made-up-word')}` }) },
@@ -37,6 +38,13 @@ const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
       }
     },
   },
+  ...(['10.10.0', '9.0.23'] as const).map((version): (typeof ABOUT)[number] => ({
+    store: 'singlestore', language: 'sql', ...(version === '9.0.23' && { also: 'an older one' }),
+    async open() {
+      const fake = await startSingleStore({ version })
+      return { settings: { store: 'singlestore', sign_in: 'password', host: '127.0.0.1', port: fake.port, user: 'reader', database: 'handbooks', tls: 'off' }, secret: 'made-up-word', requests: () => fake.questions.length, close: () => fake.close(), fill: (fill) => singlestore(fake.url, fill) }
+    },
+  })),
   {
     store: 'vertex-ai-search', most: 768,
     async open() {

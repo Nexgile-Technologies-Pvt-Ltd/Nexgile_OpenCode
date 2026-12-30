@@ -17,7 +17,7 @@ import { columnFinder, columnName, columnsIn, givenIn, type Kind, numberShown } 
 import { zoneIn } from '../clock.ts'
 import { isText } from '../common.ts'
 import { below } from './files.ts'
-import { type Area, areaOfSheet, areaOfTable, type Book, bookIn, cellsIn, cellsOf, columnsOfTable, LEAP, MOST_BYTES, MOST_CELLS, MOST_SIGNS, sheetNamed, sheetsOf, shownAs, tableNamed, tablesOf, type Value } from './workbook.ts'
+import { type Area, areaOfSheet, areaOfTable, type Book, bookIn, bookToChange, cellsIn, cellsOf, columnsOfTable, LEAP, MOST_BYTES, MOST_CELLS, MOST_SIGNS, sheetNamed, sheetsOf, shownAs, tableNamed, tablesOf, type Value } from './workbook.ts'
 
 export { areaOf, shownAs } from './workbook.ts'
 
@@ -98,7 +98,7 @@ const isDay = (cell: Cell | null): boolean => cell?.kind === 'date' || cell?.kin
 
 const addRows: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
-  const book = await bookIn(parts, true)
+  const book = await bookToChange(parts)
   const table = tableNamed(await tablesOf(book), input.table)
   const [area, columns] = await Promise.all([areaOfTable(book, table.name), columnsOfTable(book, table.name)])
   const width = area.right - area.left + 1
