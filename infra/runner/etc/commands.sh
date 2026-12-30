@@ -29,6 +29,11 @@ if [ "${UV_PYTHON_INSTALL_DIR:-}" = /opt/uv/python ]; then export UV_PYTHON_INST
 export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 # Go builds and links in the temporary folder, and /tmp (1 GB of the workspace's memory) is too small for a large project
 [ -d "$HOME/.cache/go-tmp" ] && export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
+# The workspace's screen (docs/cloud/screen.md), while there is one: a program opens its window there. The same as
+# screenCommandEnv in sandbox/settings.ts, which commands without a bash get.
+if [ -S /tmp/.X11-unix/X0 ]; then
+  export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
+fi
 # Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
 # own sandbox sets the variables only.
 if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TOOL_OPTIONS:-}" ]; then

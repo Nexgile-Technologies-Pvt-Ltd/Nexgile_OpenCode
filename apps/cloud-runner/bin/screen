@@ -1,0 +1,41 @@
+#!/usr/bin/perl
+# screen <socket> <picture folder>: the X server of a workspace's screen (MCH-7, apps/cloud-runner/src/screen/server.ts).
+#
+# The server costs memory, so it starts when the first program wants it: this process only holds its socket, and becomes
+# the server at the first connection, which then waits a moment longer for its answer. Xvfb takes a socket that is there
+# already as a system service does (LISTEN_FDS, sd_listen_fds(3)). A line on standard output says that it starts.
+use strict;
+use warnings;
+use Fcntl qw(F_SETFD);
+use POSIX qw(dup2 getppid);
+use Socket qw(AF_UNIX SOCK_STREAM sockaddr_un);
+
+my ($path, $pictures) = @ARGV;
+die "screen: a socket and a folder for the picture are needed\n" unless defined $pictures;
+my ($display) = $path =~ m{/X(\d+)$} or die "screen: a socket is named X and the display's number\n";
+my $FIRST_LISTEN_FD = 3;
+# The largest size the screen can take; the runner gives it its size once it answers (x11.ts setSize)
+my $LARGEST = '1920x1200x24';
+
+unlink $path;
+socket(my $socket, AF_UNIX, SOCK_STREAM, 0) or die "screen: no socket: $!\n";
+bind($socket, sockaddr_un($path)) or die "screen: $path: $!\n";
+listen($socket, 128) or die "screen: $path: $!\n";
+$| = 1;
+print "waiting\n";
+
+my $ready = '';
+vec($ready, fileno($socket), 1) = 1;
+while (select(my $one = $ready, undef, undef, undef) < 1) { die "screen: $!\n" unless $!{EINTR} }
+print "starting\n";
+
+my $handle = fileno($socket);
+if ($handle != $FIRST_LISTEN_FD) { dup2($handle, $FIRST_LISTEN_FD) or die "screen: $!\n" }
+open(my $kept, '<&=', $FIRST_LISTEN_FD) or die "screen: $!\n";
+fcntl($kept, F_SETFD, 0) or die "screen: $!\n";
+# Left by a server that was here before, whose process id may be another's now
+unlink "/tmp/.X$display-lock";
+$ENV{LISTEN_FDS} = 1;
+$ENV{LISTEN_PID} = $$;
+exec 'Xvfb', ":$display", '-screen', '0', $LARGEST, '-fbdir', $pictures, '-dpi', '96', '-nolisten', 'tcp', '-nolisten', 'local', '-noreset';
+die "screen: the X server cannot be started: $!\n";

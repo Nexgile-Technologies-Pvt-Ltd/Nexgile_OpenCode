@@ -1101,6 +1101,21 @@ export const RPC_CHANNELS = {
     SET_VIEW_SIZE: 'browser-pane:set-view-size',
     FRAME: 'browser-pane:frame',
   },
+  /** The screen of a cloud workspace for programs that are no web page (MCH-7): the runner serves these; the desktop has none */
+  screen: {
+    STATE: 'screen:state',
+    START: 'screen:start',
+    STOP: 'screen:stop',
+    TAKEOVER: 'screen:takeover',
+    SET_SIZE: 'screen:set-size',
+    COPY: 'screen:copy',
+    WATCH: 'screen:watch',
+    UNWATCH: 'screen:unwatch',
+    FRAME_ACK: 'screen:frame-ack',
+    INPUT: 'screen:input',
+    STATE_CHANGED: 'screen:state-changed',
+    FRAME: 'screen:frame',
+  },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
     LIST_SOURCES: 'browser-cookies:list-sources',

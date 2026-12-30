@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-964 channels.
+976 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 754 | 0 |
+| Served by runner | 766 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1527,6 +1527,27 @@ Works in the cloud:
 | `browser-pane:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the browser (or opened a manual one), in batches of up to 50. |
 | `browser-pane:set-view-size` | Served by runner | editor and up | The page's size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may. |
 | `browser-pane:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a runner browser. |
+
+### screen
+
+12 channels: 12 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `screen:state` | Served by runner | viewer and up | Whether the workspace has a screen, whether it runs, its size, the programs on it and who drives it. |
+| `screen:start` | Served by runner | editor and up | Starts the screen; a program that opens a window starts it as well. |
+| `screen:stop` | Served by runner | editor and up | Ends the screen and the programs on it; not while another member has it. |
+| `screen:takeover` | Served by runner | editor and up | Take over and Give back: the member who has the screen is named, and the agent waits; the owner may take it from them. |
+| `screen:set-size` | Served by runner | editor and up | One of four sizes, 1280 x 800 to 1920 x 1080; not while another member has the screen. |
+| `screen:copy` | Served by runner | editor and up | The text that was copied or marked last on the screen, for the caller's own clipboard; not while another member has the screen. |
+| `screen:watch` | Served by runner | viewer and up | JPEG frames of the screen to the caller's client, one after each frame-ack, as with a browser. |
+| `screen:unwatch` | Served by runner | viewer and up | Stops the caller's frames of the screen. |
+| `screen:frame-ack` | Served by runner | viewer and up | Asks for the next frame of the screen. |
+| `screen:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
+| `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
+| `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
 
 ### browserCookies
 

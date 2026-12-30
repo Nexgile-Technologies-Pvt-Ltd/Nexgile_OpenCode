@@ -50,14 +50,14 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'workspace',
     title: 'Cloud workspaces: chats, terminal, browser, files, AI connections',
     pages: [
-      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/files-in-the-browser',
+      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/screen', 'cloud/files-in-the-browser',
       'cloud/features-in-the-browser', 'cloud/scheduled-tasks', 'cloud/threads-from-outside', 'cloud/sources', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/secrets-and-keys',
     ],
     routes: ['workspaces', 'runner', 'fileTransfers', 'ai', 'sourceSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [
       'server', 'sessions', 'session', 'tasks', 'workspaces', 'window', 'file', 'fs', 'system', 'output', 'shell', 'LLM_Connection', 'chatgpt', 'copilot',
       'pi', 'drafts', 'input', 'sources', 'oauth', 'workspace', 'workspaceSettings', 'permissions', 'trust', 'sandbox', 'terminal', 'browser-pane',
-      'browser-empty-state', 'browser-settings', 'browser-workflow', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads',
+      'browser-empty-state', 'browser-settings', 'browser-workflow', 'screen', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads',
     ],
   },
   {

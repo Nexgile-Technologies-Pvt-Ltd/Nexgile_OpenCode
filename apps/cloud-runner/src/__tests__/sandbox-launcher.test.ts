@@ -41,11 +41,12 @@ describe('commandEnv', () => {
 
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
-    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
+    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
     expect(sandboxEnv(paths)).toEqual({
-      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
+      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
+    expect(sandboxEnv({ ...paths, screenSocketDir: '/tmp/.X11-unix' }).NEXGILE_SANDBOX_SCREEN).toBe('/tmp/.X11-unix')
   })
 
   it('lets commands write the tool folders of the home folder, not the home folder, and names the file their bash reads first', () => {

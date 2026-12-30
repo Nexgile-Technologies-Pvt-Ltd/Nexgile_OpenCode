@@ -943,6 +943,20 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-pane:interacted': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a member used a browser.' },
   'browser-pane:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of a runner browser.' },
 
+  // screen (12): The workspace's screen for programs that are no web page (MCH-7), behind the switch cloud.desktop_screen.
+  'screen:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has a screen, whether it runs, its size, the programs on it and who drives it.' },
+  'screen:start': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts the screen; a program that opens a window starts it as well.' },
+  'screen:stop': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Ends the screen and the programs on it; not while another member has it.' },
+  'screen:takeover': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Take over and Give back: the member who has the screen is named, and the agent waits; the owner may take it from them.' },
+  'screen:set-size': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'One of four sizes, 1280 x 800 to 1920 x 1080; not while another member has the screen.' },
+  'screen:copy': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The text that was copied or marked last on the screen, for the caller\'s own clipboard; not while another member has the screen.' },
+  'screen:watch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'JPEG frames of the screen to the caller\'s client, one after each frame-ack, as with a browser.' },
+  'screen:unwatch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Stops the caller\'s frames of the screen.' },
+  'screen:frame-ack': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks for the next frame of the screen.' },
+  'screen:input': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50.' },
+  'screen:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the screen started, ended, changed its size, or changed hands.' },
+  'screen:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of the screen.' },
+
   // browserCookies (2): Cookies of browser profiles on the person's computer.
   'browser-cookies:list-sources': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },
   'browser-cookies:import': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },

@@ -150,6 +150,14 @@ export type RunnerLogEvent =
   // A test account typed by name (browser.ts, RUN-18): the account's fill name, its `secret:` key, the environment and
   // the result, never a value
   | 'browser.secret_typed'
+  // The workspace's screen (screen/, MCH-7): its start, its end and why, who took it (a member's sub), and a film's end;
+  // never a program's name, a window's title, typed text or copied text
+  | 'screen.started'
+  | 'screen.ended'
+  | 'screen.window_manager'
+  | 'screen.picture'
+  | 'screen.takeover'
+  | 'screen.film'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page
   | 'browser.recording'

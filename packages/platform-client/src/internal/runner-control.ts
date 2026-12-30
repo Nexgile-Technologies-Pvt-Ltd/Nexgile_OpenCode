@@ -167,6 +167,9 @@ export const RunnerHeartbeat = z.strictObject({
 })
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
+/** The flags of features that are not for everybody yet and that begin inside the runner. */
+export const RUNNER_ROLLOUT_FLAGS = ['cloud.desktop_screen'] as const
+
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),
   stopBy: iso.optional(),
@@ -175,6 +178,8 @@ export const RunnerHeartbeatResponse = z.object({
   protectorKeyId: ProtectorKeyId,
   aiSettingsVersion: z.number().int().optional(),
   disabledFeatures: z.array(z.string().max(100)).max(200).optional(),
+  /** Of `RUNNER_ROLLOUT_FLAGS`, those that are on: a runner newer than its platform must not take silence for a yes. */
+  enabledFeatures: z.array(z.string().max(100)).max(50).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 

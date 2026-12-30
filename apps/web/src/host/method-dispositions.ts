@@ -61,6 +61,7 @@ type FunctionKeys<T> = { [K in keyof T]-?: Extract<T[K], AnyFn> extends never ? 
 /** The namespaces `buildClientApi` builds from dotted `CHANNEL_MAP` keys (`browserPane.list`). */
 export const API_NAMESPACES = [
   'browserPane',
+  'screen',
   'browserCookies',
   'chromeBrowser',
   'browserWorkflow',
@@ -187,6 +188,19 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserPane.input': RUNNER,
   'browserPane.setViewSize': RUNNER,
   'browserPane.onFrame': RUNNER,
+  // The workspace's screen (MCH-7), drawn by the web app's Screen panel
+  'screen.state': RUNNER,
+  'screen.start': RUNNER,
+  'screen.stop': RUNNER,
+  'screen.takeover': RUNNER,
+  'screen.setSize': RUNNER,
+  'screen.copy': RUNNER,
+  'screen.watch': RUNNER,
+  'screen.unwatch': RUNNER,
+  'screen.frameAck': RUNNER,
+  'screen.input': RUNNER,
+  'screen.onStateChanged': RUNNER,
+  'screen.onFrame': RUNNER,
   // browser-settings (15)
   'browserSettings.get': RUNNER,
   'browserSettings.set': RUNNER,

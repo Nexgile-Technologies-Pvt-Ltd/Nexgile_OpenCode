@@ -76,7 +76,7 @@ import type { Notifier } from '../../notifications/notify.ts'
 import { NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink } from '../../notifications/producers.ts'
 import { USAGE_RUNNER_EVENT_TYPES } from '../usage/sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
-import { disabledFeaturesFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
+import { featuresFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { lookAtLine } from './line/store.ts'
 import { storeWatches } from './watches.ts'
 import { AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink } from '../ai-settings/errors.ts'
@@ -434,7 +434,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
     const at = new Date(o.now())
     const provider = o.provider()
-    const disabled = disabledFeaturesFor(p.orgId, p.workspaceId, meta.log)
+    const featuresNow = featuresFor(p.orgId, p.workspaceId, meta.log)
     const out = await o.db.withOrg(
       p.orgId,
       async (tx) => {
@@ -455,7 +455,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       },
       { name: 'runners.heartbeat' },
     )
-    const disabledFeatures = await disabled
+    const features = await featuresNow
     if (!out) throw new ApiError('not_found')
     if (out.diskWarning) {
       meta.log.warn("A runner's disk is full", { event: 'runner_disk_full', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId })
@@ -470,7 +470,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       repositoriesVersion: out.repositoriesVersion,
       protectorKeyId: out.protectorKeyId,
       aiSettingsVersion: out.aiVersion,
-      ...(disabledFeatures !== undefined ? { disabledFeatures } : {}),
+      ...features,
     }
   }
 

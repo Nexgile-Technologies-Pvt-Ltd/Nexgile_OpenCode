@@ -320,6 +320,20 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
   RPC_CHANNELS.browserPane.FRAME,
 
+  // The screen of a cloud workspace (MCH-7): served by the runner only; the desktop never sends them
+  RPC_CHANNELS.screen.STATE,
+  RPC_CHANNELS.screen.START,
+  RPC_CHANNELS.screen.STOP,
+  RPC_CHANNELS.screen.TAKEOVER,
+  RPC_CHANNELS.screen.SET_SIZE,
+  RPC_CHANNELS.screen.COPY,
+  RPC_CHANNELS.screen.WATCH,
+  RPC_CHANNELS.screen.UNWATCH,
+  RPC_CHANNELS.screen.FRAME_ACK,
+  RPC_CHANNELS.screen.INPUT,
+  RPC_CHANNELS.screen.STATE_CHANGED,
+  RPC_CHANNELS.screen.FRAME,
+
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
   RPC_CHANNELS.browserCookies.IMPORT,

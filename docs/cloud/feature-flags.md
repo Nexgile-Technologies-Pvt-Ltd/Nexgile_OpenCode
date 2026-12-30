@@ -67,7 +67,7 @@ instance keeps the last ones it read; an instance that never read them uses the 
 |---|---|
 | HTTP routes | the binder refuses a route in a flag's `gates.routes` with 403 `feature_disabled` and `details.flag`, after the membership check (someone outside the organisation still gets 404) |
 | Gateway RPC channels | a call the channel policy allows, on a channel in `gates.rpcChannels`, is answered `{ type: 'response', error: { code: 'FEATURE_DISABLED', message, data: { flag } } }` and not forwarded; these refusals never close the connection |
-| Inside the runner | PLT-15's heartbeat answer carries `disabledFeatures`: the keys that are off for the workspace's organisation (RUN-08's `isFeatureDisabled`, for example RUN-06's browser and the scheduler) |
+| Inside the runner | PLT-15's heartbeat answer carries `disabledFeatures`: the keys that are off for the workspace's organisation (RUN-08's `isFeatureDisabled`, for example RUN-06's browser and the scheduler), and `enabledFeatures`: of the features that a runner keeps off until they are opened (`RUNNER_ROLLOUT_FLAGS`, for example `cloud.desktop_screen`), those that are on |
 | The first sign-in | `cloud.signup` and `cloud.beta_allowlist` (`src/beta/allowlist.ts`) |
 | Starting a runner | `cloud.runner.wake` in `RunnerServices.requestRunning` |
 | Spec co-editing | `specs.coediting` in the collaboration ticket route (every ticket `read`) and in each room every 10 s (write connections turn read-only, reason `feature_disabled`), `src/specs/collab/` |

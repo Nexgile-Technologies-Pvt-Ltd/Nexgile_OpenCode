@@ -3126,6 +3126,23 @@ Off by default until the owner turns it on (`set cloud.findings --enabled true`,
 - **What keeps working**: everything else. Searches, reviews and scanners go on, and bring nothing into the list meanwhile. What is in the list stays,
   with its states. A search of the whole repository after it is on again brings the list up to date.
 
+### cloud.desktop_screen
+
+Not a kill switch but one that is off until the owner opens it (MCH-7, [screen.md](../cloud/screen.md)): for everybody with
+`set cloud.desktop_screen --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is
+turned off as a kill switch is.
+
+- **When**: the screens of workspaces are used for abuse, or the X server or a program on it takes the memory that the
+  rest of a workspace needs.
+- **Command**: `bun run admin flags set cloud.desktop_screen --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next heartbeat (30 seconds) the screen ends with the programs on it, the Screen panel goes,
+  the agent's `computer_use` tool answers that the screen is switched off, and a program that opens a window says that
+  it found no display. The gateway answers the panel's calls `FEATURE_DISABLED` at once.
+- **What keeps working**: the browser, terminals, dev servers and everything else in the workspace; films that were
+  recorded stay.
+- **Back on**: `bun run admin flags set cloud.desktop_screen --enabled true …`; the next program that opens a window
+  starts the screen again.
+
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 
 Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no

@@ -12,6 +12,7 @@ import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ProjectThreadsChangedEvent } from '@nexgile/shared/threads/types'
 import type { LoadedSkill } from '@nexgile/shared/skills/types'
 import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan'
+import type { ScreenState } from './screen'
 import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '@nexgile/spec-model/types'
 import type { SpecAgentJobResult } from '@nexgile/spec-model/agent-jobs'
 import type { SpecAgentChatEvent } from '@nexgile/shared/specs/agent-chat-runner'
@@ -150,6 +151,10 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.browserPane.INTERACTED]: [id: string]
   // The cloud browser's live view (RUN-14), to one watching client
   [RPC_CHANNELS.browserPane.FRAME]: [instanceId: string, frame: BrowserPanelFrame]
+
+  // The cloud workspace's screen (MCH-7): its state to everybody, its picture to one watching client
+  [RPC_CHANNELS.screen.STATE_CHANGED]: [state: ScreenState]
+  [RPC_CHANNELS.screen.FRAME]: [frame: BrowserPanelFrame]
 
   // Integrated terminal output (global; renderers filter by terminal id: the session id for its shell)
   [RPC_CHANNELS.terminal.DATA]: [terminalId: string, data: string]

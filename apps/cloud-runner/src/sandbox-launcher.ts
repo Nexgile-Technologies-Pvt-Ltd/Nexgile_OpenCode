@@ -28,7 +28,7 @@ import { posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
-import { SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+import { SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 
 export interface RunnerSandboxPaths {
   dataDir: string
@@ -43,6 +43,8 @@ export interface RunnerSandboxPaths {
   toolFolders?: readonly string[]
   /** The file every bash of a command reads first (the image's `commands.sh`: PATH). */
   bashEnvFile?: string
+  /** The socket folder of the workspace's screen (MCH-7); absent in an image without one. */
+  screenSocketDir?: string
 }
 
 /**
@@ -55,6 +57,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     '/run/nexgile',
     '/run/nexgile-bootstrap',
     '/run/nexgile-dev',
+    // The picture of the workspace's screen (screen/server.ts)
+    '/tmp/nexgile-screen',
   ]
   const inFolder = (file: string) => folders.some(folder => file.startsWith(`${folder}/`))
   return [
@@ -76,6 +80,7 @@ export function sandboxEnv(paths: RunnerSandboxPaths): Record<string, string> {
     [SANDBOX_EXTRA_HIDDEN_ENV]: runnerHiddenPaths(paths).join(':'),
     [SANDBOX_EXTRA_BINDS_ENV]: [paths.gitCredentialSocket, ...(paths.toolFolders ?? [])].filter(Boolean).join(':'),
     ...(paths.bashEnvFile ? { [SANDBOX_BASH_ENV_ENV]: paths.bashEnvFile } : {}),
+    ...(paths.screenSocketDir ? { [SANDBOX_SCREEN_ENV]: paths.screenSocketDir } : {}),
   }
 }
 
@@ -185,6 +190,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         // Paths that do not exist are left out by the sandbox. A script that runs in every permission mode gets neither
         // the Git sign-in nor a folder of programs to write
         extraBinds: () => req.purpose === 'script' ? [] : [opts.paths.gitCredentialSocket, ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
+        // The screen is for programs that a person or an agent starts, not for the runner's own scripts and tool servers
+        ...(req.purpose === 'script' || req.purpose === 'lsp' ? { screen: () => null } : {}),
         ...(interactive ? { interactive: true } : {}),
         ...(reachesDevServers(req) ? { route: opts.devServerRoute!(req.sessionId ?? null, () => ownSockets.get(key) ?? []) } : {}),
       })

@@ -494,6 +494,11 @@ reason `switched_off`); work already running goes on, and when it is on again th
 resumes that waited start. Runs started by a GitHub event are not held by it (they come from the event watcher, not the
 scheduler): OPS-16's gate on GitHub events is PLT-05's.
 
+**Features that wait to be opened** (the same file). The answer's `enabledFeatures` are the keys that are on of those a runner
+keeps off otherwise (`isFeatureEnabled(key)`; the [screen](../../docs/cloud/screen.md) is the first). Without an answer the
+last list counts, kept in `<config folder>/enabled-features.json`; in `dev` mode without a platform all are on. Each
+change is a `runner.features` line with `enabled`.
+
 **Background work at start** (`src/background-start.ts`, before `/ready` turns 200). For every project of the workspace
 what `threads:openProject` does without a window: watch its pull requests and GitHub event triggers, schedule its
 Queued threads (a thread marked running that no session runs is marked `app_closed` first) and let its coordinator go
@@ -1555,6 +1560,24 @@ At start the runner logs `runner.browser` once (`network`, `mode`, `chromium`: `
 `playwright`, `profiles`). The browser host's own lines (`[browser-host] …`) name hosts only and go through the
 runner's redaction.
 
+## The screen for programs (MCH-7)
+
+`src/screen/` gives the workspace one X screen for programs that are no web page, behind `cloud.desktop_screen`; what it does
+for people and its rules are in [docs/cloud/screen.md](../../docs/cloud/screen.md).
+
+| File | What |
+|---|---|
+| `screen.ts` | `WorkspaceScreen`, the engine's `IScreenHost`: the state, who drives, the live picture, the ten minutes without use |
+| `server.ts` | the X server: `bin/screen` (`/opt/nexgile/libexec/screen`) holds the socket and becomes Xvfb with the first window; blackbox beside it; both in a bubblewrap of their own without network, environment and files |
+| `x11.ts`, `keys.ts` | the runner's own connection: X11's protocol, XTEST, RANDR, XFIXES and the window manager's hints, without a native module |
+| `driver.ts` | windows, mouse, keyboard, text and clipboard on top of it |
+| `picture.ts` | Xvfb's framebuffer file as JPEG and PNG (sharp) |
+| `takeover.ts` | who may drive |
+
+A command's sandbox gets the socket's folder read-only and `DISPLAY` only while the socket is there
+(`NEXGILE_SANDBOX_SCREEN`, `packages/shared/src/sandbox/settings.ts`): Java and others start without windows when no display is
+named, and would fail on one that does not answer. The agent's own Bash gets the same from `infra/runner/etc/commands.sh`.
+
 ## Commands in the cloud (RUN-16)
 
 The image sets `NEXGILE_SANDBOX_REQUIRED=1`, so every command the runner starts runs in bubblewrap, with no opt-out;
@@ -2198,8 +2221,10 @@ RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `activeClients`; `stop: idle` with `total`), `heartbeat.sent` (`state`, `busy`, `reasons`, `activeClients`, `nextWakeAt`,
 `status`), `drain.started` (`stopBy`, `stopInMs`), `thread.auto_resumed` (`result` `resumed`, `limit`, `not_started`,
 `refused`, `unreadable`, `held` or `counts_unreadable`, `threadId`, `count`), `schedule.missed` (`matcherId`, `due`, `count`,
-`reason`, `total`), `runner.features` (`disabled`, `before`), `runner.time_zone` (`timeZone`, `from` `TZ` or
+`reason`, `total`), `runner.features` (`disabled`, `before`, or `enabled`), `runner.time_zone` (`timeZone`, `from` `TZ` or
 `process`), `runner.background_start` and `runner.idle_settings` (`idleStopMinutes`, `appliedBy`, `heartbeatSeconds`);
+MCH-7 adds `screen.started` (`ms`, `width`, `height`), `screen.ended` (`result`, `reason`, `how`, `said`), `screen.window_manager`
+(`result`, `restarts`), `screen.picture` (`result`, `reason`) and `screen.takeover` (`result`, `holderSub`);
 RUN-12 adds `runner.telemetry` (`exporting` with the collector's host, or `off`), `runner.telemetry_export_failed`
 (`signal`, `host`, `error`; at most one a minute per signal), `runner.crash` (fatal), `runner.unhandled_rejection`,
 `runner.captured_error`, `log.dropped`, `usage.event` (`queued`, `clamped`, `dropped`) and `usage.marks`

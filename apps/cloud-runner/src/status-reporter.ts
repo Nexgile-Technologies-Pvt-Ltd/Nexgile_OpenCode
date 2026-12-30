@@ -18,7 +18,7 @@
  */
 import type { RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import type { ActivityTracker } from './activity.ts'
-import { setDisabledFeatures } from './disabled-features.ts'
+import { setDisabledFeatures, setEnabledFeatures } from './disabled-features.ts'
 import type { HeartbeatReport } from './heartbeat.ts'
 import { logEvent } from './log.ts'
 import { setGauge } from './runner-metrics.ts'
@@ -132,6 +132,7 @@ export class StatusReporter {
   /** The heartbeat's answer: OPS-16's switches, and a drain when the platform wants the runner stopped. */
   onAnswer(answer: RunnerHeartbeatResponse): void {
     setDisabledFeatures(answer.disabledFeatures)
+    setEnabledFeatures(answer.enabledFeatures)
     if (answer.desiredState === 'stopped') this.drain(answer.stopBy)
   }
 

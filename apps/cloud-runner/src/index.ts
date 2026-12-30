@@ -32,6 +32,7 @@
  * the working folder, so the root one's network-interceptor preload does not patch the runner itself.
  */
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
@@ -40,7 +41,7 @@ import { makeProcessNonDumpable } from './harden-process.ts'
 import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.ts'
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
-import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
+import { isFeatureDisabled, isFeatureEnabled, keepEnabledFeaturesIn, onDisabledFeaturesChanged, onEnabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { CLOUD_SIGNIN_POLICY, enabledSignIns, setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { withStandIns } from './key-proxy/stand-ins.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
@@ -791,6 +792,8 @@ if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
 // both hide the runner's files and bind in only the Git credential socket. The agents' file tools are refused the
 // runner's paths (`cloud-path-guard.ts`).
 let sandboxLauncher: { dispose(): Promise<void> } | null = null
+// MCH-7: the workspace's screen for programs that are no web page; none in an image without its programs
+let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
@@ -802,6 +805,10 @@ if (sandboxForced) {
     { getExtraCommandEnv },
     { browsersFolder, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders, COMMANDS_BASH_ENV },
     { setHostHomeFolders },
+    { WorkspaceScreen },
+    { SCREEN_SOCKET_DIR, ScreenServer },
+    { SCREEN_FEATURE },
+    { cgroupLimitMb },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -811,6 +818,10 @@ if (sandboxForced) {
     import('@nexgile/shared/agent/extra-env'),
     import('./tool-folders.ts'),
     import('@nexgile/shared/agent/folder-scope'),
+    import('./screen/screen.ts'),
+    import('./screen/server.ts'),
+    import('@nexgile/shared/protocol'),
+    import('@nexgile/shared/utils/cgroup-memory'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -828,6 +839,7 @@ if (sandboxForced) {
     tokenFiles,
     toolFolders: toolFolders(cfg.homeDir),
     ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
+    ...(ScreenServer.installed() ? { screenSocketDir: SCREEN_SOCKET_DIR } : {}),
   }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))
@@ -862,6 +874,16 @@ if (sandboxForced) {
   const backend = await getSandboxBackend()
   logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
   registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
+  if (paths.screenSocketDir && backend.kind === 'bwrap') {
+    const workspaceScreen = new WorkspaceScreen({ launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale })
+    screen = workspaceScreen
+    // In every command's sandbox from the first on, with a socket in it once the screen is offered
+    mkdirSync(paths.screenSocketDir, { recursive: true, mode: 0o755 })
+    if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
+    const offer = () => { void workspaceScreen.setOn(!platformApi || isFeatureEnabled(SCREEN_FEATURE)) }
+    onEnabledFeaturesChanged(offer)
+    offer()
+  }
 }
 
 // RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread
@@ -1387,6 +1409,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       }
       : null,
     browser: browserHost.manager,
+    screen,
     terminals,
     editorServices,
     fileTransfers,
@@ -1488,6 +1511,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     try {
       // RUN-06: every browser's profile saved and Chromium closed before the chats end
       await browserHost.shutdown()
+      // MCH-7: the screen, and with it the programs on it
+      await screen?.shutdown()
       // AGT-8: the web reader's Chromium and proxy
       await webReader?.close()
       // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
@@ -1503,8 +1528,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       sessionManager.cleanup()
     }
   },
-  // RUN-14: a client that leaves is also taken off every browser's watch list
-  cleanupClientResources: runnerClientCleanup(browserHost.manager),
+  // RUN-14: a client that leaves is also taken off every browser's watch list, and the screen's
+  cleanupClientResources: runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : [])),
 })
 
 // 8. Graceful stop, wired before the engine finishes starting (a SIGTERM during start stops it too).

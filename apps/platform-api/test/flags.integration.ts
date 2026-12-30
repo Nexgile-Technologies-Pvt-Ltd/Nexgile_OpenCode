@@ -15,7 +15,7 @@ import { createAuditSink } from '../src/audit/sink.ts'
 import { addAllowlistEntry, joinWaitlist } from '../src/beta/allowlist.ts'
 import { FLAG_REFRESH_MS, FlagService } from '../src/flags/flags.ts'
 import { changeFlag, dbFlagSource, deleteOldFlagChanges, FlagChangeError, listStoredFlags } from '../src/flags/store.ts'
-import { disabledFeaturesFor, registerDisabledFeaturesSource } from '../src/modules/runners/heartbeat.ts'
+import { featuresFor, registerDisabledFeaturesSource } from '../src/modules/runners/heartbeat.ts'
 import { createRunnerServices } from '../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -221,17 +221,40 @@ describe('kill switches inside the runner and the runner start', () => {
     const remove = registerDisabledFeaturesSource(async (orgId) => flags.disabledKeys(orgId))
     const log = createCapturingLogger({ env: 'test', version: 'test' })
     try {
-      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).not.toContain('cloud.terminal')
+      expect((await featuresFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.disabledFeatures).not.toContain('cloud.terminal')
       const at = Date.now()
       await change('cloud.terminal', () => ({ enabled: true, denyOrgs: [ctx.orgA.id] }))
-      const ms = await within(30_000, async () => (await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.includes('cloud.terminal') === true)
+      const ms = await within(30_000, async () => (await featuresFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.disabledFeatures.includes('cloud.terminal') === true)
       console.log(`[ops-16] cloud.terminal denied for A: in A's heartbeat disabledFeatures after ${ms} ms (${Date.now() - at} ms with the change)`)
       // the rollout flags that are off by default (the beta allow-list, SCN-1's findings, DOR-1's threads from outside, RPO-9's Git through a relay, PRQ-6's names on commits, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads, KNW-6's meetings, LIB-4's given projects) are off for both
-      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.findings', 'cloud.git_relay', 'cloud.person_commits', 'cloud.start_outside', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
-      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.findings', 'cloud.git_relay', 'cloud.person_commits', 'cloud.start_outside', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
+      expect((await featuresFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.disabledFeatures).toEqual(['cloud.beta_allowlist', 'cloud.desktop_screen', 'cloud.findings', 'cloud.git_relay', 'cloud.person_commits', 'cloud.start_outside', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
+      expect((await featuresFor(ctx.orgB.id, crypto.randomUUID(), log.logger))?.disabledFeatures).toEqual(['cloud.beta_allowlist', 'cloud.desktop_screen', 'cloud.findings', 'cloud.git_relay', 'cloud.person_commits', 'cloud.start_outside', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
     } finally {
       remove()
       await change('cloud.terminal', () => ({ enabled: true }))
+    }
+  })
+
+  test('cloud.desktop_screen on for A: A’s heartbeat answer says it is on, B’s does not, and nobody’s does before the rules could be read (MCH-7)', async () => {
+    let broken = true
+    const remove = registerDisabledFeaturesSource(async (orgId) => {
+      if (broken) throw new Error('the rules cannot be read')
+      return flags.disabledKeys(orgId)
+    })
+    const log = createCapturingLogger({ env: 'test', version: 'test' })
+    const on = async (orgId: string) => (await featuresFor(orgId, crypto.randomUUID(), log.logger))?.enabledFeatures
+    try {
+      await change('cloud.desktop_screen', () => ({ enabled: true, allowOrgs: [ctx.orgA.id] }))
+      expect(await on(ctx.orgA.id)).toEqual([])
+      broken = false
+      await within(30_000, async () => (await on(ctx.orgA.id))?.includes('cloud.desktop_screen') === true)
+      expect(await on(ctx.orgA.id)).toEqual(['cloud.desktop_screen'])
+      expect(await on(ctx.orgB.id)).toEqual([])
+      broken = true
+      expect(await on(ctx.orgA.id)).toEqual(['cloud.desktop_screen'])
+    } finally {
+      remove()
+      await change('cloud.desktop_screen', () => ({ enabled: true }))
     }
   })
 

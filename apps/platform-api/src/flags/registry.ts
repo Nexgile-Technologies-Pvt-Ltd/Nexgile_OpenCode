@@ -2915,6 +2915,18 @@ export const FLAGS = [
     enforcedIn: 'modules/gateway/index.ts (the token upgrade, and a 10 s check of open token connections)',
   },
   {
+    key: 'cloud.desktop_screen',
+    description:
+      "A workspace's screen for programs that are no web page (MCH-7): the X server in the runner, the Screen panel beside the Browser panel, and the agent's computer_use tool in cloud chats. Off by default until the owner opens it. While it is off no program finds a screen, and one that runs ends with the programs on it.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-20',
+    gates: { rpcChannels: [C.screen.START, C.screen.TAKEOVER, C.screen.SET_SIZE, C.screen.COPY, C.screen.WATCH, C.screen.INPUT] },
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/screen/screen.ts)',
+  },
+  {
     key: 'studio.enabled',
     description: 'Studio (STU-1): every Studio route and the Studio area of the web app, where teams of business agents are built. Off by default until the owner opens it; it is turned on for one organisation at a time.',
     owner: OWNER,

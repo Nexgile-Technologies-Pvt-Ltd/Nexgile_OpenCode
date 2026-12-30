@@ -17,7 +17,7 @@ import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
@@ -118,6 +118,12 @@ export interface SessionSandboxOptions {
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_BINDS` (writable).
    */
   extraBinds?: () => readonly { path: string; writable: boolean }[];
+  /**
+   * The socket folder of the workspace's screen (MCH-7), or null for commands that get none. Read on every command; one
+   * that does not exist is left out. Default: `NEXGILE_SANDBOX_SCREEN`; none for a session without `workspaceRootPath`,
+   * which must not see the others' programs either.
+   */
+  screen?: () => string | null;
   /**
    * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
@@ -364,10 +370,18 @@ export class SessionSandbox {
     return binds.filter(b => b.path && existsSync(b.path)).map(b => ({ path: resolve(b.path), writable: b.writable }));
   }
 
+  /** The screen's socket folder. Its socket comes and goes with the screen, and a command that runs sees it come. */
+  private screenSocketDir(): string | null {
+    const dir = this.options.screen ? this.options.screen() : this.options.workspaceRootPath ? process.env[SANDBOX_SCREEN_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
+  }
+
   /** Every path to hide that exists, except those kept visible. */
   private hiddenPaths(keep: readonly string[]): string[] {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
     const paths = [...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra.map(p => resolve(p))];
+    const screen = process.env[SANDBOX_SCREEN_ENV];
+    if (screen && !this.screenSocketDir() && existsSync(screen)) paths.push(resolve(screen));
     // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
     return [...new Set(paths)].filter(p => canHidePath(p) && !keep.includes(p));
   }
@@ -462,6 +476,8 @@ export class SessionSandbox {
     for (const path of extra.readable ?? []) if (path && existsSync(path)) readable.push(resolve(path));
     // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
+    const screen = this.screenSocketDir();
+    if (screen) readable.push(screen);
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
@@ -513,6 +529,7 @@ export class SessionSandbox {
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;
+    if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {

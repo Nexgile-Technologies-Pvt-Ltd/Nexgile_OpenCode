@@ -9,7 +9,7 @@
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
-import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexgile/server-core/handlers'
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IScreenHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
@@ -18,6 +18,7 @@ import { registerCodeReadingHandlers, type CodeReading } from '@nexgile/server-c
 import { registerCodeReleaseHandlers, type CodeReleases } from '@nexgile/server-core/handlers/rpc/code-releases'
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
+import { registerScreenHandlers } from '@nexgile/server-core/handlers/rpc/screen'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -29,6 +30,7 @@ import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
 import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
+import { noScreen } from './screen/none.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
 import { runnerOverrides } from './overrides.ts'
@@ -63,6 +65,8 @@ export interface RunnerHandlerOptions {
   workspaceRoot?: string
   /** RUN-14: the browser host whose Browser panel and live view channels the runner serves. */
   browser: RunnerBrowserPanelHost
+  /** MCH-7: the workspace's screen; without one its state is `off` and every other call says so. */
+  screen?: IScreenHost | null
   /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
   browserLog?: BrowserPaneHandlerLog
   /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
@@ -143,6 +147,8 @@ export function registerRunnerHandlers(
   // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
   registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })
   registerBrowserLiveViewHandlers(guarded, options.browser)
+  // MCH-7: the workspace's screen, on the same guard (its state and picture need viewer, the rest editor)
+  registerScreenHandlers(guarded, options.screen ?? noScreen())
   // RUN-18: recorded workflows, one recorder per member, on the same browsers (start, stop and the saves need editor)
   registerRunnerBrowserWorkflowHandlers(guarded, options.browser, deps)
   // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),
@@ -182,12 +188,12 @@ export function registerRunnerHandlers(
 /**
  * What the runner drops when a client disconnects (bootstrap's `cleanupClientResources`): core's per-client
  * state, and the client's watches of every browser (RUN-14: removed from each watch list; a holder's
- * take-over is not ended at once, it ends after 10 minutes without input).
+ * take-over is not ended at once, it ends after 10 minutes without input), and of the screen (MCH-7).
  */
-export function runnerClientCleanup(browser: Pick<IBrowserLiveViewHost, 'releaseClient'>): (clientId: string) => void {
+export function runnerClientCleanup(...views: Pick<IBrowserLiveViewHost, 'releaseClient'>[]): (clientId: string) => void {
   return (clientId) => {
     cleanupRpcClientResources(clientId)
-    browser.releaseClient(clientId)
+    for (const view of views) view.releaseClient(clientId)
   }
 }
 
