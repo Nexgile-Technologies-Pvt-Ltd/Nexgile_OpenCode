@@ -79,8 +79,9 @@ content_rules:
   sense: {}
 ```
 
-A small model inside of the Runtime finds random letters, the same word again and again, letters that a wrong encoding has broken (`Ã¼ber Ã¤ltere`), rows of signs and rows of
-small pictures. No text leaves the program for it, it takes well under a millisecond, and it knows no words of yours.
+A small model inside of the Runtime finds random letters, the same word again and again, letters that a wrong encoding has broken (`Ã¼Ã¤Ã¶ Ã¼Ã¤`), rows of signs and rows of
+small pictures. Broken words that a person can still read (`Ã¼ber Ã¤ltere GerÃ¤te`) have a chance of about 0.7, so they go on unless you write a lower `least`. No text leaves the program for it, it takes well under
+a millisecond, and it knows no words of yours.
 
 | Field | What it says |
 | --- | --- |
