@@ -167,7 +167,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
       isOn: isOn(RECOVERY_FLAG),
       rules,
       features: withRules.length,
-      run: run && { id: run.id, state: run.state, pause: run.pause, areas: { all: areas!.waiting + areas!.running + areas!.done + areas!.failed, done: areas!.done, failed: areas!.failed }, toReview: (await sumDocuments(tx, run.id, isOver)).toReview.documents, startedBy: personOf(await peopleOf(tx, [run.startedBy]), run.startedBy) },
+      run: run && { id: run.id, state: run.state, pause: run.pause, hasTree: run.treeVersion > 0, areas: { all: areas!.waiting + areas!.running + areas!.done + areas!.failed, done: areas!.done, failed: areas!.failed }, toReview: (await sumDocuments(tx, run.id, isOver)).toReview.documents, startedBy: personOf(await peopleOf(tx, [run.startedBy]), run.startedBy) },
       toAccept: { ...(await textsToAccept(tx, run?.id ?? null)), rulesWaiting: await rulesWaiting(tx, run?.id ?? null) },
     })
   })

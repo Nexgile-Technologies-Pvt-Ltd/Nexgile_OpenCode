@@ -184,6 +184,8 @@ export interface CreateAgentJobInput {
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
+  /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */
+  treeAsk?: { runId: string; features: number }
   /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
   wordChange?: { changeId: string; texts: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */

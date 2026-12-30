@@ -2,15 +2,17 @@
  * RPO-7: the `specs.recovery.*` routes (`packages/platform-client/src/schemas/specs-recovery.ts`). Everyone who reads the
  * project's documents reads its recovery runs; who edits them plans, starts, pauses and stops one; what it may cost is
  * said by who manages the project. While the kill switch `specs.recovery_runs` is off, everything can be read and nothing
- * changes (the route gates of the registry); the answers then say that the person may change nothing.
+ * changes (the route gates of the registry); the answers then say that the person may change nothing. The tree of a run
+ * (`specs.recovery.tree.*`, WHL-2) has the same rights, behind `specs.full_depth`.
  */
 import type { OrgTx } from '@nexgile/db'
-import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type SPECS_RECOVERY_ROUTES } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryTree, type SPECS_RECOVERY_ROUTES, type SPECS_RECOVERY_TREE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
@@ -26,10 +28,17 @@ import type { RecoveryPlanEnv } from './jobs.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
 import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
-import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea } from './service.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
+import { fullDepthOn } from '../full-depth.ts'
+import { cutTree } from './cut.ts'
+import { askTree, treeAskEnv } from './tree-ask.ts'
+import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
 
-type R = typeof SPECS_RECOVERY_ROUTES
+type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES
+
+/** A look at the files of a place asks the Git host. */
+const PLACE_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
 export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
   ...coverageEnv(deps),
@@ -56,14 +65,14 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   const edit = { authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
   const manage = { ...edit, authz: { ...edit.authz, action: 'specs.project.manage' } } as const
 
-  async function viewer(ctx: RequestContext, projectId: string): Promise<RecoveryViewer> {
+  async function viewer(ctx: RequestContext, projectId: string): Promise<TreeViewer> {
     const { tx } = orgScope(ctx)
     const { userId } = actorOf(ctx)
     const project = await findLiveProject(tx, projectId)
     if (!project) throw new ApiError('not_found')
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { enabled, mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage') }
+    return { enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage') }
   }
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')
@@ -74,6 +83,11 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   type Change<T> = (tx: OrgTx, sctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor) => Promise<T>
   const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, { ...specsContext(deps, ctx), notifier: createSpecsNotifier(deps.notifier) }, actorOf(ctx)))
   const changeArea = async (ctx: RequestContext, runId: string, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, runId, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))]))[0]!
+  const tree = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryTree> => {
+    if (!row) throw new ApiError('not_found')
+    return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId))
+  }
+  const changeTreeOf = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryTree> => tree(ctx, projectId, await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
   /** Refuses while the project's agent has no AI connection. */
   const ready = (ctx: RequestContext, projectId: string) => () => refuseWhenNotReady(orgScope(ctx).tx, projectId, hostedModelGate(deps))
 
@@ -121,5 +135,23 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
     'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
     'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.tree.get': { ...read, handle: async (ctx, { params }) => tree(ctx, params.projectId, await readRun(orgScope(ctx).tx, params.runId, { projectId: params.projectId })) },
+    'specs.recovery.tree.change': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => changeRunTree(tx, sctx, actor, params.projectId, params.runId, body)) },
+    'specs.recovery.tree.undo': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => undoTree(tx, sctx, actor, params.projectId, params.runId, body.version)) },
+    'specs.recovery.tree.ask': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => askTree(treeAskEnv(deps), tx, sctx, actor, params.projectId, params.runId, body.text)) },
+    'specs.recovery.tree.approve': {
+      ...edit,
+      handle: async (ctx, { params, body }) => {
+        const may = await viewer(ctx, params.projectId)
+        return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree }, params.projectId, params.runId, body))
+      },
+    },
+    // the files are read at the Git host, outside of the transaction
+    'specs.recovery.tree.place': {
+      authz: { ...read.authz, transaction: 'authz-only' },
+      rateLimit: PLACE_READS,
+      audit: null,
+      handle: (ctx, { params, query }) => treePlace(ruleVerdictsEnv(deps), params.orgId, actorOf(ctx).userId, params, query),
+    },
   }
 }

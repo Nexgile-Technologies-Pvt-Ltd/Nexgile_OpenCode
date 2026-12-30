@@ -51,6 +51,47 @@ order, leave it out (with a reason) or take it back, divide it between its folde
 together (at most 300 files). Dividing and putting together never lose a file. An area that failed can be taken back; its
 tries are then counted again. If somebody else changed the area meanwhile, you are told so and nothing is written.
 
+## The tree of the product
+
+*Behind the switch `specs.full_depth` ([kill-switches.md](../runbooks/kill-switches.md#specsfull_depth)).* Before anything is
+written, a person looks at **one tree of the whole product**: the features by what people do with them, each with its parts, a
+sentence, a short code (`ORD`, `ORD-C`) that becomes the prefix of its numbers, the folders and files it is made of, the documents that
+speak of it, and where these say something else than the code. Beside the features stands what was read, what is in no feature and why,
+and the parts that several features use. Every code file is there once: in a feature, in a shared part, or left out.
+
+**Editors and above change it** as long as a feature is not approved:
+
+| | |
+| --- | --- |
+| Rename | its name, its sentence, its code. A code follows its place (`CAT-B` under `CAT`) unless somebody chose it, or the project has a page of the feature |
+| Move | under another feature or beside it, with everything under it; at most five levels |
+| Join | its files, documents and differences go to the other one, and its parts go along |
+| Divide | into parts under it, or beside it; each takes the folders that you give it, and the rest stays |
+| Leave out, take back | with everything under it, and with a reason if you like |
+| Add | something that the product does and nobody found |
+
+No change loses a file. A change says which version of the feature it was made for: when somebody else changed it meanwhile, nothing
+is written and you are told so (409 `version_conflict`). Two people who move two different features are not in each other's way. The
+last thirty changes can be taken back, one after another, whoever made them.
+
+**Say it in words:** "Put returns under orders, and leave the admin tools out." The agent answers with changes of the same kinds
+(an agent job `change_feature_tree`; it gets the tree and your words, no file and no tool). They are marked, they are one step to take back,
+and they never touch what somebody changed meanwhile or what is approved. One person at a time asks, and nobody approves while the agent works.
+
+**What it will be** follows each change: pages, requirements, criteria, time and cost as ranges, from the files of each feature or from the
+number of requirements that the agent expects of it.
+
+**One press approves it.** The features are approved, the run gets its areas from them and works on them, as the person who pressed. Who
+presses names the version of the tree that they see, so nobody approves a tree that somebody else changed since. The same press a second
+time, from another tab or because an answer was lost, finds that the run works and changes nothing. What it may cost is said with
+the press, by an owner or admin of the project.
+
+**A part first:** approve some features, and the run writes these, with everything under them and the ones above. Then it pauses (`part`),
+and you approve the rest, changed or not, with the same press. An approved feature stays as it is in the tree: its page is being written.
+
+The folders and files of a feature open beside the tree, read from the Git host at that moment with credentials masked. Only places
+that the tree names can be opened.
+
 ## What it costs
 
 A run starts only when an owner or admin of the project has said what it may cost: 1 to 10,000 US dollars. The amount can be
@@ -158,6 +199,7 @@ a quarter of an hour after somebody raised it. That is apart from the daily limi
 | `budget` | the budget has no room for another area or for checking more rules. Raise it, then have the run go on |
 | `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
 | `failures` | five answers failed one after another, of areas or of agents that check rules. Look at the reasons, then have it go on |
+| `part` | what a person approved first of [the tree](#the-tree-of-the-product) is written, and the rest of it waits for them. Approve it, or leave it out and have the run go on |
 | `agent_unavailable` | the agent cannot work: no AI connection, or one whose key the provider refuses, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
 
 Pausing starts nothing more at once, and lets what is being worked on end. Stopping ends that too, within 30 seconds; what was
@@ -237,14 +279,18 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `PUT /:runId/budget` | what it may cost |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
+| `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
+| `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
+| `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |
+| `GET /:runId/tree/place?repositoryId=&path=&file=` | the files of a place that the tree names, or the text of one |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
 (`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed.
 
-What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`: `recovery_active` names
+What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS` or (of a tree) `RECOVERY_TREE_REFUSALS`: `recovery_active` names
 the run that goes on. An area that changed meanwhile is a 409 `version_conflict`. Without an AI connection a run does not start (409
 `agent_not_ready`). Limits: [limits.md](../cloud/limits.md).
 
 With the kill switch `specs.recovery_runs` off, runs can be read and nothing can be changed, and a run that works pauses with
-`agent_unavailable` within a minute. Log lines and the audit log hold
+`agent_unavailable` within a minute. With `specs.full_depth` off a tree can be read and nothing of it changed. Log lines and the audit log hold
 ids, codes and counts, never a path, a name or a reason.

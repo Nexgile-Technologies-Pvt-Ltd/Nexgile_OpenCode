@@ -649,6 +649,11 @@ describe('the registry', () => {
       'specs.recovery.updateArea': 'specs.recovery_runs',
       'specs.recovery.splitArea': 'specs.recovery_runs',
       'specs.recovery.mergeAreas': 'specs.recovery_runs',
+      // WHL-2: the tree of a run
+      'specs.recovery.tree.change': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.tree.undo': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.tree.ask': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.tree.approve': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.forks.set': 'specs.product_forks',
       'specs.forks.compare': 'specs.product_forks',
       'specs.forks.start': 'specs.product_forks',

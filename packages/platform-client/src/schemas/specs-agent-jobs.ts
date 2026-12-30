@@ -603,6 +603,14 @@ export const CommentChecksJobReport = z.object({
 })
 export type CommentChecksJobReport = z.infer<typeof CommentChecksJobReport>
 
+/** WHL-2's `change_feature_tree` report: how many features the tree had, and how many were changed. What was asked and answered is in the tree (`RecoveryTree.ask`). */
+export const FeatureTreeJobReport = z.object({
+  kind: z.literal('change_feature_tree'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type FeatureTreeJobReport = z.infer<typeof FeatureTreeJobReport>
+
 /** MAP-4's `design_update` report (how a feature works inside, or a part or piece of the system): how many finished specs it read. The suggestions are on the design. */
 export const DesignUpdateJobReport = z.object({
   kind: z.literal('design_update'),
@@ -658,7 +666,7 @@ export const WordChangeJobReport = z.object({
 })
 export type WordChangeJobReport = z.infer<typeof WordChangeJobReport>
 
-export const AgentJobReport = z.union([DesignUpdateJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, WordChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
+export const AgentJobReport = z.union([DesignUpdateJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, FeatureTreeJobReport, WordChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

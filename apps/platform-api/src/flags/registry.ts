@@ -2537,7 +2537,7 @@ export const FLAGS = [
     defaultOn: true,
     needsAi: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas'] },
+    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve'] },
     enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
   },
   {
@@ -2719,9 +2719,9 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-30',
     expires: '2027-06-25',
-    gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put'] },
+    gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve'] },
     enforcedIn:
-      'the route gates above (DPH-3: the list of cases), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), knowledge/private/service.ts (a page that becomes a feature), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), and modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace)',
+      'the route gates above (DPH-3: the list of cases; WHL-2: the tree of a run), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), knowledge/private/service.ts (a page that becomes a feature), specs/recovery/routes.ts and tree-ask.ts (WHL-2: the tree of a run says that nothing may be changed, and an answer of the agent changes nothing any more), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), and modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace)',
   },
   {
     key: 'specs.submodules',

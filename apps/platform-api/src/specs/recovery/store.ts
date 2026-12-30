@@ -3,7 +3,7 @@
  * of its areas holds the run's row.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState } from '@nexgile/platform-client'
+import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface RunRow {
@@ -33,6 +33,10 @@ export interface RunRow {
   readyToldAt: Date | null
   budgetToldUsd: number | null
   dayTold: boolean
+  /** WHL-2: one higher with each change of the tree (tree-store.ts); 0: the run has none, and works through areas. */
+  treeVersion: number
+  /** How hard the work is, as the person who approved the tree said it. */
+  modelWord: ModelWord | null
   createdAt: Date
   startedAt: Date | null
   endedAt: Date | null
@@ -62,7 +66,7 @@ export interface AreaRow {
 
 const RUN = (tx: OrgTx) => tx.fragment`
   id, project_id as "projectId", kind, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", repository_ids::text[] as "repositoryIds",
-  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
+  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
 export async function readRuns(tx: OrgTx, projectId: string, limit: number): Promise<RunRow[]> {
@@ -95,11 +99,11 @@ export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 's
   return rows.length > 0
 }
 
-/** Writes what of a run changes while it goes on. */
+/** Writes what of a run changes while it goes on; the version of its tree is counted where the tree changes (tree-store.ts). */
 export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.run_update')`
     update recovery_runs set state = ${run.state}, pause = ${run.pause}, error = ${run.error}, budget_usd = ${run.budgetUsd}, area_max_usd = ${run.areaMaxUsd}, spent_usd = ${run.spentUsd}, started_by = ${run.startedBy}, failures = ${run.failures}, ready_told_at = ${run.readyToldAt}, budget_told_usd = ${run.budgetToldUsd},
-      day_told = ${run.dayTold}, started_at = ${run.startedAt}, ended_at = ${run.endedAt}, updated_at = ${at}
+      day_told = ${run.dayTold}, model_word = ${run.modelWord}, started_at = ${run.startedAt}, ended_at = ${run.endedAt}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${run.id}`
 }
 

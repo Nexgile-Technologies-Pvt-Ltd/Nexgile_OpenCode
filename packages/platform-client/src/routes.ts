@@ -75,6 +75,7 @@ import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
+import { SPECS_RECOVERY_TREE_ROUTES } from './schemas/specs-recovery-tree.ts'
 import { SPECS_CONNECTION_ROUTES } from './schemas/specs-connections.ts'
 import { SPECS_DESIGN_MAP_ROUTES } from './schemas/specs-design-map.ts'
 import { SPECS_CONTENTS_ROUTES } from './schemas/specs-contents.ts'
@@ -251,6 +252,7 @@ export const ROUTES = {
   ...SPECS_TRANSITION_ROUTES,
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
+  ...SPECS_RECOVERY_TREE_ROUTES,
   ...SPECS_RECHECK_ROUTES,
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,

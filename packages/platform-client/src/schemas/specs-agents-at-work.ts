@@ -77,8 +77,8 @@ export type AgentWorkDocument = z.infer<typeof WorkDocument>
 
 /** What a cloud run waits for: an answer in its thread; or other work, a place among the runs of the organisation, its budget of the day, its turn in the workspace, its AI model, which it asks again by itself. */
 export const CLOUD_RUN_WAITS = ['answer', 'work', 'place', 'budget', 'turn', 'ai'] as const
-/** What a recovery run waits for: that somebody starts it or has it go on, or the next day. */
-export const RECOVERY_RUN_WAITS = ['start', 'person', 'budget', 'failures', 'agent_unavailable', 'next_day'] as const
+/** What a recovery run waits for: that somebody starts it, has it go on or approves the rest of its tree (`part`), or the next day. */
+export const RECOVERY_RUN_WAITS = ['start', 'person', 'budget', 'failures', 'agent_unavailable', 'part', 'next_day'] as const
 
 export const AgentWork = z.discriminatedUnion('kind', [
   z.strictObject({

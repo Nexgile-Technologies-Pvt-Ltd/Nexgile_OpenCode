@@ -82,6 +82,8 @@ export const OLD_SYSTEM_REASONS = [
   'daily_limit',
   'failures',
   'agent_unavailable',
+  /** WHL-2: what somebody approved first of the tree is written, and the rest waits for them. */
+  'part',
 ] as const
 export type OldSystemReason = (typeof OLD_SYSTEM_REASONS)[number]
 

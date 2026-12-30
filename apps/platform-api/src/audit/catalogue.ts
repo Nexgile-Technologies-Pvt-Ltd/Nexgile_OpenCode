@@ -1998,8 +1998,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.recovery_run.changed': {
     targetType: 'recovery_run',
-    details: z.strictObject({ project_id: Uuid, change: z.enum(RECOVERY_CHANGES), areas: Count.optional(), files: Count.optional(), budget_usd: z.number().min(0).optional() }),
-    description: 'A long recovery run was planned, started, paused, continued or ended, what it may cost was set, an area of its plan was changed, or a person said which text a rule keeps that agents checked (`rule_decided`), by the person of the entry or by the service. `areas` and `files`: those the change was about. The entry holds no path, no name and no reason.',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(RECOVERY_CHANGES), areas: Count.optional(), files: Count.optional(), features: Count.optional(), budget_usd: z.number().min(0).optional() }),
+    description: 'A long recovery run was planned, started, paused, continued or ended, what it may cost was set, an area of its plan was changed, a person said which text a rule keeps that agents checked (`rule_decided`), or the tree of its features was changed, was changed back, was given to the agent to change, or was approved (`tree_changed`, `tree_undone`, `tree_asked`, `tree_approved`), by the person of the entry or by the service. `areas`, `files` and `features`: those the change was about. The entry holds no path, no name and no reason.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'started', areas: 40, budget_usd: 60 },
   },
   'specs.parity.exported': {

@@ -869,10 +869,16 @@
   "recovery_documents": {
     "optional": true
   },
+  "recovery_features": {
+    "optional": true
+  },
   "recovery_jobs": {
     "optional": true
   },
   "recovery_runs": {
+    "optional": true
+  },
+  "recovery_tree_changes": {
     "optional": true
   },
   "release_branches": {

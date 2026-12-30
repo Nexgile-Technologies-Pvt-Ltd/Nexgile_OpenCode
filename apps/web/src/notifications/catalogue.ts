@@ -202,6 +202,7 @@ const RECOVERY_PAUSE_KEYS: Readonly<Record<string, string>> = {
   daily_limit: 'web.notifications.inbox.recoveryPaused.dailyLimit',
   failures: 'web.notifications.inbox.recoveryPaused.failures',
   agent_unavailable: 'web.notifications.inbox.recoveryPaused.agentUnavailable',
+  part: 'web.notifications.inbox.recoveryPaused.part',
 }
 
 function recoveryDetail(type: string, payload: Record<string, unknown>): NotificationDetail | null {

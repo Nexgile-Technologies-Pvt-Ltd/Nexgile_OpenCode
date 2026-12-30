@@ -123,6 +123,7 @@ const REASON_KEYS = {
   daily_limit: 'specs.oldSystem.reason.dailyLimit',
   failures: 'specs.oldSystem.reason.failures',
   agent_unavailable: 'specs.oldSystem.reason.agentUnavailable',
+  part: 'specs.oldSystem.reason.part',
 } as const satisfies Record<OldSystemReason, string>
 
 /** The number that the sentence of a reason is about. */

@@ -175,6 +175,7 @@ import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
+import { startTreeAsks } from './specs/recovery/tree-ask.ts'
 import { startFeatureDesigns } from './specs/feature-designs/env.ts'
 import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
 import { meetingsEnv, startMeetings } from './specs/meetings/env.ts'
@@ -803,6 +804,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // KNW-4: the agent says what a meeting decided, one part of it after the other
     const stopMeetings = startMeetings(deps)
     deps.lifecycle.onShutdown('specs.meetings', async () => stopMeetings())
+    // WHL-2: a person says in words what the tree of a product should be
+    const stopTreeAsks = startTreeAsks(deps)
+    deps.lifecycle.onShutdown('specs.recovery_tree_asks', async () => stopTreeAsks())
     // RVW-6: a person asks the agent whether a comment is right
     const stopCommentChecks = startCommentChecks(deps)
     deps.lifecycle.onShutdown('specs.comment_checks', async () => stopCommentChecks())

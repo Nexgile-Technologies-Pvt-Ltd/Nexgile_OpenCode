@@ -16,6 +16,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
+import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ensureOrgKnowledgeProject } from '../src/specs/org-knowledge-project.ts'
 import { marksOf, noteSources } from '../src/specs/restricted/marks.ts'
@@ -53,6 +54,8 @@ import { insertCells, insertComparison, readCells, readComparisons, writeCell, w
 import { setForks } from '../src/specs/product-forks/service.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, insertRun as insertRecoveryRun, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
+import { TREE_LIMITS as RECOVERY_TREE_SIZES } from '../src/specs/recovery/tree-service.ts'
+import { writeTree as writeRecoveryTree } from '../src/specs/recovery/tree-store.ts'
 import { rulesWithCode, type RuleWithCode } from '../src/specs/rule-verdicts/evidence.ts'
 import { insertVerdicts, verdictsByIds, writeVerdicts } from '../src/specs/rule-verdicts/store.ts'
 import { insertChange, insertTexts, readChange, writeChange } from '../src/specs/word-changes/store.ts'
@@ -1797,6 +1800,35 @@ function recoveryFixture(make: (p: { projectId: string; runId: string; areaId: s
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/repository', 'a-secret-folder/', 'A secret area', 'Another secret area'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** WHL-2: the tree of a long recovery run in A's project: one feature with a part, the place it is made of, and what was read. */
+function recoveryTreeFixture(make: (p: { projectId: string; runId: string; featureId: string; repositoryId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const at = new Date(sctx.now())
+          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
+          const place = { repositoryId: p.connectionId!, repository: 'a-secret/repository', path: 'a-secret-folder/', files: 2 }
+          const features = treeOfDraft(
+            [{ name: 'A secret feature', sentence: 'A secret sentence', code: 'SECRET', files: 2, places: [place], sources: [{ kind: 'document', fileId: null, title: 'A secret handbook', at: 'a secret page' }], differences: [{ kind: 'differs', short: 'a secret difference', text: 'A secret text' }], parts: [{ name: 'A secret part' }] }],
+            { newId: () => Bun.randomUUIDv7(), limits: RECOVERY_TREE_SIZES },
+          )
+          await writeRecoveryRun(tx, { ...run, state: 'planned' }, at)
+          await writeRecoveryTree(tx, run, { features, read: [{ kind: 'documents', id: null, name: 'A secret handbook', files: 1, read: 1, why: null }], leftOut: [{ why: 'tools', text: 'A secret tool', files: 1, places: [] }], shared: [] }, at)
+          return { runId: run.id, featureId: features[0]!.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, repositoryId: p.connectionId!, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/repository', 'a-secret-folder/', 'A secret feature', 'A secret sentence', 'A secret part', 'A secret handbook', 'a secret page', 'a secret difference', 'A secret text', 'A secret tool'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5829,6 +5861,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.updateArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, name: 'B was here' } })),
   'specs.recovery.splitArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, paths: ['a-secret-folder/'] } })),
   'specs.recovery.mergeAreas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, areaId: p.otherId, areaVersion: 1 } })),
+  'specs.recovery.tree.get': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.tree.change': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { changes: [{ do: 'rename', id: p.featureId, version: 1, name: 'B was here' }] } })),
+  'specs.recovery.tree.ask': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { text: 'Put them together' } })),
+  'specs.recovery.tree.undo': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
+  'specs.recovery.tree.approve': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
+  'specs.recovery.tree.place': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, query: { repositoryId: p.repositoryId, path: 'a-secret-folder/' } })),
   'specs.closing.get': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.closing.start': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.closing.addPoint': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'job', name: 'B was here' } })),

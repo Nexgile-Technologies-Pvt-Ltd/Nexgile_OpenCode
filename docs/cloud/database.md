@@ -2156,6 +2156,10 @@ The base tables:
   has it. `studio_branches`, on the tenant convention with `project_access`, says from which version it was made, how far it is ahead and behind,
   whether only those who release change it, and whether it may be released. `studio_project_rights` gives a branch the rights of its main one, and a
   trigger keeps its title, unit and access the same. Expand only: two empty columns, a table, functions and indexes. The release before makes no branches.
+- `0580_recovery_tree.sql` (WHL-2, [the tree of the product](../specs/recovery-runs.md#the-tree-of-the-product)) adds, on the tenant convention,
+  `recovery_features`: the features of the tree of a long recovery run, with their places, sources and differences, and when a person approved
+  each; and `recovery_tree_changes`: what people and the agent changed in it, with what was there before for the newest ones. `recovery_runs` gets `tree` (what
+  was read, what is no feature, the shared parts), `tree_version`, `model_word`, and the pause `part`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

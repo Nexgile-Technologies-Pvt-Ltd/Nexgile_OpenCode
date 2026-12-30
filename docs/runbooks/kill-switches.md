@@ -898,6 +898,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **The line for a workspace** ([../cloud/workspaces-and-runners.md](../cloud/workspaces-and-runners.md#the-line)): a question, a job or a run that finds all
   workspaces busy waits and begins by itself. Off, a start past the limit of the plan or of the environment is refused at once, as before. What waits at that
   moment keeps its place and still begins by itself; nothing new joins it.
+- **The tree of the product** ([../specs/recovery-runs.md](../specs/recovery-runs.md#the-tree-of-the-product)): a long recovery run shows the whole
+  product as one tree that a person changes and approves. Off, nobody changes or approves it (403 `feature_disabled`), and what the agent
+  still answers to a change in words changes nothing; the tree can be read. A run that works goes on; [`specs.recovery_runs`](#specsrecovery_runs) pauses it.
 
 - **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
 - **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.

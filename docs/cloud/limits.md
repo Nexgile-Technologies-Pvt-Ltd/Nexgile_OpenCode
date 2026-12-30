@@ -1231,6 +1231,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.splitArea` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/split) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.tree.approve` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.tree.ask` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/asks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.tree.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.tree.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.tree.place` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/place) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.tree.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.updateArea` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.rehearsals.create` (POST /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
@@ -2601,6 +2607,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Length of a step of a switch-over, and of its window | plan | 7 days and 31 days | — | 400 `validation_failed` | RPL-5 |
 | Long recovery runs that have not ended | project | 1 | — | 409 `conflict` (`details.reason`: `recovery_active`) | RPO-7 |
 | Areas of a long recovery run | run | 2,000 | — | the files of any more are left out of the plan; dividing one more: 422 `limit_reached` (`details.limit`: `recovery_areas`) | RPO-7 |
+| Features of the tree of a long recovery run; levels | run | 1,000; 5 | — | 409 `conflict` (`details.reason`: `tree_too_many`, `tree_too_deep`) | WHL-2 |
+| Changes of a tree in one request; that can be taken back | run | 50; 30 | — | 400 `validation_failed`; older ones stay as they are | WHL-2 |
+| Files that a place of a tree shows; the text of one | answer | 500; 200,000 characters | — | the answer says how many more there are, or that the text is cut | WHL-2 |
 | Files of an area | area | 20 to 300 (100) | — | 400 `validation_failed`; putting two together: 409 `conflict` | RPO-7 |
 | Size of a CODEOWNERS file that is read | repository | 1 MiB | — | the file is not read, and the project's settings say so | RPO-12 |
 | Lines with a pattern in a CODEOWNERS file; of these with a wildcard that no folder limits | repository; section | 10,000; 1,000 | — | any more are left out and counted | RPO-12 |

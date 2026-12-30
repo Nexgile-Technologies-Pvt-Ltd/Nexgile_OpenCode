@@ -91,6 +91,8 @@ export const RECOVERY_PAUSES = [
   'failures',
   /** The agent cannot work: it is turned off, or has no AI connection. */
   'agent_unavailable',
+  /** WHL-2: what a person approved first of the tree is written, and the rest waits for them. */
+  'part',
 ] as const
 export type RecoveryPause = (typeof RECOVERY_PAUSES)[number]
 
@@ -137,7 +139,7 @@ export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'internal'] as const
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_approved'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -283,6 +285,8 @@ const Head = {
   filesDone: Count,
   budgetUsd: Usd.nullable(),
   spentUsd: Usd,
+  /** WHL-2: the version of its tree (`specs.recovery.tree.get`); absent while it has none. */
+  treeVersion: Version.optional(),
   createdBy: Person,
   startedBy: Person,
   createdAt: Timestamp,

@@ -93,6 +93,7 @@ export const PAUSE_KEYS = {
   daily_limit: 'specs.recovery.pause.dailyLimit',
   failures: 'specs.recovery.pause.failures',
   agent_unavailable: 'specs.recovery.pause.agentUnavailable',
+  part: 'specs.recovery.pause.part',
 } as const satisfies Record<RecoveryPause, string>
 
 export const AREA_STATE_KEYS = {

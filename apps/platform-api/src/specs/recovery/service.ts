@@ -48,6 +48,7 @@ import { estimateOf, MEASURED_FROM, timeLeftOf, withChecks } from './estimate.ts
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
 import { countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
+import { hasOpenFeatures } from './tree-store.ts'
 import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
@@ -100,6 +101,7 @@ function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof
     filesDone: of('done').files,
     budgetUsd: run.budgetUsd,
     spentUsd: run.spentUsd,
+    ...(run.treeVersion > 0 ? { treeVersion: run.treeVersion } : {}),
     createdBy: personJson(names(run.createdBy)),
     startedBy: personJson(names(run.startedBy)),
     createdAt: run.createdAt.toISOString(),
@@ -144,6 +146,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const estimate = going ? withChecks(estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }), run.spentUsd, checks) : null
   const proposed = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
+  const waitsForTree = await waitsForApproval(tx, run)
   return {
     ...summary!,
     filesPerArea: run.filesPerArea,
@@ -158,10 +161,13 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     ...proposed,
     questions,
     areasMark: `${mark}.${proposed.created}`,
-    allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
+    allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && !(a === 'continue' && waitsForTree) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
     enabled: viewer.enabled,
   }
 }
+
+/** WHL-2: what was approved of the tree is written, and a person has not said yet what becomes of the rest: it goes on with an approval (tree-service.ts). */
+const waitsForApproval = async (tx: OrgTx, run: RunRow): Promise<boolean> => run.state === 'paused' && run.pause === 'part' && (await hasOpenFeatures(tx, run.id))
 
 async function shownMerges(tx: OrgTx, runId: string): Promise<RecoveryShownMerge[]> {
   const merges = await readMerges(tx, runId)
@@ -236,7 +242,7 @@ export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): P
 // ---- the run ----
 
 /** Writes what happened to a run: who did it, or the service itself without an `actor`. */
-export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor | null, run: Pick<RunRow, 'id' | 'projectId'>, change: RecoveryChange, counts: { areas?: number; files?: number; budget_usd?: number } = {}): Promise<void> {
+export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor | null, run: Pick<RunRow, 'id' | 'projectId'>, change: RecoveryChange, counts: { areas?: number; files?: number; features?: number; budget_usd?: number } = {}): Promise<void> {
   await recordSpecsEvent(tx, ctx, {
     projectId: run.projectId,
     verb: 'specs.recovery_run.changed',
@@ -294,11 +300,16 @@ const inState = (run: RunRow, action: RecoveryAction) => {
   if (!ACTIONS[action].includes(run.state)) throw refused('recovery_state', 'The run is not in a state for this.', { state: run.state })
 }
 
+/** Refuses a budget of which more is spent already. */
+export function budgetIsEnough(run: Pick<RunRow, 'spentUsd'>, budgetUsd: number): void {
+  if (budgetUsd < run.spentUsd) throw refused('recovery_budget_below_spent', 'The run has spent more than that already.', { spentUsd: run.spentUsd })
+}
+
 /** `areaMaxUsd`: what one of its areas may cost at most. A person never says one, so what they set takes away what was there. */
 export async function setBudget(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, budgetUsd: number, areaMaxUsd: number | null = null): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'budget')
-  if (budgetUsd < run.spentUsd) throw refused('recovery_budget_below_spent', 'The run has spent more than that already.', { spentUsd: run.spentUsd })
+  budgetIsEnough(run, budgetUsd)
   if (budgetUsd === run.budgetUsd && areaMaxUsd === run.areaMaxUsd) return run
   const next: RunRow = { ...run, budgetUsd, areaMaxUsd }
   await writeRun(tx, next, new Date(ctx.now()))
@@ -307,13 +318,13 @@ export async function setBudget(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
 }
 
 /** Refuses to let a run work that has no budget left. */
-function hasBudget(run: RunRow): void {
+export function hasBudget(run: RunRow): void {
   if (run.budgetUsd === null) throw refused('recovery_no_budget', 'An owner or admin of the project says first what the run may cost.')
   if (run.spentUsd >= run.budgetUsd) throw refused('recovery_budget_spent', 'The run has spent its budget.')
 }
 
 /** How many areas wait for a run; refuses to start one that has nothing to do. */
-async function areasToWorkOn(tx: OrgTx, run: RunRow): Promise<number> {
+export async function areasToWorkOn(tx: OrgTx, run: RunRow): Promise<number> {
   const waiting = (await countAreas(tx, [run.id])).filter((c) => c.state === 'waiting' || c.state === 'running').reduce((n, c) => n + c.areas, 0)
   const { open } = await openVerdicts(tx, run.id)
   if (waiting === 0 && open === 0) throw refused('recovery_no_areas', run.kind === 'check' ? 'No rule waits to be checked.' : 'No area waits to be worked on.')
@@ -348,6 +359,7 @@ export async function pauseRun(tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv,
 export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'continue')
+  if (await waitsForApproval(tx, run)) throw refused('recovery_no_areas', 'Approve the rest of the tree, or leave it out: then the run goes on.')
   // with nothing left to do, its next look ends it
   hasBudget(run)
   await ready()

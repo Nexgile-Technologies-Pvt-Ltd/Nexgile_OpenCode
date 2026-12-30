@@ -9,7 +9,7 @@
  *   out of time with something written), waits for its next try, or failed after three.
  * - **The run pauses** when the agent cannot work (`agent_unavailable`), after five tries that failed one after another
  *   (`failures`; one that found no free machine is none), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
- *   (`daily_limit`: it goes on the next day by itself). What works then still ends, but for the first.
+ *   (`daily_limit`: it goes on the next day by itself), or when what a person approved first of its tree is written (`part`, WHL-2). What works then still ends, but for the first.
  * - **Areas start** in the order of the plan, those that failed before after the others, at most two at a time and each in
  *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
  *   run spends at most its budget and one area's limit, and two workers never take the same last dollar.
@@ -44,6 +44,7 @@ import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf } 
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { readArea, readAreas, readRun, writeArea, writeRun, type AreaRow, type RunRow } from './store.ts'
+import { hasOpenFeatures } from './tree-store.ts'
 import { endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
 
 export interface RecoveryWorkEnv {
@@ -159,6 +160,11 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const checks = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
   const merge = waiting.length === 0 && running.length === 0 && (await wantsMerge(tx, run, areas))
   if (waiting.length === 0 && running.length === 0 && !merge && !checks.left) {
+    // WHL-2: a person had only a part of the tree written first, to look at it
+    if (run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id))) {
+      await pauseFor(env, tx, run, 'part', at)
+      return plan
+    }
     await endRun(env.db, tx, env, null, run, 'done', at)
     return plan
   }
@@ -294,9 +300,9 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
   return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
 }
 
-/** Two areas proposed a feature each, and nobody has compared the features yet. */
+/** Two areas proposed a feature each, and nobody has compared the features yet. The features of a tree have one place each already. */
 async function wantsMerge(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<boolean> {
-  if (areas.length < 2 || run.spentUsd >= run.budgetUsd!) return false
+  if (run.treeVersion > 0 || areas.length < 2 || run.spentUsd >= run.budgetUsd!) return false
   const jobs = await readJobs(tx, run.id, { kind: 'merge' })
   if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
   return new Set((await readDocuments(tx, run.id)).filter((d) => d.kind === 'feature').map((d) => d.areaId)).size > 1
