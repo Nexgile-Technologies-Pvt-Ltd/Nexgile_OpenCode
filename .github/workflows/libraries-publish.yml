@@ -35,9 +35,9 @@ permissions:
   contents: read
 
 concurrency:
-  # a release is never cut off in the middle
+  # a release is never cut off in the middle. On main the newest push waits for the run before it: with many pushes a day, none would come to its end otherwise
   group: libraries-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
