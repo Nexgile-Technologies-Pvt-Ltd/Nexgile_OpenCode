@@ -8,7 +8,7 @@
  * to speak to them, and no other.
  */
 import { readFile } from 'node:fs/promises'
-import { type BoxMaker, BOX_USER, type MakerOptions, memoryOf, NoBox, type OpenBox, TEMPORARY } from './maker.ts'
+import { type BoxMaker, BOX_USER, type MadeFor, type MakerOptions, memoryOf, NoBox, type OpenBox, SHARED, TEMPORARY } from './maker.ts'
 
 const LABEL = 'agents.nexgile.com/boxes'
 /** Where a pod finds its own rights. */
@@ -19,8 +19,8 @@ const BEGIN_MS = 120_000
 const LOOK_MS = 100
 /** So long the cluster may take to say why a box went away in the middle of a program. */
 const SAYS_WHY_MS = 5_000
-/** The cluster ends a pod after this time, also when nobody is left who would. Longer than a warm box waits and works. */
-const LAST_MS = 2 * 3_600_000
+/** The cluster ends a pod after this time, also when nobody is left who would: longer than a warm box waits, beside the time in which it works. */
+const WAITS_MS = 3_600_000
 /** The first byte of each message says whose it is (https://kubernetes.io/docs/reference/using-api/api-concepts/, `v4.channel.k8s.io`). */
 const PROTOCOL = 'v4.channel.k8s.io'
 const STANDARD_INPUT = 0
@@ -68,10 +68,10 @@ export class KubernetesBoxes implements BoxMaker {
     return items.length
   }
 
-  async make(signal: AbortSignal): Promise<OpenBox> {
+  async make(signal: AbortSignal, made?: MadeFor): Promise<OpenBox> {
     signal.throwIfAborted()
     // Who asked may go away in the middle of it. The cluster makes it all the same, and only its answer says which one has to be taken away
-    const { metadata: { name } } = (await this.pods('POST', '', { body: this.pod() })) as Pod
+    const { metadata: { name } } = (await this.pods('POST', '', { body: this.pod(made) })) as Pod
     try {
       signal.throwIfAborted()
       await this.untilItRuns(name, signal)
@@ -83,9 +83,10 @@ export class KubernetesBoxes implements BoxMaker {
     }
   }
 
-  private pod(): object {
-    const { image, installation, limits, processors, runtimeClass, nodeSelector, tolerations, pullSecrets, requests, owner, temporary = TEMPORARY } = this.options
-    const memory = memoryOf(this.options)
+  private pod(made?: MadeFor): object {
+    const options = { ...this.options, ...made }
+    const { image, installation, limits, processors, runtimeClass, nodeSelector, tolerations, pullSecrets, requests, owner, temporary = TEMPORARY, startsFiles } = options
+    const memory = memoryOf(options)
     const folder = (name: string, size: number) => ({ name, emptyDir: { medium: 'Memory', sizeLimit: String(size) } })
     return {
       apiVersion: 'v1',
@@ -98,7 +99,7 @@ export class KubernetesBoxes implements BoxMaker {
       spec: {
         runtimeClassName: runtimeClass,
         restartPolicy: 'Never',
-        activeDeadlineSeconds: LAST_MS / 1000,
+        activeDeadlineSeconds: Math.ceil(limits.seconds + WAITS_MS / 1000),
         terminationGracePeriodSeconds: 0,
         // no right in the cluster, and no word about what else runs there
         automountServiceAccountToken: false,
@@ -110,8 +111,9 @@ export class KubernetesBoxes implements BoxMaker {
         ...(nodeSelector ? { nodeSelector } : {}),
         ...(tolerations ? { tolerations } : {}),
         ...(pullSecrets ? { imagePullSecrets: pullSecrets.map((name) => ({ name })) } : {}),
-        // the last one takes the place of the memory that programs share: every pod gets one that can be written, 64 MB beside its limits
-        volumes: [folder('work', limits.disk), folder('tmp', temporary), folder('run', 2 * 1024 * 1024), folder('shared', 4096)],
+        // the last one takes the place of the memory that programs share: every pod gets one that can be written, 64 MB beside its limits. Only a
+        // workbench has it, within its limits
+        volumes: [folder('work', limits.disk), folder('tmp', temporary), folder('run', 2 * 1024 * 1024), folder('shared', startsFiles ? SHARED : 4096)],
         containers: [
           {
             name: 'box',
@@ -122,7 +124,7 @@ export class KubernetesBoxes implements BoxMaker {
               limits: { memory: String(memory), cpu: String(processors) },
               requests: { memory: String(requests?.memory ?? memory), cpu: String(requests?.processors ?? processors) },
             },
-            volumeMounts: [{ name: 'work', mountPath: '/work' }, { name: 'tmp', mountPath: '/tmp' }, { name: 'run', mountPath: '/run/box' }, { name: 'shared', mountPath: '/dev/shm', readOnly: true }],
+            volumeMounts: [{ name: 'work', mountPath: '/work' }, { name: 'tmp', mountPath: '/tmp' }, { name: 'run', mountPath: '/run/box' }, { name: 'shared', mountPath: '/dev/shm', readOnly: !startsFiles }],
           },
         ],
       },

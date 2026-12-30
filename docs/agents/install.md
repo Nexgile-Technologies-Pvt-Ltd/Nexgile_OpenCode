@@ -57,14 +57,14 @@ The examples use the namespace `nexgile-agents`, the address `agents.example.com
 
 ### 1. Check the images
 
-There are four images and one chart: the Runtime with its Console, the [sealed box](sealed-box.md) in which programs run, `agent-browser`, a sealed box with a browser, and `agent-office`, the Runtime with LibreOffice beside it. Only an installation that [lets programs run](#let-programs-run) loads the second one, only one that [opens pages in a browser](#open-pages-in-a-browser) the third, and only one that [reads files of old Office programs](#read-files-of-old-office-programs) the fourth. All five are signed by the workflow that built them, and the chart names the images by their digests. Check the signatures:
+There are eight images and one chart: the Runtime with its Console, the [sealed box](sealed-box.md) in which programs run, `agent-browser`, a sealed box with a browser, `agent-office`, the Runtime with LibreOffice beside it, and four for [workbenches](workbench.md), `agent-workbench-general`, `-python`, `-node` and `-java`. Only an installation that [lets programs run](#let-programs-run) loads the second one, only one that [opens pages in a browser](#open-pages-in-a-browser) the third, only one that [reads files of old Office programs](#read-files-of-old-office-programs) the fourth, and only one with [workbenches](#give-agents-a-workbench) the others. All nine are signed by the workflow that built them, and the chart names the images by their digests. Check the signatures:
 
 ```sh
 REGISTRY=ghcr.io/nexgile-technologies-pvt-ltd
 VERSION=1.4.0
 SIGNED_BY=https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/.github/workflows/agents-release.yml@refs/heads/main
 
-for one in agent-runtime agent-box agent-browser agent-office charts/nexgile-agents; do
+for one in agent-runtime agent-box agent-browser agent-office agent-workbench-{general,python,node,java} charts/nexgile-agents; do
   cosign verify "$REGISTRY/$one:$VERSION" --certificate-identity "$SIGNED_BY" --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "$one is signed"
 done
 
@@ -254,6 +254,10 @@ In an area with [the web](web.md), agents search and read pages on the sites tha
 
 An agent that has to do something on a site, page after page, works on [a computer of its own](computer.md): a browser that stays open for a step, watched and stopped by people. It is off in the chart. [Turn it on](computer.md#install-it) beside the browser. Each open computer needs about 1 GB of memory on the machine of the boxes.
 
+## Give agents a workbench
+
+An agent that writes programs, starts tests or works with files needs a shell. It gets one on a [workbench](workbench.md), a sealed box that stays open for a step and reaches only the sites and the packages that you allow. It is off in the chart. [Turn it on](workbench.md#install-it) beside the boxes. Each open workbench needs as much memory as its step may use, 4 to 10 GB in a usual installation.
+
 ## Read files of old Office programs
 
 In an area with [files](files.md), agents read Word, Excel and PowerPoint files of today, PDF, pictures, emails and archives without anything more. The files of before 2007 (`.doc`, `.xls`, `.ppt`), OpenDocument and RTF are opened by LibreOffice, in a service of its own, which is off in the chart. [Turn it on](files.md#files-of-old-office-programs) when somebody sends such files. Until then, an agent hears that the file has to be saved in a new format.
@@ -289,7 +293,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 
 | Your cluster | What to do |
 | --- | --- |
-| Takes images from your own registry only | Copy the image with both processors: `docker buildx imagetools create --tag registry.example.com/agent-runtime:1.4.0 <the line of images.txt>`. Its digest stays the same. In the choices: `image: { repository: registry.example.com/agent-runtime }`, and `pullSecrets` when the registry asks for a login. `helm test` uses the same image. When programs may run, copy `agent-box` in the same way: `boxes: { image: { repository: registry.example.com/agent-box } }`, and for a browser `agent-browser`: `browser: { image: { repository: registry.example.com/agent-browser } }`. For files of old Office programs, copy `agent-office`: `office: { image: { repository: registry.example.com/agent-office } }` |
+| Takes images from your own registry only | Copy the image with both processors: `docker buildx imagetools create --tag registry.example.com/agent-runtime:1.4.0 <the line of images.txt>`. Its digest stays the same. In the choices: `image: { repository: registry.example.com/agent-runtime }`, and `pullSecrets` when the registry asks for a login. `helm test` uses the same image. When programs may run, copy `agent-box` in the same way: `boxes: { image: { repository: registry.example.com/agent-box } }`, and for a browser `agent-browser`: `browser: { image: { repository: registry.example.com/agent-browser } }`. For files of old Office programs, copy `agent-office`: `office: { image: { repository: registry.example.com/agent-office } }`. For workbenches, copy those that you need, and empty the others: `workbenches: { images: { node: { repository: registry.example.com/agent-workbench-node }, java: { repository: "" } } }` |
 | Forbids pods with rights (Pod Security "restricted", or a policy against root) | Nothing. The Runtime runs as the user 10001, with a file system that is only read and without any right of the system. So do the sealed boxes, in a name space that asks for it |
 | Closes the network by itself | Nothing more than step 7: the chart brings the rules for the Runtime, its task, its test, the sealed boxes and the service for old Office files |
 | Has no way to the internet | Load the images and the chart on another machine and bring them over (`docker save`, `helm pull`). While it is installed and while it runs, nothing is loaded from elsewhere: the models, the sign-in service and the business systems only have to be reachable under the addresses of your settings |

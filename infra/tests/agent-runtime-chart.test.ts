@@ -301,6 +301,24 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(all({ computers: { enabled: true } }).problem).toContain('browser.enabled is not')
   })
 
+  test('with workbenches: the same service makes them from the images that are named, and nobody gets a new right', () => {
+    const image = (name: string, nth: number) => ({ repository: `registry.acme.test/nexgile/agent-workbench-${name}`, digest: `sha256:${String(nth).repeat(64)}` })
+    const all = (more: object) => render({ ...LEAST, boxes: BOXES, ...more }, ['--set-file', `settings=${WITH_BOXES}`])
+    const settingsOf = (resources: Resource[]) => parseBoxesSettings(find(resources, 'ConfigMap', 'agents-boxes').data!['boxes.yaml']!.replace('/run/secrets/boxes/key', join(folder, 'boxes-key')), { file: 'boxes.yaml', folder, env: {} })
+    const [without, both] = [all({}), all({ workbenches: { enabled: true, images: { general: image('general', 4), node: image('node', 5), java: { repository: 'registry.acme.test/java', tag: 'trial' } }, settings: { most: 6, processors: 1, limits: { memoryMb: 2048 } } } })]
+    expect([without.problem, both.problem]).toEqual(['', ''])
+    expect(settingsOf(without.resources).workbenches).toBeNull()
+    expect(settingsOf(both.resources).workbenches).toMatchObject({ images: { general: `registry.acme.test/nexgile/agent-workbench-general@sha256:${'4'.repeat(64)}`, node: `registry.acme.test/nexgile/agent-workbench-node@sha256:${'5'.repeat(64)}`, java: 'registry.acme.test/java:trial' }, most: 6, processors: 1, limits: { memory: 2048 * 1024 * 1024 } })
+    expect(Object.keys(settingsOf(both.resources).workbenches!.images).sort()).toEqual(['general', 'java', 'node'])
+    const others = ({ resources }: typeof both) => resources.filter(({ kind }) => kind !== 'ConfigMap').map((one) => JSON.stringify(one).replaceAll(/"checksum\/settings":"[0-9a-f]+"/g, ''))
+    expect(others(both)).toEqual(others(without))
+    // what is missing
+    expect(all({ workbenches: { enabled: true } }).problem).toContain('workbenches.images names no repository')
+    expect(all({ workbenches: { enabled: true, images: { python: { repository: 'r' } } } }).problem).toContain('workbenches.images.python.digest is missing')
+    expect(all({ workbenches: { enabled: true, images: { ruby: image('ruby', 6) } } }).problem).toContain('ruby')
+    expect(render({ ...LEAST, workbenches: { enabled: true, images: { general: image('general', 4) } } }).problem).toContain('boxes.enabled is not')
+  })
+
   test('sealed boxes: what is missing, and what would not be safe', () => {
     const problem = (boxes: object, settings = WITH_BOXES) => render({ ...LEAST, boxes: { ...BOXES, ...boxes } }, ['--set-file', `settings=${settings}`]).problem
     expect(problem({})).toBe('')

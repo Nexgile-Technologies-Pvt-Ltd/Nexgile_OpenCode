@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Maven in a workbench (TOL-4, #2153): every package comes from the door for packages of the box, whatever address a project names. -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+  <interactiveMode>false</interactiveMode>
+  <proxies>
+    <proxy>
+      <id>box</id>
+      <active>true</active>
+      <protocol>http</protocol>
+      <host>127.0.0.1</host>
+      <port>8118</port>
+    </proxy>
+  </proxies>
+  <mirrors>
+    <mirror>
+      <id>packages</id>
+      <mirrorOf>*</mirrorOf>
+      <url>http://packages.box/maven/</url>
+      <blocked>false</blocked>
+    </mirror>
+  </mirrors>
+</settings>

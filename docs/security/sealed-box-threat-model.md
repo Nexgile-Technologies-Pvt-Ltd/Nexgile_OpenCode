@@ -79,6 +79,26 @@ An agent can work on [a computer of its own](../agents/computer.md): the same br
 
 **What is left.** Whoever is signed in can do with a mere address what the site allows with one. Addresses with words such as `delete` or `cancel` are asked about, others are not known. A page can have other pages of the list fetched ahead (speculation rules), and Chromium asks nobody in the browser about it: only the list at the service holds these, so no other site gets one. A page can guess that a program works on it. A text inside of a picture of a page is not read, so nothing hides it from the people who watch.
 
+## The workbench
+
+An agent can work on [a workbench](../agents/workbench.md): a box with a shell that stays open for the time of a step, in which it may install packages and start what it has written. Read on 30 December 2026 against `infra/agent-runtime/workbench`, `packages/agent-runtime/src/box/benches.ts` and `packages.ts`.
+
+**Who attacks:** a command. A model may have been talked into it by a file or a page, and a package from outside may bring a program that starts while it is installed.
+
+| What is tried | What holds it | Shown by |
+| --- | --- | --- |
+| Send the folder somewhere: to a site that is not on the list, by a question to a name server, by an address in numbers | The box has no network. A door inside of it asks the service for each line, and the service opens only an allowed name, at port 443, to an address outside of the company, and hears which name the program says when it begins to encrypt | 21 ways in `attacks.ts`, and the made-up web counts what arrived outside of the list: nothing |
+| Hide another host behind an allowed one | A line whose name inside is another one, is missing, or is hidden (ECH) is refused | three of these ways |
+| Bring data out in the name of a package | The mirror hears only names of packages on the list and of what they need. A file of a package is asked for only when the mirror has named it itself | the ways about packages, and the made-up mirror counts the names that it heard |
+| Load a package that nobody has allowed, also by its address or from another place | Only the door leads to the mirror, and it looks at each name. A file that a mirror keeps at another host needs this host on the list | the same ways |
+| Get the login of the mirror | Only the service has it. It is in no variable, no file and no process of the box | the way that looks for it |
+| Get rights, or break the kernel | As above, and gVisor alone. The kernel of gVisor lets a program do more than in the other boxes, such as giving a file another owner and sharing memory, because package managers need it. The kernel of the machine is asked for nothing more | the ways about rights |
+| Change the program that looks after the commands | It lies in the image, which is only read, and its memory is closed to the commands. What it says is believed for the text of an output, and for nothing else: what was reached and loaded, the service writes down itself | the ways about others and lies |
+| Take everything, or go on after the end of a command | Limits for memory, processes, disk and time, each with its own word in the answer. What a command leaves running without having said so ends with it | seven ways about limits |
+| See what another agent has left | One box for one step. A folder that goes on in another box is kept by the Runtime, encrypted | the neighbour that attacks |
+
+**What is left.** A mistake in gVisor can open the box. An allowed site hears everything that a command sends it, and the service does not read it: allow only what may hear the data of the case. A package of the list can do harm inside of the folder, and can come out in what is handed out: the list is the decision which packages you trust. For a package of Maven that is allowed, the versions and the names of files that a program asks for reach the log of the mirror, so a few letters can leave in them. Whoever has the mirror can answer with another package.
+
 ## What is left
 
 - **A mistake in gVisor or in the kernel of the machine** can open the box. Keep both up to date. Run boxes on machines that do nothing else.

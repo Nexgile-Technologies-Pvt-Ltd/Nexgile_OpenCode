@@ -31,6 +31,18 @@ const UNIX = 1
 const INTERNET = 2
 const INTERNET_6 = 10
 
+/**
+ * What the programs of a workbench ask for beside that, and only of a kernel of their own (gVisor), for there is no workbench without it: the owner and the
+ * notes of a file, as `sed -i`, `cp -a` and `install` set them, pipes with a name, shared memory, and how a program of Java or Node waits. The box has no
+ * right to give a file to anybody else.
+ */
+const OF_WORKBENCH = `
+  chown fchmodat2 fchown fchownat fgetxattr flistxattr fremovexattr fsetxattr get_mempolicy getxattr io_cancel io_destroy io_getevents io_pgetevents io_setup io_submit
+  ioprio_get ioprio_set lchown lremovexattr lsetxattr mbind memfd_create mknod mknodat mlock2 mlockall munlockall personality pidfd_getfd pidfd_open pidfd_send_signal pkey_alloc pkey_free
+  pkey_mprotect removexattr sched_get_priority_max sched_rr_get_interval sched_setattr sched_setparam sched_setscheduler semctl semget semop semtimedop set_mempolicy setfsgid setfsuid setgid
+  setgroups setregid setresgid setresuid setreuid setuid setxattr shmat shmctl shmdt shmget tee vmsplice`
+  .trim().split(/\s+/)
+
 /** The profile, as Docker and containerd take it. */
 export const SECCOMP = {
   defaultAction: 'SCMP_ACT_ERRNO',
@@ -47,3 +59,5 @@ export const SECCOMP = {
     ...[UNIX, INTERNET, INTERNET_6].map((family) => ({ names: ['socket'], action: 'SCMP_ACT_ALLOW', args: [{ index: 0, value: family, op: 'SCMP_CMP_EQ' }] })),
   ],
 } as const
+
+export const SECCOMP_OF_WORKBENCH = { ...SECCOMP, syscalls: [{ names: OF_WORKBENCH, action: 'SCMP_ACT_ALLOW' }, ...SECCOMP.syscalls] } as const

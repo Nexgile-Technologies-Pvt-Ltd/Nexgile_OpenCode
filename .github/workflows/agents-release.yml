@@ -49,7 +49,7 @@ jobs:
             exit 1
           fi
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for image in agent-runtime agent-box agent-browser agent-office; do
+          for image in agent-runtime agent-box agent-browser agent-office agent-workbench-general agent-workbench-python agent-workbench-node agent-workbench-java; do
             if docker buildx imagetools inspect "$REGISTRY/$image:$VERSION" > /dev/null 2>&1; then
               echo "$image $VERSION is published already. A version never changes: take the next one" >&2
               exit 1
@@ -77,6 +77,15 @@ jobs:
           # the image of the Runtime with LibreOffice in it
           - { image: agent-office, dockerfile: infra/Dockerfile.agent-runtime, build_args: OFFICE=libreoffice, arch: amd64, runner: ubuntu-24.04 }
           - { image: agent-office, dockerfile: infra/Dockerfile.agent-runtime, build_args: OFFICE=libreoffice, arch: arm64, runner: ubuntu-24.04-arm }
+          # the sealed box in which an agent works with a shell, four times
+          - { image: agent-workbench-general, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=general, arch: amd64, runner: ubuntu-24.04 }
+          - { image: agent-workbench-general, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=general, arch: arm64, runner: ubuntu-24.04-arm }
+          - { image: agent-workbench-python, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=python, arch: amd64, runner: ubuntu-24.04 }
+          - { image: agent-workbench-python, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=python, arch: arm64, runner: ubuntu-24.04-arm }
+          - { image: agent-workbench-node, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=node, arch: amd64, runner: ubuntu-24.04 }
+          - { image: agent-workbench-node, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=node, arch: arm64, runner: ubuntu-24.04-arm }
+          - { image: agent-workbench-java, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=java, arch: amd64, runner: ubuntu-24.04 }
+          - { image: agent-workbench-java, dockerfile: infra/agent-runtime/workbench/Dockerfile, build_args: TOOLS=java, arch: arm64, runner: ubuntu-24.04-arm }
     env:
       TAG: ghcr.io/nexgile-technologies-pvt-ltd/${{ matrix.image }}:${{ inputs.version }}-${{ matrix.arch }}
     steps:
@@ -111,7 +120,7 @@ jobs:
 
       # SBX-1: the release rules try the ways out of a box, once in a container without rights and once in gVisor
       - name: gVisor for the sealed box
-        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' }}
+        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || startsWith(matrix.image, 'agent-workbench-') }}
         run: sudo sh infra/agent-runtime/box/install-gvisor.sh
 
       - name: Release rules
@@ -124,8 +133,12 @@ jobs:
           NEXGILE_IMAGE_AGENT_BOX: ${{ env.TAG }}
           NEXGILE_IMAGE_AGENT_BROWSER: ${{ env.TAG }}
           NEXGILE_IMAGE_AGENT_OFFICE: ${{ env.TAG }}
+          NEXGILE_IMAGE_AGENT_WORKBENCH_GENERAL: ${{ env.TAG }}
+          NEXGILE_IMAGE_AGENT_WORKBENCH_PYTHON: ${{ env.TAG }}
+          NEXGILE_IMAGE_AGENT_WORKBENCH_NODE: ${{ env.TAG }}
+          NEXGILE_IMAGE_AGENT_WORKBENCH_JAVA: ${{ env.TAG }}
           # without it, the job would leave the attacks on gVisor out
-          NEXGILE_BOX_GVISOR: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && '1' || '' }}
+          NEXGILE_BOX_GVISOR: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser' || startsWith(matrix.image, 'agent-workbench-')) && '1' || '' }}
         run: bun test ./infra/tests/
 
       # The same gate as cloud-ci.yml and cloud-deploy.yml: a CRITICAL finding that has a fix stops the release before it is pushed
@@ -194,7 +207,7 @@ jobs:
 
       - name: Each image for both processors
         run: |
-          for name in agent-runtime agent-box agent-browser agent-office; do
+          for name in agent-runtime agent-box agent-browser agent-office agent-workbench-general agent-workbench-python agent-workbench-node agent-workbench-java; do
             image="$REGISTRY/$name"
             docker buildx imagetools create --tag "$image:$VERSION" "$image@$(cat "release/digest-$name-amd64")" "$image@$(cat "release/digest-$name-arm64")"
             digest="$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)"
@@ -204,7 +217,7 @@ jobs:
 
       - name: Sign the images and attest their SBOMs (keyless)
         run: |
-          for name in agent-runtime agent-box agent-browser agent-office; do
+          for name in agent-runtime agent-box agent-browser agent-office agent-workbench-general agent-workbench-python agent-workbench-node agent-workbench-java; do
             cosign sign --yes --recursive "$(cat "release/ref-$name")"
             for arch in amd64 arm64; do
               cosign attest --yes --type cyclonedx --predicate "release/sbom-$name-$arch.cdx.json" "$REGISTRY/$name@$(cat "release/digest-$name-$arch")"
@@ -218,7 +231,8 @@ jobs:
             --image "$(cat release/ref-agent-runtime)" --part "$(part agent-runtime amd64)" --part "$(part agent-runtime arm64)" \
             --box-image "$(cat release/ref-agent-box)" --box-part "$(part agent-box amd64)" --box-part "$(part agent-box arm64)" \
             --browser-image "$(cat release/ref-agent-browser)" --browser-part "$(part agent-browser amd64)" --browser-part "$(part agent-browser arm64)" \
-            --office-image "$(cat release/ref-agent-office)" --office-part "$(part agent-office amd64)" --office-part "$(part agent-office arm64)"
+            --office-image "$(cat release/ref-agent-office)" --office-part "$(part agent-office amd64)" --office-part "$(part agent-office arm64)" \
+            $(for one in general python node java; do printf ' --workbench-image %s --workbench-part %s=%s --workbench-part %s=%s' "$(cat "release/ref-agent-workbench-$one")" "$one" "$(part "agent-workbench-$one" amd64)" "$one" "$(part "agent-workbench-$one" arm64)"; done)
           cp release/chart/nexgile-agents/images.txt release/
           helm package release/chart/nexgile-agents --destination release
           helm push "release/nexgile-agents-$VERSION.tgz" "oci://$REGISTRY/charts" 2>&1 | tee release/push.log

@@ -96,3 +96,44 @@ test('who asked goes away while Docker makes the box: it is taken away, since Do
   expect(await boxes.make(gone.signal).then(() => 'made', (error: Error) => error.name)).toBe('AbortError')
   expect([...there]).toEqual([])
 })
+
+test('a workbench starts what is written to its folder, from the image and with the limits of its own call, and only gVisor lets it ask the kernel for more', async () => {
+  const made: Array<{ Image: string; HostConfig: Record<string, unknown> }> = []
+  const looked: string[] = []
+  const server = Bun.serve({
+    hostname: '127.0.0.1', port: 0,
+    async fetch(request) {
+      const { pathname } = new URL(request.url)
+      if (pathname.endsWith('/info')) return Response.json({ Runtimes: { runsc: {} }, OSType: 'linux' })
+      if (pathname.includes('/images/')) {
+        looked.push(decodeURIComponent(pathname.split('/')[3]!))
+        return pathname.includes('missing') ? Response.json({ message: 'No such image' }, { status: 404 }) : Response.json({})
+      }
+      if (pathname.endsWith('/create')) made.push((await request.json()) as never)
+      return Response.json({ message: 'enough' }, { status: 500 })
+    },
+  })
+  open.push(server)
+  const at = { ...options, address: `http://127.0.0.1:${server.port}` }
+  const [node, java] = ['registry.acme.test/agent-workbench-node:1', 'registry.acme.test/agent-workbench-java:1']
+  const signal = AbortSignal.timeout(5000)
+  // every image has to be there before the first call
+  await new DockerBoxes({ ...at, images: [options.image, node, java], startsFiles: true }).check(signal)
+  expect(looked).toEqual([options.image, node, java])
+  await expect(new DockerBoxes({ ...at, images: [node, 'missing:1'], startsFiles: true }).check(signal)).rejects.toThrow('cannot be loaded: missing:1')
+
+  const own = { image: node, limits: { ...LIMITS, memory: 3e8, disk: 2e8, processes: 50 }, processors: 0.5 }
+  for (const [maker, more] of [[new DockerBoxes({ ...at, startsFiles: true }), own], [new DockerBoxes({ ...at, gvisor: null, startsFiles: true })], [new DockerBoxes(at)]] as const) await maker.make(signal, more).catch(() => {})
+  const [workbench, weak, box] = made.map(({ Image, HostConfig: { Tmpfs, SecurityOpt, Memory, NanoCpus, PidsLimit, IpcMode, ShmSize } }) => ({ Image, Tmpfs: Tmpfs as Record<string, string>, seccomp: (SecurityOpt as string[]).find((one) => one.startsWith('seccomp='))!, Memory, NanoCpus, PidsLimit, IpcMode, ShmSize }))
+  expect(workbench).toMatchObject({ Image: node, NanoCpus: 5e8, IpcMode: 'private', ShmSize: 64 * 1024 * 1024, Tmpfs: { '/work': expect.stringMatching(/^size=200000000,exec,/), '/run/box': expect.stringContaining('noexec') } })
+  expect(workbench!.Memory as number).toBeGreaterThan(3e8 + 2e8 + 64 * 1024 * 1024)
+  expect(box).toMatchObject({ Image: options.image, NanoCpus: 1e9, IpcMode: 'none', Tmpfs: { '/work': expect.stringContaining(',noexec,') } })
+  expect(box!.ShmSize).toBeUndefined()
+  // the kernel of the machine itself is never asked for more
+  expect(weak!.seccomp).toBe(box!.seccomp)
+  expect(workbench!.seccomp).not.toBe(box!.seccomp)
+  const names = (text: string) => new Set((JSON.parse(text.slice('seccomp='.length)) as { syscalls: Array<{ names: string[]; action: string }> }).syscalls.filter(({ action }) => action === 'SCMP_ACT_ALLOW').flatMap((one) => one.names))
+  expect(names(box!.seccomp).has('fchownat')).toBe(false)
+  expect(names(workbench!.seccomp).has('fchownat')).toBe(true)
+  for (const never of ['mount', 'umount2', 'ptrace', 'bpf', 'unshare', 'setns', 'init_module', 'kexec_load', 'keyctl', 'perf_event_open']) expect(names(workbench!.seccomp).has(never)).toBe(false)
+})

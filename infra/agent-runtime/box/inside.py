@@ -43,6 +43,8 @@ TRY_EVERY_SECONDS = 0.1
 DRIVER = "/box/drive.ts"
 # the same for a browser that stays open (infra/agent-runtime/browser/computer.ts): it gets its acts line by line, for as long as the box lives
 KEEPER = "/box/computer.ts"
+# the same for a workbench, on which an agent works with a shell (infra/agent-runtime/workbench/bench.py)
+BENCH = "/box/bench.py"
 # Node.js finds the door of the box through its settings, and says each time that this is new
 QUIET = "--disable-warning=UNDICI-EHPA"
 AUTHORITIES = f"{RUN}/authorities.pem"
@@ -165,9 +167,11 @@ def is_gvisor():
 
 
 def limits_of_child(limits):
-    known = [(resource.RLIMIT_CORE, 0), (resource.RLIMIT_NOFILE, 1024 if os.path.exists(DRIVER) else 512), (resource.RLIMIT_FSIZE, limits["disk"])]
-    # The kernel of gVisor counts the processes of this box alone. That of the machine would count those of every box, and has another way
-    if is_gvisor():
+    has_bench = os.path.exists(BENCH)
+    known = [(resource.RLIMIT_CORE, 0), (resource.RLIMIT_NOFILE, 4096 if has_bench else 1024 if os.path.exists(DRIVER) else 512), (resource.RLIMIT_FSIZE, limits["disk"])]
+    # The kernel of gVisor counts the processes of this box alone. That of the machine would count those of every box, and has another way. The program of
+    # a workbench sets it for each command, so that it can still begin another one itself
+    if is_gvisor() and not has_bench:
         known.append((resource.RLIMIT_NPROC, limits["processes"] + 1))
 
     def before():
@@ -191,6 +195,8 @@ def command_of(work):
     if work["language"] in ("browser", "computer"):
         # the text of the call is a list of steps, or what a computer may do, and the program is always the same one
         return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, DRIVER if work["language"] == "browser" else KEEPER, f"{RUN}/task.json"]
+    if work["language"] == "workbench":
+        return "task.json", ["/usr/local/bin/python3", "-I", "-S", "-B", BENCH, f"{RUN}/task.json"]
     heap = max(32, work["limits"]["memory"] * 3 // 4 // (1 << 20))
     return "program.js", ["/usr/local/bin/node", f"--max-old-space-size={heap}", "--disable-wasm-trap-handler", QUIET, f"{RUN}/program.js"]
 
@@ -402,7 +408,9 @@ def run(work, body, frames, failed):
     selector = selectors.DefaultSelector()
     sites = Sites(selector) if work["sites"] else None
     began = time.monotonic()
-    stays = work["language"] == "computer"
+    stays = work["language"] in ("computer", "workbench")
+    # what goes on in a workbench is no reason to end it: its program ends the one command that took too much
+    is_bench = work["language"] == "workbench"
     child = subprocess.Popen(command, cwd=WORK, env=environment(work["sites"]), stdin=subprocess.PIPE if stays else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              close_fds=True, preexec_fn=limits_of_child(limits))
     say({"is": "begun"})
@@ -478,7 +486,7 @@ def run(work, body, frames, failed):
         if now - looked < LOOK_SECONDS or state["how"] is not None:
             continue
         looked = now
-        there = pids()
+        there = [] if is_bench else pids()
         if len(there) > limits["processes"]:
             state["broke"] = "processes"
         # the programs of a browser share most of what they have, and a sum would count it for each of them. The wall outside counts the box as a whole
@@ -486,8 +494,8 @@ def run(work, body, frames, failed):
             state["broke"] = "memory"
         elif now - began > limits["seconds"]:
             state["broke"] = "time"
-        was_full = was_full or is_full(limits)
-    was_full = was_full or is_full(limits)
+        was_full = was_full or not is_bench and is_full(limits)
+    was_full = was_full or not is_bench and is_full(limits)
     # what the program has left behind works for nobody
     selector.unregister(0)
     if waiting:

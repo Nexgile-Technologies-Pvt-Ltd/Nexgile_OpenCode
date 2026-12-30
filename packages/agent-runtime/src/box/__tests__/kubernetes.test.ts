@@ -228,3 +228,21 @@ test('who asked goes away while the cluster makes the pod: it is taken away, sin
   expect(cluster.seen).toHaveLength(1)
   expect([...cluster.pods.keys()]).toEqual([])
 })
+
+test('a workbench is a pod of its own image and limits, which programs may write to and share memory in, within the same rules', async () => {
+  const { cluster, api } = clusterOf(new MadeUpMaker())
+  const pods = new KubernetesBoxes({ image: 'registry.example.com/general@sha256:0', installation: 'agents-boxes-1-workbench', limits: LIMITS, processors: 2, temporary: 1e9, startsFiles: true, namespace: 'boxes', runtimeClass: 'gvisor', api })
+  const box = await pods.make(AbortSignal.timeout(5000), { image: 'registry.example.com/node@sha256:1', limits: { ...LIMITS, seconds: 86_400, memory: 3e8, disk: 2e8 }, processors: 0.5 })
+  await box.remove()
+  const usual = await pods.make(AbortSignal.timeout(5000))
+  await usual.remove()
+  const [own, other] = cluster.seen.map(({ spec }) => spec) as unknown as Array<{ activeDeadlineSeconds: number; volumes: Array<{ name: string; emptyDir: { sizeLimit: string } }>; containers: Array<{ image: string; resources: { limits: { memory: string; cpu: string } }; volumeMounts: Array<{ name: string; readOnly?: boolean }> }> }>
+  expect([own!.containers[0]!.image, other!.containers[0]!.image]).toEqual(['registry.example.com/node@sha256:1', 'registry.example.com/general@sha256:0'])
+  expect(own!.containers[0]!.resources.limits.cpu).toBe('0.5')
+  expect(Number(own!.containers[0]!.resources.limits.memory)).toBeGreaterThan(3e8 + 2e8 + 1e9)
+  // the cluster itself ends it some time after its day, when nobody is left who would
+  expect(own!.activeDeadlineSeconds).toBe(86_400 + 3_600)
+  const sizes = Object.fromEntries(own!.volumes.map(({ name, emptyDir }) => [name, emptyDir.sizeLimit]))
+  expect(sizes).toMatchObject({ work: '200000000', tmp: '1000000000', shared: String(64 * 1024 * 1024) })
+  expect(own!.containers[0]!.volumeMounts.find(({ name }) => name === 'shared')!.readOnly).toBe(false)
+})

@@ -5,8 +5,8 @@
  * Whoever reaches a Docker Engine is an administrator of its machine. So only the service of the boxes speaks to it, and never the Runtime.
  */
 import { connect, type Socket } from 'node:net'
-import { type BoxMaker, BOX_USER, GVISOR_THREADS, type MakerOptions, memoryOf, NoBox, type OpenBox, OWN_PROCESSES, TEMPORARY } from './maker.ts'
-import { SECCOMP } from './seccomp.ts'
+import { type BoxMaker, BOX_USER, GVISOR_THREADS, type MadeFor, type MakerOptions, memoryOf, NoBox, type OpenBox, OWN_PROCESSES, SHARED, TEMPORARY } from './maker.ts'
+import { SECCOMP, SECCOMP_OF_WORKBENCH } from './seccomp.ts'
 import type { BoxWay } from '../contracts/index.ts'
 
 const API = '/v1.44'
@@ -33,15 +33,17 @@ export class DockerBoxes implements BoxMaker {
   }
 
   async check(signal: AbortSignal): Promise<void> {
-    const { gvisor, image } = this.options
+    const { gvisor, image: usual, images = [] } = this.options
     const { Runtimes: runtimes, OSType: system } = (await this.ask('GET', '/info', { signal })) as { Runtimes?: Record<string, unknown>; OSType?: string }
     if (system !== 'linux') throw new NoBox('This Docker Engine has no Linux containers.')
     if (gvisor !== null && !Object.hasOwn(runtimes ?? {}, gvisor)) throw new NoBox(`Docker has no runtime ${JSON.stringify(gvisor)}. Install gVisor, or name another one.`)
-    if (await this.hasImage(signal)) return
-    // `fromImage` takes a digest too. The answer is a list of steps, and the last one says when it failed
-    const from = encodeURIComponent(image)
-    await this.ask('POST', `/images/create?fromImage=${from}`, { signal, waitMs: LOAD_MS }).catch(() => {})
-    if (!(await this.hasImage(signal))) throw new NoBox(`The image of the box is not there and cannot be loaded: ${image}`)
+    for (const image of new Set([usual, ...images])) {
+      if (await this.hasImage(image, signal)) continue
+      // `fromImage` takes a digest too. The answer is a list of steps, and the last one says when it failed
+      const from = encodeURIComponent(image)
+      await this.ask('POST', `/images/create?fromImage=${from}`, { signal, waitMs: LOAD_MS }).catch(() => {})
+      if (!(await this.hasImage(image, signal))) throw new NoBox(`The image of the box is not there and cannot be loaded: ${image}`)
+    }
   }
 
   async clear(signal: AbortSignal): Promise<number> {
@@ -51,10 +53,10 @@ export class DockerBoxes implements BoxMaker {
     return left.length
   }
 
-  async make(signal: AbortSignal): Promise<OpenBox> {
+  async make(signal: AbortSignal, made?: MadeFor): Promise<OpenBox> {
     signal.throwIfAborted()
     // Who asked may go away in the middle of it. Docker makes it all the same, and only its answer says which one has to be taken away
-    const { Id: id } = (await this.ask('POST', '/containers/create', { body: this.container() })) as { Id: string }
+    const { Id: id } = (await this.ask('POST', '/containers/create', { body: this.container(made) })) as { Id: string }
     try {
       signal.throwIfAborted()
       const line = await this.attach(id, signal)
@@ -67,10 +69,12 @@ export class DockerBoxes implements BoxMaker {
   }
 
   /** What Docker is told about a box. Each line takes something away from the program in it. */
-  private container(): object {
-    const { image, installation, limits, processors, gvisor, temporary = TEMPORARY } = this.options
-    const memory = memoryOf(this.options)
+  private container(made?: MadeFor): object {
+    const options = { ...this.options, ...made }
+    const { image, installation, limits, processors, gvisor, temporary = TEMPORARY, startsFiles } = options
+    const memory = memoryOf(options)
     const mine = `uid=${BOX_USER},gid=${BOX_USER},mode=0700,nosuid,nodev`
+    const starts = startsFiles ? 'exec' : 'noexec'
     return {
       Image: image,
       User: `${BOX_USER}:${BOX_USER}`,
@@ -83,15 +87,15 @@ export class DockerBoxes implements BoxMaker {
         NetworkMode: 'none',
         ReadonlyRootfs: true,
         CapDrop: ['ALL'],
-        SecurityOpt: ['no-new-privileges:true', `seccomp=${JSON.stringify(SECCOMP)}`],
+        SecurityOpt: ['no-new-privileges:true', `seccomp=${JSON.stringify(startsFiles && gvisor !== null ? SECCOMP_OF_WORKBENCH : SECCOMP)}`],
         Privileged: false,
-        // a program that is written to the folder does not start
-        Tmpfs: { '/work': `size=${limits.disk},noexec,${mine}`, '/tmp': `size=${temporary},noexec,${mine}`, '/run/box': `size=2m,noexec,${mine}` },
+        // a program that is written to the folder does not start, but in a workbench
+        Tmpfs: { '/work': `size=${limits.disk},${starts},${mine}`, '/tmp': `size=${temporary},${starts},${mine}`, '/run/box': `size=2m,noexec,${mine}` },
         Memory: memory, MemorySwap: memory,
         NanoCpus: Math.round(processors * 1e9),
         PidsLimit: limits.processes + (gvisor === null ? OWN_PROCESSES : GVISOR_THREADS),
-        Ulimits: [{ Name: 'core', Soft: 0, Hard: 0 }, { Name: 'nofile', Soft: 1024, Hard: 1024 }],
-        IpcMode: 'none',
+        Ulimits: [{ Name: 'core', Soft: 0, Hard: 0 }, { Name: 'nofile', Soft: startsFiles ? 4096 : 1024, Hard: startsFiles ? 4096 : 1024 }],
+        ...(startsFiles ? { IpcMode: 'private', ShmSize: SHARED } : { IpcMode: 'none' }),
         CgroupnsMode: 'private',
         // when the machine has no memory left, a box goes before anything else
         OomScoreAdj: 1000,
@@ -118,8 +122,8 @@ export class DockerBoxes implements BoxMaker {
     }
   }
 
-  private async hasImage(signal: AbortSignal): Promise<boolean> {
-    return this.ask('GET', `/images/${encodeURIComponent(this.options.image)}/json`, { signal }).then(() => true, (error: unknown) => {
+  private async hasImage(image: string, signal: AbortSignal): Promise<boolean> {
+    return this.ask('GET', `/images/${encodeURIComponent(image)}/json`, { signal }).then(() => true, (error: unknown) => {
       if (error instanceof EngineError && error.status === 404) return false
       throw error
     })

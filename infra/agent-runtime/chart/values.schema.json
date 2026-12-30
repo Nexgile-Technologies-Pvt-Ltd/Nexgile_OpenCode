@@ -18,6 +18,15 @@
           "ports": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/port" } }
         }
       }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "pattern": "^[^@\\s]*$" },
+        "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+        "tag": { "type": "string" }
+      }
     }
   },
   "properties": {
@@ -162,6 +171,32 @@
       "additionalProperties": false,
       "properties": {
         "enabled": { "type": "boolean" },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "most": { "type": "integer", "minimum": 1 },
+            "processors": { "type": "number" },
+            "limits": { "type": "object" }
+          }
+        }
+      }
+    },
+    "workbenches": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "images": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "general": { "$ref": "#/definitions/image" },
+            "python": { "$ref": "#/definitions/image" },
+            "node": { "$ref": "#/definitions/image" },
+            "java": { "$ref": "#/definitions/image" }
+          }
+        },
         "settings": {
           "type": "object",
           "additionalProperties": false,

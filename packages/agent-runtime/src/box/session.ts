@@ -4,7 +4,7 @@ import { BadFrame, fileFrames, frameOf, FrameReader } from './frames.ts'
 import type { OpenBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { SiteLines, type SitesOptions } from './sites.ts'
-import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit, BROWSER, COMPUTER } from '../contracts/index.ts'
+import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit, BROWSER, COMPUTER, WORKBENCH } from '../contracts/index.ts'
 
 const Line = z.int().min(1)
 const Said = z.discriminatedUnion('is', [
@@ -69,7 +69,7 @@ export class BoxSession {
     const { limits } = call
     const { authorities = '', ...ways } = sites
     // what is not encrypted, anybody on the way can change, and a browser does what stands on a page
-    const lines = new SiteLines(call.sites, { ...((call.language === BROWSER || call.language === COMPUTER) && { ports: [443] }), ...ways }, (head, body) => this.box.write(frameOf(head, body)), call.never)
+    const lines = new SiteLines(call.sites, { ...((call.language === BROWSER || call.language === COMPUTER || call.language === WORKBENCH) && { ports: [443] }), ...ways }, (head, body) => this.box.write(frameOf(head, body)), call.never)
     const texts = { out: [] as Uint8Array[], err: [] as Uint8Array[] }
     const files = new Map<string, Uint8Array[]>()
     let room = limits.output
@@ -110,9 +110,9 @@ export class BoxSession {
   }
 
   private async send({ files, program, language, limits, sites }: BoxCall, authorities: string): Promise<void> {
-    if (sites.length > 0 && authorities !== '') await this.box.write(frameOf({ do: 'authorities' }, Buffer.from(authorities)))
+    if ((sites.length > 0 || language === WORKBENCH) && authorities !== '') await this.box.write(frameOf({ do: 'authorities' }, Buffer.from(authorities)))
     for (const { name, bytes } of files) for (const frame of fileFrames({ do: 'file', name }, bytes)) await this.box.write(frame)
-    await this.box.write(frameOf({ do: 'run', language, limits, sites: sites.length > 0 }, Buffer.from(program)))
+    await this.box.write(frameOf({ do: 'run', language, limits, sites: sites.length > 0 || language === WORKBENCH }, Buffer.from(program)))
   }
 
   private async *listen(): AsyncGenerator<{ said: Said; body: Uint8Array }> {
