@@ -109,8 +109,8 @@ Which version a copy is of stands in the head of its `SKILL.md`, as `nexgile-ski
 **Ten of them have a program**, for example one that adds up an invoice. The page marks it with *runs in the sealed box*: it runs [there](sealed-box.md) and nowhere else, without a network. Where a Runtime has no such box, the skill says how to
 do the same by hand.
 
-**Are they any good?** Each skill has ten cases, and they run with a model once with the skill and once without it. The page shows both numbers, the two models and the day. Where nobody has measured a version yet, it says that too. A skill that makes its cases
-less than 15 points of 100 better does not come with Studio. The ten cases also stand in the small project of **Try it**, so you can run them with your own model there ([Test an agent](tests.md)).
+**Are they any good?** Each skill has ten cases, and they run with a model once with the skill and once without it. The page shows both numbers, the two models and the day. Where nobody has measured a version yet, it says that too,
+and so far that is so for all of them. A skill that turns out to make its cases less than 15 points of 100 better is taken out again. The ten cases also stand in the small project of **Try it**, so you can run them with your own model there ([Test an agent](tests.md)).
 
 ## The library of your organisation
 
