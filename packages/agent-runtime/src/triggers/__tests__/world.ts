@@ -180,7 +180,7 @@ export class TestArea {
     const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew, triesAgain: () => this.looksAfterSchedules })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const record = new StoredRunRecord({ store, keys, clock })
-    const repeats = new Repeats({ store, record, releases, content, clock, budgets, room: { hasRoom: () => this.hasRoom }, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })
+    const repeats: Repeats = new Repeats({ store, record, releases, content, clock, budgets, room: { hasRoom: () => this.hasRoom }, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })
     const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: () => this.looksAfterSchedules, log: { ...log, info: () => {} } })
     const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before

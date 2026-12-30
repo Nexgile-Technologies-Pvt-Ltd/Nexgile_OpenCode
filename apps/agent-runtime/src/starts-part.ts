@@ -87,7 +87,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     onNew,
     triesAgain,
   })
-  const repeats = new Repeats({ store, record, releases, content, clock, budgets, room: whole ?? undefined, isTest, ...line, onRepeated: (tx, runs) => series.repeated(tx, runs) })
+  const repeats: Repeats = new Repeats({ store, record, releases, content, clock, budgets, room: whole ?? undefined, isTest, ...line, onRepeated: (tx, runs) => series.repeated(tx, runs) })
   const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: triesAgain, log })
   const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), log })
   const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops, series })
