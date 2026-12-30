@@ -47,7 +47,7 @@ describe('a value from a page', () => {
 
   test('a mistake is said with its field, as for the file', () => {
     expect(said(mcp({ url: 'tools.example.com' }))).toEqual([expect.stringMatching(/^settings\.url: This is not a full address/)])
-    expect(said(mcp({ sign_in: 'bearer' }))).toEqual(['secret: is missing. It is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place'])
+    expect(said(mcp({ sign_in: 'bearer' }))).toEqual(['secret: is missing. It is "stored": an administrator gives it on the page of the connection. Or it is a secret of the area, { named: NAME }. Only the settings file can name another place'])
     expect(said(mcp({ colour: 'red' }))).toEqual([expect.stringMatching(/^settings\.colour: /)])
     expect(said(mcp({ allow: { tools: ['a', 'a'] } }))).toEqual(['settings.allow.tools: A name stands here twice.'])
     expect(said('no')).toHaveLength(1)

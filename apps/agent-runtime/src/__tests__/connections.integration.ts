@@ -66,13 +66,13 @@ async function book(invoiceId: string): Promise<ActionResult> {
 test('an administrator gives the value of a stored secret, nobody reads it back, and calls sign in with it from then on', async () => {
   await start({ more: '    forTests: true\n' })
   await activate()
-  const waits = { name: 'ledgerly', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: null }, functionSecrets: [] }
-  expect(await list()).toEqual({ timeZone: 'Europe/Berlin', connections: [waits], unused: [] })
+  const waits = { name: 'ledgerly', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: null, named: null }, functionSecrets: [] }
+  expect(await list()).toEqual({ timeZone: 'Europe/Berlin', isForTests: true, connections: [waits], unused: [] })
   expect(await book('inv-1001')).toMatchObject({ kind: 'failed' })
 
   expect(await put(`${KEY}\n`)).toMatchObject({ status: 200, body: { wasCut: true } })
   const shown = await list()
-  expect(shown.connections).toEqual([{ ...waits, secret: { source: 'stored', kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false, endsAt: null, oldUntil: null } } }])
+  expect(shown.connections).toEqual([{ ...waits, secret: { ...waits.secret, kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false, endsAt: null, oldUntil: null } } }])
   expect(await book('inv-1001')).toMatchObject({ kind: 'done' })
 
   // a wrong one is used at once too, and what did not happen can be done with the right one

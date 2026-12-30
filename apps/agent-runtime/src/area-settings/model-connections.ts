@@ -3,7 +3,7 @@
  * those of the settings file. A saved one says what the file would say, with `stored` in the place of each secret: the value itself lies encrypted beside
  * the other secrets of the area (`model-keys.ts`). Whoever writes the file runs the machine, and an administrator of an area does not. So on a page:
  *
- * - No place of a secret on the machine, and no address in the network of the Runtime, unless the file names the host (`connectionHosts`).
+ * - No place of a secret on the machine, but one of the area's own by its name (`secret-uses.ts`), and no address in the network of the Runtime, unless the file names the host (`connectionHosts`).
  * - The Runtime signs in as its own machine only where the file has allowed it: at a host of `connectionHosts`, or where a connection of the file does it.
  *   What this identity may do in the cloud is a right of the whole installation.
  * - A label that the file asks of every model of the area (`modelLabels`) is said in the file alone: it is a promise about where the data goes.
@@ -72,8 +72,8 @@ export function modelConnectionsKind({ areas, models, development }: Pick<Settin
     if (connection.kind === 'on-this-machine') return [{ path: ['kind'], message: 'stands in the settings file alone, because its files lie on the machine' }]
     const access = 'access' in connection && typeof connection.access === 'object' ? connection.access : null
     if (access && 'tokenFile' in access) return [{ path: ['access', 'tokenFile'], message: 'is a file of the machine, which only the settings file can name' }]
-    const places = keysIn(connection).filter(({ place }) => !('kept' in place))
-    if (places.length > 0) return places.map(({ path }) => ({ path, message: 'is "stored": an administrator gives it on the page "Models". Only the settings file can name another place' }))
+    const places = keysIn(connection).filter(({ place }) => !('kept' in place || 'named' in place))
+    if (places.length > 0) return places.map(({ path }) => ({ path, message: 'is "stored": an administrator gives it on the page "Models". Or it is a secret of the area, { named: NAME }. Only the settings file can name another place' }))
     const { modelLabels } = areaOf(id)
     const promised = connection.labels.filter((label) => modelLabels.includes(label))
     return [

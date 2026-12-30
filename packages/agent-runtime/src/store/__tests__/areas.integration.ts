@@ -805,6 +805,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   followAreaEvents: { call: (tx) => store.followAreaEvents(tx, { after: 0 }), answer: [] },
   listAreaEvents: { call: (tx) => store.listAreaEvents(tx), answer: [] },
   listConnectionEvents: { call: (tx) => store.listConnectionEvents(tx, LOOK.connection), answer: [] },
+  listSecretEvents: { call: (tx) => store.listSecretEvents(tx, 'shop-key', { limit: 10 }), answer: [] },
   listUnsentEvents: { call: (tx) => store.listUnsentEvents(tx, 'record', 1000).then((all) => all.filter(({ about }) => about.kind === 'run')), answer: [] },
   // the notes of `sales` stay, which the test looks at afterwards
   deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: undefined },
@@ -840,6 +841,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteSecret: { call: (tx) => store.deleteSecret(tx, 'free-key'), answer: false },
   setSecretEnds: { call: (tx) => store.setSecretEnds(tx, 'desk-key', { endsAt: at, oldUntil: null }), answer: false },
   deleteOldSecrets: { call: (tx) => store.deleteOldSecrets(tx, { until: at }), answer: [] },
+  // named-secrets.ts: `shop-key` is of `sales`, with a value, the one before and a new one
+  noteSecretUse: { call: (tx) => store.noteSecretUse(tx, 'shop-key', new Date('2030-01-01')), answer: undefined },
+  listNamedSecrets: { call: (tx) => store.listNamedSecrets(tx), answer: new Map() },
+  setHomeOfSecret: { call: (tx) => store.setHomeOfSecret(tx, 'shop-key', 'elsewhere'), answer: undefined },
+  setNextOfSecret: { call: (tx) => store.setNextOfSecret(tx, 'shop-key', { keepHours: 1, looks: { of: 'other' } }), answer: undefined },
+  putOldOfNamed: { call: (tx) => store.putOldOfNamed(tx, 'shop-key', { ciphertext: new Uint8Array([9]), keyId: 'other', until: new Date('2030-01-01') }), answer: undefined },
+  deleteNamedSecret: { call: (tx) => store.deleteNamedSecret(tx, 'shop-key'), answer: undefined },
   // observations.ts
   addObservation: {
     call: (tx, ids) => store.addObservation(tx, { id: 'new', runId: ids.runId, tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'd', size: 1, keyId: null, until: at } }),
@@ -1610,6 +1618,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   nextEventSecret: { call: (tx) => store.nextEventSecret(tx, 'form'), answer: 1 },
   putEventSecret: { call: (tx) => store.putEventSecret(tx, 'form', { number: 2, madeHere: true, madeAt: at, madeBy: 'p', ciphertext: new Uint8Array(1), keyId: 'k' }, { oldUntil: at }), answer: 'refused' },
   endOldEventSecret: { call: (tx) => store.endOldEventSecret(tx, 'form', new Date('2000-01-01')), answer: false },
+  letEventSecretsEnd: { call: (tx) => store.letEventSecretsEnd(tx, 'form', new Date('2000-01-01')), answer: undefined },
   deleteEventSecrets: { call: (tx) => store.deleteEventSecrets(tx, 'form'), answer: undefined },
   takeEventSecrets: { call: (tx) => store.takeEventSecrets(tx, { keys: ['k'], limit: 10, after: null }), answer: [] },
   putEventSecretKey: { call: (tx) => store.putEventSecretKey(tx, { triggerId: 'form', number: 1, ciphertext: new Uint8Array(1), keyId: 'other' }), answer: undefined },
@@ -2330,6 +2339,11 @@ beforeAll(async () => {
     await store.appendAreaEvent(tx, () => ({ at, type: 'release.retired', v: 1, actor: { kind: 'system' }, details: { releaseId: otherReleaseId, reason: 'It books twice.' }, digest: 'e'.repeat(64) }))
     await store.putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
     await store.putSecret(tx, { name: 'free-key', source: 'file', reference: '/run/secrets/x', by: 'p', at })
+    await store.putSecret(tx, { name: 'named:shop-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
+    await store.putSecret(tx, { name: 'next:shop-key', source: 'stored', ciphertext: new Uint8Array([3]), keyId: 'k1', by: 'p', at })
+    await store.setNextOfSecret(tx, 'shop-key', { keepHours: 24, looks: { of: '1.1' } })
+    await store.setHomeOfSecret(tx, 'shop-key', '["shop.example.com"]')
+    await store.noteSecretUse(tx, 'shop-key', at)
     await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
     await store.addObservation(tx, { id: 'seen', runId, tool: { kind: 'read', id: 'get-invoice' }, input: { id: 7 }, forPerson: PERSON, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k1', until: at } })
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
@@ -2905,7 +2919,7 @@ describe('no function reaches a row of another area', () => {
       await store.noteOutsideWord(tx, { id: 'jonas', runId: ids.runId }, { said: 'no', answer: { inline: 'theirs' } })
       expect(await store.listOutsideWords(tx, 'question', 'question', ids.runId)).toMatchObject([{ id: 'jonas', said: 'no', answer: { inline: 'theirs' } }])
       expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2 + 1)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 6 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 2 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 8 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 2 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
@@ -2947,7 +2961,9 @@ describe('no function reaches a row of another area', () => {
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])
       expect((await store.takeNotices(tx, at, at, new Date('2030-01-01')))?.notices).toHaveLength(1)
       expect(await store.hurryNotices(tx, at, at)).toBe(1)
-      expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key'])
+      expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key', 'named:shop-key', 'next:shop-key'])
+      expect(await store.listNamedSecrets(tx)).toEqual(new Map([['shop-key', { name: 'shop-key', usedAt: at, keepHours: 24, looks: { of: '1.1' }, home: '["shop.example.com"]' }]]))
+      expect((await store.getSecret(tx, 'named:shop-key'))?.old).toBeNull()
       expect(await store.listWorkers(tx, { since: at, now: at })).toMatchObject([{ name: 'w', functions: [TAX] }])
       expect(await store.listOffered(tx, { ...TAX, connection: 'prices' }, { since: at, now: at })).toMatchObject([TAX])
       expect(await store.workerKeyHolds(tx, WORKER_KEY, at)).toBe(true)

@@ -92,7 +92,8 @@ export async function deleteConnection(tx: AreaTx, name: string): Promise<boolea
   return (await sqlOf(tx)`delete from connections where area_id = ${tx.area} and name = ${name} returning name`).length > 0
 }
 
-export type SecretSource = 'stored' | 'file' | 'environment' | 'vault' | 'aws' | 'azure'
+/** `named`: it is one of the area's named secrets, and `reference` says which (named-secrets.ts). */
+export type SecretSource = 'stored' | 'file' | 'environment' | 'vault' | 'aws' | 'azure' | 'google' | 'named'
 
 export interface SecretSummary {
   name: string

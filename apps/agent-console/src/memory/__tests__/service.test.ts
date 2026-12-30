@@ -10,7 +10,7 @@ const CLOUD: Offer = { ...OFFER, id: 'cloud', address: null, needsAddress: true,
 /** Its address comes out of the region. */
 const REGIONAL: Offer = { ...OFFER, id: 'regional', address: null, fields: [field('region')], signIn: ['machine', 'key'] }
 const kept = (more: Partial<Kept> = {}): Kept => ({
-  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', keyGivenAt: null, away: null, change: null, isBroken: false, talks: null, ...more,
+  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', secret: null, keyGivenAt: null, away: null, change: null, isBroken: false, talks: null, ...more,
 })
 const now = (service: Kept | null, ...others: Kept[]) => ({ service, others })
 const AWAY = { since: '2026-12-28T10:00:00.000Z', why: 'It answers 503.' }

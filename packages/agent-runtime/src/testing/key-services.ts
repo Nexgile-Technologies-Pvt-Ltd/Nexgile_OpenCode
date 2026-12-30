@@ -1,6 +1,8 @@
 /** Made-up key services over HTTP. They answer as the documentation of each real one says, and keep what they were asked. */
+import { generateKeyPairSync } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { crc32c } from '../secrets/google.ts'
 
 export interface Asked {
   method: string
@@ -54,6 +56,8 @@ export class MadeUpService {
 export function madeUpVault({ lease = 1200, namespace }: { lease?: number; namespace?: string } = {}) {
   const secrets: Record<string, Record<string, unknown>> = { 'finance/ledger': { key: 'vault-value-1', port: 443 }, 'hr/payroll': { key: 'not for finance' } }
   const tokens = new Set(['t-root'])
+  /** Of the second engine. */
+  const versions: Record<string, number> = {}
   let last = 0
   const denied = { status: 403, body: { errors: ['permission denied'] } }
   const service = new MadeUpService(({ method, path, headers, body }) => {
@@ -74,9 +78,17 @@ export function madeUpVault({ lease = 1200, namespace }: { lease?: number; names
     const first = /^\/v1\/kv\/(.+)$/.exec(path)
     const values = secrets[second?.[1] ?? first?.[1] ?? '']
     if (!values) return { status: 404, body: { errors: [] } }
-    return { status: 200, body: { data: second ? { data: values, metadata: { version: 3, destroyed: false, deletion_time: '' } } : values } }
+    if (method === 'POST') {
+      if (path.endsWith('/payroll')) return denied
+      const given = JSON.parse(body) as { options?: { cas?: number }; data?: Record<string, unknown> }
+      if (second && given.options?.cas !== (versions[second[1]!] ?? 3)) return { status: 400, body: { errors: ['check-and-set parameter did not match the current version'] } }
+      if (second) versions[second[1]!] = (versions[second[1]!] ?? 3) + 1
+      secrets[second?.[1] ?? first![1]!] = second ? given.data! : (given as Record<string, unknown>)
+      return second ? { status: 200, body: { data: { version: versions[second[1]!] } } } : { status: 204 }
+    }
+    return { status: 200, body: { data: second ? { data: values, metadata: { version: versions[second[1]!] ?? 3, destroyed: false, deletion_time: '' } } : values } }
   })
-  return { service, secrets, tokens }
+  return { service, secrets, tokens, versions }
 }
 
 export function madeUpAzure() {
@@ -101,6 +113,11 @@ export function madeUpAzure() {
     if (url.pathname === '/secrets/finance-foreign' || !tokens.has((headers.authorization ?? '').replace('Bearer ', ''))) return { status: 401, body: { error: { code: 'Unauthorized', message: 'AKV10032: Invalid issuer.' } } }
     if (url.searchParams.get('api-version') !== '2025-07-01') return { status: 400, body: { error: { code: 'BadParameter' } } }
     const name = /^\/secrets\/([\w-]+)$/.exec(url.pathname)?.[1] ?? ''
+    if (method === 'PUT') {
+      if (name === 'finance-read-only') return { status: 403, body: { error: { code: 'Forbidden', innererror: { code: 'ForbiddenByRbac' } } } }
+      secrets[name] = (JSON.parse(body) as { value: string }).value
+      return { status: 200, body: { value: secrets[name], attributes: { enabled: true } } }
+    }
     if (name === 'finance-off') return { status: 403, body: { error: { code: 'Forbidden', innererror: { code: 'SecretDisabled' } } } }
     if (name === 'finance-empty') return { status: 200, body: { attributes: { enabled: true } } }
     const value = secrets[name]
@@ -115,14 +132,59 @@ export function madeUpAws() {
   const secrets: Record<string, { SecretString: string } | { SecretBinary: string } | object> = { 'finance/ledger': { SecretString: 'aws-value-1' }, 'finance/login': { SecretString: '{"user":"agents","password":"aws-field-1","port":5432}' }, 'finance/empty': {}, 'finance/bytes': { SecretBinary: Buffer.from('aws-bytes-1').toString('base64') } }
   const refuse = (status: number, type: string) => ({ status, body: { __type: type, message: 'made-up' } })
   const service = new MadeUpService(({ headers, body }) => {
-    if (headers['x-amz-target'] !== 'secretsmanager.GetSecretValue') return refuse(400, 'UnknownOperationException')
+    const does = /^secretsmanager\.(GetSecretValue|PutSecretValue)$/.exec(headers['x-amz-target'] ?? '')?.[1]
+    if (does === undefined) return refuse(400, 'UnknownOperationException')
     if (!/^AWS4-HMAC-SHA256 Credential=AKIAMADEUP\/\d{8}\/eu-central-1\/secretsmanager\/aws4_request, SignedHeaders=[\w;-]+, Signature=[0-9a-f]{64}$/.test(headers.authorization ?? '')) return refuse(400, 'UnrecognizedClientException')
-    const { SecretId: name } = JSON.parse(body) as { SecretId: string }
+    const { SecretId: name, SecretString: given } = JSON.parse(body) as { SecretId: string; SecretString?: string }
+    if (does === 'PutSecretValue' && name === 'finance/read-only') return refuse(400, 'AccessDeniedException')
     if (name === 'finance/closed') return refuse(400, 'AccessDeniedException')
     if (name === 'finance/leaving') return refuse(400, 'InvalidRequestException')
     if (name === 'finance/busy') return refuse(400, 'ThrottlingException')
+    if (does === 'PutSecretValue' && secrets[name] !== undefined) secrets[name] = { SecretString: given! }
     const value = secrets[name]
     return value ? { status: 200, body: { ARN: `arn:aws:secretsmanager:eu-central-1:000000000000:secret:${name}-a1b2c3`, Name: name, VersionId: 'v', ...value } } : refuse(400, 'ResourceNotFoundException')
   })
   return { service, secrets }
+}
+
+/** Google Secret Manager with one project, and the sign-in of Google beside it. `account`: the key of the service account that it knows. `location`: the secrets stay in this region. */
+export function madeUpGoogle({ location }: { location?: string } = {}) {
+  /** The newest version of each. Null: it is switched off. */
+  const secrets: Record<string, string | null> = { 'finance-ledger': 'google-value-1', 'finance-login': '{"user":"agents","password":"google-field-1","port":443}', 'finance-off': null, 'finance-closed': 'x', 'finance-read-only': 'only to read' }
+  const tokens = new Set<string>()
+  let last = 0
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const refuse = (code: number, status: string) => ({ status: code, body: { error: { code, message: 'made-up', status } } })
+  const service: MadeUpService = new MadeUpService(({ method, path, headers, body }) => {
+    if (path === '/token' && method === 'POST') {
+      if (new URLSearchParams(body).get('grant_type') !== 'urn:ietf:params:oauth:grant-type:jwt-bearer') return refuse(400, 'INVALID_ARGUMENT')
+      const token = `google-token-${++last}`
+      tokens.add(token)
+      return { status: 200, body: { access_token: token, expires_in: 3599, token_type: 'Bearer' } }
+    }
+    if (!tokens.has((headers.authorization ?? '').replace('Bearer ', ''))) return refuse(401, 'UNAUTHENTICATED')
+    const parent = `/v1/projects/acme-agents${location === undefined ? '' : `/locations/${location}`}/secrets/`
+    const asked = path.startsWith(parent) ? /^([\w-]+)(\/versions\/latest:access|:addVersion)$/.exec(path.slice(parent.length)) : null
+    if (!asked) return refuse(404, 'NOT_FOUND')
+    const [, name = '', does] = asked
+    if (!Object.hasOwn(secrets, name)) return refuse(404, 'NOT_FOUND')
+    if (name === 'finance-closed') return refuse(403, 'PERMISSION_DENIED')
+    if (does === ':addVersion') {
+      if (method !== 'POST') return refuse(400, 'INVALID_ARGUMENT')
+      if (name === 'finance-read-only') return refuse(403, 'PERMISSION_DENIED')
+      const { payload } = JSON.parse(body) as { payload: { data: string; dataCrc32c: string } }
+      const bytes = Buffer.from(payload.data, 'base64')
+      if (payload.dataCrc32c !== String(crc32c(bytes))) return refuse(400, 'INVALID_ARGUMENT')
+      secrets[name] = bytes.toString('utf8')
+      return { status: 200, body: { name: `projects/1/secrets/${name}/versions/2`, state: 'ENABLED' } }
+    }
+    const value = secrets[name]
+    if (value === null || value === undefined) return refuse(400, 'FAILED_PRECONDITION')
+    const bytes = Buffer.from(value)
+    return { status: 200, body: { name: `projects/1/secrets/${name}/versions/1`, payload: { data: bytes.toString('base64'), dataCrc32c: String(crc32c(bytes)) } } }
+  })
+  return {
+    service, secrets, tokens,
+    account: () => JSON.stringify({ type: 'service_account', client_email: 'agents@acme-agents.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), token_uri: `${service.url}/token` }),
+  }
 }

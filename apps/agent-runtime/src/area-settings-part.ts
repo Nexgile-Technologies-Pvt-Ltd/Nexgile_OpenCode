@@ -1,6 +1,6 @@
 /** The settings that administrators change in the Console: the reader that every part of the program asks, and the desk where a change is made (BAS-2, #1981). */
 import { isDeepStrictEqual } from 'node:util'
-import { kindOf, LiveSettings, type NamedKind, SettingsDesk, withChange, withoutChange } from '@nexgile/agent-runtime/area-settings'
+import { kindOf, LiveSettings, type NamedKind, type SettingKind, SettingsDesk, withChange, withoutChange } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, ServiceState } from '@nexgile/agent-runtime/contracts'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -10,6 +10,7 @@ import type { OrganizationAbove } from './area-settings/memory-services.ts'
 import type { AroundSchedules } from './area-settings/schedules.ts'
 import { areaSettingKinds, type AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasName, SETTINGS_OF_THE_FILE, type SettingOfPages } from './area-settings/names.ts'
+import { SecretUses, type SettingWithSecrets } from './area-settings/secret-uses.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { AroundParts } from './new-parts/kind.ts'
@@ -27,6 +28,8 @@ export interface AreaSettingsInProgram {
   settingsDesk: SettingsDesk
   /** Which parts the areas have, what they need and what stands still without them (RDY-1). */
   newParts: PartsInProgram
+  /** Who uses the named secrets of the areas (TOL-1). */
+  secretUses: SecretUses
   part: Part
 }
 
@@ -103,5 +106,6 @@ export async function createAreaSettings({ settings, store, clock, log, serverRu
     needsTwo,
   })
 
-  return { areaSettings, settingsDesk, newParts: { inFile: parts.inFile, rests: parts.rests, ...partsAround }, part: lookingPart('area-settings', () => areaSettings.look(), everyMs, forget) }
+  const secretUses = new SecretUses(settings, () => kinds as unknown as Readonly<Record<SettingWithSecrets, SettingKind>>)
+  return { areaSettings, settingsDesk, secretUses, newParts: { inFile: parts.inFile, rests: parts.rests, ...partsAround }, part: lookingPart('area-settings', () => areaSettings.look(), everyMs, forget) }
 }

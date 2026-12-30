@@ -43,7 +43,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `schedule_late` | A schedule should have started a run | |
 | `tries_over` | A run that [is tried again](tries.md) went well at no try, or a person has to go on with it. It is told once. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `queue_long` | More than `runs` runs wait for their turn | |
-| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14 | |
+| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) you hear 30, 7 and 1 days before, whatever `days` says | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 
 `runs_failed`, `run_slow`, `cost`, `score` and `finding` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
@@ -71,7 +71,7 @@ A message names the agent, the judge and the numbers, and never what the judge h
 
 | Way | Whom it reaches |
 | --- | --- |
-| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses (that of somebody who has [left](runtime.md#when-somebody-leaves) is left out), `owner: true` for whoever answers for the agent it is about, and `group: true` for those who may decide about the approval that waits |
+| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses (that of somebody who has [left](runtime.md#when-somebody-leaves) is left out), `owner: true` for whoever answers for the agent it is about, or for the role that looks after the secret it is about, and `group: true` for those who may decide about the approval that waits |
 | `{ by: teams, name: Finance agents }` | A channel or a chat in Microsoft Teams. [How to get its address](#a-chat-in-teams-or-slack) |
 | `{ by: slack, name: "#agents" }` | A channel in Slack |
 | `{ by: webhook, address: https://on-call.example.com/agents }` | A program, with a [signed call](#for-the-program-that-is-called) |

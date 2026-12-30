@@ -173,7 +173,7 @@ export const againWords = (texts: Texts, minutes: number | null): string => (min
 
 type ToldAbout = Pick<Told, 'about' | 'titles' | 'asked' | 'found'>
 
-const ENDS = { secret: 'connection', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent' } as const
+const ENDS = { secret: 'connection', named_secret: 'named', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent' } as const
 const isEnding = (what: string | undefined): what is keyof typeof ENDS => what !== undefined && Object.hasOwn(ENDS, what)
 
 const MODEL_SAYS = ['away', 'slow', 'limit', 'refused', 'gone'] as const

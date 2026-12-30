@@ -56,6 +56,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   budgets: [['one', { for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }]],
   channels: [['telegram', { agents: ['helpdesk.refunds'] }]],
   checks: [],
+  secrets: [['shop-key', { title: 'Shop key', renewBy: '2027-06-30' }]],
   confirmWithinDays: [[null, 77]],
   connections: [['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }]],
   content: [[null, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }] }]],

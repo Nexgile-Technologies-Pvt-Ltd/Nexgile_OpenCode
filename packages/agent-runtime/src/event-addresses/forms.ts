@@ -450,3 +450,11 @@ export function questionOf(sign: Sign, query: Readonly<Record<string, string>>):
 /** What Slack wants back when it asks whether somebody is there. */
 export const challengeIn = (sign: Sign, body: Json): string | null => (sign.form === 'slack' && textAt(body, 'type') === 'url_verification' ? textAt(body, 'challenge') : null)
 
+const LONGEST_SECRET = 1_000
+const HEX = /^[0-9a-f]+$/i
+/** Why a secret cannot be one of this address. Null: it can. */
+export function wrongSecret(value: string, sign: Sign): 'too_short' | 'too_long' | null {
+  if (value.length > LONGEST_SECRET) return 'too_long'
+  const bytes = value.startsWith('whsec_') && (sign.form === 'standard' || sign.form === 'gitlab') ? Buffer.from(value.slice('whsec_'.length), 'base64').byteLength : Buffer.byteLength(value, 'utf8')
+  return bytes < LEAST_SECRET_BYTES || (HEX.test(value) && new Set(value).size < 6) ? 'too_short' : null
+}

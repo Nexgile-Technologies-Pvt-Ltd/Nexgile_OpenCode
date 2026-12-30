@@ -6,6 +6,7 @@ import { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { Repeats } from '@nexgile/agent-runtime/repeats'
+import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import { RunSeries } from '@nexgile/agent-runtime/series'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, ScheduleDesk, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
@@ -39,6 +40,7 @@ export interface StartsBase {
   stops: SchedulesOptions['stops']
   files: FileDesk
   secretsOf: EventDoorOptions['secretsOf']
+  secrets: Pick<AreaSecrets, 'readBoth'>
   /** What the ready connections tell, when they are asked and by themselves. */
   apps: Pick<AppAskerOptions, 'happened' | 'lookAtAccount' | 'whyNotApp'> & Pick<AppEventDoorOptions, 'read' | 'answerTo'>
   /** Nobody asks a system in the tests of a package, where a test says what begins, and while a recording is played. */
@@ -55,7 +57,7 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, secrets, apps, asks, budgets, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, places: whole?.places, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), tryAgain: (areaId) => series.round(areaId), openAnswers: () => starts.openAnswers })
   /** The pages and the clock of the tries belong to the part of the schedules, also for the runs that something else has started. */
@@ -91,8 +93,9 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
   const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: triesAgain, log })
   const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), log })
   const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops, series })
-  const addressDoor = new AddressDoor({ store, clock, starts, keys: settings.encryptionKeys, hidesInName, holdsNotKept, secretsOf, mostOf: (area) => mostOfAnEvent(files.isOn(area)) })
-  const eventAddresses = new AddressDesk({ store, clock, releases, door: addressDoor, content, keys: settings.encryptionKeys, hasSecretInFile: (area, trigger) => secretsOf(area, trigger).length > 0 })
+  const namedSecret = (area: string, trigger: string, secret: string): Promise<string[]> => secrets.readBoth(area, `eventAddresses.${trigger}`, { source: 'named', reference: secret }, 'its events are refused')
+  const addressDoor = new AddressDoor({ store, clock, starts, keys: settings.encryptionKeys, hidesInName, holdsNotKept, secretsOf, namedSecret, mostOf: (area) => mostOfAnEvent(files.isOn(area)) })
+  const eventAddresses = new AddressDesk({ store, clock, releases, door: addressDoor, content, keys: settings.encryptionKeys, hasSecretInFile: (area, trigger) => secretsOf(area, trigger).length > 0, namedSecret })
   /** The settings file can say something else about a schedule or an address than when the program ran last, and a page of another copy at this moment. */
   const followSettings = async (area: string): Promise<void> => {
     for (let tries = 1; tries <= 10; tries++) {

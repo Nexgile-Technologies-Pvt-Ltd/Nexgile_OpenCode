@@ -3,6 +3,7 @@
  * it, and an administrator connects a service. While an area moves from one to another there are two of them (REM-1, #2165). The way back, and the way
  * to stop a move, is a change of the setting `memoryServices.<service>` to "nothing", with a reason too.
  */
+import { namedPlace } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
@@ -19,8 +20,8 @@ const Reason = reason('says nothing: write why, for the record')
 const ServiceName = z.string().regex(/^[a-z0-9]{1,40}$/, 'is not the name of a memory service')
 const params = z.object({ area: z.string(), service: ServiceName })
 const Place = z.string().trim().min(1, 'is empty').max(1_000)
-const Key = z.union([z.strictObject({ value: z.string().max(20_000) }), z.strictObject({ vault: Place }), z.strictObject({ aws: Place }), z.strictObject({ azure: Place })], {
-  error: 'is { value } with the key itself, or its place in a key service: { vault }, { aws } or { azure }',
+const Key = z.union([z.strictObject({ value: z.string().max(20_000) }), z.strictObject({ vault: Place }), z.strictObject({ aws: Place }), z.strictObject({ azure: Place }), z.strictObject({ google: Place }), namedPlace], {
+  error: 'is { value } with the key itself, its place in a key service ({ vault }, { aws }, { azure } or { google }), or { named } with the name of a secret of the area',
 })
 const Entry = z.strictObject({ memory: Id, number: z.int().min(1).max(1_000_000_000) })
 
@@ -61,8 +62,9 @@ const Service = z.object({
   since: Time,
   /** `there`: the service has shown the entry with our text. `waiting`: on its way there. `kept`: the rules of the area keep it here. `changed`: somebody has changed or deleted it in the service. `deleting`: it is to go there; while the service is left, everything that stands there or can stand there. */
   counts: z.object({ there: z.number(), waiting: z.number(), kept: z.number(), changed: z.number(), deleting: z.number() }),
-  /** `elsewhere`: in the key service of the company. `none`: the Runtime signs in without one. */
-  key: z.enum(['kept', 'missing', 'elsewhere', 'none']),
+  /** `elsewhere`: in the key service of the company. `none`: the Runtime signs in without one. `named`: a secret of the area, whose name `secret` is. */
+  key: z.enum(['kept', 'missing', 'elsewhere', 'none', 'named']),
+  secret: z.string().nullable(),
   keyGivenAt: Time.nullable(),
   /** Since when it does not answer or does not take the key, and what it says. Null: it answers. */
   away: z.object({ since: Time, why: z.string() }).nullable(),
@@ -76,9 +78,9 @@ const Service = z.object({
 type Shown = z.input<typeof Service>
 function serviceOf({ row, service: id, counts, left, change, talks, ...one }: PlaceNow, names: ReadonlyMap<string, string>): Shown {
   const person = (who: string) => ({ id: who, name: names.get(who) ?? null })
-  const { title, address, place, signIn, promises, key, keyGivenAt, isBroken } = one
+  const { title, address, place, signIn, promises, key, secret, keyGivenAt, isBroken } = one
   return {
-    id, title, address, place, signIn, promises, key, keyGivenAt, isBroken,
+    id, title, address, place, signIn, promises, key, secret, keyGivenAt, isBroken,
     state: row.state as Shown['state'],
     since: row.leavingAt ?? row.usedAt ?? row.beganAt,
     counts: { there: counts.there + counts.doubt, waiting: counts.waits, kept: counts.stays, changed: counts.differs + counts.missing, deleting: row.state === 'leaving' ? left : counts.goes },
@@ -247,6 +249,7 @@ export const memoryServiceRoutes = [
       const by = personOf(caller).id
       const answer = await runtime.memoryServicePages.giveKey(area, service ?? null, value, by)
       if (answer.kind === 'no_service') throw new HttpError('not_found', NO_SERVICE)
+      if (answer.kind === 'named') throw new HttpError('conflict', `This memory service uses the secret "${answer.secret}" of the area. Renew that one.`, { reason: 'named' })
       if (answer.kind === 'elsewhere') throw new HttpError('conflict', 'The key of this memory service lies in the key service of the company. Change it there.', { reason: 'elsewhere' })
       if (answer.kind === 'not_good') throw notGood(answer)
       runtime.log.info('memory_service_key_given', { area, by })

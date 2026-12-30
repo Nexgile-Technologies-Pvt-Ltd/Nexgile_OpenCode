@@ -6,6 +6,8 @@ import { SecretUnreadable, MOST_BYTES } from './unreadable.ts'
 export interface KeyService {
   /** The value at a place that `referenceProblem` took. Rejects with `SecretUnreadable`. */
   read(reference: string, signal?: AbortSignal): Promise<string>
+  /** A new value at the same place, as its next version (TOL-1). Rejects with `SecretUnreadable`, such as when the service lets the Runtime only read. */
+  write(reference: string, value: string, signal?: AbortSignal): Promise<void>
 }
 
 /** Agents wait for this. A service that needs longer is away. */

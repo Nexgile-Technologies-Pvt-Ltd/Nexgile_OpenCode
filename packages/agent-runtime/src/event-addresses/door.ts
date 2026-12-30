@@ -68,6 +68,8 @@ export type EventAnswer =
   | { kind: 'not_proven' }
   | { kind: 'too_many'; seconds: number }
 
+export type NamedSecretOf = (areaId: string, trigger: string, secret: string) => Promise<string[]>
+
 export interface AddressDoorOptions {
   store: Store
   clock: Pick<Clock, 'now'>
@@ -76,7 +78,9 @@ export interface AddressDoorOptions {
   hidesInName: HidesInName
   holdsNotKept: HoldsNotKept
   /** The secrets that the settings file names for the events of a start. */
-  secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<string>>
+  secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<readonly string[]>>
+  /** A named secret of the area, and the one before as long as it goes on. Without it, no address can use one. */
+  namedSecret?: NamedSecretOf
   /** The largest message of an address that names no limit, in bytes: where the area takes files, an event may bring some. */
   mostOf(areaId: string): number
 }
@@ -154,7 +158,7 @@ export class AddressDoor {
     const early = sign.form === 'graph' || sign.form === 'salesforce' || (sign.form === 'hmac' && sign.time?.startsWith('body') === true) ? readMessage(message.headerOf('content-type'), message.bytes) : null
     const key = arrived.needsNoProof ? null : await this.keyOf(arrived, address, takesKey)
     if (typeof key === 'string') return this.notProven(arrived, row, key, now)
-    const secrets = arrived.needsNoProof || key ? [] : await this.secretsFor(areaId, trigger, sign, found.secrets)
+    const secrets = arrived.needsNoProof || key ? [] : await this.secretsFor(areaId, trigger, address, found.secrets)
     const proof = arrived.needsNoProof || key ? { ok: true as const, secret: null } : proofOf(sign, message, secrets.map(({ value }) => value), now, early?.ok ? early.body : null)
     if (!proof.ok) return this.notProven(arrived, row, proof.why, now)
 
@@ -201,7 +205,7 @@ export class AddressDoor {
     let { body } = kept
     if (body === undefined) {
       const isProven = takesKey && kept.accessKey !== undefined
-      const secrets = takesKey ? [] : await this.secretsFor(areaId, row.id, sign, await this.options.store.inArea(areaId, (tx) => listEventSecrets(tx, row.id, now), 'events.look'))
+      const secrets = takesKey ? [] : await this.secretsFor(areaId, row.id, address, await this.options.store.inArea(areaId, (tx) => listEventSecrets(tx, row.id, now), 'events.look'))
       // by the clock of then: that it waited here makes nothing old
       const proof = isProven ? { ok: true as const, secret: null } : takesKey || isBareSecret(sign) ? { ok: false as const, why: 'wrong_key' as const } : proofOf(sign, message, secrets.map(({ value }) => value), arrival.at, null)
       const about = { secret: null, by, isExample: false, againOf: arrival.id, part: arrival.part, eventId: null }
@@ -275,12 +279,14 @@ export class AddressDoor {
 
   // --- Who sent it --------------------------------------------------------------------------------------------------------------------------
 
-  private async secretsFor(areaId: string, trigger: string, sign: Sign, stored: ReadonlyArray<{ number: number; ciphertext: Uint8Array; keyId: string }>): Promise<Known[]> {
+  private async secretsFor(areaId: string, trigger: string, { sign, secret }: EventAddress, stored: ReadonlyArray<{ number: number; ciphertext: Uint8Array; keyId: string }>): Promise<Known[]> {
     if (sign.form === 'certificate' || (sign.form === 'salesforce' && sign.certificate)) return []
     const known = stored.map(({ number, ciphertext, keyId }): Known => ({ number, value: openSecret(this.options.keys, ['event_secret', areaId, trigger, String(number)], { ciphertext, keyId }) }))
-    for (const read of this.options.secretsOf(areaId, trigger)) {
+    const { namedSecret, secretsOf } = this.options
+    const named = secret && namedSecret ? [() => namedSecret(areaId, trigger, secret.named)] : []
+    for (const read of [...named, ...secretsOf(areaId, trigger)]) {
       try {
-        known.push({ number: null, value: await read() })
+        known.push(...(await read()).map((value) => ({ number: null, value })))
       } catch (error) {
         // that it cannot be read, the operators know from whoever reads it. With another one that holds, the events go on
         if (!(error instanceof SecretUnreadable) || (error.code === 'away' && known.length === 0)) throw error

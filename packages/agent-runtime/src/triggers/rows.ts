@@ -3,11 +3,11 @@ import { chatAgentOf, chatAgents } from '@nexgile/agent-spec/chats'
 import type { AgentPackage, AppTrigger, Trigger } from '@nexgile/agent-spec/schema'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { AppStartWanted, JsonObject } from '../contracts/index.ts'
-import type { EventAddress } from '../event-addresses/setting.ts'
+import { type EventAddress, OLD_SECRET_MS } from '../event-addresses/setting.ts'
 import { type AreaSchedule, isOwnSchedule, keyOfSchedule } from '../schedules/index.ts'
 import { ofPackage } from '../series/setting.ts'
 import {
-  addTrouble, type AreaTx, deleteEventSecrets, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdArea, holdEventAddresses, holdSchedules, isWorkflowThere, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putEventAddress, putTrigger, type TriggerRow,
+  addTrouble, type AreaTx, deleteEventSecrets, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdArea, holdEventAddresses, holdSchedules, isWorkflowThere, letEventSecretsEnd, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putEventAddress, putTrigger, type TriggerRow,
 } from '../store/index.ts'
 import { nextTime, type Schedule } from './schedule.ts'
 
@@ -189,5 +189,7 @@ export async function followAreaAddress(tx: AreaTx, place: Pick<TriggerRow, 'id'
     // whoever makes an address of this name again does not get the old secret with it
     if (isOwn(place) && !keepsSecrets) await deleteEventSecrets(tx, place.id)
   }
+  // the other system changes to the secret of the area without a hurry, as to another one of its own
+  else if (part.secret && !(before?.byArea as EventAddress | null | undefined)?.secret) await letEventSecretsEnd(tx, place.id, new Date(now.getTime() + OLD_SECRET_MS))
   return true
 }

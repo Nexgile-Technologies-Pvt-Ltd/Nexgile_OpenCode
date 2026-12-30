@@ -107,7 +107,7 @@ type Asks = 'add' | 'save' | 'secret'
 /** What nobody has saved yet stays while the person looks at another page, except a secret. */
 const kept = new Map<string, Edit>()
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
-const ofName = ({ secrets }: Held, name: string): HeldSecret => secrets.find((one) => one.name === name) ?? { name, state: 'missing', changedBy: null, changedAt: null, until: null }
+const ofName = ({ secrets }: Held, name: string): HeldSecret => secrets.find((one) => one.name === name) ?? { name, state: 'missing', named: null, changedBy: null, changedAt: null, until: null }
 
 function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OneProgramProps) {
   const { t, language } = useTexts()

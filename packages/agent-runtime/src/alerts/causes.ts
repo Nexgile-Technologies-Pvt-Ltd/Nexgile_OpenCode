@@ -9,6 +9,7 @@ import type { ConnectionTest, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
 import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
+import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
   type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
@@ -168,7 +169,8 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     }
     case 'ends_soon':
       return known((await listEndingThings(tx, new Date(now.getTime() + when.days * DAY))).flatMap(({ code, about, until }) => (
-        until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
+        // of a named secret somebody hears 30, 7 and 1 days before, whatever the alert says of the others (TOL-1)
+        code !== RENEW_TROUBLE && until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])
@@ -184,7 +186,7 @@ const foundOfTries = ({ title, plannedAt, why, state, isSchedule, tries, nextAt 
   tries: tries.map(({ number, at, failedAs, step, system }) => ({ number, at: at.toISOString(), as: failedAs ?? 'other', ...(step !== null && { step }), ...(system !== null && { system }) })),
 })
 
-const WHAT_ENDS: Record<string, string> = { 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent' }
+const WHAT_ENDS: Record<string, string> = { [RENEW_TROUBLE]: 'named_secret', 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent' }
 
 /** What judges found since the last message of a day, without what is critical: that was told at once. Null: nothing, or it is too early. The cause is there until the end of the day, so that a program that starts late tells it too. */
 async function ofTheDay(tx: AreaTx, when: Extract<AlertWhen, { kind: 'finding' }>, now: Date, { alert, timeZone }: Pick<AroundCauses, 'alert' | 'timeZone'>): Promise<Cause | null> {

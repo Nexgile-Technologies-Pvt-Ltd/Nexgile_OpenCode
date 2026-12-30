@@ -1,14 +1,14 @@
 /** What a setting says about the memory service of an area (`memoryServices.<kind>`): where it is, how the Runtime signs in, and where its key lies. Never the key. */
 import { z } from 'zod'
-import { isReference, type OuterSource, secretAddress } from '../../secrets/places.ts'
+import { isReference, namedPlace, type PlaceSource, secretAddress, type ServiceName } from '../../secrets/places.ts'
 import type { SignInWay } from './identities.ts'
 import type { MemoryServiceKind, ServiceField } from './kinds.ts'
 
-const inService = (source: 'vault' | 'aws' | 'azure', example: string) => z.string().refine((text) => isReference(source, text), `is no place in this key service. Write ${example}`)
+const inService = (source: ServiceName, example: string) => z.string().refine((text) => isReference(source, text), `is no place in this key service. Write ${example}`)
 /** `stored`: an administrator gives it on the page, and the Runtime keeps it encrypted. A variable or a file of the machine is not for a page to name. */
 const KeyLies = z.union(
-  [z.literal('stored'), z.strictObject({ vault: inService('vault', 'path#field') }), z.strictObject({ aws: inService('aws', 'the name of the secret') }), z.strictObject({ azure: inService('azure', 'the name of the secret') })],
-  { error: 'is "stored" when it is given on the page, or { vault: path#field }, { aws: name } or { azure: name } for a key service' },
+  [z.literal('stored'), z.strictObject({ vault: inService('vault', 'path#field') }), z.strictObject({ aws: inService('aws', 'the name of the secret') }), z.strictObject({ azure: inService('azure', 'the name of the secret') }), z.strictObject({ google: inService('google', 'the name of the secret') }), namedPlace],
+  { error: 'is "stored" when it is given on the page, or { vault: path#field }, { aws: name }, { azure: name } or { google: name } for a key service, or { named: NAME } for a secret of the area' },
 )
 export type KeyLies = z.output<typeof KeyLies>
 
@@ -69,8 +69,8 @@ export const isSamePlace = (kind: MemoryServiceKind, one: MemoryServiceSettings,
   kind.addressOf(one) === kind.addressOf(other) && kind.fields.every(({ name }) => name === 'tenant' || name === 'client' || one.place?.[name] === other.place?.[name])
 
 /** Null: the Runtime keeps it itself, or needs none. */
-export function outerKeyOf({ key }: MemoryServiceSettings): { source: OuterSource; reference: string } | null {
+export function outerKeyOf({ key }: MemoryServiceSettings): { source: PlaceSource; reference: string } | null {
   if (key === undefined || key === 'stored') return null
-  const [[source, reference]] = Object.entries(key) as [['vault' | 'aws' | 'azure', string]]
+  const [[source, reference]] = Object.entries(key) as [[ServiceName | 'named', string]]
   return { source, reference }
 }

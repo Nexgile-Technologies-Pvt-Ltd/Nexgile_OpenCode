@@ -22,6 +22,18 @@ public final class Api {
         connections.test POST /api/v1/areas/{area}/connections/{connection}/test
         connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
         connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+        secrets.list GET /api/v1/areas/{area}/secrets
+        secrets.make POST /api/v1/areas/{area}/secrets
+        secrets.choices GET /api/v1/areas/{area}/secret-choices
+        secrets.get GET /api/v1/areas/{area}/secrets/{secret}
+        secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
+        secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
+        secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
+        secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+        secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
+        secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
+        secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
+        secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
         mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
         other_agents.list GET /api/v1/areas/{area}/other-agents
         other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}

@@ -51182,6 +51182,7 @@
   "studio.runtimes.trouble.search.no_pgvector": "The database has no index for the search by meaning",
   "studio.runtimes.trouble.secret.line_break": "A secret ends with a line break",
   "studio.runtimes.trouble.secret.new_refused": "A system does not take the new secret of its connection yet",
+  "studio.runtimes.trouble.secret.renew_soon": "A secret should be renewed soon, or should have been",
   "studio.runtimes.trouble.secret.unreadable": "A secret cannot be read",
   "studio.runtimes.trouble.start.not_asked": "The Runtime cannot ask a business system what is new",
   "studio.runtimes.trouble.start.not_told": "A business system does not tell by itself what is new",

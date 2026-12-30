@@ -94,7 +94,7 @@ const waySchema = z.discriminatedUnion('by', [
     /** Everybody with one of these roles in the area. */
     roles: names(20).optional(),
     people: peopleSchema.optional(),
-    /** Whoever answers for the agent that it is about. */
+    /** Whoever answers for the agent that it is about, or has the role that looks after the secret. */
     owner: z.boolean().optional(),
     /** The people who may decide about the approval that waits. */
     group: z.boolean().optional(),

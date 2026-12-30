@@ -68,6 +68,7 @@ import type { OtherAgentPages } from './other-agents-page.ts'
 import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
+import type { SecretDesk } from './secrets/desk.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
@@ -113,6 +114,8 @@ export interface Runtime {
   /** Connections that an administrator sets up on a page, with their secrets. */
   readonly otherAgents: OtherAgentPages
   readonly savedConnections: SavedConnections
+  /** The named secrets of the areas (TOL-1). */
+  readonly secretDesk: SecretDesk
   /** Where each knowledge base is searched, for the page that says it (KBS-7). */
   readonly indexDesk: IndexDesk
   /** Where the owners of documents say which of them agents may decide with. */

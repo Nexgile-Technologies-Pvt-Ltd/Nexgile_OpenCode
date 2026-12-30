@@ -211,6 +211,28 @@ async function savedConnection({ runtime }: Program): Promise<string> {
   return name
 }
 
+const SECRETS = '/api/v1/areas/finance/secrets'
+const MIA = { kind: 'person', id: 'mia' } as const
+/** A secret of the area with a value, that nobody uses. `next`: a new value waits beside it. In an area without these pages there is none. */
+async function namedSecret({ runtime: { secretDesk, settings } }: Program, { value = 'made-up' as string | null, next = false } = {}): Promise<{ name: string; next: string }> {
+  const name = `made-${crypto.randomUUID().slice(0, 8)}`
+  const made = await secretDesk.make('finance', { name, setting: { title: 'Made for a test', place: 'stored' }, value, reason: 'For a test' }, MIA)
+  if (made.kind !== 'made' && settings.areas.find(({ id }) => id === 'finance')!.features.includes('connections')) throw new Error(JSON.stringify(made))
+  const put = next ? await secretDesk.putNew('finance', name, 'made-up too', { replaces: null }, MIA) : null
+  return { name, next: put?.kind === 'waits' ? put.id : '1.1' }
+}
+/** A connection with a secret of its own, at a door that nobody answers. */
+async function connectionWithKey({ runtime }: Program): Promise<string> {
+  const name = `keyed-${crypto.randomUUID().slice(0, 8)}`
+  const answer = await runtime.savedConnections.save('finance', { ...LEDGER, settings: { url: 'https://127.0.0.1:1', sign_in: 'bearer' }, secret: { token: 'made-up' }, name, by: 'mia' })
+  if (answer.kind !== 'saved' && !(answer.kind === 'refused' && answer.code === 'unknown')) throw new Error(JSON.stringify(answer))
+  return `connections.${name}`
+}
+const ofSecret = (path = '', body?: object, more: Parameters<typeof namedSecret>[1] = {}) => async (program: Program) => {
+  const { name, next } = await namedSecret(program, more)
+  return { path: `${SECRETS}/${name}${path}`, ...(body && { body: 'id' in body ? { ...body, id: next } : body }) }
+}
+
 /** A filter of runs that somebody else keeps and shares with the area. */
 async function sharedView(program: Program): Promise<string> {
   const { id: personId } = await addPerson(program, 'owner of a view')
@@ -855,6 +877,24 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },
   'box.get': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/box') },
   'box.set': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/box', body: { isOn: true, reason: 'For the sums of the month.' } }) },
+  'secrets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => (await namedSecret(program), { path: `${SECRETS}?limit=5` }) },
+  'secrets.choices': { who: ['administrator'], status: 200, request: at('/api/v1/areas/finance/secret-choices') },
+  'secrets.make': { who: ['administrator'], status: 201, request: async () => ({ path: SECRETS, body: { title: `Made ${crypto.randomUUID().slice(0, 8)}`, value: 'made-up', reason: WHY } }) },
+  'secrets.move': { who: ['administrator'], keys: false, status: 201, request: async (program) => ({ path: `${SECRETS}/move`, body: { from: await connectionWithKey(program), title: `Moved ${crypto.randomUUID().slice(0, 8)}`, reason: WHY } }) },
+  'secrets.get': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofSecret() },
+  'secrets.history': { who: ['auditor', 'administrator'], status: 200, request: ofSecret('/history') },
+  'secrets.change': { who: ['administrator'], status: 200, request: async (program) => { const { name } = await namedSecret(program); return { path: `${SECRETS}/${name}`, body: { title: 'Another title', replaces: program.runtime.settingsDesk.one('finance', `secrets.${name}`).change?.row.number ?? null, reason: WHY } } } },
+  'secrets.delete': { who: ['administrator'], status: 200, request: ofSecret('', { reason: WHY }) },
+  'secrets.put_value': { who: ['administrator'], status: 200, request: ofSecret('/value', { value: 'made-up too' }) },
+  'secrets.test': { who: ['administrator'], status: 200, request: ofSecret('/test') },
+  'secrets.take': { who: ['administrator'], status: 200, request: ofSecret('/take', { id: '' }, { next: true }) },
+  'secrets.drop': { who: ['administrator'], status: 200, request: ofSecret('/drop', undefined, { next: true }) },
+  'secrets.end_old': { who: ['administrator'], status: 200, request: async (program) => {
+    const { name, next } = await namedSecret(program, { next: true })
+    await program.runtime.secretDesk.take('finance', name, { id: next, anyway: null }, MIA)
+    return { path: `${SECRETS}/${name}/end-old` }
+  } },
+  'secrets.use': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedSecret(program)).name}/use`, body: { place: await connectionWithKey(program), reason: WHY } }) },
   'settings.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings') },
   'settings.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/changes') },
   'settings.get_change': { who: ['administrator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/changes/${(await changedSetting(program)).replaces}` }) },

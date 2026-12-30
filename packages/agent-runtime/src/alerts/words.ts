@@ -40,6 +40,7 @@ const bySeverity = (found: JsonObject): string => {
 
 const ENDS: Record<string, (about: Record<string, string>) => string> = {
   secret: ({ connection }) => `The secret of the connection "${connection}"`,
+  named_secret: ({ named }) => `The time of the secret "${named}"`,
   certificate: ({ connection }) => `The certificate of the connection "${connection}"`,
   access_key: ({ key }) => `The access key "${key}"`,
   release_key: ({ name }) => `The release key "${name}"`,

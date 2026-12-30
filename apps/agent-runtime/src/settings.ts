@@ -20,7 +20,7 @@ import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, labelProblem
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { QUALITY_ID, type QualityOfArea, qualitySchema, twiceIn } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
@@ -39,6 +39,7 @@ import { checkSwitches, CONNECTION_NAME, connectionsSchema, type ConnectionSetti
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
+import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
@@ -93,6 +94,10 @@ export interface AreaSettings {
   events: EventSecrets[]
   /** With which keys its workflows make a hash that nobody else can make, by the names that packages use. */
   hashKeys: HashKeySetting[]
+  /** The named secrets of the file, which a page shows and does not change (docs/agents/named-secrets.md). */
+  secrets: SecretSettings
+  /** Where a page may let such a secret lie, beside the Runtime itself. */
+  secretPlaces: SecretPlaces
   /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
   releasesFolder: string | null
   /** Where the texts of the documents lie that rules quote. Null: nobody notices when a quoted sentence is not there any more. */
@@ -631,6 +636,8 @@ function schemas({ folder, env }: SettingsSource) {
     channels: channelsSchema,
     events: eventsSchema,
     hashKeys: hashKeysSchema,
+    secrets: z.record(z.string().regex(SECRET_NAME, 'is not the name of a secret: small letters, digits and "-", at most 63'), secretSetting).refine((all) => Object.keys(all).length <= MOST_SECRETS, `has more than ${MOST_SECRETS} secrets`).nullish().transform((v): SecretSettings => v ?? {}),
+    secretPlaces: secretPlacesSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     modelLabels: labelsOfModels.nullish().transform((v) => v ?? []),
@@ -676,7 +683,8 @@ function schemas({ folder, env }: SettingsSource) {
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
-  }).superRefine(checkSwitches).superRefine(({ forTests, connections, connectionsLeftOut }, ctx) => {
+  }).superRefine(checkSwitches).superRefine(({ features, forTests, connections, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
+    for (const [field, value] of Object.entries({ secrets, secretPlaces })) if (Object.keys(value).length > 0 && !features.includes('connections')) ctx.addIssue({ code: 'custom', path: [field], message: `is about secrets with a name of their own, which are off in this area. Write "features: [connections]" beside "${field}" to switch them on` })
     if (connectionsLeftOut.length > 0 && !forTests) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut'], message: 'is only for an area with "forTests: true": in real work, a step without its system is a mistake' })
     for (const [i, name] of connectionsLeftOut.entries()) if (connections.some((one) => one.name === name)) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut', i], message: 'is also under "connections"' })
   })
@@ -856,7 +864,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
   if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
   const needsKeyService = (path: string[], place: unknown) => {
-    for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
+    for (const service of KEY_SERVICES) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
   }
   for (const [id, check] of Object.entries(isGroup(checks) ? checks : {})) {
     const access = isGroup(check) && isCloudKind(String(check.kind)) && isGroup(check.access) ? check.access : {}
@@ -878,6 +886,8 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       }),
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
       ...Object.entries(isGroup(area.hashKeys) ? area.hashKeys : {}).map(([name, place]) => ({ path: ['hashKeys', name], place })),
+      ...Object.entries(isGroup(area.secrets) ? area.secrets : {}).map(([name, secret]) => ({ path: ['secrets', name, 'place'], place: isGroup(secret) ? secret.place : null })),
+      { path: ['secretPlaces'], place: area.secretPlaces },
       ...Object.entries(isGroup(area.channels) ? area.channels : {}).flatMap(([kind, channel]) => Object.keys(programOf(kind)?.secrets ?? {}).map((name) => ({ path: ['channels', kind, name], place: isGroup(channel) ? channel[name] : null }))),
     ]
     for (const { path, place } of places) needsKeyService(['areas', id, ...path], place)

@@ -72,7 +72,7 @@ export function HowItIsNow({ area, known, id }: { area: AreaOfMe; known: Shown<K
             isAdministrator && (
               <>
                 {/* of a setting that does not hold nobody can say how it signs in, and no key would help */}
-                {!service.isBroken && service.key !== 'elsewhere' && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
+                {!service.isBroken && service.key !== 'elsewhere' && service.key !== 'named' && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
                 {/* each is a button of its own, and it goes when that is so */}
                 {talksOf(service) && <KeepTalks key={String(talksOf(service)!.isOn)} {...dialog} service={service} {...talksOf(service)!} />}
                 {mayMove && service.state === 'moving' && <BringBack {...dialog} now={data} services={[service]} stays={usedOf(data)} />}

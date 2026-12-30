@@ -7,8 +7,8 @@ import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overHttpsProxy, whereItLeads } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { type AreaSecrets, sealSecret, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { agreeToChannel, type AreaTx, dropChannelSecret, listChannelAgreements, listChannels, listChannelSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
+import { type AreaSecrets, nameIn, rowOfNamed, sealSecret, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
+import { agreeToChannel, type AreaTx, dropChannelSecret, listChannelAgreements, listChannels, listChannelSecrets, listSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { writeChannel } from './area-settings/channels.ts'
 import { type AppAbout, type ChannelProgram, type ChannelSettings, eventsAddress, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
@@ -22,6 +22,8 @@ export interface ShownSecret {
   name: string
   /** `elsewhere`: the settings file names its place, and nobody gives it here. */
   state: 'kept' | 'missing' | 'elsewhere'
+  /** The secret of the area that the bot uses in place of one of its own (TOL-1). Null: its own. */
+  named: string | null
   changedBy: { id: string; name: string } | null
   changedAt: Date | null
   /** Until when it holds, where it says so itself. */
@@ -65,6 +67,8 @@ export interface ChannelToSave {
   settings: JsonObject
   /** By their names. What is not here stays. */
   secrets: Readonly<Record<string, string>>
+  /** Which of them are secrets of the area (TOL-1). Null: this one is its own again. What is not here stays as it is. */
+  named?: Readonly<Record<string, string | null>> | undefined
   /** The yes that some chat programs need, together with the rest. */
   agrees?: boolean
   replaces: number | null
@@ -72,7 +76,7 @@ export interface ChannelToSave {
   by: string
 }
 export type ChannelAnswer = { kind: 'saved'; number: number | null; proposal: string | null } | { kind: 'wrong_secret'; name: string; message: string } | (SettingAnswer & { kind: 'refused' })
-export type SecretAnswer = { kind: 'kept' | 'no_channel' | 'elsewhere' } | { kind: 'wrong_secret'; name: string; message: string }
+export type SecretAnswer = { kind: 'kept' | 'no_channel' | 'elsewhere' } | { kind: 'named'; secret: string } | { kind: 'wrong_secret'; name: string; message: string }
 
 export interface SavedChannelsOptions {
   settings: Pick<Settings, 'address' | 'areas' | 'encryptionKeys' | 'folder' | 'signIn'>
@@ -102,8 +106,12 @@ export class SavedChannels {
   async lacking(areaId: string): Promise<Map<string, 'not_agreed' | 'no_secret'>> {
     const all = Object.entries(this.options.areaSettings.of(areaId, 'channels'))
     return this.options.store.inArea(areaId, async (tx) => {
-      const kept = await listChannelSecrets(tx)
-      const has = (kind: string, now: ChannelSettings, name: string): boolean => Object.hasOwn(programOf(kind)!.secrets, name) && (placeOf(now, name) !== 'stored' || kept.some((one) => one.kind === kind && one.name === name))
+      const [kept, ofArea] = [await listChannelSecrets(tx), new Set((await listSecrets(tx)).map(({ name }) => name))]
+      const has = (kind: string, now: ChannelSettings, name: string): boolean => {
+        if (!Object.hasOwn(programOf(kind)!.secrets, name)) return false
+        const [place, named] = [placeOf(now, name), nameIn(placeOf(now, name))]
+        return named !== null ? ofArea.has(rowOfNamed(named)) : place !== 'stored' || kept.some((one) => one.kind === kind && one.name === name)
+      }
       const lacking = new Map<string, 'not_agreed' | 'no_secret'>()
       for (const [kind, now] of all) {
         if (!(await mayBeUsed(tx, kind))) lacking.set(kind, 'not_agreed')
@@ -126,12 +134,14 @@ export class SavedChannels {
     // another copy of the Runtime may have saved it a moment ago
     await areaSettings.look()
     const now = this.of(areaId, kind)
-    const [kept, rows, agreements] = await store.inArea(areaId, async (tx) => [await listChannelSecrets(tx), await listChannels(tx), await listChannelAgreements(tx)] as const, 'channels.get')
+    const [kept, rows, agreements, ofArea] = await store.inArea(areaId, async (tx) => [await listChannelSecrets(tx), await listChannels(tx), await listChannelAgreements(tx), await listSecrets(tx)] as const, 'channels.get')
     const agreed = agreements.find((one) => one.kind === kind)
     const secrets = await Promise.all(Object.entries(program.secrets).map(async ([name, { until }]): Promise<ShownSecret> => {
-      if (now && placeOf(now, name) !== 'stored') return { name, state: 'elsewhere', changedBy: null, changedAt: null, until: await this.untilOf(areaId, kind, name, until) }
+      const named = now && nameIn(placeOf(now, name))
+      if (named) return { name, named, state: ofArea.some((one) => one.name === rowOfNamed(named)) ? 'kept' : 'missing', changedBy: null, changedAt: null, until: await this.untilOf(areaId, kind, name, until) }
+      if (now && placeOf(now, name) !== 'stored') return { name, named: null, state: 'elsewhere', changedBy: null, changedAt: null, until: await this.untilOf(areaId, kind, name, until) }
       const row = kept.find((one) => one.kind === kind && one.name === name)
-      return row ? { name, state: 'kept', changedBy: { id: row.changedBy, name: row.changedByName }, changedAt: row.changedAt, until: await this.untilOf(areaId, kind, name, until) } : { name, state: 'missing', changedBy: null, changedAt: null, until: null }
+      return row ? { name, named: null, state: 'kept', changedBy: { id: row.changedBy, name: row.changedByName }, changedAt: row.changedAt, until: await this.untilOf(areaId, kind, name, until) } : { name, named: null, state: 'missing', changedBy: null, changedAt: null, until: null }
     }))
     const { value, file, change } = desk.one(areaId, `channels.${kind}`)
     return {
@@ -149,7 +159,7 @@ export class SavedChannels {
     }
   }
 
-  async save(areaId: string, { kind, settings, secrets, agrees, replaces: given, reason, by }: ChannelToSave): Promise<ChannelAnswer> {
+  async save(areaId: string, { kind, settings, secrets, named = {}, agrees, replaces: given, reason, by }: ChannelToSave): Promise<ChannelAnswer> {
     const { areaSettings, channels, desk, setAsking, store } = this.options
     const program = programOf(kind)!
     const wrong = this.wrongIn(program, secrets)
@@ -165,7 +175,10 @@ export class SavedChannels {
       if (agrees) await this.keepAgreement(tx, kind, true, reason, by)
       isKept = true
     }
-    const answer = await desk.change(areaId, { name, value: settings as Json, replaces, reason, by }, keep)
+    const unknown = Object.keys(named).find((one) => !Object.hasOwn(program.secrets, one))
+    if (unknown !== undefined) return { kind: 'wrong_secret', name: unknown, message: `is none of the secrets here: ${Object.keys(program.secrets).join(', ')}` }
+    const value = { ...this.ofArea(program, this.of(areaId, kind), { secrets, named }), ...settings } as Json
+    const answer = await desk.change(areaId, { name, value, replaces, reason, by }, keep)
     const isSame = answer.kind === 'changed' || (answer.kind === 'refused' && answer.code === 'unchanged')
     const isUsed = async (): Promise<void> => {
       if (agrees) await setAsking(areaId)
@@ -183,10 +196,18 @@ export class SavedChannels {
     return { kind: 'saved', number: answer.number, proposal: null }
   }
 
+  /** The secrets of the area that the bot uses after this change: what somebody chose, and else those of before. One that is given with it is its own. */
+  private ofArea(program: ChannelProgram, before: ChannelSettings | null, { secrets, named }: { secrets: ChannelToSave['secrets']; named: NonNullable<ChannelToSave['named']> }): JsonObject {
+    return Object.fromEntries(Object.keys(program.secrets).flatMap((name) => {
+      const chosen = Object.hasOwn(secrets, name) ? null : named[name] === undefined ? before && nameIn(placeOf(before, name)) : named[name]
+      return chosen ? [[name, { named: chosen }]] : []
+    }))
+  }
+
   async putSecret(areaId: string, kind: string, name: string, value: string, by: string): Promise<SecretAnswer> {
     const { channels, store } = this.options
-    const now = await this.withSecret(areaId, kind, name)
-    if (now !== 'stored') return { kind: now }
+    const no = await this.whyNoOwn(areaId, kind, name)
+    if (no) return no
     const read = this.wrongIn(programOf(kind)!, { [name]: value })
     if ('name' in read) return read
     await store.inArea(areaId, (tx) => this.keep(tx, areaId, kind, name, read.values[name]!, by), 'channels.put_secret')
@@ -236,11 +257,14 @@ export class SavedChannels {
     return { area: areas.find(({ id }) => id === areaId)!.name, address: `${origin}${path}`, events: eventsAddress({ origin, path }, areaId, kind), at: clock.now() }
   }
 
-  private async withSecret(areaId: string, kind: string, name: string): Promise<'stored' | 'elsewhere' | 'no_channel'> {
+  /** Why nobody gives this secret here. Null: it is one of the bot's own. */
+  private async whyNoOwn(areaId: string, kind: string, name: string): Promise<Exclude<SecretAnswer, { kind: 'kept' | 'wrong_secret' }> | null> {
     await this.options.areaSettings.look()
     const now = this.of(areaId, kind)
-    if (!now || !Object.hasOwn(programOf(kind)!.secrets, name)) return 'no_channel'
-    return placeOf(now, name) === 'stored' ? 'stored' : 'elsewhere'
+    if (!now || !Object.hasOwn(programOf(kind)!.secrets, name)) return { kind: 'no_channel' }
+    const place = placeOf(now, name)
+    const secret = nameIn(place)
+    return secret !== null ? { kind: 'named', secret } : place === 'stored' ? null : { kind: 'elsewhere' }
   }
 
   private async keep(tx: AreaTx, areaId: string, kind: string, name: string, value: string, by: string): Promise<void> {

@@ -1,6 +1,6 @@
 /** What this program knows of each setting that a page of the Console may change (BAS-2, #1981). The names stand in names.ts. */
 import { type AreaChecks, joinChecks, looserChecks, NO_CHECKS, writeChecks } from '@nexgile/agent-runtime/company-checks'
-import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
+import { type KeyedKind, keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
@@ -24,6 +24,8 @@ import { modelUsers } from './model-users.ts'
 import { type AroundAddresses, eventAddressesKind } from './event-addresses.ts'
 import { notAllowedNow } from './not-allowed.ts'
 import { type AroundSchedules, schedulesKind } from './schedules.ts'
+import { SecretUses, SETTINGS_WITH_SECRETS, type SettingWithSecrets } from './secret-uses.ts'
+import { secretsKind } from './secrets.ts'
 import { type AroundParts, partsKind } from '../new-parts/kind.ts'
 import { partsNow, type PartsNow } from '../new-parts/now.ts'
 import type { WorkLook } from '../work-look.ts'
@@ -71,7 +73,8 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => value,
     })
 
-  return {
+  const uses: SecretUses = new SecretUses({ areas, checks, models }, (): Readonly<Record<SettingWithSecrets, SettingKind>> => kinds)
+  const kinds = {
     alerts: alertsKind({ areas, development, network }, clock),
     // nobody has to ask for more or less: a budget gives no right, and whoever changes one says why
     budgets: keyedKind<Budget>({
@@ -250,6 +253,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
     }),
     schedules: schedulesKind({ areas }, aroundSchedules),
+    secrets: secretsKind({ areas, folder }, clock, uses, around),
     // the name of a colleague leaves the network then: two administrators agree, and a file that says no is meant for good
     tellsWhoChanged: oneKind<boolean>({
       console: { how: 'stricter', than: 'written', join: (file, own) => file && own },
@@ -295,6 +299,12 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => ({ ...withoutMissing(value) }),
     }),
   } satisfies Record<SettingOfPages, SettingKind>
+  // whatever can name a secret of the area is asked whether it is there, and whether it may go where this change takes it
+  for (const id of SETTINGS_WITH_SECRETS) {
+    const kind = kinds[id] as KeyedKind<any>
+    ;(kinds as Record<string, SettingKind>)[id] = { ...kind, users: uses.around<any>(id, kind.users) }
+  }
+  return kinds
 }
 
 export type AreaSettingKinds = ReturnType<typeof areaSettingKinds>

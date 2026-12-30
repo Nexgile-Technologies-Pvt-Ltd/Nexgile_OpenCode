@@ -6,7 +6,7 @@ import type { RepairState, Standing } from '@nexgile/agent-runtime/connectors/ar
 import { formsOfArea } from '@nexgile/agent-runtime/connectors'
 import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
 import { usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
-import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
+import { SECRET_NAME, type ShownSecret } from '@nexgile/agent-runtime/secrets'
 import { type ConnectionEventRow, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { isInsteadOfFile } from '../area-settings/connections.ts'
@@ -33,7 +33,12 @@ const Kept = z.object({
   /** Until then the one before goes on beside it. Null: there is none. */
   oldUntil: Time.nullable(),
 })
-const Secret = z.object({ source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure']), kept: Kept.nullable() })
+const Secret = z.object({
+  source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure', 'google', 'named']),
+  /** The secret of the area that it uses, by its name, and whether somebody has given its value. Null: it has one of its own. */
+  named: z.object({ name: z.string(), isGiven: z.boolean() }).nullable(),
+  kept: Kept.nullable(),
+})
 const params = z.object({ area: z.string(), connection: Id })
 
 const zoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
@@ -111,6 +116,8 @@ export const Part = z.object({ name: z.string(), isRequired: z.boolean(), isLong
 export const Settings = z.record(z.string(), z.unknown())
 /** By the names of its parts. */
 export const GivenParts = z.record(z.string().max(100), z.string().max(200_000))
+/** Secrets of the area by their names (`secrets.list`), for the parts of a connection that use one. `""`: the one with which it signs in. */
+export const NamedParts = z.record(z.string().max(100), z.string().regex(SECRET_NAME, 'is not the name of a secret: small letters, digits and "-", at most 63').nullable())
 
 /** What a page asks for each kind of connection. */
 export const ConnectionForms = z.object({
@@ -193,6 +200,8 @@ export const ShownSettings = z.object({
   secret: z.enum(['kept', 'missing', 'none', 'elsewhere']),
   /** The parts that nobody has given yet. */
   missing: z.array(z.string()),
+  /** The secrets of the area that it uses in place of its own, by the names of its parts, and `""` for the one with which it signs in. */
+  named: z.record(z.string(), z.string()),
   /** With which one it signs in. Null: with none, or `certificateProblem` says why nobody knows. */
   certificate: z.object({ name: z.string().nullable(), issuer: z.string().nullable(), from: Time, until: Time }).nullable(),
   certificateProblem: z.string().nullable(),
@@ -220,6 +229,8 @@ export const ToSave = z.strictObject({
   settings: Settings,
   /** By the names of its parts. Null: what is kept stays, as long as the connection leads to the same place in the same way. */
   secret: GivenParts.nullable(),
+  /** The secrets of the area that it uses in place of its own (`secrets.list`), by the names of its parts, and `""` for the one with which it signs in. Null: its own again, which stands in `secret`. What is not here stays. */
+  named: NamedParts.optional(),
   /** When this secret ends, as the page of the system says. The operators hear of it 14 days before. */
   secretEndsAt: GivenTime.nullable().optional(),
   /** Tests of packages and drafts may reach it. */
@@ -438,13 +449,13 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
     params: NameToSave,
-    body: ToSave.pick({ settings: true, secret: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
+    body: ToSave.pick({ settings: true, secret: true, named: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
     errors: ['conflict', 'too_large'],
     answer: z.object(Test),
-    async handle({ runtime, area, caller, params: { connection }, body: { settings, secret, test, replaces } }) {
+    async handle({ runtime, area, caller, params: { connection }, body: { settings, secret, named, test, replaces } }) {
       if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
       const by = personOf(caller).id
-      const answer = await runtime.savedConnections.tryOut(area, { name: connection, settings: settings as JsonObject, secret, test, replaces, by })
+      const answer = await runtime.savedConnections.tryOut(area, { name: connection, settings: settings as JsonObject, secret, named, test, replaces, by })
       if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
       if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
       const { ok, code } = answer.test

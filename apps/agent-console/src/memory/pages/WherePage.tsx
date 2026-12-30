@@ -157,6 +157,7 @@ function Facts({ service, timeZone }: { service: Kept; timeZone: string }) {
     ...(Object.entries(place) as Array<[keyof typeof place, string]>).map(([name, value]): [string, string] => [t(`memoryService.field.${name}`), visible(value)]),
     ...(signIn === null ? [] : [[t('memoryService.signIn'), t(`memoryService.signIn.${signIn}`)] as [string, string]]),
     ...(key === 'kept' && keyGivenAt !== null ? [[t('memoryService.key'), t('memoryService.key.since', { at: dateIn(language, Date.parse(keyGivenAt), timeZone) })] as [string, string]] : []),
+    ...(key === 'named' ? [[t('memoryService.key'), t('memoryService.key.named', { name: visible(service.secret ?? '') })] as [string, string]] : []),
     ...(key === 'elsewhere' ? [[t('memoryService.key'), t('memoryService.key.elsewhere')] as [string, string]] : []),
     ...(address === null ? [] : [[t('memoryService.address'), visible(address)] as [string, string]]),
   ]

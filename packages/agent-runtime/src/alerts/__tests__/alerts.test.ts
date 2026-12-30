@@ -111,6 +111,7 @@ describe('the words', () => {
       [{ kind: 'schedule_late' }, { about: { schedule: 'nightly' }, found: { due: NOW.toISOString() } }, 'The schedule "nightly" did not start its run'],
       [{ kind: 'queue_long', runs: 100 }, { about: {}, found: { runs: 140 } }, '140 runs wait for their turn'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'secret', connection: 'orders' }, found: { until: '2026-12-05T10:00:00Z' } }, 'The secret of the connection "orders" ends on 2026-12-05'],
+      [{ kind: 'ends_soon', days: 14 }, { about: { what: 'named_secret', named: 'shop-key', days: '30' }, found: { until: '2027-01-05T22:59:59.999Z' } }, 'The time of the secret "shop-key" ends on 2027-01-05'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'access_key', key: 'the shop' }, found: { until: '2026-11-30T10:00:00Z' } }, 'The access key "the shop" ended on 2026-11-30'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'model', model: 'large-1', connection: 'house' }, found: { until: '2026-12-10T22:59:59.999Z' } }, 'The model "large-1" of the connection "house" ends on 2026-12-10'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'certificate', connection: 'orders' }, found: { until: null } }, 'The certificate of the connection "orders" ends soon'],

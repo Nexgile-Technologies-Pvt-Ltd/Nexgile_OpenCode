@@ -24,13 +24,13 @@ interface BotSecretProps {
 
 export function BotSecret({ field: { name, label, hint, isLong, isNeeded }, secret, mayGive, isOpen, value, error, timeZone, change, open }: BotSecretProps) {
   const { t, language } = useTexts()
-  const { state, changedAt, changedBy, until } = secret
+  const { state, named, changedAt, changedBy, until } = secret
   const words = t(label)
-  if (state === 'elsewhere' || (!mayGive && state === 'missing')) {
+  if (state === 'elsewhere' || named !== null || (!mayGive && state === 'missing')) {
     return (
       <div>
         <h3 className="mb-1 text-label font-medium">{words}</h3>
-        <p className="text-label">{t(state === 'elsewhere' ? 'connect.secret.elsewhere' : 'channels.secret.none')}</p>
+        <p className="text-label wrap-anywhere">{named !== null ? t('connect.secret.named', { name: visible(named) }) : t(state === 'elsewhere' ? 'connect.secret.elsewhere' : 'channels.secret.none')}</p>
         <Until until={until} timeZone={timeZone} />
       </div>
     )

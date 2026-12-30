@@ -26,7 +26,7 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, namedOfRow, nextOfRow, referenceOf, rowOfNamed, SECRET_PLACES, secretPlace, type SecretSettings, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -268,10 +268,12 @@ interface OfArea {
 export class ConnectionsNow {
   private saved: Pick<AreaSettingsNow, 'look' | 'numberOf' | 'of' | 'stored'> | null = null
   private readonly file: ReadonlyMap<string, Readonly<Record<string, ConnectionSettings>>>
+  private readonly named: ReadonlyMap<string, SecretSettings>
   private readonly forms = new WeakMap<object, OfArea>()
 
   constructor(private readonly settings: Pick<Settings, 'areas' | 'folder' | 'models'>) {
     this.file = new Map(settings.areas.map(({ id, connections }) => [id, Object.fromEntries(connections.map((one) => [one.name, one]))]))
+    this.named = new Map(settings.areas.map(({ id, secrets }) => [id, secrets]))
   }
 
   /** The database is open before the settings in it can be read. Until then only the file counts. */
@@ -292,6 +294,14 @@ export class ConnectionsNow {
   givesModelKey(areaId: string, connection: string): boolean {
     const all = this.saved?.of(areaId, 'modelConnections') ?? connectionsIn(this.settings.models, areaId)
     return Object.hasOwn(all, connection) && partsToGive(all[connection]!).length > 0
+  }
+
+  /** What the area says of its secrets with a name of their own, by their names. */
+  secretsOf = (areaId: string): SecretSettings => this.saved?.of(areaId, 'secrets') ?? this.named.get(areaId) ?? {}
+  /** Where a named secret lies. Null: the area has none with this name. */
+  placeOfSecret(areaId: string, secret: string): SetPlace | null {
+    const all = this.secretsOf(areaId)
+    return Object.hasOwn(all, secret) ? placeOf(all[secret]!.place, this.settings.folder) : null
   }
 
   /** The number of the newest change that is known here. */
@@ -368,6 +378,10 @@ export function setConnections(now: ConnectionsNow, log: Log): SetConnections {
     secret: (area, name) => {
       // an administrator gives it on the page "Memory", and nothing else reads it
       if (isMemoryServiceKey(name)) return { source: 'stored' }
+      const [named, next] = [namedOfRow(name), nextOfRow(name)]
+      if (named !== null) return now.placeOfSecret(area, named)
+      // the new value of one waits here, wherever the secret lies
+      if (next !== null) return now.placeOfSecret(area, next) && { source: 'stored' }
       const connection = connectionOfModelKey(name)
       return connection === null ? (now.of(area).places.get(name) ?? null) : now.givesModelKey(area, connection) ? { source: 'stored' } : null
     },
@@ -422,10 +436,16 @@ async function putAll(tx: AreaTx, now: ConnectionsNow, { area, folder, at, isLas
     const isSame = row && (row.changedBy === OF_THE_FILE) === (by === OF_THE_FILE) && Bun.deepEquals({ kind: row.kind, settings: row.settings, forTests: row.forTests, secret: row.secret }, wanted, true)
     if (!isSame) await putConnection(tx, { name, ...wanted, by, at })
   }
+  const named = Object.keys(now.secretsOf(area)).map((name) => ({ row: rowOfNamed(name), place: now.secretsOf(area)[name]!.place }))
+  for (const { row, place } of named) {
+    if (place !== 'stored') await keepPlace(tx, row, place, folder, at)
+    // an administrator gives it, and until then the place of before holds no more
+    else if (rows.some((one) => one.name === row && one.source !== 'stored')) await deleteSecret(tx, row)
+  }
   const old = known.filter(({ name, changedBy }) => changedBy === OF_THE_FILE && !connections.some((one) => one.name === name))
   for (const { name } of old) await deleteConnection(tx, name)
-  const used = new Set(connections.flatMap(secretNames))
-  for (const { name, changedBy } of await listSecrets(tx)) if (changedBy === OF_THE_FILE && !used.has(name)) await deleteSecret(tx, name)
+  const used = new Set([...connections.flatMap(secretNames), ...named.map(({ row }) => row)])
+  for (const { name, source, changedBy } of await listSecrets(tx)) if ((changedBy === OF_THE_FILE || (source !== 'stored' && namedOfRow(name) !== null)) && !used.has(name)) await deleteSecret(tx, name)
   return old.map(({ name }) => name)
 }
 
@@ -445,9 +465,12 @@ interface Base {
   log: Log
 }
 
+/** The key services that the settings name. */
+export const servicesOf = ({ settings, network, env, clock }: Pick<Base, 'settings' | 'network' | 'env' | 'clock'>): ReturnType<typeof keyServices> =>
+  keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now: () => machineNow(clock), env })
+
 export function createSecrets({ settings, store, network, env, clock, log }: Base): AreaSecrets {
-  const now = () => machineNow(clock)
-  return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now }), log })
+  return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: servicesOf({ settings, network, env, clock }), log })
 }
 
 /** By this address the sign-in services of MCP servers know the program. The document stands there (`oauth_client.document`). */
@@ -492,7 +515,7 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'insteadOf' | 'testIndex' | 'botOf' | 'testDocuments' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
+export type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'insteadOf' | 'testIndex' | 'botOf' | 'testDocuments' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
 export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, testDocuments, eventsOf, log, toolChanged, documentsFetch, web, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
@@ -515,6 +538,13 @@ export async function createConnectors({ now, botOf, settings, store, network, s
   const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
   return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testDocuments, eventsOf })
 }
+
+/**
+ * The same ways to the systems with other secrets: a new value of a named one is tried in every place that uses it, before a call does (TOL-1). Only tests go
+ * this way, and nothing that they find out is told to anybody else.
+ */
+export const connectorsToTry = ({ settings, store, network, clock, office, documentsFetch, web, testIndex, testDocuments }: Omit<ConnectorsBase, 'now' | 'worker' | 'secrets' | 'log'>, secrets: Pick<AreaSecrets, 'toTry'>): Connectors =>
+  connectorsOf({ store, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), testIndex, testDocuments })
 
 /** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), which files are read (FIL-3, #2024), and the web (CNX-10, #2018). */
 const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'mayReadWeb' | 'sign' | 'readsEveryKind'> => ({ mayReadWeb: (area) => hasFeature(settings, area, 'web'), readsEveryKind: (area) => hasFeature(settings, area, 'files'), hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })

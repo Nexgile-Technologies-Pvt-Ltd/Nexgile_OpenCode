@@ -3,6 +3,7 @@
  * no gap, also when several programs write at once: who adds an event holds the row of the run (or of the area) until its
  * transaction ends.
  */
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import type { Actor, ToolRef } from '../contracts/scope.ts'
 import { appendTo } from './area-events.ts'
@@ -487,13 +488,24 @@ export interface ConnectionEventRow extends AreaEventRow {
 }
 
 /** What people did to a connection, its account and its secret, the newest first. */
-export async function listConnectionEvents(tx: AreaTx, connection: string, page: { before?: number | null; limit?: number } = {}): Promise<ConnectionEventRow[]> {
+export const listConnectionEvents = (tx: AreaTx, connection: string, page: PageOfEvents = {}): Promise<ConnectionEventRow[]> =>
+  listEventsOf(tx, { found: partOf(tx)`details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%'`, setting: `connections.${connection}` }, page)
+
+/** What people, programs and the Runtime did with a named secret, the newest first. Never a value. (`secret` as the name of a field would hide what stands there.) */
+export const listSecretEvents = (tx: AreaTx, secret: string, page: PageOfEvents = {}): Promise<ConnectionEventRow[]> =>
+  listEventsOf(tx, { found: partOf(tx)`type like 'secret.%' and details ->> 'named' = ${secret}`, setting: `secrets.${secret}` }, page)
+
+interface PageOfEvents {
+  before?: number | null
+  limit?: number
+}
+async function listEventsOf(tx: AreaTx, { found, setting }: { found: SqlFragment; setting: string }, page: PageOfEvents): Promise<ConnectionEventRow[]> {
   const [before, limit] = [page.before ?? 2_147_483_647, pageSize(page.limit, 200)]
   const rows = await sqlOf(tx)<RawAreaEvent & { value_before: string | null; value_after: string | null }>`
     with found as (
-      (select * from area_events where area_id = ${tx.area} and details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%' and number < ${before} order by number desc limit ${limit})
+      (select * from area_events where area_id = ${tx.area} and ${found} and number < ${before} order by number desc limit ${limit})
       union all
-      (select * from area_events where area_id = ${tx.area} and type = 'setting.changed' and details ->> 'name' = ${`connections.${connection}`} and number < ${before} order by number desc limit ${limit})
+      (select * from area_events where area_id = ${tx.area} and type = 'setting.changed' and details ->> 'name' = ${setting} and number < ${before} order by number desc limit ${limit})
     )
     select e.number, e.at, e.type, e.v, e.actor_kind, e.actor_id, e.details::text as details, e.previous_digest, e.digest, was.value::text as value_before, is_now.value::text as value_after
     from found e

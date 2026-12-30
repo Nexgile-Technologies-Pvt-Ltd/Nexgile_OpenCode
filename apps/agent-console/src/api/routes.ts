@@ -484,7 +484,11 @@ export interface ApiRoutes {
         pausedAt: string | null
         isOfPeople: boolean
         secret: {
-          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure" | "google" | "named"
+          named: {
+            name: string
+            isGiven: boolean
+          } | null
           kept: {
             changedBy: {
               id: string
@@ -497,7 +501,11 @@ export interface ApiRoutes {
           } | null
         } | null
         functionSecrets: Array<{
-          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure" | "google" | "named"
+          named: {
+            name: string
+            isGiven: boolean
+          } | null
           kept: {
             changedBy: {
               id: string
@@ -511,7 +519,11 @@ export interface ApiRoutes {
           name: string
         }>
         eventSecret?: {
-          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure" | "google" | "named"
+          named: {
+            name: string
+            isGiven: boolean
+          } | null
           kept: {
             changedBy: {
               id: string
@@ -774,6 +786,7 @@ export interface ApiRoutes {
       }>
       secret: "kept" | "missing" | "none" | "elsewhere"
       missing: Array<string>
+      named: Record<string, string>
       certificate: {
         name: string | null
         issuer: string | null
@@ -834,6 +847,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      named?: Record<string, string | null>
       secretEndsAt?: string | null
       test: boolean
       replaces: number | null
@@ -948,6 +962,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      named?: Record<string, string | null>
       test: boolean
       replaces: number | null
       kind: "sql"
@@ -1106,6 +1121,416 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The secrets of the area with a name of their own: what each is for, who looks after it, where it lies, who uses it and by when it should be renewed. No value is in the answer. */
+  'secrets.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      only?: "soon" | "unused" | "old"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      secrets: Array<{
+        name: string
+        title: string | null
+        about: string | null
+        owner: string | null
+        place: {
+          kind: "stored" | "vault" | "aws" | "azure" | "google" | "env" | "file"
+          reference: string | null
+        } | null
+        renewBy: string | null
+        daysLeft: number | null
+        from: "file" | "page"
+        change: number | null
+        isWritable: boolean
+        value: {
+          by: {
+            kind: "person" | "key" | "system"
+            name: string | null
+          }
+          at: string
+          hasOldKey: boolean
+        } | null
+        hasValue: boolean
+        oldUntil: string | null
+        next: {
+          id: string
+          by: {
+            kind: "person" | "key" | "system"
+            name: string | null
+          }
+          at: string
+          keepHours: number
+          tested: {
+            at: string
+            places: Array<{
+              id: string
+              state: "works" | "refused" | "no_answer" | "cannot_try"
+              message: string | null
+            }>
+          } | null
+        } | null
+        usedAt: string | null
+        uses: Array<{
+          id: string
+          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check"
+          title: string
+          page: string | null
+          part: string | null
+          from: "file" | "page"
+          takesOld: boolean
+        }>
+      }>
+      next: string | null
+      counts: {
+        all: number
+        soon: number
+        unused: number
+        old: number
+      }
+      leftBehind: Array<{
+        name: string
+        by: {
+          kind: "person" | "key" | "system"
+          name: string | null
+        }
+        at: string
+      }>
+      mayChange: boolean
+      timeZone: string
+    }
+  }
+  /** A new secret with a name, which connections, models, channels and other places can share. Its value is given with it, or later, or it lies outside already. No value is in the answer. */
+  'secrets.make': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name?: string
+      title?: string
+      about?: string
+      owner?: string
+      place?: "stored" | {
+        vault: string
+      } | {
+        aws: string
+      } | {
+        azure: string
+      } | {
+        google: string
+      } | {
+        env: string
+      } | {
+        file: string
+      }
+      renewBy?: string
+      value?: string
+      reason: string
+    }
+    answer: {
+      name: string
+      proposal: string | null
+    }
+  }
+  /** What a form for a secret offers: the names that there are already, the roles that can look after one, and the places outside that the settings file has opened to the area. No value is in the answer. */
+  'secrets.choices': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      secrets: Array<{
+        name: string
+        title: string | null
+        hasValue: boolean
+      }>
+      roles: Array<string>
+      places: Array<{
+        kind: "vault" | "aws" | "azure" | "google" | "env" | "file"
+        names: Array<string>
+      }>
+      today: string
+    }
+  }
+  /** Makes a secret with a name out of the one that a place has for itself, such as a connection. Nobody types it again, and the place goes on with it. No value is in the answer. */
+  'secrets.move': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      from: string
+      name?: string
+      title?: string
+      about?: string
+      owner?: string
+      place?: "stored" | {
+        vault: string
+      } | {
+        aws: string
+      } | {
+        azure: string
+      } | {
+        google: string
+      } | {
+        env: string
+      } | {
+        file: string
+      }
+      renewBy?: string
+      reason: string
+    }
+    answer: {
+      name: string
+      proposal: string | null
+    }
+  }
+  /** One secret of the area with every place that uses it, and the new value that waits. No value is in the answer. */
+  'secrets.get': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string
+      title: string | null
+      about: string | null
+      owner: string | null
+      place: {
+        kind: "stored" | "vault" | "aws" | "azure" | "google" | "env" | "file"
+        reference: string | null
+      } | null
+      renewBy: string | null
+      daysLeft: number | null
+      from: "file" | "page"
+      change: number | null
+      isWritable: boolean
+      value: {
+        by: {
+          kind: "person" | "key" | "system"
+          name: string | null
+        }
+        at: string
+        hasOldKey: boolean
+      } | null
+      hasValue: boolean
+      oldUntil: string | null
+      next: {
+        id: string
+        by: {
+          kind: "person" | "key" | "system"
+          name: string | null
+        }
+        at: string
+        keepHours: number
+        tested: {
+          at: string
+          places: Array<{
+            id: string
+            state: "works" | "refused" | "no_answer" | "cannot_try"
+            message: string | null
+          }>
+        } | null
+      } | null
+      usedAt: string | null
+      uses: Array<{
+        id: string
+        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check"
+        title: string
+        page: string | null
+        part: string | null
+        from: "file" | "page"
+        takesOld: boolean
+      }>
+      fields: Array<{
+        name: string
+        isRequired: boolean
+        isLong: boolean
+      }> | null
+      mayChange: boolean
+      seesHistory: boolean
+      timeZone: string
+    }
+  }
+  /** Changes what a secret is called, what it is for, who looks after it, where it lies and by when it should be renewed. Its value stays, and it moves to a place outside only when the same value lies there. No value is in the answer. */
+  'secrets.change': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      title?: string
+      about?: string
+      owner?: string
+      place?: "stored" | {
+        vault: string
+      } | {
+        aws: string
+      } | {
+        azure: string
+      } | {
+        google: string
+      } | {
+        env: string
+      } | {
+        file: string
+      }
+      renewBy?: string
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      change: number | null
+      proposal: string | null
+    }
+  }
+  /** Deletes a secret with its value. One that something uses is not deleted: the answer says who needs it. A value that the settings file left behind goes too. */
+  'secrets.delete': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      replaces?: number | null
+      reason: string
+    }
+    answer: {
+      proposal: string | null
+    }
+  }
+  /** What was done with a secret, the newest first: who made, tested and renewed it, and when. Also of one that was deleted. No value is in the answer. */
+  'secrets.history': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: {
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      events: Array<{
+        number: number
+        at: string
+        by: {
+          kind: "person" | "key" | "system"
+          name: string | null
+        }
+        what: "made" | "changed" | "removed" | "value_given" | "moved" | "new_put" | "new_tested" | "renewed" | "new_dropped" | "old_ended" | "renew_soon" | "deleted"
+        from: string | null
+        keepHours: number | null
+        works: number | null
+        refused: number | null
+        without: Array<string> | null
+        reason: string | null
+        days: number | null
+      }>
+      next: number | null
+      timeZone: string
+    }
+  }
+  /** Puts a new value beside the one that holds. Nothing signs in with it before `secrets.take`. Where there is no value yet, it holds at once. No value is in the answer. */
+  'secrets.put_value': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      value?: string
+      fields?: Record<string, string>
+      keepHours?: number
+      replaces?: string | null
+    }
+    answer: {
+      state: "waits" | "holds"
+      id: string | null
+    }
+  }
+  /** Asks every place that uses the secret whether it takes the new value, or the one that holds when none waits. It takes up to 40 seconds, and nothing is changed in any system. */
+  'secrets.test': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      isNew: boolean
+      id: string | null
+      at: string
+      places: Array<{
+        id: string
+        state: "works" | "refused" | "no_answer" | "cannot_try"
+        message: string | null
+      }>
+      isGood: boolean
+    }
+  }
+  /** The new value holds from now on for every place, and the one before goes on beside it for the time that was chosen. While a place has not taken the new one, this is refused and names the place. */
+  'secrets.take': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      id: string
+      anyway?: string
+      renewBy?: string
+    }
+    answer: {
+      oldUntil: string | null
+      renewBy: "changed" | "waits" | "fixed" | null
+    }
+  }
+  /** The new value that waits goes, and the one that holds stays. */
+  'secrets.drop': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: undefined
+    answer: Record<string, never>
+  }
+  /** The value of before does not go on any more, from the next call on. */
+  'secrets.end_old': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: undefined
+    answer: Record<string, never>
+  }
+  /** Lets a place, such as a connection or a channel, sign in with this secret in place of one of its own, which is forgotten. Where that takes the value to a system to which it did not go yet, another administrator agrees first, unless you have given the value. No value is in the answer. */
+  'secrets.use': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      place: string
+      reason: string
+    }
+    answer: {
+      proposal: string | null
+    }
+  }
   /** Tries one action of a ready connection, and answers before it is done. Only in an area for tests, and with a connection that is there for tests. The same id once more is the same try. */
   'connections.tries.start': {
     params: {
@@ -1219,6 +1644,7 @@ export interface ApiRoutes {
         header: string | null
         from: "file" | "page"
         needsSecret: boolean
+        named: string | null
         pausedAt: string | null
         allow: {
           tools: Array<string>
@@ -1434,6 +1860,7 @@ export interface ApiRoutes {
           secret: string | null
         } | null
       } | null
+      named?: string | null
       passOn: Array<string>
       allow: {
         tools: Array<string>
@@ -1700,6 +2127,7 @@ export interface ApiRoutes {
       }>
       secret: "kept" | "missing" | "none" | "elsewhere"
       missing: Array<string>
+      named: Record<string, string>
       certificate: {
         name: string | null
         issuer: string | null
@@ -1760,6 +2188,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      named?: Record<string, string | null>
       secretEndsAt?: string | null
       test: boolean
       replaces: number | null
@@ -2267,6 +2696,7 @@ export interface ApiRoutes {
       secrets: Array<{
         name: string
         state: "kept" | "missing" | "elsewhere"
+        named: string | null
         changedBy: {
           id: string
           name: string | null
@@ -2306,6 +2736,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secrets?: Record<string, string>
+      named?: Record<string, string | null>
       agrees?: boolean
       replaces: number | null
       reason: string
@@ -8921,6 +9352,7 @@ export interface ApiRoutes {
         }>
         secret: "kept" | "missing" | "none" | "elsewhere"
         missing: Array<string>
+        named: Record<string, string>
         certificate: {
           name: string | null
           issuer: string | null
@@ -9120,6 +9552,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      named?: Record<string, string | null>
       replaces: number | null
       secretEndsAt?: string | null
       reason: string
@@ -9141,6 +9574,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      named?: Record<string, string | null>
       replaces: number | null
     }
     answer: {
@@ -9216,6 +9650,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      named?: Record<string, string | null>
       replaces: number | null
     }
     answer: {
@@ -12437,7 +12872,8 @@ export interface ApiRoutes {
           changed: number
           deleting: number
         }
-        key: "kept" | "missing" | "elsewhere" | "none"
+        key: "kept" | "missing" | "elsewhere" | "none" | "named"
+        secret: string | null
         keyGivenAt: string | null
         away: {
           since: string
@@ -12501,7 +12937,8 @@ export interface ApiRoutes {
           changed: number
           deleting: number
         }
-        key: "kept" | "missing" | "elsewhere" | "none"
+        key: "kept" | "missing" | "elsewhere" | "none" | "named"
+        secret: string | null
         keyGivenAt: string | null
         away: {
           since: string
@@ -12603,6 +13040,10 @@ export interface ApiRoutes {
         aws: string
       } | {
         azure: string
+      } | {
+        google: string
+      } | {
+        named: string
       }
       textsLeaveTheNetwork: true
       replaces: number | null
@@ -13366,7 +13807,7 @@ export interface ApiRoutes {
         from: "file" | "page"
         signIn: "key" | "machine" | "client" | "none"
         signsInAs: string | null
-        key: "kept" | "missing" | "none" | "elsewhere"
+        key: "kept" | "missing" | "none" | "elsewhere" | "named"
         tested: Array<{
           model: string
           problem: {
@@ -14100,7 +14541,7 @@ export interface ApiRoutes {
       change: number | null
       value: Record<string, unknown> | null
       parts: Array<string>
-      key: "kept" | "missing" | "none" | "elsewhere"
+      key: "kept" | "missing" | "none" | "elsewhere" | "named"
     }
   }
   /** Saves a connection to models, a new one or another version of one that a page has saved, and its key. It is a change of the setting `modelConnections.<name>` with its rules: another address of an existing one, or a new label, needs a second administrator. The key is held to the connection first: one that is cut, that belongs to a person, or a certificate that has ended, is not taken. */
@@ -14120,7 +14561,7 @@ export interface ApiRoutes {
       state: "changed" | "waits"
       number: number | null
       proposal: string | null
-      key: "kept" | "missing" | "none"
+      key: "kept" | "missing" | "none" | "named"
     }
   }
   /** Gives the Runtime the key of a connection to models that says `stored`, or another one in its place. The next call signs in with it. All parts of a sign-in are given together. No route gives them out again. */
@@ -15476,6 +15917,7 @@ export interface ApiRoutes {
             isUsed: boolean
           }>
           inFile: boolean
+          named: string | null
         }
         came: number
         failed: number
@@ -15599,6 +16041,7 @@ export interface ApiRoutes {
             isUsed: boolean
           }>
           inFile: boolean
+          named: string | null
         }
         came: number
         failed: number
@@ -15702,6 +16145,7 @@ export interface ApiRoutes {
             isUsed: boolean
           }>
           inFile: boolean
+          named: string | null
         }
         came: number
         failed: number
@@ -15751,6 +16195,7 @@ export interface ApiRoutes {
             isUsed: boolean
           }>
           inFile: boolean
+          named: string | null
         }
         came: number
         failed: number
@@ -23761,6 +24206,20 @@ connections.put_secret PUT ~/connections/{connection}/secret administrator
 connections.remove_secret DELETE ~/connections/{connection}/secret administrator
 connections.set_secret_end PUT ~/connections/{connection}/secret/end administrator
 connections.end_old_secret DELETE ~/connections/{connection}/secret/old administrator
+secrets.list GET ~/secrets builder,operator,auditor,administrator
+secrets.make POST ~/secrets administrator
+secrets.choices GET ~/secret-choices administrator
+secrets.move POST ~/secrets/move administrator
+secrets.get GET ~/secrets/{secret} builder,operator,auditor,administrator
+secrets.change PUT ~/secrets/{secret} administrator
+secrets.delete DELETE ~/secrets/{secret} administrator
+secrets.history GET ~/secrets/{secret}/history auditor,administrator
+secrets.put_value POST ~/secrets/{secret}/value administrator
+secrets.test POST ~/secrets/{secret}/test administrator
+secrets.take POST ~/secrets/{secret}/take administrator
+secrets.drop POST ~/secrets/{secret}/drop administrator
+secrets.end_old POST ~/secrets/{secret}/end-old administrator
+secrets.use POST ~/secrets/{secret}/use administrator
 connections.tries.start POST ~/connections/{connection}/tries builder,operator,administrator
 connections.tries.look GET ~/connections/{connection}/tries/{try} builder,operator,administrator
 connections.tries.answer POST ~/connections/{connection}/tries/{try}/answer builder,operator,administrator

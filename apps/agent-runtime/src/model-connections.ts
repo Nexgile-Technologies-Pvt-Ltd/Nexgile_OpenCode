@@ -15,8 +15,8 @@ import type { Settings } from './settings.ts'
 /** `machine`: as who it is in the cloud, and nothing is stored. `client`: as a program that the cloud knows, with its secret, its certificate or its file. */
 export const WAYS_IN = ['key', 'machine', 'client', 'none'] as const
 export type WayIn = (typeof WAYS_IN)[number]
-/** `elsewhere`: the settings file names its place. */
-export const KEY_STATES = ['kept', 'missing', 'none', 'elsewhere'] as const
+/** `elsewhere`: the settings file names its place. `named`: it is a secret of the area, whose value is there. */
+export const KEY_STATES = ['kept', 'missing', 'none', 'elsewhere', 'named'] as const
 export type KeyState = (typeof KEY_STATES)[number]
 
 export function wayInto(connection: ConnectionSettings): WayIn {
@@ -67,7 +67,7 @@ export interface ModelConnectionsOptions {
   areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>
   desk: Pick<SettingsDesk, 'one' | 'change' | 'wouldBe'>
   store: Pick<Store, 'inArea'>
-  keys: Pick<ModelKeys, 'list' | 'putWith'>
+  keys: Pick<ModelKeys, 'list' | 'namedSince' | 'putWith'>
   azure: AzureTokens
   clock: Pick<Clock, 'now'>
 }
@@ -81,7 +81,7 @@ export class ModelConnections {
   /** How each connection of the area stands, by its name. `known`: what is known of the tests of its models. */
   async states(area: string, known: ReadonlyMap<string, ModelTestState>): Promise<Map<string, ConnectionState>> {
     const { areaSettings, keys, azure } = this.options
-    const [connections, roles, kept] = [areaSettings.of(area, 'modelConnections'), Object.values(areaSettings.of(area, 'models')), await keys.list(area)]
+    const [connections, roles, kept, named] = [areaSettings.of(area, 'modelConnections'), Object.values(areaSettings.of(area, 'models')), await keys.list(area), await keys.namedSince(area)]
     const used = roles.flatMap(everyModel)
     const tests = Map.groupBy([...known.values()].flatMap(({ test }) => test ?? []), ({ connection }) => connection)
     const states = new Map<string, ConnectionState>()
@@ -89,9 +89,10 @@ export class ModelConnections {
     for (const same of Map.groupBy(Object.entries(connections), ([, one]) => placeOfTest(one)).values()) {
       const names = new Set(same.map(([name]) => name))
       const [first, one] = same[0]!
-      const since = kept.get(first)?.changedAt
+      const times = [kept.get(first)?.changedAt, ...namesIn(one).map((name) => named.get(name))].flatMap((at) => at?.getTime() ?? [])
+      const since = times.length === 0 ? undefined : new Date(Math.max(...times))
       const tested = testedNow(one, used.filter(({ connection }) => names.has(connection)), [...names].flatMap((name) => tests.get(name) ?? []).filter(({ at }) => since === undefined || at >= since))
-      for (const [name, one] of same) states.set(name, { from: this.isOfFile(area, name) ? 'file' : 'page', signIn: wayInto(one), signsInAs: null, key: keyState(one, kept.has(name)), tested })
+      for (const [name, one] of same) states.set(name, { from: this.isOfFile(area, name) ? 'file' : 'page', signIn: wayInto(one), signsInAs: null, key: keyState(one, kept.has(name), named), tested })
     }
     await Promise.all([...states].map(async ([name, state]) => (state.signsInAs = await signedInAs(azure, name, connections[name]!, state.tested.length > 0))))
     return states
@@ -105,7 +106,7 @@ export class ModelConnections {
     const connection = this.connection(area, name)
     if (!connection) return null
     const from = this.isOfFile(area, name) ? 'file' : 'page'
-    return { from, change: desk.one(area, settingOf(name)).change?.row.number ?? null, value: from === 'file' ? null : writtenOf(connection), parts: partsToGive(connection), key: keyState(connection, (await keys.list(area)).has(name)) }
+    return { from, change: desk.one(area, settingOf(name)).change?.row.number ?? null, value: from === 'file' ? null : writtenOf(connection), parts: partsToGive(connection), key: keyState(connection, (await keys.list(area)).has(name), await keys.namedSince(area)) }
   }
 
   async save(area: string, { name, value, keys: given, replaces: seen, reason, by }: ModelConnectionToSave): Promise<ModelConnectionAnswer> {
@@ -140,8 +141,8 @@ export class ModelConnections {
       const again = await this.keep(area, name, parts.parts, answer.number, by)
       if (again.kind === 'refused') return { kind: 'refused', code: 'behind', message: again.message }
     }
-    const state = partsToGive(connection).length === 0 ? 'none' : (await keys.list(area)).has(name) && answer.kind === 'changed' ? 'kept' : 'missing'
-    return { kind: 'saved', saved: { number: answer.kind === 'changed' ? answer.number : null, proposal: answer.kind === 'waits' ? answer.proposal : null, key: state } }
+    const state = keyState(connection, answer.kind === 'changed' && (await keys.list(area)).has(name), await keys.namedSince(area))
+    return { kind: 'saved', saved: { number: answer.kind === 'changed' ? answer.number : null, proposal: answer.kind === 'waits' ? answer.proposal : null, key: state === 'elsewhere' ? 'none' : state } }
   }
 
   /** Gives the key alone, also for a connection of the settings file that says `stored`. `seen`: the number of its newest change that the person has seen. */
@@ -149,7 +150,7 @@ export class ModelConnections {
     await this.options.areaSettings.look()
     const connection = this.connection(area, name)
     if (!connection) return { kind: 'refused', code: 'not_there', message: 'The area has no such connection to models.' }
-    if (partsToGive(connection).length === 0) return { kind: 'refused', code: 'not_stored', message: `Nobody gives a key for the connection "${name}" here: ${keysIn(connection).length > 0 ? 'the settings file says where it lies' : 'it signs in without one'}.` }
+    if (partsToGive(connection).length === 0) return { kind: 'refused', code: 'not_stored', message: `Nobody gives a key for the connection "${name}" here: ${namesIn(connection).length > 0 ? `it uses the secret "${namesIn(connection)[0]}" of the area` : keysIn(connection).length > 0 ? 'the settings file says where it lies' : 'it signs in without one'}.` }
     if ((this.options.desk.one(area, settingOf(name)).change?.row.number ?? null) !== seen) return BEHIND
     const parts = givenKeys(connection, given, this.options.clock.now())
     if (!parts.ok) return { kind: 'wrong_key', part: parts.part, message: parts.message }
@@ -173,8 +174,13 @@ export class ModelConnections {
   }
 }
 
-function keyState(connection: ConnectionSettings, isKept: boolean): KeyState {
+/** The secrets of the area with which it signs in. */
+export const namesIn = (connection: ConnectionSettings): string[] => keysIn(connection).flatMap(({ place }) => ('named' in place ? [place.named] : []))
+
+function keyState(connection: ConnectionSettings, isKept: boolean, named: ReadonlyMap<string, unknown>): KeyState {
   if (partsToGive(connection).length > 0) return isKept ? 'kept' : 'missing'
+  const names = namesIn(connection)
+  if (names.length > 0) return names.every((name) => named.has(name)) ? 'named' : 'missing'
   return keysIn(connection).length > 0 ? 'elsewhere' : 'none'
 }
 

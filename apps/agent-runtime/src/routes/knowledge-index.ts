@@ -131,6 +131,7 @@ const ToTry = z.strictObject({
   /** As the settings file writes them, and without `base`. A test may leave out `fields`, `rights` and `open_to_all`: the likeliest ones are looked for then. */
   settings: Settings.refine((settings) => !Object.hasOwn(settings, 'base'), 'must not name "base": the address says which knowledge base it is'),
   secret: ToSave.shape.secret,
+  named: ToSave.shape.named,
   replaces: ToSave.shape.replaces,
 })
 

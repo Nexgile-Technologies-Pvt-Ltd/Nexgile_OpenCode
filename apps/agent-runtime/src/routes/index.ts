@@ -58,6 +58,7 @@ import { caseTestRoutes } from './case-tests.ts'
 import { qualityRoutes } from './quality.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
+import { secretRoutes } from './secrets.ts'
 import { repeatRunRoutes } from './repeat-runs.ts'
 import { triesRoutes } from './tries.ts'
 import { runQuestionRoutes } from './run-questions.ts'
@@ -92,6 +93,7 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...secretRoutes,
   ...connectionTryRoutes,
   ...mcpServerRoutes,
   ...otherAgentRoutes,
