@@ -161,9 +161,9 @@ export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'n
 /** How a system says which fields its records have in this company. */
 export interface FieldReader {
   /** The kinds of records, when the description does not list them. */
-  kinds?(parts: Pick<PrepareParts, 'ask'>): Promise<KindName[]>
+  kinds?(parts: Pick<PrepareParts, 'ask' | 'settings'>): Promise<KindName[]>
   /** One kind with its fields. Null: there is no such kind, or the account may not see it. */
-  of(kind: string, parts: Pick<PrepareParts, 'ask'>): Promise<RecordKind | null>
+  of(kind: string, parts: Pick<PrepareParts, 'ask' | 'settings'>): Promise<RecordKind | null>
 }
 
 /** One of what a company has set up over there. */

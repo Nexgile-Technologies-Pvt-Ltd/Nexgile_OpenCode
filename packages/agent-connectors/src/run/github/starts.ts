@@ -8,6 +8,7 @@ import { refOf } from './pulls.ts'
 import { releaseFrom, RELEASES } from './releases.ts'
 import { VERDICTS } from './reviews.ts'
 import { FAILURES, MOST_RUNS, runFrom, runsPath, workflowIn } from './runs.ts'
+import { part } from './server.ts'
 
 // ── What is new ──────────────────────────────────────────────────────────────
 
@@ -143,19 +144,22 @@ const HISTORY: Readonly<Record<string, { ask: string; says(one: JsonObject): Jso
   IssueTypeAddedEvent: { ask: 'issueType { name }', says: (one) => ({ field: 'kind', from: null, to: wordOf(one.issueType) }) },
   IssueTypeChangedEvent: { ask: 'issueType { name } prevIssueType { name }', says: (one) => ({ field: 'kind', from: wordOf(one.prevIssueType), to: wordOf(one.issueType) }) },
   IssueTypeRemovedEvent: { ask: 'issueType { name }', says: (one) => ({ field: 'kind', from: wordOf(one.issueType), to: null }) },
-  IssueFieldAddedEvent: { ask: `value options { name } issueField { ${FIELD_PARTS} }`, says: (one) => ({ field: fieldIn(one), from: null, to: valueIn(one.value, one.options) }) },
-  IssueFieldChangedEvent: { ask: `previousValue newValue previousOptions { name } newOptions { name } issueField { ${FIELD_PARTS} }`, says: (one) => ({ field: fieldIn(one), from: valueIn(one.previousValue, one.previousOptions), to: valueIn(one.newValue, one.newOptions) }) },
+  IssueFieldAddedEvent: { ask: `value ${part('options', 'options { name }')} issueField { ${FIELD_PARTS} }`, says: (one) => ({ field: fieldIn(one), from: null, to: valueIn(one.value, one.options) }) },
+  IssueFieldChangedEvent: { ask: `previousValue newValue ${part('options', 'previousOptions { name } newOptions { name }')} issueField { ${FIELD_PARTS} }`, says: (one) => ({ field: fieldIn(one), from: valueIn(one.previousValue, one.previousOptions), to: valueIn(one.newValue, one.newOptions) }) },
   IssueFieldRemovedEvent: { ask: `issueField { ${FIELD_PARTS} }`, says: (one) => ({ field: fieldIn(one), from: null, to: null }) },
 }
 const fieldIn = ({ issueField }: JsonObject): string => wordOf(issueField) ?? 'more'
 const valueIn = (value: Json | undefined, options: Json | undefined): string | null => (list(options).length > 0 ? list<JsonObject>(options).map((one) => String(one.name)).join(', ') : value === null || value === undefined ? null : String(value))
 const itemType = (name: string): string => name.replace(/(?<=[a-z])(?=[A-Z])/g, '_').toUpperCase()
+/** Something for each kind of line. Those about fields stand last, because not every GitHub knows them. */
+const eachOf = (types: Readonly<Record<string, string>>, between: string, says: (name: string, ask: string) => string): string =>
+  Object.entries(types).map(([name, ask], index) => { const text = `${index === 0 ? '' : between}${says(name, ask)}`; return name.startsWith('IssueField') ? part('fields', text) : text }).join('')
 
 /** The issues that somebody touched since then, each with the lines of its history that `types` name. */
 async function histories({ ask }: Asks, { input, run }: Pick<FunctionParts, 'input' | 'run'>, types: Readonly<Record<string, string>>, more = ''): Promise<{ all: JsonObject[]; more: boolean }> {
   const query = `query ($owner: String!, $name: String!, $since: DateTime!, $after: String) { repository(owner: $owner, name: $name) { nameWithOwner
     issues(first: 50, after: $after, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: ASC }) { pageInfo { hasNextPage endCursor }
-    nodes { number title url createdAt status { name } issueType { name } ${more} timelineItems(first: 100, since: $since, itemTypes: [${Object.keys(types).map(itemType).join(', ')}]) { pageInfo { hasNextPage } nodes { __typename ${Object.entries(types).map(([name, parts]) => `... on ${name} { id createdAt actor { login } ${parts} }`).join(' ')} } } } } } }`
+    nodes { number title url createdAt ${part('statuses', 'status { name }')} issueType { name } ${more} timelineItems(first: 100, since: $since, itemTypes: [${eachOf(types, ', ', itemType)}]) { pageInfo { hasNextPage } nodes { __typename ${eachOf(types, ' ', (name, parts) => `... on ${name} { id createdAt actor { login } ${parts} }`)} } } } } } }`
   const all: JsonObject[] = []
   // it has more lines than were read, and one of those can lie in this time: a shorter time is asked for then
   const isCut = ({ timelineItems }: JsonObject) => ((timelineItems as JsonObject).pageInfo as JsonObject).hasNextPage === true && Date.parse(String(nodesIn(timelineItems).at(-1)?.createdAt)) <= Date.parse(run.until!)

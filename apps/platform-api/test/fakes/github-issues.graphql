@@ -17,12 +17,23 @@ type Mutation {
   clearProjectV2ItemFieldValue(input: ClearProjectV2ItemFieldValueInput!): ClearProjectV2ItemFieldValuePayload
   closeDiscussion(input: CloseDiscussionInput!): CloseDiscussionPayload
   createDiscussion(input: CreateDiscussionInput!): CreateDiscussionPayload
+  deleteIssueFieldValue(input: DeleteIssueFieldValueInput!): DeleteIssueFieldValuePayload
   deleteDiscussionComment(input: DeleteDiscussionCommentInput!): DeleteDiscussionCommentPayload
   deleteProjectV2Item(input: DeleteProjectV2ItemInput!): DeleteProjectV2ItemPayload
   reopenDiscussion(input: ReopenDiscussionInput!): ReopenDiscussionPayload
   updateProjectV2ItemFieldValue(input: UpdateProjectV2ItemFieldValueInput!): UpdateProjectV2ItemFieldValuePayload
   convertPullRequestToDraft(input: ConvertPullRequestToDraftInput!): ConvertPullRequestToDraftPayload
   markPullRequestReadyForReview(input: MarkPullRequestReadyForReviewInput!): MarkPullRequestReadyForReviewPayload
+}
+
+input DeleteIssueFieldValueInput {
+  clientMutationId: String
+  fieldId: ID!
+  issueId: ID!
+}
+
+type DeleteIssueFieldValuePayload {
+  clientMutationId: String
 }
 
 input ConvertPullRequestToDraftInput {
@@ -565,7 +576,13 @@ type IssueFieldSingleSelectValue implements Node {
 
 union IssueFields = IssueFieldDate | IssueFieldMultiSelect | IssueFieldNumber | IssueFieldSingleSelect | IssueFieldText
 
-type IssueFieldSingleSelect implements Node {
+interface IssueFieldCommon {
+  name: String!
+  description: String
+  fullDatabaseId: BigInt
+}
+
+type IssueFieldSingleSelect implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
@@ -573,7 +590,7 @@ type IssueFieldSingleSelect implements Node {
   options: [IssueFieldSingleSelectOption!]!
 }
 
-type IssueFieldMultiSelect implements Node {
+type IssueFieldMultiSelect implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
@@ -581,21 +598,21 @@ type IssueFieldMultiSelect implements Node {
   options: [IssueFieldSingleSelectOption!]!
 }
 
-type IssueFieldDate implements Node {
+type IssueFieldDate implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
   fullDatabaseId: BigInt
 }
 
-type IssueFieldNumber implements Node {
+type IssueFieldNumber implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
   fullDatabaseId: BigInt
 }
 
-type IssueFieldText implements Node {
+type IssueFieldText implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String

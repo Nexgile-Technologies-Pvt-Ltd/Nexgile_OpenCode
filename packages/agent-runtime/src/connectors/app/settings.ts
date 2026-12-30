@@ -12,7 +12,7 @@
  */
 import { z } from 'zod'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { fieldProblems, isProgram, mailboxesOf, type SignInWay } from '@nexgile/agent-connectors/settings'
+import { fieldProblems, forServer, isProgram, mailboxesOf, type SignInWay } from '@nexgile/agent-connectors/settings'
 import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
@@ -119,8 +119,9 @@ export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_sec
 export const placed = (address: string, madeUp: string | undefined): string => (madeUp === undefined ? address : `${madeUp.replace(/\/+$/, '')}/${address.replace(/^https?:\/\//, '')}`)
 
 function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, only = {}, at_once, per_second, made_up }: AppSettings): OpenApp {
+  const there = forServer(apps[id]!, fields)
   // the page where rights are given is one of the company's own at some systems
-  const app = { ...apps[id]!, rights_page: withSettings(apps[id]!.rights_page, fields) }
+  const app = { ...there, rights_page: withSettings(there.rights_page, fields) }
   const at = (address: string): string => placed(filledLine(address, { settings: fields }), made_up)
   const real = Object.entries(addressesOf(app.addresses, fields))
   const addresses = Object.fromEntries(real.map(([name, address]) => [name, placed(address, made_up)]))

@@ -313,6 +313,21 @@ addresses: { api: "https://api.todoist.com/api/v1" }
 
 An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. An address that `stores` names is a place that keeps files for the system, `stores: [files]`: only the link that the system has given is called there, with `GET`, or with `PUT` or `POST` and `bytes` to put a file or a part of a large one there, and it never gets the sign-in. When such files lie at many hosts below one name, the address of the store begins with `*.`: `https://*.files.example.com`. No other address can do that. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
 
+**The same system on a server of the company.** Some systems can be bought to run yourself, with the same actions. Then one description serves both, and `own_server` says what is different there:
+
+```yaml
+settings:
+  host: { title: { en: Your own server, de: Ihr eigener Server }, example: tools.example.com, pattern: "^([a-z0-9-]+\\.)+[a-z0-9-]+$", optional: true }
+own_server:
+  setting: host                                      # without an entry there, the system of the vendor is meant
+  docs: https://developer.example.com/own-server
+  addresses: { api: "https://${settings.host}/api" } # every address of the vendor, in its place, and more when the server needs them
+  key: { from: "https://${settings.host}/keys" }     # each way to sign in that `sign_in` has: `key`, `consent`, `certificate`
+  rights_page: "https://${settings.host}/apps"
+```
+
+`stores`, `headers` and `account` can stand there too. In every address a setting has to stand, so that no call of such a connection goes to the vendor by mistake, and an address whose setting is empty is not called at all. What one server has and another one not, a function finds out by asking (`src/run/github/server.ts` does), and refuses with the words of the server. A system whose own servers have other actions or another way to sign in has a description of its own for them, as Jira and Confluence do.
+
 ### Sign-in and rights
 
 `sign_in` has one or more of six ways:

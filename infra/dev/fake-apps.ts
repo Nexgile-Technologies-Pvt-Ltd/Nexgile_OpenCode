@@ -51,7 +51,7 @@ import { createCalendly } from './fake-apps/calendly.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
 import { createClickup } from './fake-apps/clickup.ts'
 import { createConfluence, createConfluenceDataCenter } from './fake-apps/confluence.ts'
-import { createGithub } from './fake-apps/github.ts'
+import { createGithub, createGithubServer } from './fake-apps/github.ts'
 import { createLinear } from './fake-apps/linear.ts'
 import { createAsana } from './fake-apps/asana.ts'
 import { createTrello } from './fake-apps/trello.ts'
@@ -88,7 +88,7 @@ export { DEV_JIRA, JIRA_FIELDS, jiraSignature, jiraToken } from './fake-apps/atl
 export { DEV_NOTION, NOTION_HANDBOOK, notionSignature, notionToken } from './fake-apps/notion.ts'
 export { CLICKUP_OTHER_WORKSPACE, CLICKUP_WORKSPACE, clickupSignature, clickupToken, DEV_CLICKUP } from './fake-apps/clickup.ts'
 export { confluenceToken, DEV_CONFLUENCE } from './fake-apps/confluence.ts'
-export { DEV_GITHUB, githubSignature, githubToken } from './fake-apps/github.ts'
+export { DEV_GITHUB, DEV_GITHUB_SERVER, githubSignature, githubToken } from './fake-apps/github.ts'
 export { asanaToken, DEV_ASANA } from './fake-apps/asana.ts'
 export { DEV_TRELLO, trelloToken } from './fake-apps/trello.ts'
 export { DEV_LINEAR, linearKey, linearSignature } from './fake-apps/linear.ts'
@@ -110,7 +110,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

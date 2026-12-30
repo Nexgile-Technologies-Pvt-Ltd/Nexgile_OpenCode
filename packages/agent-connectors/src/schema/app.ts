@@ -31,7 +31,7 @@ const SettingSchema = z.strictObject({
   example: line(200),
   /** What the value has to look like. It stands in an address, so by default it is one part of the name of a host. */
   pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional(),
-  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
+  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, in "own_server", and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
 /** How the secret of a connection is sent when it is a key. */
@@ -447,6 +447,27 @@ const ActsForSchema = z
   .describe('An account can work in more than its own mailbox, and a program has none. So the settings name those in which it may work, whatever it could reach over there. For a program, the first one is meant when a call names none. An account of a person or of the area then works in its own.')
 export type ActsFor = z.infer<typeof ActsForSchema>
 
+const HeadersSchema = z.record(z.string(), line(200)).superRefine((value, ctx) => {
+  for (const name of Object.keys(value)) for (const { message } of HeaderNameSchema.safeParse(name).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: [name], message })
+})
+
+/** A server that a company runs itself. Everything that is not named here is as with the vendor. */
+const OwnServerSchema = z
+  .strictObject({
+    setting: FieldNameSchema.describe('The setting with the name of the server. Without an entry there, the system of the vendor is meant.'),
+    docs: link.describe('Where the vendor says what is different there.'),
+    addresses: z.record(IdSchema, address).describe('In place of those of the vendor, or beside them: "https://${settings.host}/api/v3". One with another setting is left out when nobody has filled that in.'),
+    stores: z.array(IdSchema).min(1).optional(),
+    headers: HeadersSchema.describe('What such a server wants to read in a header in place of what the vendor does.').optional(),
+    key: z.strictObject({ from: link }).optional(),
+    consent: z.strictObject({ authorize_url: address, token_url: address }).optional(),
+    certificate: z.strictObject({ token_url: address, page: link }).optional(),
+    rights_page: link,
+    account: RequestSchema.describe('Asks whose account it is, when it stands at another address there.').optional(),
+  })
+  .describe('A company can also run the system on a server of its own, with the same actions. So there is one description for both, and the settings of the area say which one it is. A system whose own servers have other actions, or another way to sign in, has a description of its own for them.')
+export type OwnServer = z.infer<typeof OwnServerSchema>
+
 export const AppDescriptionSchema = z
   .strictObject({
     id: IdSchema,
@@ -463,11 +484,8 @@ export const AppDescriptionSchema = z
       .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, or sends a file to it with PUT, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com".')
       .optional(),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
-    headers: z
-      .record(z.string(), line(200))
-      .superRefine((value, ctx) => {
-        for (const name of Object.keys(value)) for (const { message } of HeaderNameSchema.safeParse(name).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: [name], message })
-      })
+    own_server: OwnServerSchema.optional(),
+    headers: HeadersSchema
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
       .optional(),
     change_token: z
@@ -783,7 +801,27 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   requests(['sign_in', 'program', 'extra'], extra, isOneOfSeveral)
   if (referencesIn(extra).some(([root]) => root !== 'settings')) say(['sign_in', 'program', 'extra'], 'Only ${settings.…} can stand here.')
   requests(['account'], app.account.request)
+  if (app.own_server) ownServerIsRight(app, app.own_server, say, requests)
   if (app.account.also) requests(['account', 'also'], app.account.also)
+}
+
+/** What is said twice, for the vendor and for a server of a company, has to fit together. */
+function ownServerIsRight(app: z.infer<typeof AppDescriptionSchema>, own: OwnServer, say: (path: Array<string | number>, message: string) => void, requests: (path: Array<string | number>, one: unknown, mayBeMissing?: boolean) => void): void {
+  const { setting, addresses, stores = [], account } = own
+  const at = (...path: string[]) => ['own_server', ...path]
+  if (app.settings?.[setting]?.optional !== true) say(at('setting'), `"settings" needs a field "${setting}" with "optional: true": without it, the system of the vendor is meant.`)
+  if (!Object.hasOwn(addresses, 'api')) say(at('addresses'), 'One address has the name "api".')
+  for (const name of Object.keys(app.addresses)) if (!Object.hasOwn(addresses, name)) say(at('addresses'), `Say where "${name}" is there. Otherwise a call would go to the vendor.`)
+  for (const [name, one] of Object.entries(addresses)) {
+    if (!referencesIn(one).some(([root]) => root === 'settings')) say(at('addresses', name), 'No setting stands in it, so it is not a server of the company.')
+    // a setting can be the whole name of a host
+    if (one.includes('*') && !(stores.includes(name) && ANY_HOST.test(one.replace(/\$\{settings\.\w+\}/g, 'host.example')))) say(at('addresses', name), 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')
+  }
+  for (const one of stores) if (one === 'api' || !Object.hasOwn(addresses, one)) say(at('stores'), one === 'api' ? 'The address "api" takes our sign-in, so no store is there.' : `"addresses" has no "${one}".`)
+  for (const way of ['key', 'consent', 'certificate'] as const) if ((app.sign_in[way] === undefined) !== (own[way] === undefined)) say(at(way), own[way] === undefined ? `Say where somebody signs in there with "${way}".` : `"sign_in" has no "${way}".`)
+  if (own.certificate && app.sign_in.certificate && (app.sign_in.certificate.as === 'bearer') !== own.certificate.token_url.includes('${account}')) say(at('certificate', 'token_url'), 'The address of a "bearer" has the account in it, as ${account}. No other one has.')
+  if (account?.at !== undefined && !Object.hasOwn(addresses, account.at)) say(at('account', 'at'), `"addresses" has no "${account.at}".`)
+  requests(['own_server'], own, true)
 }
 
 export type { Place }

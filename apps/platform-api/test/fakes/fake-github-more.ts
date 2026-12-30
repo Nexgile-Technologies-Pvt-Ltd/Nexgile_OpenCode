@@ -247,9 +247,10 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     code.moved(repo, branch, commit, by, at, kind)
     return commit
   }
-  const entryOf = (repo: GithubRepo, path: string, file: File, ref: string) => ({
-    type: file.isRepository ? 'submodule' : file.target === undefined ? 'file' : 'symlink', name: path.split('/').at(-1)!, path, sha: file.sha, size: file.bytes.length, url: `${api}/repos/${pathOf(repo)}/contents/${path}?ref=${ref}`, html_url: `${address}/${pathOf(repo)}/blob/${ref}/${path}`,
-    download_url: null, git_url: null, _links: {}, ...(file.target !== undefined && { target: file.target }),
+  const entryOf = (repo: GithubRepo, path: string, file: File, ref: string, inList = false) => ({
+    // "in the next major version of the API, the type will be returned as submodule": until then, the list of a folder calls it a file
+    type: file.isRepository ? (inList && inside.own !== null ? 'file' : 'submodule') : file.target === undefined ? 'file' : 'symlink', name: path.split('/').at(-1)!, path, sha: file.sha, size: file.bytes.length, url: `${api}/repos/${pathOf(repo)}/contents/${path}?ref=${ref}`, html_url: `${address}/${pathOf(repo)}/blob/${ref}/${path}`,
+    download_url: file.isRepository ? null : inside.own === null ? `https://raw.githubusercontent.com/${pathOf(repo)}/${ref}/${path}` : `${address}/raw/${pathOf(repo)}/${ref}/${path}`, git_url: `${api}/repos/${pathOf(repo)}/git/${file.isRepository ? 'trees' : 'blobs'}/${file.sha}`, _links: {}, ...(file.target !== undefined && { target: file.target }),
   })
   function contents(repo: GithubRepo, request: SourceRequest, path: string, token: GithubToken): SourceAnswer {
     const { method, url } = request
@@ -272,7 +273,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       for (const [name, one] of [...commit.files].sort(([a], [b]) => (a < b ? -1 : 1))) {
         if (!name.startsWith(inside)) continue
         const [first, ...below] = name.slice(inside.length).split('/')
-        if (below.length === 0) entries.push(entryOf(repo, name, one, branch))
+        if (below.length === 0) entries.push(entryOf(repo, name, one, branch, true))
         else if (!folders.has(first!)) {
           folders.add(first!)
           entries.push({ type: 'dir', name: first, path: inside + first!, sha: sha1(inside + first!), size: 0, url: '', html_url: `${address}/${pathOf(repo)}/tree/${branch}/${inside}${first}`, download_url: null, git_url: null, _links: {} })
@@ -308,7 +309,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
   const beside = (issue: GithubIssue, token: GithubToken) => ({ projectItems: projects.ofContent(issue, token), repository: () => ({ __typename: 'Repository', id: issue.repo.id, nameWithOwner: pathOf(issue.repo) }), assignees: (a: object) => pageOf(issue.assignees.map(inside.actor), a) })
   const pulls = pullsOfGithub(inside, { stamp, person, paged, sorted, notFound, notFor, mayRead, mayWrite, writes, put, newId: () => ++ids, beside })
   const code = codeOfGithub(inside, { stamp, sha1, fileOf, person, paged, notFound, notFor, mayRead, mayWrite, writes, changesOf: changesIn, pullsOf: pulls.pullsOf })
-  const stores = githubStores(now)
+  const stores = githubStores(now, inside.stores)
   const parts = { stores, stamp, person, paged, notFound, notFor, mayRead, mayWrite, writes, commitAt: code.commitAt, newId: () => ++ids }
   const releases = releasesOfGithub(inside, parts)
   const runs = runsOfGithub(inside, parts)
@@ -343,7 +344,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const [, where, below = ''] = /^\/([a-z-]+)(\/.*)?$/.exec(rest) ?? []
     const text = decodeURIComponent(below).replace(/^\//, '')
     // only the files of a release go to the host for uploads, and nothing else is there
-    const isUpload = request.host === 'uploads.github.com'
+    const isUpload = request.host === 'uploads.github.com' || (inside.own !== null && request.url.pathname.startsWith('/api/uploads/'))
     if (where === 'releases') return releases.answer(repo, request, below, token, isUpload)
     if (isUpload) return notFound()
     if (where === 'actions') return runs.answer(repo, request, below, token)

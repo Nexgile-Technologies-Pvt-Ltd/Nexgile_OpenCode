@@ -10,7 +10,7 @@
  * https://learn.microsoft.com/en-us/rest/api/storageservices/specifying-the-range-header-for-blob-service-operations. It was not compared with a real one.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import type { GithubInside, GithubPerson, GithubRepo, GithubToken } from './fake-github-issues.ts'
+import type { GithubInside, GithubPerson, GithubRepo, GithubStoreHosts, GithubToken } from './fake-github-issues.ts'
 import type { Commit, Pull } from './fake-github-more.ts'
 import type { SourceAnswer, SourceRequest } from './source-server.ts'
 
@@ -42,19 +42,18 @@ export interface Release {
   files: ReleaseFile[]
 }
 
-export const STORES = { files: 'release-assets.githubusercontent.com', logs: 'productionresultssa0.blob.core.windows.net' } as const
 /** "The link expires after 1 minute." */
 const LINK_MS = 60_000
 
 /** The bytes behind the links that GitHub gives. */
-export function githubStores(now: () => number) {
+export function githubStores(now: () => number, hosts: GithubStoreHosts) {
   const links = new Map<string, { bytes: Uint8Array; type: string; name: string; until: number }>()
   const refused = (status: number, code: string): SourceAnswer => ({ status, headers: { 'content-type': 'application/xml' }, body: `<?xml version="1.0" encoding="utf-8"?><Error><Code>${code}</Code></Error>` })
   return {
-    lead(store: keyof typeof STORES, name: string, type: string, bytes: Uint8Array): SourceAnswer {
+    lead(store: keyof GithubStoreHosts, name: string, type: string, bytes: Uint8Array): SourceAnswer {
       const key = randomUUID()
       links.set(key, { bytes, type, name, until: now() + LINK_MS })
-      return { status: 302, headers: { location: `https://${STORES[store]}/${key}/${encodeURIComponent(name)}?sig=made-up-${key.slice(0, 8)}` } }
+      return { status: 302, headers: { location: `https://${hosts[store]}/${key}/${encodeURIComponent(name)}?sig=made-up-${key.slice(0, 8)}` } }
     },
     answer({ method, url, headers, host }: SourceRequest & { host?: string }): SourceAnswer {
       const found = links.get(url.pathname.split('/')[1] ?? '')
@@ -62,7 +61,7 @@ export function githubStores(now: () => number) {
       if (headers.authorization !== undefined) return refused(400, 'InvalidAuthenticationInfo')
       if (found.until <= now() || url.searchParams.get('sig') !== `made-up-${url.pathname.split('/')[1]!.slice(0, 8)}`) return refused(403, 'AuthenticationFailed')
       const said = { 'content-type': found.type, 'content-disposition': `attachment; filename="${encodeURIComponent(found.name)}"` }
-      const [, from, to] = (host ?? url.host) === STORES.logs ? (/^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? []) : []
+      const [, from, to] = (host ?? url.host) === hosts.logs ? (/^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? []) : []
       if (from === undefined) return { status: 200, headers: said, body: found.bytes }
       const [first, last] = [Number(from), Math.min(found.bytes.length - 1, to === '' ? Number.MAX_SAFE_INTEGER : Number(to))]
       if (first >= found.bytes.length) return { ...refused(416, 'InvalidRange'), headers: { 'content-range': `bytes */${found.bytes.length}` } }
@@ -102,7 +101,7 @@ export function releasesOfGithub(inside: GithubInside, more: More) {
     const commit = more.commitAt(repo, repo.code.git.tags.has(one.tag) ? `refs/tags/${one.tag}` : one.target)
     return {
       id: one.id, node_id: `RE_${one.id}`, url: `${api}/repos/${pathOf(repo)}/releases/${one.id}`, html_url: `${address}/${pathOf(repo)}/releases/tag/${one.isDraft ? `untagged-${one.id.toString(16)}` : encodeURIComponent(one.tag)}`, assets_url: `${api}/repos/${pathOf(repo)}/releases/${one.id}/assets`,
-      upload_url: `https://uploads.github.com/repos/${pathOf(repo)}/releases/${one.id}/assets{?name,label}`, tag_name: one.tag, target_commitish: one.target, name: one.name, body: one.body, draft: one.isDraft, prerelease: one.isPreview, immutable: false, author: person(one.by),
+      upload_url: `${inside.own === null ? 'https://uploads.github.com' : `${address}/api/uploads`}/repos/${pathOf(repo)}/releases/${one.id}/assets{?name,label}`, tag_name: one.tag, target_commitish: one.target, name: one.name, body: one.body, draft: one.isDraft, prerelease: one.isPreview, immutable: false, author: person(one.by),
       // "the date of the commit used for the release, and not the date when the release was drafted or published"
       created_at: stamp(commit?.at ?? one.at), updated_at: stamp(one.changedAt), published_at: one.publishedAt === null ? null : stamp(one.publishedAt), assets: one.files.map((file) => fileBody(repo, file, one.tag)), tarball_url: null, zipball_url: null,
     }

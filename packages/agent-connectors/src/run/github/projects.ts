@@ -11,6 +11,7 @@ import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { isNotThere, isText } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { type Asks, changeGraph, graph, loginOf, named, nodesIn, numberIn, PAGE, personFor, repoOf, wordOf } from './common.ts'
+import { part } from './server.ts'
 
 const PAGING = 'pageInfo { hasNextPage endCursor }'
 interface Paged { hasNextPage: boolean; endCursor: string }
@@ -106,7 +107,9 @@ function entryFrom(item: JsonObject): JsonObject {
 }
 const listEntries: AppFunction = async ({ input, ask, limit }) => {
   const question = isText(input.query) ? input.query.replaceAll(/[\r\n]/g, ' ').trim() : ''
-  const { all } = await eachPage(async (after) => (await atProject({ ask }, input.project, `items(first: $first, after: $after, query: $question) { nodes { ${ITEM} } ${PAGING} }`, ', $question: String, $first: Int!, $after: String', { question, first: Math.min(PAGE, limit + 1), after })).items as JsonObject, limit + 1)
+  // a server that knows no question gives all of them, which is right only when nobody has asked for some
+  const asks = (text: string): string => (question === '' ? part('search', text) : text)
+  const { all } = await eachPage(async (after) => (await atProject({ ask }, input.project, `items(first: $first, after: $after${asks(', query: $question')}) { nodes { ${ITEM} } ${PAGING} }`, `${asks(', $question: String')}, $first: Int!, $after: String`, { question, first: Math.min(PAGE, limit + 1), after })).items as JsonObject, limit + 1)
   return { entries: all.slice(0, limit + 1).map(entryFrom) }
 }
 

@@ -222,7 +222,8 @@ export function runsOfGithub(inside: GithubInside, more: More) {
     starting.set(run, { repo, at })
     inside.wrote(`${pathOf(repo)}/${path}`, 'run', `started from ${ref}${Object.keys(run.inputs).length > 0 ? ` with ${JSON.stringify(run.inputs)}` : ''}`, by.login)
     told(repo, run, 'requested')
-    // "Response including the workflow run ID and URLs", since the version of 2026-03-10 of the API
+    // "Response including the workflow run ID and URLs", since the version of 2026-03-10 of the API. A server says it only when it is asked for it, from 3.21 on
+    if (inside.own !== null && !(given.return_run_details === true && inside.own !== '3.19')) return { status: 204 }
     return { status: 200, body: { workflow_run_id: run.id, run_url: `${api}/repos/${pathOf(repo)}/actions/runs/${run.id}`, html_url: `${address}/${pathOf(repo)}/actions/runs/${run.id}` } }
   }
   function again(repo: GithubRepo, run: Run, isAll: boolean, by: GithubPerson): SourceAnswer {

@@ -16,13 +16,13 @@
  * Nothing here merges, approves or changes rights, on purpose (docs/agents/work-systems.md#github).
  */
 import { type ChoicesOf, withinOne } from './choices.ts'
-import type { AppFunction } from './index.ts'
+import type { AppFunction, FieldReader } from './index.ts'
 import { FILES } from './github/files.ts'
 import { BRANCHES } from './github/branches.ts'
 import { CARE } from './github/care.ts'
 import { COMMITS } from './github/commit.ts'
 import { categoriesOf, DISCUSSIONS } from './github/discussions.ts'
-import { CHOICES as OF_ISSUES, ISSUES } from './github/issues.ts'
+import { CHOICES as OF_ISSUES, FIELDS as FIELDS_OF_ISSUES, ISSUES } from './github/issues.ts'
 import { PROJECTS } from './github/projects.ts'
 import { PULL_CHANGES } from './github/pull-changes.ts'
 import { PULLS } from './github/pulls.ts'
@@ -31,11 +31,15 @@ import { REPOSITORIES } from './github/repositories.ts'
 import { REVIEWS } from './github/reviews.ts'
 import { RUNS, workflowsOf } from './github/runs.ts'
 import { SEARCH } from './github/search.ts'
+import { there } from './github/server.ts'
 import { STARTS } from './github/starts.ts'
 import type { Show } from './shown.ts'
 
-export { FIELDS } from './github/issues.ts'
+/** Each of them asks the GitHub that the settings name: github.com, or a server of the company. */
+const eachThere = <Parts extends Parameters<typeof there>[0], Answer>(all: Readonly<Record<string, (parts: Parts) => Answer>>): Record<string, (parts: Parts) => Answer> =>
+  Object.fromEntries(Object.entries(all).map(([name, run]) => [name, (parts: Parts) => run(there(parts))]))
 
-export const CHOICES: ChoicesOf = { ...OF_ISSUES, workflow: (parts) => workflowsOf(parts, withinOne(parts, 'repo')), category: categoriesOf }
-export const RUN: Readonly<Record<string, AppFunction>> = { ...ISSUES, ...FILES, ...BRANCHES, ...COMMITS, ...PULLS, ...PULL_CHANGES, ...REVIEWS, ...RELEASE_ACTIONS, ...RUNS, ...REPOSITORIES, ...CARE, ...SEARCH, ...DISCUSSIONS, ...PROJECTS, ...STARTS }
-export const SHOW: Readonly<Record<string, Show>> = RELEASE_SHOWS
+export const FIELDS: FieldReader = { of: (kind, parts) => FIELDS_OF_ISSUES.of(kind, there(parts)) }
+export const CHOICES: ChoicesOf = eachThere({ ...OF_ISSUES, workflow: (parts) => workflowsOf(parts, withinOne(parts, 'repo')), category: categoriesOf })
+export const RUN: Readonly<Record<string, AppFunction>> = eachThere({ ...ISSUES, ...FILES, ...BRANCHES, ...COMMITS, ...PULLS, ...PULL_CHANGES, ...REVIEWS, ...RELEASE_ACTIONS, ...RUNS, ...REPOSITORIES, ...CARE, ...SEARCH, ...DISCUSSIONS, ...PROJECTS, ...STARTS })
+export const SHOW: Readonly<Record<string, Show>> = eachThere(RELEASE_SHOWS)

@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram } from '@nexgile/agent-connectors/settings'
@@ -308,7 +308,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** What a function of the catalogue gets beside its way to ask. */
   function partsFor(system: System, call: Asker, { input, run }: Given, own: ObjectData['properties'], notes: Set<string>): Omit<PrepareParts, 'ask'> {
-    return { input, run, settings: system.settings.fields, now, isProgram: isProgram(system.settings.way), own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names), me: () => numberOf(system) }
+    return { input, run, settings: system.settings.fields, now, isProgram: isProgram(system.settings.way), own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, names), me: () => numberOf(system) }
   }
   /** Whose account it is, for a function that asks again and again what this account has done. */
   async function numberOf(system: System): Promise<string> {
@@ -372,7 +372,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = 'kind' in about!.of ? about!.of.kind : String(input[about!.of.field])
     let there: Set<string>
     try {
-      there = new Set(seen ?? (await company.of(app, call, kind, readsOnly(system, { input: {}, run: {} }), missing)).fields.map(({ name }) => name))
+      there = new Set(seen ?? (await company.of(app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, missing)).fields.map(({ name }) => name))
     } catch (error) {
       // the answer is there, and counts without this
       if (!(error instanceof CallFailure || error instanceof BadInput || error instanceof TypeError)) throw error
@@ -653,6 +653,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         } catch (error) {
           if (error instanceof NotAllowed) throw refusedBefore(error)
           if (error instanceof BadInput) throw new CallFailure('refused', 'not_found', error.message)
+          if (error instanceof NotDone) throw new CallFailure('refused', 'server_refused', error.message)
           if (error instanceof TypeError) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what the catalogue expects.`)
           throw error
         }
@@ -819,8 +820,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return found!
     },
 
-    kinds: (areaId, connection, forPerson, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.kinds(system.settings.app, ask)),
-    fields: (areaId, connection, forPerson, kind, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.of(system.settings.app, { areaId, connection, forPerson }, kind, ask, 'anew')),
+    kinds: (areaId, connection, forPerson, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.kinds(system.settings.app, { ask, settings: system.settings.fields })),
+    fields: (areaId, connection, forPerson, kind, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.of(system.settings.app, { areaId, connection, forPerson }, kind, { ask, settings: system.settings.fields }, 'anew')),
 
     choices: (areaId, connection, forPerson, asked, signal) => toChoose({ areaId, connection, forPerson }, asked, signal),
 

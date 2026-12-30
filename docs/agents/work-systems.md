@@ -199,6 +199,36 @@ code:
 
 GitHub does not tell the Runtime which rights a token has. A missing one shows when an action needs it, and the step then says which one it is.
 
+### Your own GitHub Enterprise Server
+
+The same connection works with a server that your company runs itself. Name its host, and everything goes there and nothing to github.com:
+
+```yaml
+settings:
+  app: github
+  sign_in: key                                           # or the app that is installed, or each person, as above
+  fields:
+    host: github.example.com                             # the name alone, without "https://" and without a path
+    storage: storage.example.com:9000                    # only when agents read logs and files of workflow runs
+```
+
+- **Make the token or the app on the server**: the page of the connection leads to the right place there. One from github.com does not work on it.
+- **`storage`** is the place that you have set up on the server for GitHub Actions, such as a bucket or an account for blobs. A log and a file of a run lie there, and the server only gives a link to it. The Runtime follows such a link only to the host that stands here, and sends no sign-in with it. Without `storage`, everything but logs and files of runs works.
+- **A server inside of your network** has to be named by whoever runs the Runtime before a page can save the connection: `connectionHosts: [github.example.com, storage.example.com]` of the area ([connections.md](connections.md#what-a-page-may-not-do)). When its certificate comes from an authority of your own, the Runtime has to know that one: `NODE_EXTRA_CA_CERTS` ([runtime.md](runtime.md)).
+- **Packages do not change.** Actions, inputs and outputs are the same, so a package that works with github.com works with the server.
+
+A server knows what its version knows. Nobody has to say which one it is: the Runtime asks, and when the server does not know a part of a question, it asks once more without this part. What cannot be left out is refused, with the words of the server and before anything is written.
+
+| | github.com | Server 3.22 and later | 3.21 | 3.19 and 3.20 |
+| --- | --- | --- | --- | --- |
+| Status of an issue | yes | no server has it. Reading gives none, and a step that sets one is refused | as beside it | as beside it |
+| Fields that the organisation has added to its issues | yes | yes | no: reading leaves them out, a step that sets one is refused | no |
+| Start "An issue was changed" with these fields | yes | yes. Which options of a list were added or removed from 3.23 on | without them | without them |
+| `query` for the entries of a project | yes | yes | yes | from 3.20 on. 3.19 refuses it |
+| Everything else in the list of actions | yes | yes | yes | yes |
+
+This was held against what GitHub has published for the versions 3.19 to 3.23, and tried with a made-up server that plays 3.19, 3.21, 3.22 and 3.23. It was not tried with a real one. An older version is no longer looked after by GitHub, and nobody has looked at it here. A company whose address ends in `ghe.com` ("data residency") is neither the one nor the other: this connection does not take it.
+
 ### Where agents may write
 
 A program that can write into a repository could write into its main branch, or into a file that GitHub runs by itself. The rights of a token do not tell these apart, so the connection does:

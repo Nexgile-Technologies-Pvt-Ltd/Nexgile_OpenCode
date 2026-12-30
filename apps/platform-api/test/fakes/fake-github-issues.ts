@@ -23,18 +23,31 @@ import { type GithubCode, type GithubMore, moreOfGithub } from './fake-github-mo
 import { answerGraphql, pageOf, refusal, schemaOf, type Resolvers } from './graphql-source.ts'
 import type { SourceAnswer, SourceFake, SourceRequest } from './source-server.ts'
 
-export type GithubAge = 'statuses' | 'nesting' | 'plain'
+/**
+ * How much it knows. `statuses`: all of it, as github.com does. A version of GitHub Enterprise Server knows no statuses, and the older it is, the less.
+ * `nesting` and `plain` are servers from before 3.19.
+ */
+export type GithubAge = 'statuses' | '3.23' | '3.22' | '3.21' | '3.19' | 'nesting' | 'plain'
+const WITH_FIELDS: readonly GithubAge[] = ['statuses', '3.23', '3.22']
 export type GithubRole = 'READ' | 'TRIAGE' | 'WRITE' | 'MAINTAIN' | 'ADMIN'
 type Category = 'backlog' | 'planned' | 'started' | 'completed' | 'not_planned' | 'duplicate'
 type Reason = 'completed' | 'not_planned' | 'duplicate'
 
 /** What each older server does not have (graphql-source.ts). */
-const NO_STATUSES = [
-  'Issue.status', 'Issue.blocking', 'Issue.blockedBy', 'Issue.issueFieldValues', 'Repository.planningStatuses', 'Repository.issueFields', 'IssueFieldAddedEvent', 'IssueFieldChangedEvent', 'IssueFieldRemovedEvent',
+const NO_FIELD_EVENTS = [
+  'IssueFieldAddedEvent', 'IssueFieldChangedEvent', 'IssueFieldRemovedEvent',
   'IssueTimelineItemsItemType.ISSUE_FIELD_ADDED_EVENT', 'IssueTimelineItemsItemType.ISSUE_FIELD_CHANGED_EVENT', 'IssueTimelineItemsItemType.ISSUE_FIELD_REMOVED_EVENT',
 ]
+const NO_FIELDS = ['Issue.issueFieldValues', 'Repository.issueFields', 'Mutation.deleteIssueFieldValue', ...NO_FIELD_EVENTS]
+const NO_STATUSES = ['Issue.status', 'Issue.blocking', 'Issue.blockedBy', 'Repository.planningStatuses', ...NO_FIELDS]
+/** Held against the published schemas of the versions (https://docs.github.com/en/enterprise-server@3.23/graphql/overview/public-schema) on 30 December 2026. */
+const NO_STATUS = ['Issue.status', 'Repository.planningStatuses']
 const WITHOUT: Readonly<Record<GithubAge, readonly string[]>> = {
   statuses: [],
+  '3.23': NO_STATUS,
+  '3.22': [...NO_STATUS, 'IssueFieldAddedEvent.options', 'IssueFieldChangedEvent.previousOptions', 'IssueFieldChangedEvent.newOptions', 'IssueFieldRemovedEvent.options'],
+  '3.21': [...NO_STATUS, ...NO_FIELD_EVENTS, 'IssueFieldMultiSelect', ...['Common', 'Date', 'Number', 'SingleSelect', 'Text'].map((one) => `IssueField${one}.fullDatabaseId`)],
+  '3.19': [...NO_STATUS, ...NO_FIELDS, 'ProjectV2.items(query)'],
   nesting: NO_STATUSES,
   plain: [
     ...NO_STATUSES, 'Issue.issueType', 'Issue.parent', 'Issue.subIssuesSummary', 'Issue.stateReason(enableDuplicate)', 'Repository.issueTypes', 'IssueComment.fullDatabaseId', 'IssueTypeAddedEvent', 'IssueTypeChangedEvent', 'IssueTypeRemovedEvent',
@@ -239,8 +252,13 @@ export interface FakeGithubIssues extends SourceFake {
   readonly more: GithubMore
 }
 
+export interface GithubStoreHosts {
+  files: string
+  logs: string
+}
 export interface GithubOptions {
   address?: string
+  stores?: GithubStoreHosts
   age?: GithubAge
   now?: () => number
   /** Each change makes the message that GitHub has for it, such as `labeled`, with the whole issue in it. Without it, they are all called `edited`. */
@@ -252,6 +270,9 @@ export interface GithubOptions {
 export interface GithubInside {
   address: string
   api: string
+  /** Null: github.com. Otherwise a server of a company, of this age. */
+  own: GithubAge | null
+  stores: GithubStoreHosts
   now(): number
   people: ReadonlyMap<string, GithubPerson>
   repos: ReadonlyMap<string, GithubRepo>
@@ -288,6 +309,8 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   const now = options.now ?? Date.now
   const cloud = new URL(address).hostname === 'github.com'
   const host = cloud ? 'api.github.com' : new URL(address).host
+  /** Where it keeps files that people have uploaded, and what runs of workflows leave. A server of a company has a storage of the company for that. */
+  const stores = options.stores ?? { files: 'release-assets.githubusercontent.com', logs: 'productionresultssa0.blob.core.windows.net' }
   const before = cloud ? '' : '/api/v3'
   const schema: GraphQLSchema = schemaOf('github-issues.graphql', WITHOUT[options.age ?? 'statuses'])
   const age = options.age ?? 'statuses'
@@ -565,6 +588,18 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     }
     return {
       ...more.changes(token),
+      deleteIssueFieldValue: ({ input }: { input: { issueId: string; fieldId: string; clientMutationId?: string } }) => {
+        const issue = [...repos.values()].filter((repo) => ofToken(repo, token)).flatMap((repo) => repo.issues).find((one) => `I_${one.id}` === input.issueId)
+        const field = issue?.repo.owner.fields.find((one, n) => fieldNode(one, n).id === input.fieldId)
+        if (!issue || !field || issue.fields[field.name] === undefined) throw refusal('NOT_FOUND', `Could not resolve to a node with the global id of '${issue ? input.fieldId : input.issueId}'`)
+        if (token.issues !== 'write' || !mayTriage(issue.repo, token.person)) throw refusal('FORBIDDEN', `${token.person.login} does not have the correct permissions to execute \`DeleteIssueFieldValue\``)
+        doneBy(token.person, () => {
+          setField(issue, field.name, null)
+          changed(issue, 'field_removed')
+        })
+        writes.push({ issue: `${pathOf(issue.repo)}#${issue.number}`, what: 'field', said: `${field.name}=`, by: token.person.login })
+        return { clientMutationId: input.clientMutationId ?? null }
+      },
       viewer: () => actor(token.person),
       node: ({ id }: { id: string }) => nodeAt(id),
       search: ({ type, query, ...a }: { type: string; query: string }) => {
@@ -603,7 +638,8 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     locked: i.repo.code.care.locks.has(i.number), active_lock_reason: i.repo.code.care.locks.get(i.number) ?? null, created_at: stamp(i.createdAt), updated_at: stamp(i.updatedAt), closed_at: i.closedAt === null ? null : stamp(i.closedAt), ...(i.pull && i.repo.code.asIssue(i)), ...(age === 'plain' || i.pull ? {} : { sub_issues_summary: { total: childrenOf(i).length, completed: childrenOf(i).filter((c) => c.state === 'closed').length, percent_completed: 0 } }),
     ...(age === 'plain' ? {} : { type: i.type === null ? null : { id: 1, name: i.type } }),
     // a server that does not know the field leaves it out
-    ...(age === 'statuses' ? { status: i.status === null || i.pull ? null : { id: 1, name: i.status, category: i.repo.owner.statuses.find((s) => s.name === i.status)!.category }, ...(i.parent ? { parent_issue_url: `${api}/repos/${pathOf(i.parent.repo)}/issues/${i.parent.number}` } : {}), issue_field_values: Object.entries(i.fields).map(([name, value]) => fieldValue(i.repo, name, value)) } : {}),
+    ...(age === 'statuses' ? { status: i.status === null || i.pull ? null : { id: 1, name: i.status, category: i.repo.owner.statuses.find((s) => s.name === i.status)!.category } } : {}),
+    ...(age === 'nesting' || age === 'plain' ? {} : { ...(i.parent ? { parent_issue_url: `${api}/repos/${pathOf(i.parent.repo)}/issues/${i.parent.number}` } : {}), ...(WITH_FIELDS.includes(age) && { issue_field_values: Object.entries(i.fields).map(([name, value]) => fieldValue(i.repo, name, value)) }) }),
   })
   const commentBody = (i: GithubIssue, c: GithubComment): Record<string, unknown> => ({
     id: c.id, body: c.body, user: personBody(c.by), created_at: stamp(c.createdAt), updated_at: stamp(c.updatedAt), issue_url: `${api}/repos/${pathOf(i.repo)}/issues/${i.number}`, html_url: `${address}/${pathOf(i.repo)}/${i.pull ? 'pull' : 'issues'}/${i.number}#issuecomment-${c.id}`,
@@ -632,7 +668,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       wrote(issue!, 'comment', body.body)
       return { status: 201, body: commentBody(issue!, comment) }
     }
-    if (part === 'issue-field-values' && age === 'statuses') {
+    if (part === 'issue-field-values' && age === 'statuses' && cloud) {
       if (!may) return problem(403, 'You must have push access to the repository to set issue field values.')
       const all = method === 'DELETE' ? [{ field_id: more, value: undefined }] : (body.issue_field_values as Array<{ field_id: number; value: string | number }>)
       for (const { field_id, value } of all) {
@@ -667,7 +703,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     if (typeof body.type === 'string' && may && age !== 'plain' && !repo.owner.types.includes(body.type)) return invalid('type')
     const milestone = body.milestone === undefined || body.milestone === null ? (body.milestone as null | undefined) : repo.milestones.find(({ number }) => number === Number(body.milestone))?.title
     if (typeof body.milestone === 'number' && milestone === undefined && may) return invalid('milestone')
-    const values = age === 'statuses' && Array.isArray(body.issue_field_values) ? (body.issue_field_values as Array<{ field_id: number; value: string | number | string[] }>) : []
+    const values = WITH_FIELDS.includes(age) && Array.isArray(body.issue_field_values) ? (body.issue_field_values as Array<{ field_id: number; value: string | number | string[] }>) : []
     for (const { field_id, value } of may ? values : []) {
       const field = fieldBy(repo, field_id)
       if (!field || (field.options && ![value].flat().every((one) => field.options!.includes(String(one)))) || (field.kind === 'Number' && typeof value !== 'number') || (field.kind === 'Date' && !/^\d{4}-\d\d-\d\d$/.test(String(value)))) return invalid('issue_field_values')
@@ -676,7 +712,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     const twin = body.duplicate_issue_id === undefined ? null : all().find((i) => i.id === body.duplicate_issue_id && ofToken(i.repo, token))
     if (twin === undefined) return invalid('duplicate_issue_id')
     if (typeof body.status === 'string' && age === 'statuses' && !repo.owner.statuses.some((one) => one.name.toLowerCase() === String(body.status).toLowerCase())) return invalid('status')
-    const above = typeof body.parent_issue_id === 'number' && age === 'statuses' ? all().find((i) => i.id === body.parent_issue_id) : null
+    const above = typeof body.parent_issue_id === 'number' && !['nesting', 'plain'].includes(age) ? all().find((i) => i.id === body.parent_issue_id) : null
     return doneBy(who, () => {
       const at = issue ?? make(repo, who, now())
       const working = assignees?.filter((a) => { const p = people.get(a.toLowerCase()); return p && roleOf(repo, p) !== null && roleOf(repo, p) !== 'READ' })
@@ -699,7 +735,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   }
 
   const inside: GithubInside = {
-    address, api, now, people, repos, teams, found, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0, owners, actor, contentNode,
+    address, api, own: cloud ? null : age, stores, now, people, repos, teams, found, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0, owners, actor, contentNode,
     makeRepository: (owner, name, by) => {
       addRepository(`${owner.login}/${name}`, { [by.login]: 'ADMIN', ...Object.fromEntries(owner.owners.map((one) => [one, 'ADMIN' as const])) })
       return repoAt(`${owner.login}/${name}`)
@@ -732,8 +768,13 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     const headers: Record<string, string> = { 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': '4999', 'x-ratelimit-reset': String(Math.floor(now() / 1000) + 3600), ...(token.scopes ? { 'x-oauth-scopes': token.scopes.join(', ') } : {}) }
     if (token.sso) return { ...problem(403, 'Resource protected by organization SAML enforcement. You must grant your Personal Access token access to this organization.'), headers: { ...headers, 'x-github-sso': `required; url=${address}/orgs/contoso/sso` } }
     const path = request.url.pathname
+    if (!cloud) headers['x-github-enterprise-version'] = `${/^3/.test(age) ? age : '3.10'}.1`
+    const version = request.headers['x-github-api-version']
+    if (!cloud && version !== undefined && version !== '2022-11-28') return { ...problem(400, `Unsupported 'X-GitHub-Api-Version' header. Supported versions: 2022-11-28.`), headers }
     if (path === (cloud ? '/graphql' : '/api/graphql')) return { ...(await answerGraphql(schema, request.body, rootFor(token))), headers }
-    let below = path.startsWith(before) ? path.slice(before.length) : ''
+    // "https://HOSTNAME/api/uploads": a server has no host of its own for the files of a release
+    const front = !cloud && path.startsWith('/api/uploads/') ? '/api/uploads' : before
+    let below = path.startsWith(front) ? path.slice(front.length) : ''
     // "If the resource has moved": https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#follow-redirects
     const [, named = '', part = ''] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(below) ?? []
     const moved = repos.has(named.toLowerCase()) ? undefined : renamed.get(named.toLowerCase())

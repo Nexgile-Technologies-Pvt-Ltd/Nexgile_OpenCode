@@ -24,6 +24,20 @@ settings:
     example: .github/workflows/docs.yml
     pattern: "^\\.github/workflows/[^\\s,]+([ ,]+\\.github/workflows/[^\\s,]+)*$"
     optional: true
+  host:
+    title:
+      en: "Your own GitHub Enterprise Server: the name of the host in its address. Without an entry, github.com"
+      de: "Ihr eigener GitHub Enterprise Server: der Name des Hosts in seiner Adresse. Ohne Eintrag github.com"
+    example: github.example.com
+    pattern: "^(?!([a-z0-9-]+\\.)*(github|ghe)\\.com$)([a-z0-9-]+\\.)+[a-z0-9-]+$"
+    optional: true
+  storage:
+    title:
+      en: "Only with your own server: the host of the storage in which it keeps logs and files of workflow runs, with its port if it has one"
+      de: "Nur mit eigenem Server: der Host des Speichers, in dem er Protokolle und Dateien von Workflow-Läufen ablegt, mit seinem Port, falls er einen hat"
+    example: storage.example.com:9000
+    pattern: "^([A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+(:[0-9]{1,5})?$"
+    optional: true
 addresses:
   api: https://api.github.com
   uploads: https://uploads.github.com
@@ -33,6 +47,27 @@ addresses:
   logs: https://*.blob.core.windows.net
 stores: [files, logs]
 headers: { Accept: application/vnd.github+json, X-GitHub-Api-Version: "2026-03-10" }
+# GitHub Enterprise Server: the same actions, for as much as its version has of them (src/run/github/server.ts)
+own_server:
+  setting: host
+  docs: https://docs.github.com/en/enterprise-server@3.23/rest/using-the-rest-api/getting-started-with-the-rest-api
+  addresses:
+    api: "https://${settings.host}/api/v3"
+    # https://docs.github.com/en/enterprise-server@3.23/graphql/guides/forming-calls-with-graphql#the-graphql-endpoint
+    graph: "https://${settings.host}/api"
+    uploads: "https://${settings.host}/api/uploads"
+    files: "https://${settings.host}"
+    # with "subdomain isolation", a server has names below its own for what people have uploaded
+    media: "https://*.${settings.host}"
+    logs: "https://${settings.storage}"
+  stores: [files, media, logs]
+  # the one version of the API that every server knows, and one that it does not know is refused with 410
+  headers: { X-GitHub-Api-Version: "2022-11-28" }
+  key: { from: "https://${settings.host}/settings/personal-access-tokens" }
+  consent: { authorize_url: "https://${settings.host}/login/oauth/authorize", token_url: "https://${settings.host}/login/oauth/access_token" }
+  certificate: { token_url: "https://${settings.host}/api/v3/app/installations/${account}/access_tokens", page: "https://${settings.host}/settings/apps" }
+  rights_page: "https://${settings.host}/settings/personal-access-tokens"
+  account: { at: graph, method: POST, path: /graphql, body: { query: "{ viewer { login id } }" } }
 # "no more than 80 content-generating requests per minute", and 900 points in all: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 pace: { at_once: 5, per_second: 10 }
 

@@ -7,19 +7,37 @@
  * Its search is behind by a minute. Sources: `guide` at the end of this file.
  */
 import { createHmac, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto'
-import { type ChangeGithubIssue, createFakeGithubIssues, type FakeGithubIssues, type GithubRole } from '../../../apps/platform-api/test/fakes/fake-github-issues.ts'
+import { type ChangeGithubIssue, createFakeGithubIssues, type FakeGithubIssues, type GithubAge, type GithubRole } from '../../../apps/platform-api/test/fakes/fake-github-issues.ts'
 import type { GithubVerdict } from '../../../apps/platform-api/test/fakes/fake-github-more.ts'
 import type { ProjectField } from '../../../apps/platform-api/test/fakes/fake-github-projects.ts'
-import { STORES } from '../../../apps/platform-api/test/fakes/fake-github-releases.ts'
 import { type GithubConclusion, zipOf } from '../../../apps/platform-api/test/fakes/fake-github-runs.ts'
 import type { TalkReason } from '../../../apps/platform-api/test/fakes/fake-github-talks.ts'
 import { type Answer, type AppCall, appAddress, type AppService, type Around, BadCommand, bearerOf, isRecord, type Input, listIn, onlyFields, PEOPLE, type Person, personOf, textIn } from './core.ts'
 import { deskToken, DeskSignIn, maybeText } from './desk.ts'
 import { readJwt, signedBy } from './oauth.ts'
 
-const API = 'api.github.com'
-const SITE = 'github.com'
-const UPLOADS = 'uploads.github.com'
+/** Where it answers. A server that a company runs itself has one host for almost all of it, and a storage of the company (https://docs.github.com/en/enterprise-server@3.23/rest/using-the-rest-api/getting-started-with-the-rest-api). */
+interface Place {
+  name: 'github' | 'github_enterprise_server'
+  label: string
+  site: string
+  hosts: string[]
+  stores: { files: string; logs: string }
+  /** The path of the API below its host, before that of a call. */
+  before: string
+}
+const CLOUD: Place = {
+  name: 'github', label: 'GitHub', site: 'github.com', before: '',
+  stores: { files: 'release-assets.githubusercontent.com', logs: 'productionresultssa0.blob.core.windows.net' }, hosts: ['api.github.com', 'uploads.github.com', 'release-assets.githubusercontent.com', 'productionresultssa0.blob.core.windows.net', 'github.com'],
+}
+const OWN: Place = {
+  name: 'github_enterprise_server', label: 'GitHub Enterprise Server', site: 'github.acme.example', before: '/api/v3',
+  stores: { files: 'media.github.acme.example', logs: 'storage.acme.example:9000' }, hosts: ['github.acme.example', 'media.github.acme.example', 'storage.acme.example:9000'],
+}
+/** For the settings of a connection to the server of the company. */
+export const DEV_GITHUB_SERVER = { host: OWN.site, storage: OWN.stores.logs } as const
+/** The versions of the server that it can play, the newest first. */
+const VERSIONS = ['3.23', '3.22', '3.21', '3.19'] as const satisfies readonly GithubAge[]
 /** The app of the company, as it stands on its page and where it is installed. */
 export const DEV_GITHUB = { clientId: 'made-up-github-app', clientSecret: 'made-up-github-secret', installation: '40010001', login: 'acme-agents[bot]' } as const
 /** What the tokens of the app may do. An administrator has chosen it, and the sign-in names no scopes. */
@@ -51,10 +69,10 @@ const FAILS = ['##[group]Run bun test', 'bun test', '##[endgroup]', '\u001B[32mâ
 class Company {
   readonly hub: FakeGithubIssues
   readonly hooks: Array<{ repository: string; url: string; secret: string }> = []
-  constructor(private readonly around: Around) {
+  constructor(private readonly around: Around, private readonly place: Place, age: GithubAge) {
     const now = () => around.now().getTime()
     const at = (days: number) => now() - days * DAY
-    const hub = createFakeGithubIssues({ now, wholeMessages: true, searchBehindMs: INDEX_MS })
+    const hub = createFakeGithubIssues({ now, wholeMessages: true, searchBehindMs: INDEX_MS, age, address: `https://${place.site}`, stores: place.stores })
     this.hub = hub
     for (const { key, name, outside } of PEOPLE) if (!outside) hub.person(key, { name })
     hub.person(DEV_GITHUB.login, { bot: true })
@@ -164,7 +182,7 @@ class Company {
       const event = headers['x-github-event']!
       const { action } = JSON.parse(body) as { action?: string }
       // "GitHub does not automatically redeliver failed webhook deliveries." It signs no time either, so `old` changes nothing here
-      void this.around.send({ service: 'github', kind: `event/${event}${action ? `/${action}` : ''}`, url, body, timeoutMs: 10_000, again: [], headers: (signed) => ({ ...headers, 'x-hub-signature-256': githubSignature(signed === 'wrong' ? 'another secret' : secret, body) }) }).catch(() => {})
+      void this.around.send({ service: this.place.name, kind: `event/${event}${action ? `/${action}` : ''}`, url, body, timeoutMs: 10_000, again: [], headers: (signed) => ({ ...headers, 'x-hub-signature-256': githubSignature(signed === 'wrong' ? 'another secret' : secret, body) }) }).catch(() => {})
     }
   }
 
@@ -189,9 +207,15 @@ class Company {
   }
 }
 
-export function createGithub(around: Around): AppService {
+export const createGithub = (around: Around): AppService => service(around, CLOUD)
+/** The same company once more, at a server of its own. */
+export const createGithubServer = (around: Around): AppService => service(around, OWN)
+
+function service(around: Around, place: Place): AppService {
   const { limits, now } = around
-  const signIn = new DeskSignIn(now, { system: 'github', title: 'GitHub', clientId: DEV_GITHUB.clientId, clientSecret: DEV_GITHUB.clientSecret, scopes: ['repo', 'read:org'], between: ' ', lasts: 28_800, replacesRefresh: true, itself: null })
+  const isOwn = place === OWN
+  let version: GithubAge = isOwn ? VERSIONS[0] : 'statuses'
+  const signIn = new DeskSignIn(now, { system: place.name, title: place.label, clientId: DEV_GITHUB.clientId, clientSecret: DEV_GITHUB.clientSecret, scopes: ['repo', 'read:org'], between: ' ', lasts: 28_800, replacesRefresh: true, itself: null })
   const searches = new Map<string, { until: number; count: number }>()
   /** Null: this account may search again in this minute. Otherwise when the minute is over. */
   const searchesEnd = (who: string, most: number): number | null => {
@@ -203,7 +227,7 @@ export function createGithub(around: Around): AppService {
   }
   // most tests never ask it
   let company: Company | null = null
-  const here = () => (company ??= new Company(around))
+  const here = () => (company ??= new Company(around, place, version))
   let may: { [part in keyof typeof WHOLE]: 'read' | 'write' | 'none' } = { ...WHOLE }
   /** The keys of the app, as an administrator has made them on its page. */
   const appKeys: KeyObject[] = []
@@ -311,16 +335,17 @@ export function createGithub(around: Around): AppService {
     here().tell()
     return done
   }
-  const DOCS = 'https://docs.github.com/en'
+  const DOCS = isOwn ? 'https://docs.github.com/en/enterprise-server@3.23' : 'https://docs.github.com/en'
 
   return {
-    name: 'github',
-    label: 'GitHub',
-    hosts: [API, UPLOADS, ...Object.values(STORES), SITE],
+    name: place.name,
+    label: place.label,
+    hosts: place.hosts,
     async handle(call) {
-      if (isOneOf(Object.values(STORES), call.host)) return here().store(call)
-      if (call.host === SITE) return atSignIn(call)
-      const installation = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(call.path)?.[1]
+      if (Object.values(place.stores).includes(call.host)) return here().store(call)
+      if (call.host === place.site && !(isOwn && call.path.startsWith('/api/'))) return atSignIn(call)
+      const below = call.path.startsWith(place.before) ? call.path.slice(place.before.length) : call.path
+      const installation = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(below)?.[1]
       if (installation !== undefined && call.method === 'POST') return atInstallation(call, installation)
       if ((call.headers['user-agent'] ?? '') === '') return { status: 403, body: 'Request forbidden by administrative rules. Please make sure your request has a User-Agent header.' }
       const token = bearerOf(call.headers.authorization)
@@ -328,17 +353,18 @@ export function createGithub(around: Around): AppService {
         if (token) here().hub.revoke(token)
         return here().answer(call)
       }
-      const isCode = call.path === '/search/code'
+      const isCode = below === '/search/code'
       const most = isCode ? CODE_SEARCHES : SEARCHES
-      const endsAt = call.path.startsWith('/search/') ? searchesEnd(`${token ?? ''}${isCode ? '/code' : ''}`, most) : null
+      const endsAt = below.startsWith('/search/') ? searchesEnd(`${token ?? ''}${isCode ? '/code' : ''}`, most) : null
       // the limit of the search says when it ends, and "retry-after" is not there
       if (endsAt !== null) return problem(403, 'API rate limit exceeded for user ID 1.', { 'x-ratelimit-limit': String(most), 'x-ratelimit-remaining': '0', 'x-ratelimit-resource': isCode ? 'code_search' : 'search', 'x-ratelimit-reset': inSeconds(endsAt) })
-      const changes = call.method !== 'GET' && call.path !== '/graphql' ? limits.take(`github/${token}/changes`, CHANGES, CHANGES / 60) : null
+      const changes = call.method !== 'GET' && !/^(?:\/api)?\/graphql$/.test(call.path) ? limits.take(`${place.name}/${token}/changes`, CHANGES, CHANGES / 60) : null
       if (changes !== null) return problem(403, 'You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later.', { 'retry-after': String(changes) })
       return here().answer(call)
     },
     failure(kind, call, retryAfter) {
-      if (kind === 'limit_429') return problem(call.host === SITE ? 429 : 403, 'API rate limit exceeded for user ID 1.', call.host === SITE ? { 'retry-after': String(retryAfter) } : { 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': inSeconds(now().getTime() + retryAfter * 1000) })
+      const isSignIn = call.host === place.site && !call.path.startsWith('/api/')
+      if (kind === 'limit_429') return problem(isSignIn ? 429 : 403, 'API rate limit exceeded for user ID 1.', isSignIn ? { 'retry-after': String(retryAfter) } : { 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': inSeconds(now().getTime() + retryAfter * 1000) })
       if (kind === 'token_ended') {
         const token = bearerOf(call.headers.authorization) ?? ''
         signIn.end(call)
@@ -348,12 +374,16 @@ export function createGithub(around: Around): AppService {
       return problem(502, 'Server Error')
     },
     state: () => ({ ...here().state(), sign_ins: signIn.state() }),
-    signIns: () => ({ ...signIn.signIns(), app: { client_id: DEV_GITHUB.clientId, installation: DEV_GITHUB.installation, login: DEV_GITHUB.login, key: 'POST /_dev/github/app_key' } }),
+    signIns: () => ({ ...(isOwn && DEV_GITHUB_SERVER), ...signIn.signIns(), app: { client_id: DEV_GITHUB.clientId, installation: DEV_GITHUB.installation, login: DEV_GITHUB.login, key: `POST /_dev/${place.name}/app_key` } }),
     guide: {
       follows: [`${DOCS}/rest/issues/issues`, `${DOCS}/rest/search/search`, `${DOCS}/rest/repos/contents`, `${DOCS}/rest/git/trees`, `${DOCS}/rest/git/refs`, `${DOCS}/rest/commits/commits`, `${DOCS}/rest/pulls/pulls`, `${DOCS}/rest/pulls/reviews`, `${DOCS}/rest/pulls/comments`, `${DOCS}/rest/releases/releases`, `${DOCS}/rest/releases/assets`, `${DOCS}/rest/actions/workflows`, `${DOCS}/rest/actions/workflow-runs`, `${DOCS}/rest/actions/artifacts`, `${DOCS}/rest/repos/repos`, `${DOCS}/rest/collaborators/collaborators`, `${DOCS}/rest/issues/labels`, `${DOCS}/rest/issues/milestones`, `${DOCS}/rest/issues/assignees`, `${DOCS}/graphql/overview/about-the-graphql-api`, `${DOCS}/graphql/guides/using-the-graphql-api-for-discussions`, `${DOCS}/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects`, `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app`, `${DOCS}/webhooks/webhook-events-and-payloads`],
       read: '2026-12-30',
-      notPlayed: ['packages, polls and votes in a discussion, and the views of a project', 'the main branch, the visibility, the archive and the rules for merging of a repository, by a call', 'what a workflow does: a run that a call has started waits, works and has passed after five seconds', 'a merge by a call', 'the points of a question in GraphQL', 'emoji that people give, and texts as HTML', 'GitHub Enterprise Server, which an address of its own has'],
+      notPlayed: ['packages, polls and votes in a discussion, and the views of a project', 'the main branch, the visibility, the archive and the rules for merging of a repository, by a call', 'what a workflow does: a run that a call has started waits, works and has passed after five seconds', 'a merge by a call', 'the points of a question in GraphQL', 'emoji that people give, and texts as HTML', isOwn ? 'the pages of an administrator, and other sign-ins of a company in front of the server' : 'a server of a company: it is "github_enterprise_server"'],
       refusals: [
+        ...(isOwn ? [
+          { what: 'A question in GraphQL with a word that this version does not know', answer: '200 with "errors", and nothing else', document: 'https://docs.github.com/en/enterprise-server@3.23/graphql/overview/public-schema' },
+          { what: 'A version of the API that a server does not have', answer: '400', document: 'https://docs.github.com/en/enterprise-server@3.23/rest/about-the-rest-api/api-versions' },
+        ] : []),
         { what: 'A token that ended or is unknown', answer: '401 Bad credentials', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api` },
         { what: 'A call without the header "User-Agent"', answer: '403', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api#user-agent-required` },
         { what: 'A call outside the rights of the token', answer: '403 Resource not accessible', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api#resource-not-accessible` },
@@ -618,11 +648,24 @@ export function createGithub(around: Around): AppService {
           hooks.push({ repository, url, secret })
         },
       },
+      ...(isOwn && {
+        version: {
+          takes: `{ "version": "${VERSIONS.join('" or "')}" } makes it a server of this version, and it begins anew. Without the command it is the first one`,
+          run(input: Input) {
+            onlyFields(input, 'version')
+            const wanted = String(input.version)
+            if (!isOneOf(VERSIONS, wanted)) throw new BadCommand(`version is one of ${VERSIONS.join(', ')}`)
+            version = wanted
+            company = null
+          },
+        },
+      }),
       ...signIn.commands,
     },
     account: (person: Person) => signIn.account(person),
     reset() {
       company = null
+      if (isOwn) version = VERSIONS[0]
       searches.clear()
       may = { ...WHOLE }
       appKeys.length = 0
@@ -633,4 +676,4 @@ export function createGithub(around: Around): AppService {
 }
 
 /** The fine-grained personal access token of a person. */
-export const githubToken = (person: string): string => deskToken('github', person)
+export const githubToken = (person: string, isOwn = false): string => deskToken((isOwn ? OWN : CLOUD).name, person)

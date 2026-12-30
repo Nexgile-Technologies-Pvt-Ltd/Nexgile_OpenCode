@@ -278,6 +278,17 @@ describe('the other kinds', () => {
     }
   })
 
+  test('a GitHub Enterprise Server: inside of the network only when the settings file names it, and then also the hosts below it', async () => {
+    const own = (fields: { [name: string]: Json }): Json => ({ kind: 'app', settings: { app: 'github', sign_in: 'key', fields }, ...KEPT })
+    const inside = own({ host: 'github.tools.corp', storage: 'files.tools.corp:9000' })
+    same(own({ host: 'github.acme.example' }))
+    const places = (lines: string) => said(inside, lines, ON)
+    expect(new Set(places(''))).toEqual(new Set([expect.stringMatching(/^settings\.fields: leads into the network of the Runtime/) as unknown as string]))
+    expect(places('    connectionHosts: [github.tools.corp]\n')).toHaveLength(1)
+    expect(places('    connectionHosts: [github.tools.corp, files.tools.corp]\n')).toEqual([])
+    expect(said(own({ host: 'https://github.acme.example' }), '', ON)).toEqual([expect.stringMatching(/^settings\.fields\.host: /)])
+  })
+
   test('the key that names a Trello app is no secret, and only what looks like one is taken there', () => {
     const trello = (api_key: string): Json => ({ kind: 'app', settings: { app: 'trello', sign_in: 'key', fields: { api_key } }, ...KEPT })
     same(trello('0123456789abcdef0123456789abcdef'))

@@ -234,6 +234,6 @@ test('GraphQL refuses inside of an answer with 200', async () => {
   const gone = await graph('query ($o: String!, $n: String!) { repository(owner: $o, name: $n) { nameWithOwner } }', { o: 'acme', n: 'payroll' })
   expect([gone.status, gone.body.data.repository, gone.body.errors[0].type]).toEqual([200, null, 'NOT_FOUND'])
   const odd = await graph('{ viewer { login colour } }')
-  expect([odd.status, odd.body.errors[0].message]).toEqual([200, expect.stringContaining('"colour"') as unknown as string])
+  expect([odd.status, odd.body.errors[0].message]).toEqual([200, "Field 'colour' doesn't exist on type 'User'"])
   expect((await graph('{ viewer { login } }')).body).toEqual({ data: { viewer: { login: 'eddie' } } })
 })

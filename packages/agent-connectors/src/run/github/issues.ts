@@ -7,6 +7,7 @@ import { type FieldType, type RecordField, seenFields, writtenFields } from '../
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
 import { type Asks, commentFrom, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, madeSince, MOST_PAGES, named, nameOf, nodesIn, noteLast, numberIn, ownLogin, PAGE, pagesOf, personFor, refIn, type Repo, REPO_PATH, repoIn, repoOf, since, textOf, textsIn, titleOf, wordOf } from './common.ts'
 import { mergeLabelIn, noMergeLabels, noOrders } from './guard.ts'
+import { inPlaceOf, ownServer, part } from './server.ts'
 
 function ownFields(one: JsonObject, own: readonly RecordField[]): JsonObject {
   const values = new Map(list<JsonObject>(one.issue_field_values).map((value) => [String(value.issue_field_id), value]))
@@ -87,7 +88,8 @@ const byList = ({ words, owner, status, milestone, madeSince, query, repos, labe
   textsIn(repos).length === 1 && ![words, owner, status, milestone, madeSince, query].some(isText) && !textsIn(labels).some((one) => one.includes(','))
 
 const found = (what: What): AppFunction => async (parts) => {
-  const { input, ask, note, limit } = parts
+  const { input, ask, note, limit, settings } = parts
+  if (isText(input.status) && ownServer(settings) !== null) throw new BadInput('"status" cannot narrow the search here: only github.com gives issues a status, and a GitHub Enterprise Server has none. Leave it out, or ask for "state".')
   const [most, own] = [limit + 1, what === 'issue' ? await wantedFields(parts) : []]
   const shown = (all: readonly JsonObject[]): JsonObject => ({ found: all.map((one) => (what === 'issue' ? issueFrom(one, own) : pullFrom(one))) })
   const question = questionOf(input, what)
@@ -139,12 +141,12 @@ interface There {
   fields: RecordField[]
 }
 export const FIELD_PARTS = '__typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description }'
-const FIELDS_PART = `issueFields(first: 100) { nodes { ${FIELD_PARTS} } }`
+const FIELDS_PART = part('fields', `issueFields(first: 100) { nodes { ${FIELD_PARTS} } }`)
 const THERE = `query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
   nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
   labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
-  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } ${FIELDS_PART} } }`
-const FIELDS_THERE = `query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${FIELDS_PART} } }`
+  issueTypes(first: 100) { nodes { name isEnabled } } ${part('statuses', 'planningStatuses(first: 100) { nodes { name } }')} ${FIELDS_PART} } }`
+const FIELDS_THERE = `query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${FIELDS_PART}${inPlaceOf('fields', 'id')} } }`
 
 const FIELD_TYPES: Readonly<Record<string, FieldType>> = { IssueFieldText: 'text', IssueFieldNumber: 'decimal', IssueFieldDate: 'date', IssueFieldSingleSelect: 'choice', IssueFieldMultiSelect: 'choices' }
 function fieldFrom(one: JsonObject): RecordField[] {

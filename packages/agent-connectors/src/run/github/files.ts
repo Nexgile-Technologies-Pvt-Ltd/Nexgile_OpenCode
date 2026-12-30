@@ -21,9 +21,11 @@ const contents = ({ ask }: Asks, input: JsonObject, to: ReturnType<typeof wayTo>
   ask({ method: 'GET', path: `${REPO_PATH}/contents${to.path}`, query: branchIn(input), ...(headers && { headers }) }, { ...repoOf(input.repo), ...to.values, branch: input.branch ?? null }, how)
 
 const KINDS: Readonly<Record<string, string>> = { file: 'file', dir: 'folder', symlink: 'link', submodule: 'repository', blob: 'file', tree: 'folder', commit: 'repository' }
+/** Another repository inside of this one. An older version of the API calls it a file in the list of a folder "for backwards compatibility", and it has nothing to load. */
+const isRepository = (one: JsonObject): boolean => one.type === 'file' && one.download_url === null && /\/git\/trees\/[^/]+$/.test(String(one.git_url))
 const findFiles: AppFunction = async ({ input, ask, note, limit }) => {
   const to = wayTo(input.folder, false)
-  const from = (one: JsonObject): JsonObject => ({ path: one.path!, kind: KINDS[String(one.type)] ?? 'file', bytes: one.size ?? null })
+  const from = (one: JsonObject): JsonObject => ({ path: one.path!, kind: isRepository(one) ? 'repository' : (KINDS[String(one.type)] ?? 'file'), bytes: one.size ?? null })
   if (!isText(input.words)) {
     const { value } = await contents({ ask }, input, to)
     if (!Array.isArray(value)) throw new BadInput(`"${to.way}" is a file, and not a folder.`)

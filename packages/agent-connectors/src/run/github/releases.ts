@@ -15,6 +15,7 @@ import { type Asks, isSamePerson, list, loginOf, MOST_BYTES, nameOf, PAGE, pages
 import { newBytes, plainText } from './files.ts'
 import { isBranchName, noSecretIn } from './guard.ts'
 import { canBeChanged, COMMIT_BEHIND, commitBehind, placeOf } from './place.ts'
+import { ownServer } from './server.ts'
 import { fromStore } from './stores.ts'
 
 export const RELEASES = `${REPO_PATH}/releases`
@@ -211,7 +212,7 @@ const goneFile: AppFunction = async ({ input, ask }) => {
 // ── Publishing ───────────────────────────────────────────────────────────────
 
 /** What a person says yes to: the text, each file with its sum, the tag and the commit, and who can see it then. It is made again before it goes out. */
-const whatIsPublished: Show = async ({ input, ask }) => {
+const whatIsPublished: Show = async ({ input, ask, settings }) => {
   const one = await draftAt({ ask }, input)
   const named = repoOf(input.repo)
   const { value } = await ask({ method: 'GET', path: REPO_PATH }, { ...named })
@@ -225,7 +226,7 @@ const whatIsPublished: Show = async ({ input, ask }) => {
       { to: String(name), title: isText(one.name) ? one.name : tag, text: String(one.body ?? '') },
       ...files.map((file) => ({ title: String(file.name), text: `${String(file.size)} bytes${isText(file.digest) ? `, ${file.digest}` : ''}`, raw: { file: String(file.id) } })),
     ],
-    facts: [{ kind: 'makes', value: `Tag ${tag}` }, { kind: 'belongs_to', value: commit }, { kind: 'seen_by', value: isPrivate === true ? String(name) : 'github.com' }],
+    facts: [{ kind: 'makes', value: `Tag ${tag}` }, { kind: 'belongs_to', value: commit }, { kind: 'seen_by', value: isPrivate === true ? String(name) : (ownServer(settings) ?? 'github.com') }],
   }
 }
 const publishedFrom = (repo: Json | undefined, one: JsonObject): JsonObject => ({ repo: nameOf(repoOf(repo)), release: String(one.id), tag: one.tag_name!, publishedAt: one.published_at ?? null, link: one.html_url! })

@@ -29,6 +29,16 @@ function withInstalled(app: Record<string, any>): Record<string, any> {
     account: { title: { en: 'Installation', de: 'Installation' }, example: '12', pattern: '^[0-9]+$' },
   })
 }
+/** A company can run the system itself. Whoever says so says where everything is there. */
+function withOwnServer(a: Record<string, any>): Record<string, any> {
+  a.settings = { host: { title: { en: 'Server', de: 'Server' }, example: 'tasks.example.com', optional: true }, storage: { title: { en: 'Storage', de: 'Speicher' }, example: 'files.example.com', optional: true } }
+  const there = 'https://${settings.host}'
+  return (a.own_server = {
+    setting: 'host', docs: 'https://developer.example.com/own', rights_page: `${there}/apps`, stores: ['files'],
+    addresses: { ...Object.fromEntries(Object.keys(a.addresses).map((name) => [name, `${there}/${name}`])), files: 'https://*.${settings.storage}' },
+    ...(a.sign_in.key && { key: { from: `${there}/keys` } }), ...(a.sign_in.consent && { consent: { authorize_url: `${there}/authorize`, token_url: `${there}/token` } }),
+  })
+}
 function withProgram(a: Record<string, any>, extra: Record<string, string>): void {
   a.sign_in.program = { token_url: 'https://api.todoist.com/token', extra }
 }
@@ -286,6 +296,23 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a version that is a number', (a) => { a.actions['read-task'].version = 1 }, 'actions.read-task.version'],
   ['the same version twice', (a) => { a.older = { 'read-task': [a.actions['read-task']] } }, 'Two of its versions have the same number.'],
   ['a field that nobody knows', (a) => { a.actions['read-task'].retries = 3 }, 'Unrecognized key'],
+  ['a server of a company that everybody would have to have', (a) => { withOwnServer(a); delete a.settings.host.optional }, 'without it, the system of the vendor is meant'],
+  ['a server of a company whose name nobody can enter', (a) => { withOwnServer(a).setting = 'server' }, '"settings" needs a field "server"'],
+  ['a server of a company without its main address', (a) => { delete withOwnServer(a).addresses.api }, 'One address has the name "api".'],
+  ['a server of a company from which some calls would go to the vendor', (a) => { a.addresses.sync = 'https://sync.todoist.com'; delete withOwnServer(a).addresses.sync }, 'Say where "sync" is there. Otherwise a call would go to the vendor.'],
+  ['a server of a company at an address of the vendor', (a) => { withOwnServer(a).addresses.api = 'https://api.todoist.com/api/v1' }, 'No setting stands in it'],
+  ['a server of a company at the address of nobody', (a) => { withOwnServer(a).addresses.api = 'https://${settings.site}/api' }, '"settings" has no field "site".'],
+  ['a server of a company without encryption', (a) => { withOwnServer(a).addresses.api = 'http://${settings.host}/api' }, 'Write a full address that begins with "https:".'],
+  ['our sign-in at any host of a company', (a) => { withOwnServer(a).addresses.api = 'https://*.${settings.host}' }, 'Only an address among "stores" can begin with "*."'],
+  ['any host of a company that is no store', (a) => { withOwnServer(a).stores = [] }, 'own_server.stores'],
+  ['a store of a company at any host in the world', (a) => { withOwnServer(a).addresses.files = 'https://*.com/${settings.host}' }, 'Only an address among "stores" can begin with "*."'],
+  ['the main address of a company as a store', (a) => { withOwnServer(a).stores = ['files', 'api'] }, 'The address "api" takes our sign-in, so no store is there.'],
+  ['a store of a company that is nowhere', (a) => { withOwnServer(a).stores = ['files', 'media'] }, '"addresses" has no "media".'],
+  ['a server of a company where nobody can sign in with a key', (a) => { delete withOwnServer(a).key }, 'Say where somebody signs in there with "key".'],
+  ['a server of a company with a way to sign in that the system has not', (a) => { withOwnServer(a).certificate = { token_url: 'https://${settings.host}/token', page: 'https://${settings.host}/apps' } }, '"sign_in" has no "certificate".'],
+  ['a server of a company that installs an app without saying for whom', (a) => { withInstalled(a); withOwnServer(a).certificate = { token_url: 'https://${settings.host}/token', page: 'https://${settings.host}/apps' } }, 'The address of a "bearer" has the account in it'],
+  ['a server of a company that tells whose account it is at the address of nobody', (a) => { withOwnServer(a).account = { at: 'graph', method: 'GET', path: '/user' } }, '"addresses" has no "graph".'],
+  ['a server of a company with a header that would take our sign-in away', (a) => { withOwnServer(a).headers = { Authorization: 'x' } }, 'own_server.headers.Authorization'],
   ['an unknown group', (a) => { a.group = 'games' }, 'group'],
 ]
 test.each(REFUSED)('refuses %s', (_, change, words) => {
@@ -347,6 +374,11 @@ const TAKEN: Array<[string, Change]> = [
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['a key that is a part of the address, and the bot of a channel, which never gets what only a person can have', (a) => { a.sign_in.key.as = { path: '/bot' }; a.sign_in.channel = true; a.rights['data:read'].of_program = null }],
   ['headings over the actions, and the day on which one came', (a) => { inParts(a); a.actions['delete-task'].added = '2026-12-30' }],
+  ['a server that a company runs itself, with a storage that not everybody has', (a) => { withOwnServer(a) }],
+  ['a server of a company that says elsewhere whose account it is, and that installs an app', (a) => {
+    withInstalled(a)
+    Object.assign(withOwnServer(a), { certificate: { token_url: 'https://${settings.host}/installed/${account}/tokens', page: 'https://${settings.host}/apps' }, account: { at: 'files', method: 'GET', path: '/user' }, headers: { 'X-Version': '1' } })
+  }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {
