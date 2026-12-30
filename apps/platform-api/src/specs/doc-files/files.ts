@@ -6,6 +6,7 @@
  * - `makeFile` (the job) collects the content with the person's rights as they are then (`collect.ts`), runs the maker
  *   (`run-maker.ts`) and stores the file as an object that lives as long as the row. Only `PLACES` run at once in a
  *   process, because one may take a gigabyte; a job that finds no place queues itself again and gives its slot back.
+ *   A large PDF is made in volumes, one after the other, and is a zip of them (`volumes.ts`).
  *   A failure of the content (gone, too large, too slow) is final; any other is tried twice.
  * - `finished` files of a page's set are told to the person, who has long left the page.
  * - Rows go when the file does (`sweepFiles`, daily). A row whose job never ended reads as failed after an hour.
@@ -15,7 +16,7 @@
  */
 import { join } from 'node:path'
 import { asReader, createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
-import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE, type DocumentFileFailure, type DocumentFilePart, type DocumentFileStatus, type SpecDocumentFile } from '@nexgile/platform-client'
+import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE, SPEC_ZIP_MEDIA_TYPE, type DocumentFileFailure, type DocumentFilePart, type DocumentFileStatus, type SpecDocumentFile } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -29,6 +30,7 @@ import { inMakerFolder, MakerFailed, runMaker, type RunMakerOptions } from '../.
 import { collectCutoverFile, cutoverScope } from './cutover.ts'
 import { checkParityDownload, collectParityFile, parityScope } from './parity.ts'
 import { templateObject } from './template.ts'
+import { zipVolumes } from './volumes.ts'
 import { translator } from './words.ts'
 
 export const MAKE_JOB = 'specs.document_files.make'
@@ -228,16 +230,20 @@ async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: 
       : isCutover(row.request)
         ? await collectCutoverFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
         : await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
-    await addTemplate(env, orgId, folder)
-    const answer = await runMaker<DocFileMade>(folder, 'make', { ...env.maker, signal })
-    if (!('ok' in answer)) throw new MakerFailed(answer.refused === 'no_font' || answer.refused === 'not_one_page' ? answer.refused : 'failed')
+    const volumes = collected.volumes?.map((volume) => join(folder, volume))
+    for (const own of volumes ?? [folder]) {
+      await addTemplate(env, orgId, own)
+      const answer = await runMaker<DocFileMade>(own, 'make', { ...env.maker, signal })
+      if (!('ok' in answer)) throw new MakerFailed(answer.refused === 'no_font' || answer.refused === 'not_one_page' ? answer.refused : 'failed')
+    }
+    if (volumes) await zipVolumes(collected.name, volumes.map((volume) => join(volume, 'out')), join(folder, 'out'))
     const file = Bun.file(join(folder, 'out'))
-    const fileName = `${collected.name}.${row.request.format}`
+    const fileName = `${collected.name}.${volumes ? 'zip' : row.request.format}`
     const object = await env.objects.putFromServer({
       orgId,
       class: 'spec_document_file',
       fileName,
-      contentType: { docx: DOCX_CONTENT_TYPE, pdf: PDF_CONTENT_TYPE }[row.request.format],
+      contentType: volumes ? SPEC_ZIP_MEDIA_TYPE : { docx: DOCX_CONTENT_TYPE, pdf: PDF_CONTENT_TYPE }[row.request.format],
       body: file.stream(),
       createdBy: row.requestedBy,
       ownerRef: `spec_document_file:${row.id}`,

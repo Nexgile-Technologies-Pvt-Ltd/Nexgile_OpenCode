@@ -39,6 +39,8 @@ export interface LargeProductInput {
   designs: number
   specs: number
   shape?: LargeShape
+  /** Each requirement has its number, `REQ-F12-003`, so that a source or a line of code can be named for it. */
+  numbered?: boolean
   /** The last part of every name, for a second set in one project. */
   suffix?: string
 }
@@ -55,7 +57,7 @@ export interface LargeProduct {
 const FAMILIES = ['Accounts', 'Baskets', 'Billing', 'Catalogue', 'Checkout', 'Customer service', 'Delivery', 'Finance', 'Marketing', 'Partners', 'Returns', 'Stores'] as const
 const SUBJECTS = ['Invoice by mail', 'Pay later', 'Reminders', 'Tax by country', 'Credit notes', 'Payment plans', 'Company accounts', 'Opening hours', 'Price lists', 'Saved searches', 'Gift cards', 'Loyalty points', 'Address book', 'Printed labels', 'Weekly report', 'Stock alerts'] as const
 const PLACES = ['', ' in the app', ' for companies', ' abroad', ' in the stores', ' by phone', ' for guests', ' at night'] as const
-const REQUIREMENTS_PER_FEATURE = 12
+export const REQUIREMENTS_PER_FEATURE = 12
 const WHAT = ['The usual way', 'Who may do it', 'Nothing there yet', 'Entered twice', 'Too much of it', 'A wrong entry', 'The line breaks', 'Two people at once', 'What is kept', 'What is said', 'How long it takes', 'What is written down'] as const
 
 export const seedNameOf = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -111,11 +113,14 @@ export function planFeatures(count: number, shape: LargeShape = 'shop', suffix =
   return out
 }
 
+/** The number of a requirement, from 0, of the feature at a place: `REQ-F12-003`. */
+export const largeRequirementId = (at: number, r: number): string => `REQ-F${at + 1}-${String(r + 1).padStart(3, '0')}`
+
 /** A page with a story and four numbered criteria for each of its 12 requirements. */
-export function largeFeatureText(title: string, at: number): string {
+export function largeFeatureText(title: string, at: number, numbered = false): string {
   const requirements = WHAT.slice(0, REQUIREMENTS_PER_FEATURE).map((what, r) =>
     [
-      `### ${what}`,
+      `### ${numbered ? `${largeRequirementId(at, r)}: ` : ''}${what}`,
       '',
       `1. WHEN a customer opens ${title.toLowerCase()} THE SYSTEM SHALL answer within ${1 + ((at + r) % 9)} seconds (${what.toLowerCase()})`,
       `2. WHEN there are more than ${10 * (1 + ((at + r) % 20))} entries THE SYSTEM SHALL show them in pages`,
@@ -267,7 +272,7 @@ export async function seedLargeProduct(db: Db, input: LargeProductInput): Promis
   const siblings = Map.groupBy(planned.map((f, i) => ({ i, parent: f.parent })), (f) => f.parent)
   const positions = new Map([...siblings.values()].flatMap((all) => spreadKeys(all.length).map((key, n) => [all[n]!.i, key] as const)))
   const features = planned.map((f, i): NewDocument => ({
-    id: featureIds[i]!, kind: 'feature', spec_id: null, name: f.name, title: f.title, markdown: largeFeatureText(f.title, i),
+    id: featureIds[i]!, kind: 'feature', spec_id: null, name: f.name, title: f.title, markdown: largeFeatureText(f.title, i, input.numbered),
     parent_id: f.parent === null ? null : featureIds[f.parent]!, position: positions.get(i)!, design_scope: null, design_feature_id: null,
   }))
   const plannedDesigns = planDesigns(input.designs, planned, suffix)

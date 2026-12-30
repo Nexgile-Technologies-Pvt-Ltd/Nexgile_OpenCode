@@ -110,6 +110,9 @@ export const failureKey = ({ format, failure }: Pick<SpecDocumentFile, 'format' 
 
 export const isFinished = (file: Pick<SpecDocumentFile, 'status'>): boolean => file.status === 'ready' || file.status === 'failed'
 
+/** A PDF of more text than one holds: a zip with several of them. */
+export const isInVolumes = ({ format, fileName }: Pick<SpecDocumentFile, 'format' | 'fileName'>): boolean => format === 'pdf' && fileName !== null && fileName.endsWith('.zip')
+
 /** The file's own address (`specs.documentFiles.download`), read with the person's session. */
 export function fileDownloadPath(orgId: string, fileId: string): string {
   return `/api/v1/orgs/${encodeURIComponent(orgId)}/document-files/${encodeURIComponent(fileId)}/download`
