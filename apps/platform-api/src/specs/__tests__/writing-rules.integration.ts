@@ -118,7 +118,7 @@ describe('a new project', () => {
     // the creation is one change, one activity row; no "document created" for them, so no automation's trigger runs
     expect(await events(projectId, 'specs.project.writing_rules_added')).toEqual([])
     expect(await events(projectId, 'specs.project_document.created')).toEqual([])
-    expect((await w.t.admin`select verb from spec_activity where project_id = ${projectId}`).map((r: { verb: string }) => r.verb)).toEqual(['specs.project.created', 'specs.member.added', 'specs.member.added', 'specs.member.added', 'specs.member.added'])
+    expect((await w.t.admin`select verb from spec_activity where project_id = ${projectId} order by id`).map((r: { verb: string }) => r.verb)).toEqual(['specs.project.created', 'specs.member.added', 'specs.member.added', 'specs.member.added', 'specs.member.added'])
   })
 
   test('the list shows them to a Viewer, by category, protected, with their source and no issue', async () => {

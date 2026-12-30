@@ -360,7 +360,13 @@ describe('reading a document in which suggestions wait', () => {
     expect(plain.structuredContent!.pendingSuggestions).toEqual({ total: 2 })
     expect(textOf(plain)).toContain('2 suggestions wait in this document and are not in the text above, until somebody accepts or rejects them. Call again with suggestions: true')
     const said = await read({ suggestions: true })
-    expect(said.structuredContent!.pendingSuggestions).toMatchObject({ total: 2, suggestions: [{ id: one.structuredContent!.suggestion.id, source: 'agent', before: '', after: ' It tells the owner.' }, { after: expect.stringContaining('WHEN x THE SYSTEM SHALL y') }] })
+    const { total, suggestions } = said.structuredContent!.pendingSuggestions as { total: number; suggestions: { id: string; after: string }[] }
+    expect([total, suggestions.length]).toEqual([2, 2])
+    // both are saved in the same moment, so neither is the older one
+    const id = one.structuredContent!.suggestion.id as string
+    const [own, line] = suggestions.toSorted((a, b) => Number(b.id === id) - Number(a.id === id))
+    expect(own).toMatchObject({ id, source: 'agent', before: '', after: ' It tells the owner.' })
+    expect(line).toMatchObject({ source: 'agent', before: '', after: expect.stringContaining('WHEN x THE SYSTEM SHALL y') })
     expect(textOf(said)).toContain('Inserts:  It tells the owner.\n</untrusted_suggestion>')
     expect((await read({ offset: 5 })).structuredContent).not.toHaveProperty('pendingSuggestions')
     good(await accept(one))
