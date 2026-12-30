@@ -18,6 +18,7 @@ Every WEB, SPC, SAG and HND journey goes in the stack suite. This page is how.
 ```bash
 bun install --frozen-lockfile
 bunx playwright install --with-deps chromium firefox webkit   # once; WebKit on Linux needs the --with-deps packages
+bun run --cwd apps/agent-console build   # once, 20 seconds: the pages of a Runtime, for studio/hosted.e2e.ts and studio/journey.e2e.ts
 bun run cloud:dev            # optional, in another terminal: the suite reuses a running stack
 bun run test:e2e:web                                   # starts the stack when it is not running
 bun run test:e2e:web -- harness.e2e.ts                 # one file
