@@ -3,6 +3,7 @@
   "version": "0.15.11",
   "description": "Electron desktop app for Nexgile Code",
   "main": "dist/main.cjs",
+  "desktopName": "nexgile-code.desktop",
   "private": true,
   "author": {
     "name": "Nexgile",
