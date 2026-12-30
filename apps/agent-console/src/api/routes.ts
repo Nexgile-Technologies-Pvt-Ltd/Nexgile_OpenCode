@@ -18633,6 +18633,170 @@ export interface ApiRoutes {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
     }
   }
+  /** The runs that a filter finds, as rows of a table: each for itself, or those of a conversation or of a case together with their sums, by time or by one of their numbers. The filter is that of `runs.list`. The pages show what there was when the first one was read, so none of them skips a row or shows it twice when new runs begin. */
+  'runs.rows': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      endedWithinHours?: number
+      last?: "24h" | "7d" | "30d" | "90d"
+      from?: string
+      to?: string
+      package?: string
+      workflow?: string
+      agent?: string
+      release?: string
+      state?: string
+      who?: string
+      startedBy?: string
+      model?: string
+      tool?: string
+      longerThanMs?: number
+      dearerThanUsd?: string
+      error?: string
+      tag?: string
+      costCentre?: string
+      proof?: string
+      has?: string
+      conversation?: string
+      case?: string
+      moreTokensThan?: number
+      fewerTokensThan?: number
+      moreThinkingThan?: number
+      firstWordOverMs?: number
+      scoreFrom?: number
+      scoreTo?: number
+      mark?: string
+      channel?: string
+      language?: string
+      not?: string
+      rows?: "run" | "conversation" | "case"
+      sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+      order?: "desc" | "asc"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      rows: Array<{
+        id: string
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+          package: string
+          workflow: string
+          state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+          isTest: boolean
+          createdAt: string
+          endedAt: string | null
+          deadlineAt: string | null
+          waitsFor: Array<{
+            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
+            id: string
+            role: string | null
+            people: Array<string>
+            name: string | null
+            key: string | null
+            since: string
+            until: string | null
+          }>
+          door: {
+            agent: string
+            namedCase: boolean
+          } | null
+        }
+        conversation: {
+          id: string
+          package: string
+          agent: string
+          agentTitle: string
+          title: string | null
+          person: string | null
+          isMine: boolean
+        } | null
+        runs: number
+        of: number
+        errors: number
+        firstAt: string
+        lastAt: string
+        numbers: {
+          worked: number | null
+          waited: number | null
+          first_word: number | null
+          tokens: number | null
+          tokens_in: number | null
+          tokens_cached: number | null
+          tokens_out: number | null
+          tokens_thinking: number | null
+          tool_calls: number | null
+        }
+        costUsd: string | null
+        savedUsd: string | null
+        score: number | null
+        marks: {
+          good: number
+          bad: number
+        } | null
+        untold: Array<"worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors">
+        packages: Array<{
+          id: string
+          title: string | null
+        }>
+        workflows: Array<{
+          id: string
+          title: string | null
+          package: string
+        }>
+        versions: Array<{
+          package: string
+          version: string
+        }>
+        agents: Array<{
+          id: string
+          title: string | null
+          package: string
+        }>
+        tools: Array<{
+          id: string
+          title: string | null
+          package: string
+        }>
+        models: Array<string>
+        errorCodes: Array<string>
+        startedBy: Array<{
+          kind: "person" | "api" | "schedule" | "event" | "workflow"
+          id: string
+          name: string | null
+        }>
+        people: Array<{
+          id: string
+          name: string | null
+        }>
+        tags: Array<string>
+        costCentres: Array<{
+          id: string
+          title: string | null
+        }>
+        channels: Array<string>
+        languages: Array<string>
+        files: number
+      }>
+      next: string | null
+      until: string
+      outside: number | null
+      timeZone: string
+      isComplete: boolean
+      completeFrom: string | null
+    }
+  }
   /** Your conversation of today about the runs of the area: what you have asked, the first question first, and the answers. Nobody else reads it, and at midnight in the area it is deleted. */
   'run_questions.list': {
     params: {
@@ -22809,6 +22973,7 @@ run_views.change PUT ~/run-views/{view} *
 run_views.delete DELETE ~/run-views/{view} *
 run_look.get GET ~/run-look *
 run_look.choose PUT ~/run-look *
+runs.rows GET ~/runs/rows *
 run_questions.list GET ~/run-questions *
 run_questions.ask POST ~/run-questions *
 run_questions.forget DELETE ~/run-questions *

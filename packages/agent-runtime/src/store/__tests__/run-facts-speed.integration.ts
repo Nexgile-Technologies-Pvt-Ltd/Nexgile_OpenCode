@@ -6,7 +6,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import {
-  addRun, type AreaTx, factsOfRuns, findRuns, listRunChoices, listRuns, MORE_NUMBERS, type MoreNumber, moreNumbersOfRuns, moveRun, numbersOfRuns, RUN_SUMS, type RunFinder, type RunSum, sumRunUses, takeCase,
+  addRun, type AreaTx, factsOfRuns, findRunRows, findRuns, listRunChoices, listRuns, MORE_NUMBERS, type MoreNumber, moreNumbersOfRuns, moveRun, numbersOfRuns, RUN_SUMS, readRunRows, ROWS_BY, type RunFinder, type RunSum, sumRunUses, takeCase,
 } from '../index.ts'
 import { sqlOf } from '../internal.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -59,6 +59,19 @@ beforeAll(async () => {
       from (select id, created_at, substring(id from 5)::int as i from runs where area_id = 'finance') r
       cross join (values (1, 'content.checked', 3), (2, 'content.checked', 3), (3, 'approval.said', 10)) of (n, type, each) where r.i % each = 0`
   })
+  // SEE-2: the conversations with what is known of their messages, and words, marks and files on some of the runs
+  await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select distinct on (case_id) 'finance', case_id, 'refunds', 'chat:clerk', case_id, run_id, at, at from run_facts where workflow = 'chat:clerk' and case_id like 'talk-%' order by case_id, at`
+    await sql`insert into conversations (area_id, id, person_id, package, agent, case_id, first_run_id, release_id, release_since, title_by, state, created_at, last_at, keep_ms, until)
+      select 'finance', 'c' || id, 'person-1', 'refunds', 'clerk', id, run_id, ${releaseId}, created_at, 'program', 'open', created_at, created_at, 1000, 'infinity' from cases where area_id = 'finance' and id like 'talk-%'`
+    await sql`insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, channel, language)
+      select 'finance', 'c' || case_id, i, run_id, run_id, 'x', ''::bytea, at, (array[null, 'slack', 'teams'])[1 + i / 3 % 3], (array['de', 'en'])[1 + i / 3 % 2] from (select *, substring(run_id from 5)::int as i from run_facts where workflow = 'chat:clerk') f`
+    await sql`insert into run_tags (area_id, run_id, tag, person_id, at) select 'finance', run_id, 'late', 'person-1', at from run_facts where area_id = 'finance' and substring(run_id from 5)::int % 40 = 0`
+    await sql`insert into run_marks (area_id, run_id, person_id, is_good, at) select 'finance', run_id, 'person-1', substring(run_id from 5)::int % 60 = 0, at from run_facts where area_id = 'finance' and substring(run_id from 5)::int % 30 = 0`
+    await sql`insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at) select 'finance', 'file-' || gen_random_uuid(), run_id, case_id, 'ready', 'letter.txt', 'text/plain', 3, 'person', 'person-1', at from run_facts where area_id = 'finance' and substring(run_id from 5)::int % 10 = 0`
+    await sql`update run_facts set cost_centre = '4711', tokens_thinking = tokens_out / 2 where area_id = 'finance' and substring(run_id from 5)::int % 4 = 0`
+  })
   if (RECORD > 0) await owner.begin(async (sql) => {
     await sql`set local session_replication_role = replica`
     await sql`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, details_size, previous_digest, digest)
@@ -97,6 +110,15 @@ const FILTERS: Array<[string, RunFinder]> = [
   ['a text in which something was found', { events: ['content.checked'] }],
   ['a yes of a person', { events: ['approval.said'] }],
   ['a stop, which none has', { events: ['run.stopped', 'stop.set'] }],
+  // SEE-2
+  ['a letter with which all cases begin', { text: 'I' }], ['one case', { text: 'INV-4122' }], ['tokens', { asks: [{ by: 'tokens', more: 7_000 }] }], ['thinking', { asks: [{ by: 'thinking', more: 400 }] }], ['the first word', { asks: [{ by: 'firstWordMs', more: 9_000 }] }],
+  ['a score', { asks: [{ by: 'score', to: 2 }] }], ['a mark', { asks: [{ by: 'mark', any: ['bad'] }] }], ['not a mark', { asks: [{ by: 'mark', any: ['bad'], not: true }] }], ['a chat program', { asks: [{ by: 'channel', any: ['slack'] }] }],
+  ['no chat program', { asks: [{ by: 'channel', any: [null] }] }], ['a language', { asks: [{ by: 'language', any: ['de'] }] }], ['a tag', { tag: 'late' }], ['not a tag', { asks: [{ by: 'tag', any: ['late'], not: true }] }], ['a file', { asks: [{ by: 'has', any: ['file'] }] }],
+  ['no file', { asks: [{ by: 'has', any: ['file'], not: true }] }], ['a wait for a person', { has: 'wait' }], ['a conversation', { asks: [{ by: 'conversation', any: ['ctalk-5'] }] }], ['some person', { has: 'person' }], ['one person', { who: { kind: 'person', id: 'person-4' } }],
+  ['not one person', { asks: [{ by: 'who', any: [{ kind: 'person', id: 'person-4' }], not: true }] }], ['a cost centre', { costCentre: '4711' }],
+  ['tokens, two agents and two states', { asks: [{ by: 'tokens', more: 4_000 }, { by: 'agent', any: [{ package: 'refunds', id: 'reader' }, { id: 'x' }] }, { by: 'state', any: ['failed', 'overdue'] }] }],
+  ['two chat programs, the first word and not a tag', { asks: [{ by: 'channel', any: ['slack', 'teams'] }, { by: 'firstWordMs', more: 2_000 }, { by: 'tag', any: ['late'], not: true }] }],
+  ['something found, a language and a score', { events: ['content.checked'], asks: [{ by: 'language', any: ['de'] }, { by: 'score', from: 3 }] }],
 ]
 
 test.each(FILTERS)(`the first answer with a filter for %s, over ${RUNS} runs of 90 days`, async (name, filter) => {
@@ -115,6 +137,16 @@ test.each(FILTERS)(`the first answer with a filter for %s, over ${RUNS} runs of 
   }, TIMES)
   console.log(`[speed] ${RUNS} runs${RECORD > 0 ? ` with ${RUNS * RECORD} rows of the record` : ''}, a filter for ${name}: ${half.toFixed(0)} ms in the middle, 95 of 100 under ${p95.toFixed(0)} ms, ${most.toFixed(0)} ms at most`)
   expect(most).toBeLessThan(800)
+}, 60_000)
+
+// SEE-2: a page of a table, with everything that its rows can show
+test.each(ROWS_BY.flatMap((by) => (['at', 'tokens', 'cost', 'worked', 'first_word', 'score'] as const).map((sort) => [by, sort] as const)))(`a page of rows by %s, in the order of %s, over ${RUNS} runs`, async (by, sort) => {
+  const { half, p95, most } = await timesOf(() => inArea(async (tx) => {
+    const rows = await findRunRows(tx, { by, sort, finder: { from, to }, until: to, limit: 51 })
+    expect(await readRunRows(tx, { by, finder: { from, to }, until: to, keys: rows.map(({ key }) => key) })).toHaveLength(51)
+  }), TIMES)
+  console.log(`[speed] ${RUNS} runs, rows by ${by} in the order of ${sort}: ${half.toFixed(0)} ms in the middle, 95 of 100 under ${p95.toFixed(0)} ms, ${most.toFixed(0)} ms at most`)
+  expect(most).toBeLessThan(RUNS > 100_000 ? 2_000 : 800)
 }, 60_000)
 
 // PostgreSQL would take one plan for whatever is asked from the sixth time on. Over a million runs that one takes 1.5 seconds in place of 0.4

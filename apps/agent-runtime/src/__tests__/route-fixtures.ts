@@ -808,6 +808,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a role that only a package names shows the runs in the name of its person: open-starts.integration.ts
   'runs.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.numbers': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/numbers?last=7d&tool=book-refund') },
+  'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
   'runs.choices': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/choices?last=90d') },
   'runs.tag': { who: EVERY_ROLE, keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/tags`, body: { add: ['look again'] } }) },

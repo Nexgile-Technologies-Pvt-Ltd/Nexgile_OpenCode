@@ -175,3 +175,43 @@ export function* madeUpFilters(known: readonly Known[], seed = 21950): Generator
     }
   }
 }
+
+export const SORTS = ['at', 'worked', 'waited', 'first_word', 'cost', 'saved', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'tool_calls', 'score', 'runs', 'errors'] as const
+export type Sort = (typeof SORTS)[number]
+const NUMBERS: Record<Exclude<Sort, 'at' | 'runs'>, (run: Known) => number | null> = {
+  worked: ({ workedMs }) => workedMs, waited: ({ waitedMs }) => waitedMs, first_word: ({ firstWordMs }) => firstWordMs, cost: ({ costUsd }) => costUsd, saved: ({ savedUsd }) => savedUsd, tokens: ({ tokens }) => tokens && tokens.input + tokens.output,
+  tokens_in: ({ tokens }) => tokens && tokens.input, tokens_cached: ({ tokens }) => tokens && tokens.cached, tokens_out: ({ tokens }) => tokens && tokens.output, tokens_thinking: ({ tokens }) => tokens && tokens.thinking, tool_calls: ({ calls }) => calls,
+  score: ({ scores }) => mean(scores), errors: ({ state }) => (state === 'failed' || state === 'overdue' ? 1 : 0),
+}
+const exact = (number: number | null): number | null => (number === null ? null : Math.round(number * 1e6) / 1e6)
+
+/** A row as it has to be. */
+export interface MeantRow {
+  key: string
+  /** The newest first. */
+  runs: Known[]
+  number(sort: Exclude<Sort, 'at'>): number | null
+}
+/** These runs as the rows of a table, thought once more without the program. */
+export function meantRows(runs: readonly Known[], by: 'run' | 'conversation' | 'case', sort: Sort = 'at', order: 'desc' | 'asc' = 'desc'): MeantRow[] {
+  const groups = by === 'run' ? runs.map((run) => [run.id, [run]] as const) : [...Map.groupBy(by === 'conversation' ? runs.filter(({ talk }) => talk !== null) : runs, ({ caseId }) => caseId)]
+  const rows = groups.map(([key, those]): MeantRow => {
+    const newest = those.toSorted((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
+    return {
+      key, runs: newest,
+      number(name) {
+        const all = name === 'runs' ? newest.map(() => 1) : newest.flatMap((run) => NUMBERS[name](run) ?? [])
+        if (all.length === 0) return null
+        return exact(name === 'first_word' ? Math.max(...all) : name === 'score' ? Math.min(...all) : all.reduce((sum, one) => sum + one, 0))
+      },
+    }
+  })
+  const later = (a: MeantRow, b: MeantRow): number => b.runs[0]!.at.getTime() - a.runs[0]!.at.getTime() || (tieOf(a) < tieOf(b) ? 1 : -1)
+  const tieOf = (row: MeantRow): string => (sort === 'at' ? row.runs[0]!.id : row.key)
+  return rows.toSorted((a, b) => {
+    if (sort === 'at') return order === 'desc' ? later(a, b) : -later(a, b)
+    const [one, other] = [a.number(sort), b.number(sort)]
+    if (one === null || other === null || one === other) return one === other ? later(a, b) : one === null ? 1 : -1
+    return order === 'desc' ? other - one : one - other
+  })
+}

@@ -30,6 +30,7 @@ import { areaFileRoutes } from './area-files.ts'
 import { fileLinkRoutes } from './file-links.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
+import { runRowRoutes } from './run-rows.ts'
 import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
@@ -154,6 +155,7 @@ export const ROUTES: readonly Route[] = [
   ...toursRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...runRowRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,
   ...timeRoutes,

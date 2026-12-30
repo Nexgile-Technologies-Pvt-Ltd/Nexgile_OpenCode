@@ -65,22 +65,22 @@ const NumbersAndMore = Numbers.extend({ more: More.optional() })
 const NAMES_OF_MORE = [...RUN_SUMS, ...MORE_NUMBERS] as const
 
 /** Runs that are older than these numbers are counted beside the other work, the newest first. */
-const Counted = {
+export const Counted = {
   /** False: some runs from before an update of the Runtime are not counted yet, so numbers and lists with a filter miss them. */
   isComplete: z.boolean(),
   /** Then: all runs that were made since are counted. Null: only those since the update. */
   completeFrom: Time.nullable(),
 }
-const counted = async (tx: AreaTx, from: Date, hasMore = false): Promise<{ isComplete: boolean; completeFrom: Date | null }> => {
+export const counted = async (tx: AreaTx, from: Date, hasMore = false): Promise<{ isComplete: boolean; completeFrom: Date | null }> => {
   const left = [await countedSince(tx), hasMore ? await summedSince(tx) : null].filter((one) => one !== null && (one.at === null || one.at > from))
   if (left.length === 0) return { isComplete: true, completeFrom: null }
   const [first] = left.map((one) => one!.at).sort((a, b) => (a === null ? -1 : b === null ? 1 : b.getTime() - a.getTime()))
   return { isComplete: false, completeFrom: first! }
 }
 
-const asking = async (tx: AreaTx, { runtime, caller, area, query }: { runtime: Runtime; caller: Caller; area: string; query: FinderQuery }) => {
+/** `now`: the moment until when the last days go. */
+export const asking = async (tx: AreaTx, { runtime, caller, area, query, now = runtime.clock.now() }: { runtime: Runtime; caller: Caller; area: string; query: FinderQuery; now?: Date }) => {
   const { timeZone } = (await getArea(tx))!
-  const now = runtime.clock.now()
   return { timeZone, now, finder: finderOf(query, { caller, area, timeZone, now }) }
 }
 

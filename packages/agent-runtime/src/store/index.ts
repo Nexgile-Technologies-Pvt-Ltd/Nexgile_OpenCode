@@ -112,6 +112,7 @@ export { costOfOthers, getRunsAbove, listBelow, listRepeatsOf, listSameWork, lis
 export * from './run-news.ts'
 export * from './run-questions.ts'
 export * from './run-releases.ts'
+export { countRunsOutsideTalks, findRunRows, type FoundRow, readRunRows, ROW_NUMBERS, type RowNumber, type RowPlace, ROWS_BY, type RowsAsked, type RowsBy, type RowSort, type RunRowFacts } from './run-rows.ts'
 export * from './run-search.ts'
 export * from './runs.ts'
 export * from './schedules.ts'

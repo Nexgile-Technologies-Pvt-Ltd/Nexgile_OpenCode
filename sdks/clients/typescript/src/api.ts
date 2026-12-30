@@ -217,6 +217,7 @@ runs.export GET /api/v1/areas/{area}/runs/{run}/export
 runs.numbers GET /api/v1/areas/{area}/runs/numbers
 runs.uses GET /api/v1/areas/{area}/runs/uses
 runs.choices GET /api/v1/areas/{area}/runs/choices
+runs.rows GET /api/v1/areas/{area}/runs/rows
 runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.times GET /api/v1/areas/{area}/runs/{run}/times

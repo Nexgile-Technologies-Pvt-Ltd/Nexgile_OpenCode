@@ -34,7 +34,7 @@ import { hasDecisionRecord } from './decision.ts'
 
 const State = z.enum(STATES)
 
-const Run = z.object({
+export const Run = z.object({
   id: Id,
   ...RunNames,
   package: z.string(),
@@ -97,7 +97,7 @@ const shownFacts = ({ version, workedMs, isWorking, uses, tags }: KnownOfRun, { 
 })
 
 /** Runs with the names of those who started them and of those they wait for. */
-async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
+export async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
   const waits = await listWaitsFor(tx, runs.map(({ id }) => id))
   const starters = (kind: string): string[] => runs.filter(({ startedBy }) => startedBy.kind === kind).map(({ startedBy }) => startedBy.id)
   const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people, role, standIn }) => [...people, ...[role, standIn].flatMap((one) => personIn(one) ?? [])])])], keys: [...new Set(starters('api'))] })
