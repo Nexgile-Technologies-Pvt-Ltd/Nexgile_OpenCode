@@ -278,9 +278,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
         // whoever keeps the files of a system gets no word of the sign-in, and everybody else has to
-        for (const { path, headers } of requests(seen)) {
+        for (const { path, headers, body } of requests(seen)) {
           const isStore = (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
-          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) }).toEqual({ path, isSignedIn: !isStore })
+          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore })
         }
       }
     })

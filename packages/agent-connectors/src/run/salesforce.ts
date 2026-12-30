@@ -23,7 +23,9 @@ import type { Show } from './shown.ts'
 import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, like, made, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
 import * as campaigns from './salesforce/campaigns.ts'
 import * as emails from './salesforce/emails.ts'
+import * as leads from './salesforce/leads.ts'
 import * as offers from './salesforce/offers.ts'
+import * as owners from './salesforce/owners.ts'
 import * as reports from './salesforce/reports.ts'
 
 // ── A case and its customer ────────────────────────────────────────────────────────────────
@@ -199,13 +201,13 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
   ...Object.fromEntries(KINDS.flatMap((kind) => [[`${kind.one}-made`, news(kind, false)], [`${kind.one}-changed`, news(kind, true)]])),
 }
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  ...reports.RUN, ...campaigns.RUN, ...emails.RUN, ...offers.RUN,
+  ...reports.RUN, ...campaigns.RUN, ...emails.RUN, ...offers.RUN, ...leads.RUN, ...owners.RUN,
   ...each('read-', read), ...each('changed-', changed), ...each('deleted-', ({ object, one }) => deleted(object, one)), 'deleted-task': deleted('Task', 'task'),
   'read-case-messages': readMessages, 'answer-case': answerCase, answered, noted: commented(false), 'commented-publicly': commented(true),
   'read-file': readFile, 'add-file': addFile, 'list-forms': forms, 'list-objects': objects,
 }
 
-export const SHOW: Readonly<Record<string, Show>> = emails.SHOW
+export const SHOW: Readonly<Record<string, Show>> = { ...emails.SHOW, ...leads.SHOW, ...owners.SHOW }
 
 interface Described {
   name: string

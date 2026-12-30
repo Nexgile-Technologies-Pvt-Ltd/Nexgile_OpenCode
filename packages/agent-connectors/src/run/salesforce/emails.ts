@@ -14,6 +14,7 @@ import { writtenFields } from '../fields.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore, ShownPart, ShowParts } from '../shown.ts'
+import { kindOfId, NAMES } from './kinds.ts'
 import { type About, type Letter, letterOf, readingOf, seenOf, type Template, templateAt, textOf, valuesFor } from './letters.ts'
 import { idsIn } from './many.ts'
 import { kindOfPerson, peopleIn, type Somebody } from './people.ts'
@@ -54,18 +55,11 @@ const readTemplate: AppFunction = async (parts) => {
 
 // ── What goes out ───────────────────────────────────────────────────────────────────────────
 
-/** The first three signs of a number say what it is. Those of a company's own kinds only the list of all kinds knows. */
-const KNOWN_KINDS: Readonly<Record<string, string>> = { '001': 'Account', '006': 'Opportunity', '500': 'Case', '701': 'Campaign', '800': 'Contract', '801': 'Order', '02i': 'Asset', '0Q0': 'Quote' }
-const NAMES = ['Name', 'CaseNumber', 'ContractNumber', 'OrderNumber', 'Subject', 'Title']
 interface Named extends About { name: string }
-async function kindBegins({ ask }: Pick<PrepareParts, 'ask'>, signs: string): Promise<string | undefined> {
-  const { sobjects } = (await ask({ method: 'GET', path: '/sobjects' })).value as unknown as { sobjects: Array<{ name: string; keyPrefix?: string | null }> }
-  return sobjects.find(({ keyPrefix }) => keyPrefix === signs)?.name
-}
 export async function recordNamed(parts: Pick<PrepareParts, 'ask' | 'fields'>, value: Json | undefined, what: string): Promise<Named> {
   const id = idOf(value, what)
   if (['003', '00Q', '005'].includes(id.slice(0, 3))) throw new BadInput(`"${what}" has to be a record that is no person, such as an opportunity or a case.`)
-  const kind = KNOWN_KINDS[id.slice(0, 3)] ?? (await kindBegins(parts, id.slice(0, 3)))
+  const kind = await kindOfId(parts, id)
   if (kind === undefined) throw new BadInput(`"${what}" is the number of nothing that Salesforce knows here.`)
   const [column = 'Id'] = await seenOf(parts, kind, NAMES)
   const [row] = await rowsOf(parts, `SELECT ${[...new Set(['Id', column])].join(', ')} FROM ${kind} WHERE Id = ${quoted(id)}`)

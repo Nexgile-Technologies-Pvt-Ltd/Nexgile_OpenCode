@@ -2702,6 +2702,237 @@ actions:
     code: read-stage-history
     answer: { list: found, fields: { stage: StageName, amount: Amount, currency: CurrencyIsoCode, closesOn: CloseDate, probability: Probability, at: { time: CreatedDate }, until: { time: Until }, byName: { linked: CreatedBy.Name } } }
 
+  find-customer-for-lead:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Find the customer behind a lead", de: "Den Kunden hinter einem Lead finden" }
+    about:
+      en: "Looks for a company and a contact that are there already: by mail address, phone, name and website. It changes nothing. Ask it before a lead becomes a customer."
+      de: "Sucht eine Firma und einen Kontakt, die es schon gibt: nach Mailadresse, Telefon, Name und Website. Es ändert nichts. Fragen Sie es, bevor aus einem Lead ein Kunde wird."
+    words:
+      en: [is this lead a customer already, duplicates of a lead, match a lead, existing account]
+      de: [ist dieser Lead schon Kunde, Dubletten zu einem Lead, Lead abgleichen, Firma schon vorhanden]
+    docs: &convert_docs https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_convertlead.htm
+    changes: false
+    right: api
+    input: { type: object, properties: { lead: { type: string, title: Number of the lead, maxLength: 18 } }, required: [lead] }
+    output:
+      type: object
+      properties:
+        lead: { type: string, title: Number of the lead }
+        name: { type: string, title: Name of the lead }
+        isConverted: { type: boolean, title: "Whether it has become a customer already" }
+        states: { type: array, title: "States that a lead can have when it has become a customer", items: { type: string } }
+        contacts:
+          type: array
+          title: "Contacts who could be the same person, the surest first"
+          items:
+            type: object
+            properties:
+              contact: { type: string, title: Number of the contact }
+              name: { type: string, title: Name }
+              mail: { type: string, title: Mail address, nullable: true }
+              phone: { type: string, title: Phone, nullable: true }
+              company: { type: string, title: Number of the company, nullable: true }
+              companyName: { type: string, title: Name of the company, nullable: true }
+              because: &because { type: array, title: "What is the same: mail, phone, name, website, or contact when a contact who is the same belongs to it", items: { type: string, enum: [mail, phone, name, website, contact] } }
+              isSure: &is_sure { type: boolean, title: "Whether a new one would be a second one" }
+            required: [contact, name, because, isSure]
+        companies:
+          type: array
+          title: "Companies that could be the same, the surest first"
+          items:
+            type: object
+            properties:
+              company: { type: string, title: Number of the company }
+              name: { type: string, title: Name }
+              website: { type: string, title: Website, nullable: true }
+              city: { type: string, title: City, nullable: true }
+              because: *because
+              isSure: *is_sure
+            required: [company, name, because, isSure]
+        deals:
+          type: array
+          title: Open deals of these companies
+          items:
+            type: object
+            properties:
+              opportunity: { type: string, title: Number of the deal }
+              name: { type: string, title: Name }
+              stage: { type: string, title: Stage }
+              closesOn: { type: string, title: Day on which it is to be closed, format: date, nullable: true }
+              company: { type: string, title: Number of the company, nullable: true }
+            required: [opportunity, name, stage]
+      required: [lead, name, isConverted, states, contacts, companies, deals]
+    code: find-customer-for-lead
+
+  turn-lead-into-customer:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Turn a lead into a customer", de: "Aus einem Lead einen Kunden machen" }
+    about:
+      en: "Makes a company, a contact and a deal, or takes those that you name. It refuses when one looks the same. The lead is closed for good. The account needs the right \"Convert Leads\" in Salesforce."
+      de: "Legt Firma, Kontakt und Verkaufschance an oder nimmt die genannten. Sieht jemand gleich aus, lehnt es ab. Der Lead ist danach geschlossen. Das Konto braucht in Salesforce das Recht „Convert Leads“."
+    words:
+      en: [convert a lead, qualify a lead, lead becomes an account, a prospect has bought]
+      de: [Lead umwandeln, Lead konvertieren, Lead qualifizieren, Interessent hat gekauft]
+    docs: *convert_docs
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: lead-into-customer
+    right: api
+    input:
+      type: object
+      properties:
+        lead: { type: string, title: Number of the lead, maxLength: 18 }
+        company: { type: string, title: "Number of the company that is there already", maxLength: 18 }
+        contact: { type: string, title: "Number of the contact who is there already", maxLength: 18 }
+        newCompany: { type: boolean, title: "Make a new company although there is one that looks the same" }
+        newContact: { type: boolean, title: "Make a new contact although there is one who looks the same" }
+        opportunity: { type: string, title: "Number of the deal that is there already", maxLength: 18 }
+        opportunityName: { type: string, title: "Name of the new deal. Without it, the name of the company", minLength: 1, maxLength: 80 }
+        withoutOpportunity: { type: boolean, title: "Make no deal" }
+        status: { type: string, title: "State that the lead has afterwards. Without it, the first one that means this", maxLength: 255 }
+        owner: { type: string, title: "Number of the person who gets what is made. Without it, the one who has the lead", maxLength: 18 }
+        tellOwner: { type: boolean, title: "Salesforce sends this person a mail" }
+      required: [lead]
+    output:
+      type: object
+      properties:
+        lead: { type: string, title: Number of the lead }
+        company: { type: string, title: Number of the company }
+        contact: { type: string, title: Number of the contact }
+        opportunity: { type: string, title: Number of the deal, nullable: true }
+        madeCompany: { type: boolean, title: "Whether the company is a new one" }
+        madeContact: { type: boolean, title: "Whether the contact is a new one" }
+        madeOpportunity: { type: boolean, title: "Whether the deal is a new one" }
+        link: { type: string, title: Page of the contact }
+      required: [lead, company, contact, opportunity, madeCompany, madeContact, madeOpportunity, link]
+    code: turn-lead-into-customer
+    answer: { fields: { link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Contact/{contact}/view" } } }
+
+  assign-lead-by-rules:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Assign leads by rules", de: "Leads nach Regeln zuweisen" }
+    about:
+      en: "The active rule for leads in your Salesforce decides which person or queue gets each one. The answer says who had it before and who has it now."
+      de: "Die aktive Regel für Leads in Ihrem Salesforce entscheidet, welche Person oder Warteschlange jeden bekommt. Die Antwort sagt, wer ihn vorher hatte und wer ihn jetzt hat."
+    words:
+      en: [lead assignment rules, who gets this lead, distribute leads, route leads]
+      de: [Zuweisungsregeln für Leads, wer bekommt diesen Lead, Leads verteilen]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_apply_lead_assignment_rules.htm
+    changes: true
+    undo: give-records-back
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        leads: { type: array, title: "Numbers of the leads, up to 200", minItems: 1, maxItems: 200, items: { type: string, maxLength: 18 } }
+      required: [leads]
+    output:
+      type: object
+      properties:
+        handedOver: &handed_over
+          type: array
+          title: What has changed hands
+          items:
+            type: object
+            properties:
+              record: { type: string, title: Number of the record }
+              kind: { type: string, title: "Kind of record, as Salesforce calls it" }
+              name: { type: string, title: Its name }
+              from: { type: string, title: "Number of the person or queue that had it before" }
+              to: { type: string, title: "Number of the person or queue that has it now" }
+              toName: { type: string, title: "Name of the person or queue that has it now", nullable: true }
+            required: [record, from, to]
+        stays: { type: array, title: "Leads that stay with whoever has them, because the rules say so or say nothing about them", items: { type: string } }
+        refused: &not_handed_over
+          type: array
+          title: "What was refused, and why"
+          items:
+            type: object
+            properties:
+              record: { type: string, title: Number of the record }
+              name: { type: string, title: Its name }
+              why: { type: string, title: "Why, in the words of Salesforce" }
+            required: [record, name, why]
+      required: [handedOver, stays, refused]
+    code: assign-lead-by-rules
+
+  hand-over-records:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Hand over records", de: "Datensätze übergeben" }
+    about:
+      en: "Up to 200 at once, of any kind, each to a person or a queue, and each with its own result. Only the records that you name change hands, not what belongs to them."
+      de: "Bis zu 200 auf einmal, jeder Art, jeder an eine Person oder Warteschlange, und jeder mit eigenem Ergebnis. Nur die genannten Datensätze wechseln, nicht was zu ihnen gehört."
+    words:
+      en: [change the owner, a colleague leaves, transfer accounts, new account manager, reassign]
+      de: [Inhaber ändern, Kollege geht, Firmen übergeben, neuer Betreuer, Zuständigkeit wechseln]
+    docs: &collections_docs https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_composite_sobjects_collections_update.htm
+    changes: true
+    undo: give-records-back
+    repeat: key
+    asks_first: [{ because: rights }]
+    shows: hand-over
+    right: api
+    input:
+      type: object
+      properties:
+        records:
+          type: array
+          title: "Which record goes to whom, up to 200"
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              record: { type: string, title: "Number of the record, such as that of a company, a contact, a deal or a lead", maxLength: 18 }
+              owner: { type: string, title: "Number of the person or queue that gets it", maxLength: 18 }
+            required: [record, owner]
+      required: [records]
+    output:
+      type: object
+      properties:
+        handedOver: *handed_over
+        isAlready: { type: array, title: Records that belonged to the right person before, items: { type: string } }
+        refused: *not_handed_over
+      required: [handedOver, isAlready, refused]
+    code: hand-over-records
+
+  give-records-back:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Give records back", de: "Datensätze zurückgeben" }
+    about:
+      en: "Each goes back to the person who had it before \"hand-over-records\" or \"assign-lead-by-rules\". One that somebody has given to another person since then stays there."
+      de: "Jeder geht an die Person zurück, die ihn vor „hand-over-records“ oder „assign-lead-by-rules“ hatte. Hat ihn seitdem jemand einer anderen Person gegeben, bleibt er dort."
+    words:
+      en: [undo a handover, back to the old owner]
+      de: [Übergabe zurücknehmen, zurück an den alten Inhaber]
+    docs: *collections_docs
+    changes: true
+    undo: null
+    repeat: key
+    right: api
+    input: { type: object, properties: { handedOver: { type: array, title: "What has changed hands, as the answer of the other action says it", maxItems: 200, items: { type: object, properties: { record: { type: string, title: Number of the record, maxLength: 18 }, kind: { type: string, title: "Kind of record, as Salesforce calls it" }, name: { type: string, title: Its name }, from: { type: string, title: "Number of the person or queue that had it before", maxLength: 18 }, to: { type: string, title: "Number of the person or queue that has it now", maxLength: 18 }, toName: { type: string, title: "Name of the person or queue that has it now", nullable: true } }, required: [record, from, to] } } }, required: [handedOver] }
+    output:
+      type: object
+      properties:
+        givenBack: { type: array, title: Records that have gone back, items: { type: string } }
+        refused: *not_handed_over
+      required: [givenBack, refused]
+    code: give-records-back
+
 starts:
   case-made:
     version: "1"

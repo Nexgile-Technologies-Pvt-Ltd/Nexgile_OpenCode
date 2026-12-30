@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 724 actions, of which 321 only read and 403 change something, and 88 starts.
+31 systems with 729 actions, of which 322 only read and 407 change something, and 88 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
 | [Microsoft 365](microsoft-365.md) | 30 | 57 | 1 | A made-up service |
 | [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
-| [Salesforce](customer-systems.md#salesforce) | 33 | 39 | 9 | A made-up service |
+| [Salesforce](customer-systems.md#salesforce) | 34 | 43 | 9 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
 | [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
