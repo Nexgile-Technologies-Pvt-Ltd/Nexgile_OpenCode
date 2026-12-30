@@ -518,6 +518,12 @@ The page **Changes** (`areas/<area>/changes`) is there when the area has the par
 
 An administrator changes a setting with a reason and goes back to any older value, which makes a new change. When another administrator has to agree, the change stands on top of the page until somebody agrees, refuses it or takes it back. Whoever is slower than another administrator reads that change first and keeps what they have written. A setting that the settings file fixes has no button.
 
+## Evidence
+
+The page **Evidence** (`areas/<area>/evidence`) is there when the area has the part [`organization_rules`](runtime.md#new-parts-of-an-area), for administrators and auditors. It shows for a time of up to 400 days how often each kind of thing that proves
+a rule happened, what was not as the rule says, with its run, and who changed what. Without a time it is this month. **Save the files** makes an archive for an auditor. [What each part means](rules-for-laws.md#the-evidence-of-an-area). A report of Studio leads
+here with its days and one kind (`?from=2026-10-01&to=2026-12-31&kind=approvals`).
+
 ## People and keys
 
 The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, since when, who gave it and why, when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.

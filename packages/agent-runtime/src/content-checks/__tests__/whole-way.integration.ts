@@ -13,7 +13,8 @@ import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
 import { PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { MemoryRules } from '../../testing/index.ts'
-import { DEFAULT_CONTENT_POLICY } from '../index.ts'
+import { findLawSet, switchedOn, withSets } from '@nexgile/agent-spec/content-rules'
+import { DEFAULT_CONTENT_POLICY, joinPolicies, NOTHING_ASKED, parseContentPolicy, storedHiddenValues } from '../index.ts'
 
 const IBAN = 'DE89 3704 0044 0532 0130 00'
 const CARD = '4111 1111 1111 1111'
@@ -80,6 +81,39 @@ test('the model, the record, the ledger and the database have signs, and the sys
   expect(kept).toMatch(/\[iban 1 \w+\]/)
   // the same without the checks: the test would see a value that gets through
   expect(() => holdsNoValue(`Please pay it back to ${IBAN}.`)).toThrow()
+})
+
+test('with the rules for PCI DSS the number of a card stands nowhere, encrypted neither, and it goes nowhere (GRD-1)', async () => {
+  const { content } = withSets(switchedOn({}, findLawSet('pci-dss')))
+  w.content = joinPolicies(DEFAULT_CONTENT_POLICY, parseContentPolicy(content, NOTHING_ASKED))
+  w.finance.invoices.set('inv-pci', { invoiceId: 'inv-pci', amount: '20.00', words: `Paid with ${CARD}` })
+  /** Books the refund without the card, and writes in its answer what it has seen. */
+  const model = new PlayedModel([
+    says('', calls(['get-invoice', { invoiceId: 'inv-pci' }, 'call-1'])),
+    ({ messages }) => says('', calls(['book-refund', { invoiceId: 'inv-pci', amount: '20.00', note: `To ${/\[iban 1 \w+\]/.exec(JSON.stringify(messages))![0]}` }, 'call-2'])),
+    ({ messages }) => says(JSON.stringify({ decision: `refund, and not to ${/\[card 1 \w+\]/.exec(JSON.stringify(messages))![0]} or ${CARD}` })),
+  ])
+  // as a run begins: what comes in is looked at before anything of it is written down
+  const letter = await w.parts.content.check({ areaId: 'finance', caseId: scope.caseId!, place: 'input', value: `Please pay it back to ${IBAN}, my card ${CARD} is blocked.` })
+  const result = await step(model, letter.value as string)
+  expect(result.kind).toBe('done')
+  expect(w.finance.writes.map(({ input }) => input.note)).toEqual([`To ${VALUES[1]}`])
+  holdsNoValue(JSON.stringify([model.requests, result]))
+  // every row of every table, and whoever has the keys opens the hidden values of the case too
+  const { sql } = w.people
+  const tables = (await sql`select format('%I.%I', table_schema, table_name) as name from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema')`) as Array<{ name: string }>
+  expect(tables.length).toBeGreaterThan(100)
+  const all = (await Promise.all(tables.map(({ name }) => sql.unsafe(`select coalesce(string_agg(t::text, ' '), '') as rows from ${name} t`)))).map(([row]) => row.rows as string).join('\n')
+  holdsNoValue(all)
+  const known = await storedHiddenValues({ store: w.people.t.store, keys: w.keys }).allOf!({ areaId: 'finance', caseId: scope.caseId! })
+  expect([...known.keys()].map((sign) => sign.slice(1, 7))).toEqual(['iban 1'])
+  expect([...(await sql`select kind from hidden_values where case_id = ${scope.caseId} order by kind`)] as unknown[]).toEqual([{ kind: 'card' }, { kind: 'iban' }])
+  // an action with the sign of the card in it is not done: nobody can put the number in
+  const asked = await w.gateway.act({ scope, requestKey: 'with-card', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-pci', amount: '5.00', note: `To ${/\[card 1 \w+\]/.exec(JSON.stringify(model.requests))![0]}` }, agentId: null, forPerson: null, observationIds: [] })
+  expect(asked.kind).toBe('refused')
+  // the same with the number itself
+  expect((await w.gateway.act({ scope, requestKey: 'with-number', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-pci', amount: '5.00', note: CARD }, agentId: null, forPerson: null, observationIds: [] })).kind).toBe('refused')
+  expect(w.finance.writes).toHaveLength(1)
 })
 
 test('above the limit a person decides: they see the signs too, and after the yes the system gets the values', async () => {

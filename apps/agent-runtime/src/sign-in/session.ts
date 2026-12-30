@@ -14,6 +14,21 @@ const TOUCH_MS = 60_000
 
 type Address = Settings['address']
 
+/** Since when somebody has to have done something for their session to hold. Null: nobody asks for it. */
+export const usedSince = ({ signIn }: Pick<Settings, 'signIn'>, now: Date): Date | null => (signIn?.idleMinutes ? new Date(now.getTime() - signIn.idleMinutes * 60_000) : null)
+
+/** So many seconds ago whoever sits before the page has pressed a key or moved something, as the page says. */
+const IDLE = 'x-runtime-idle'
+/**
+ * When the person did something last, as this request shows it. A page asks again and again by itself, and that is no use of a session: such a request says
+ * since when nobody did anything. Without that word, only a request that changes something counts.
+ */
+function lastUse(request: Request, now: Date): Date | null {
+  const said = request.headers.get(IDLE)
+  if (said !== null && /^\d{1,9}$/.test(said)) return new Date(now.getTime() - Number(said) * 1000)
+  return request.method === 'GET' || request.method === 'HEAD' ? null : now
+}
+
 /**
  * `__Secure-`: a browser takes a cookie of this name only over https and with `Secure`. On a developer's machine, two Runtimes have the same
  * host and two ports, and a browser gives both the same cookies: so the port is in the name.
@@ -52,9 +67,11 @@ export async function sessionCaller(runtime: Runtime, request: Request): Promise
   const now = clock.now()
   const read = async (): Promise<{ caller: PersonCaller; checkedAt: Date; canBeAsked: boolean } | null> =>
     store.asAdministrator(async (tx) => {
-      const signIn = await findSignIn(tx, sha256(token), now)
+      const since = usedSince(runtime.settings, now)
+      const signIn = await findSignIn(tx, sha256(token), now, since)
       if (!signIn) return null
-      if (now.getTime() - signIn.lastSeenAt.getTime() > TOUCH_MS) await touchSignIn(tx, signIn.id, { at: now })
+      const used = since === null ? now : lastUse(request, now)
+      if (used !== null && used.getTime() - signIn.lastSeenAt.getTime() > TOUCH_MS) await touchSignIn(tx, signIn.id, { at: used })
       const areas = new Map<string, Set<string>>()
       for (const { area, role } of await rolesInAreas(tx, signIn.personId)) areas.set(area, (areas.get(area) ?? new Set()).add(role))
       const { id, name, email } = signIn.person

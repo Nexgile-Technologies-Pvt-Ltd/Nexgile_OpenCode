@@ -22,6 +22,7 @@ import { GIVEN_CHECKER_ROUTES, STUDIO_GIVEN_ROUTES } from './schemas/studio-give
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
 import { STUDIO_RULE_SETS_ROUTES } from './schemas/studio-rule-sets.ts'
+import { STUDIO_RULES_PERIOD_ROUTES } from './schemas/studio-rules-period.ts'
 import { STUDIO_RULE_TRY_ROUTES } from './schemas/studio-rule-tries.ts'
 import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
 import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
@@ -84,6 +85,7 @@ export const STUDIO_AREA_ROUTES = {
   ...TRIAL_OPERATOR_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_RULE_SETS_ROUTES,
+  ...STUDIO_RULES_PERIOD_ROUTES,
   ...STUDIO_RULE_TRY_ROUTES,
   ...STUDIO_SYSTEMS_ROUTES,
   ...STUDIO_TABLES_ROUTES,

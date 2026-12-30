@@ -95,6 +95,8 @@ export interface ModelStepInput {
   request: ModelRequest
   /** The request as the model may get it, by the rules of the area. Only this one leaves the step. */
   check: (request: ModelRequest, signal: AbortSignal) => Promise<CheckedRequest>
+  /** The answer as it may be written down (`cleanAnswer`). */
+  clean: (answer: ModelAnswer, signal: AbortSignal) => Promise<ModelAnswer>
   /** Asks a person who may let it go on. */
   ask: (key: string, note: ContentNote) => Promise<boolean>
   limits: StepLimits
@@ -320,7 +322,8 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         const answer = await (watch?.during?.(call) ?? call())
         await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
-        const kept = { answer, note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }
+        // the first thing that is written down of it
+        const kept = { answer: await input.clean(answer, stepSignal), note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }
         return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }), ...(isCounted && { isCounted: true }) }
       } catch (error) {
         // nothing of it comes into the record. When this fails too, its place is free after its time

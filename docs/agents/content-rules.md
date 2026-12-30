@@ -76,10 +76,10 @@ German. One press puts its rules into the draft on top of what is there. Nothing
 a proposal of Nexgile and no legal advice: read what it changes, and take out what does not fit. Pressed twice, it changes nothing the second time, and an
 example that you changed stays as you changed it.
 
-## Ready sets for laws
+## Ready sets for laws and standards
 
-For the EU AI Act, the GDPR, HIPAA, finance in the EU and the fair treatment of groups there is a set with a switch: each rule with its place in the law, a question where only a person
-can answer, how it stands with it, and a report for an auditor. A set stands beside your own rules, and the stricter of both holds. [Ready sets of rules for laws](rules-for-laws.md)
+For SOC 2, ISO 27001, PCI DSS, the EU AI Act, the GDPR, HIPAA, finance in the EU and the fair treatment of groups there is a set with a switch: each rule with its place in the law, a question where only a person
+can answer, how it stands with it, and a report for an auditor. A set stands beside your own rules, and the stricter of both holds. [Ready sets of rules for laws and standards](rules-for-laws.md)
 has all of it.
 
 ## What stands in the rules

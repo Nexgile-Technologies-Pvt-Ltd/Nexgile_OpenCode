@@ -33,9 +33,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -248,6 +248,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
     }),
     schedules: schedulesKind({ areas }, aroundSchedules),
+    // the name of a colleague leaves the network then: two administrators agree, and a file that says no is meant for good
+    tellsWhoChanged: oneKind<boolean>({
+      console: { how: 'stricter', than: 'written', join: (file, own) => file && own },
+      looser: (from, to) => (to && !from ? [{ path: [], message: 'lets Studio know the names of those who change settings' }] : []),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('tellsWhoChanged'),
+      isInFile: isInFile('tellsWhoChanged'),
+      read: (_id, value) => readValue(AREA_VALUES.tellsWhoChanged, value),
+      write: (value) => value,
+    }),
     testsFromCases: oneKind<boolean>({
       console: { how: 'stricter', than: 'written', join: (file, own) => file && own },
       looser: (from, to) => (to && !from ? [{ path: [], message: 'lets tests of real cases go to Studio' }] : []),

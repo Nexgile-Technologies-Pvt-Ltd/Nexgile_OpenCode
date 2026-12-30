@@ -55,7 +55,7 @@ import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
 import { lookForOrders, type Reading, read, readingOf } from '@nexgile/agent-spec/orders'
 import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './outside-checks.ts'
-import type { ContentPolicy } from './policy.ts'
+import { type ContentPolicy, kindsNotKept } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledTo } from './settled.ts'
 import { addressesIn, inAddress, signsIn, withoutForeignSigns } from './signs.ts'
@@ -330,7 +330,8 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const { hides, refuses = [] } = request
     const rules = hides ? { ...LETS_ALL_THROUGH, ...allWith(hides, 'hide') } : refuses.length > 0 ? { ...policy.places[place], ...allWith(refuses, 'refuse') } : policy.places[place]
     const allowed = new Set(request.allowed)
-    const shown = new Set<ContentKind>(request.forPerson ? policy.shownToPeople : [])
+    // what they are shown is written down too, so nobody is shown what is kept nowhere
+    const shown = new Set<ContentKind>(request.forPerson ? policy.shownToPeople.filter((kind) => !policy.notKept.includes(kind)) : [])
     const goesThrough = (kind: ContentKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)) || shown.has(kind))
     /** What the rules of the area do with it here; the ones that let it through find nothing. */
     const own = hides ? [] : policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
@@ -464,9 +465,10 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     await inTurns(walk(value, '', 0), turns)
     for (const { kind, by } of request.marks ?? []) marks.add(kind, '', 1, by)
 
+    const isKept = (kind: ContentKind): boolean => !policy.notKept.some((one) => one === kind)
     const hide = async () => {
       const wanted: ValueToHide[] = []
-      for (const { hits } of pieces) for (const hit of hits) wanted.push({ kind: hit.kind, key: sameValueKey(hit), value: keptValue(hit) })
+      for (const { hits } of pieces) for (const hit of hits) wanted.push({ kind: hit.kind, key: sameValueKey(hit), value: keptValue(hit), isKept: isKept(hit.kind) })
       const signs = await values.signsFor({ areaId, caseId }, wanted)
       let next = 0
       const texts: string[] = []
@@ -508,7 +510,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       // what the area only counts was counted by our own check, if it is one
       const more = (answer.values ?? []).filter(({ kind }) => !goesThrough(kind) && (kind === 'own' || isHiddenBy(rules[kind])))
       if (more.length > 0) sees?.({ place, values: [], own: [], servers: more.map(({ kind, text, start, end }) => ({ name: other.name, kind, value: now[text]?.slice(start, end) ?? '' })) })
-      if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, (v) => (v.kind === 'own' ? hidden.add('own', pieces[v.text]!.path, 1, other.name) : found.add(v.kind, pieces[v.text]!.path)))
+      if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, isKept, (v) => (v.kind === 'own' ? hidden.add('own', pieces[v.text]!.path, 1, other.name) : found.add(v.kind, pieces[v.text]!.path)))
     }
 
     const findings = [
@@ -564,6 +566,12 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return { value: out as Checked<T>, revealed, unknown }
   }
 
+  async function withoutNotKept<T extends Json>({ value, ...of }: ContentOf & { value: T }, signal?: AbortSignal): Promise<T> {
+    const kinds = kindsNotKept(await policyOf(of.areaId, of))
+    // the signs are put in by the same check as everywhere, so one value has one sign in its case
+    return kinds.length === 0 ? value : ((await check({ ...of, place: 'to_system', value, hides: kinds }, signal)).value as unknown as T)
+  }
+
   async function looksAtAnswers(of: ContentOf): Promise<boolean> {
     const { areaId } = of
     const policy = await policyOf(areaId, of)
@@ -583,7 +591,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false && other.onlyMarks?.(areaId, 'to_system', policy) !== true)) return null
     const changes = (rule: ContentRule) => rule !== 'let_through' && rule !== 'note'
     const to = settledTo(text, {
-      kinds: new Set(CONTENT_SHAPES.filter((kind) => changes(rules[kind]) && !policy.shownToPeople.includes(kind))),
+      kinds: new Set(CONTENT_SHAPES.filter((kind) => changes(rules[kind]) && (!policy.shownToPeople.includes(kind) || policy.notKept.includes(kind)))),
       own: policy.own.filter((rule) => changes(rule.places.to_system)),
     })
     return to !== null && holdsForHarm(policy.harm, 'to_system') ? Math.min(to, wholeSentences(text)) : to
@@ -598,7 +606,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return [...known].flatMap(([sign, hidden]) => signsIn(sign).slice(0, 1).flatMap(({ kind }) => (texts.some((text) => standsIn(text, { kind, value: hidden })) ? [sign] : [])))
   }
 
-  return { check, reveal, knownIn, looksAtAnswers, sourcesRule, settledTo: settledIn }
+  return { check, reveal, knownIn, withoutNotKept, looksAtAnswers, sourcesRule, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */
@@ -664,6 +672,7 @@ async function hideMore(
   ref: CaseRef,
   texts: readonly string[],
   more: ReadonlyArray<{ kind: ContentKind; text: number; start: number; end: number }>,
+  isKept: (kind: ContentKind) => boolean,
   hidden: (value: { kind: ContentKind; text: number }) => void,
 ): Promise<string[]> {
   const out = [...texts]
@@ -673,7 +682,7 @@ async function hideMore(
     const inside = all.filter((v) => Number.isInteger(v.start) && Number.isInteger(v.end) && v.start >= 0 && v.end <= text.length && v.start < v.end)
     const places = merged(text, aroundSigns(text, inside.map(({ kind, start, end }) => ({ kind, start, end, value: text.slice(start, end) })), /[\p{L}\p{N}]/u))
     if (places.length === 0) continue
-    const names = await values.signsFor(ref, places.map((hit) => ({ kind: hit.kind, key: sameValueKey(hit), value: keptValue(hit) })))
+    const names = await values.signsFor(ref, places.map((hit) => ({ kind: hit.kind, key: sameValueKey(hit), value: keptValue(hit), isKept: isKept(hit.kind) })))
     out[index] = atOnce(replaceAt(text, places, (i) => names[i]!))
     for (const { kind } of places) hidden({ kind, text: index })
   }

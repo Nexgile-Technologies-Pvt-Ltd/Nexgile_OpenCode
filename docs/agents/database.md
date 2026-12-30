@@ -68,7 +68,7 @@ An area is a part of the company with its own agents, people, connections and li
 
 | Table | Holds | Written by | How long rows stay |
 | --- | --- | --- | --- |
-| `areas` | Name, time zone, settings, and the end of the area's record | Program, from its settings file | Always. An area that left the settings is closed, not deleted |
+| `areas` | Name, time zone, settings, the end of the area's record, and the digest of the settings file at the last start with the numbers of it that a rule can ask for (`settings_file`) | Program, from its settings file | Always. An area that left the settings is closed, not deleted |
 | `people` | Who signed in: the id at the sign-in service, name, email address, and the number in the directory of the company, when the service is Microsoft Entra | Sign-in | Always, because the record names them. Whose account the sign-in service has closed is deactivated until their next sign-in (`closed_by_service`) |
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `person_tours` | Which [short tours](tours.md) of the Console a person was offered, the step at which they left one with the address of its page, and whether they want none to come by itself. For all areas | The person | Always, one row for each tour |
@@ -146,6 +146,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `encryption_keys` | The names of the `encryptionKeys` that programs have had, each with its public mark, and since when it encrypts (`in_use_since`). No key. A program that starts without one of them, or with another one under its name, sees it here ([change a key](change-secrets.md#the-encryption-key)) | Program at its start | Until a program starts without the key and nothing needs it |
 | `studio_days` | The numbers for Studio: how many runs each package had in an area on a day, how they ended, what the models cost, how many of them judges scored and the sum of what they said, and whether Studio has them. No content | Program | 400 days |
 | `studio_agent_days` | The same for each agent: in how many runs it worked, how many of them failed, and what its calls of models cost. No content | Program | 400 days |
+| `proof_days` | For the [ready sets for laws and standards](rules-for-laws.md#the-report-for-a-time): of each day how many events of each kind the record had, how many were an exception, the least and the most that each setting was, and whether Studio has it. Numbers and days alone, no name and no content | Program | 800 days, also when the runs are deleted since |
 | `studio_agents` | For each agent when it worked last and, if its package has a [question that shows whether it answers](connect-studio.md#whether-an-agent-answers), what came of the last one, why it did not answer, and what the questions of the last 24 hours cost. The answer is not kept | Program | Always |
 | `event_counts` | The numbers for the customer's collector ([telemetry](telemetry.md#numbers)): how many of what there were. Names of the package and codes, never a content | Program | Always |
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |

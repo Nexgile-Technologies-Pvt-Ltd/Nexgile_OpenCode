@@ -7,7 +7,7 @@ const wordsOf = ({ words = '' }: { words?: string | undefined } = {}): string =>
 
 /**
  * First the sets themselves: one that is switched on or off, an answer, a lawyer. Then everything that holds differently, whether a set or somebody
- * asked for it. `what` of an answer is `gdpr/special`.
+ * asked for it. `what` of an answer is `gdpr/special`, and so it is of the number and of the day in it.
  */
 export function changesOfWritten(before: WrittenRules, after: WrittenRules): RulesChange[] {
   const lines: RulesChange[] = []
@@ -20,6 +20,10 @@ export function changesOfWritten(before: WrittenRules, after: WrittenRules): Rul
       const [said, says] = [old?.answers?.[rule], now?.answers?.[rule]]
       const isReworded = wordsOf(said) !== wordsOf(says)
       if (said?.says !== says?.says || isReworded) lines.push({ part: 'set_answer', what: `${id}/${rule}`, before: said?.says ?? null, after: says?.says ?? null, ...(said && says && isReworded && { fields: ['words'] }) })
+      // the number itself, and the day itself: whoever approves reads them
+      const both = (part: 'set_value' | 'set_day', one: string | undefined, other: string | undefined) => { if (one !== other) lines.push({ part, what: `${id}/${rule}`, before: one ?? null, after: other ?? null }) }
+      both('set_value', said?.value?.toString(), says?.value?.toString())
+      both('set_day', said?.on, says?.on)
     }
     const [was, is] = [old?.lawyer, now?.lawyer].map((lawyer) => (lawyer ? `${lawyer.name}, ${lawyer.on}` : null))
     if (was !== is) lines.push({ part: 'set_lawyer', what: id, before: was!, after: is! })

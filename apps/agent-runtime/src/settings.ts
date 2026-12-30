@@ -119,6 +119,8 @@ export interface AreaSettings {
   quality: QualityOfArea
   /** Whether people may make a test out of a real case and give it to Studio, once two of them agree. It happens where the feature `quality` is on and `studio` is there. */
   testsFromCases: boolean
+  /** Whether Studio may know the name of whoever changed a setting that a rule of a ready set asks for (GRD-1). It happens where `studio` is there. */
+  tellsWhoChanged: boolean
   /** The area for tests in which a change of an agent is tried with what went wrong here (QUA-5). False: what went wrong here is for nobody else. It works where the feature `quality` is on and `studio` is there. */
   improvesIn: string | false
   /**
@@ -162,6 +164,8 @@ export interface SignInSettings {
   groupsClaim: string
   trustAddresses: boolean
   sessionHours: number
+  /** Whoever did nothing for so many minutes signs in again. Null: only after `sessionHours`. */
+  idleMinutes: number | null
   /** More parameters for the page of the sign-in service, such as `prompt`. */
   parameters: Record<string, string>
   /** Programs that ask our agents (OPN-4) can come with a token of this service, made for `audience`. Null: only with an access key. */
@@ -428,6 +432,7 @@ export const AREA_VALUES = {
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
+  tellsWhoChanged: z.boolean(),
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
   runQuestions: runQuestionsSchema,
@@ -639,6 +644,7 @@ function schemas({ folder, env }: SettingsSource) {
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
+    tellsWhoChanged: AREA_VALUES.tellsWhoChanged.nullish().transform((v) => v ?? false),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
@@ -725,6 +731,8 @@ function schemas({ folder, env }: SettingsSource) {
         groupsClaim: text(200).default('groups'),
         trustAddresses: z.boolean().default(false),
         sessionHours: z.int().min(1).max(168).default(12),
+        /** Five at least: the time when somebody was last here is written once a minute. */
+        idleMinutes: z.int().min(5).max(10_080).nullish(),
         parameters: z.record(z.string().regex(/^(?!(?:response_type|client_id|redirect_uri|scope|state|nonce|code_challenge|code_challenge_method)$)[a-z_]{1,100}$/), z.string().max(500)).default({}),
         programs: z
           .strictObject({
@@ -734,7 +742,7 @@ function schemas({ folder, env }: SettingsSource) {
           })
           .nullish(),
       })
-      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, programs: v.programs ?? null })),
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null })),
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),

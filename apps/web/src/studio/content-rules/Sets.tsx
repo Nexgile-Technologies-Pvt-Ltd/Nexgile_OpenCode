@@ -38,7 +38,7 @@ export function Sets({ rules, edit, page, slug, sets }: SetsProps) {
   const { t } = useTranslation()
   const [turned, setTurned] = useState<LawSetId | null>(null)
   return (
-    <Card title={t('studio.contentRules.sets.title')} name="sets">
+    <Card title={t('studio.contentRules.sets.title')} name="sets" aside={<ShellLink href={studioContentRulesPath(slug, { view: 'sets' })} className={`${LINK} text-label-sm`} {...{ 'data-rules-to-laws': '' }}>{t('studio.contentRules.sets.laws.open')}</ShellLink>}>
       <ul role="list" className="flex min-w-0 flex-col gap-1">
         {LAW_SET_IDS.map((id) => <SetRow key={id} id={id} rules={rules} mayTurn={edit !== null} slug={slug} open={openQuestions(id, rules, sets.outside)} onTurn={() => setTurned(id)} />)}
       </ul>

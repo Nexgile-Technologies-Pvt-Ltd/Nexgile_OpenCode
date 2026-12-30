@@ -23,6 +23,8 @@ export const STUDIO_RULE_SETS_LIMITS = {
   projects: 10_000,
   /** People whose names stand beside an answer, a lawyer or a set. */
   people: 1_000,
+  /** A Runtime that was not heard for so long tells nothing about now. */
+  silentHours: 24,
   /** So many versions back a report looks for the day on which a rule began to hold. */
   versionsBack: 200,
   /** Versions that a report names, the newest first. */
@@ -48,6 +50,22 @@ export const StudioRuleProofs = z.strictObject({
 })
 export type StudioRuleProofs = z.infer<typeof StudioRuleProofs>
 
+/** Where a setting was changed: on a page of the Console, in the settings file, by a role that somebody got or lost, or by a key that was made or ended. */
+export const STUDIO_FACT_CHANGES = ['page', 'file', 'roles', 'keys', 'other'] as const
+export type StudioFactChange = (typeof STUDIO_FACT_CHANGES)[number]
+/** `StudioLinkFact`: one number of an area that a rule of a standard asks for, such as after how many hours everybody signs in again (GRD-1). */
+export const StudioRuleFact = z.strictObject({
+  fact: z.string(),
+  /** Null: without end. */
+  value: z.number().nullable(),
+  /** The last change of it. `event`: its number in the record of the area, where the Console shows it with the reason. */
+  changed: z.strictObject({
+    at: Timestamp, how: z.enum(STUDIO_FACT_CHANGES), event: z.number().int().min(1),
+    by: z.string().nullable().describe('Who changed it. Only for Owners, Admins and auditors, and only when the area lets Studio know it.'),
+  }).nullable(),
+})
+export type StudioRuleFact = z.infer<typeof StudioRuleFact>
+
 /** Why nobody can say what the record of an area holds. `not_told`: its Runtime has no version with a set yet, was not heard since, or is too old. */
 export const STUDIO_RULE_PROOFS_AWAY = ['kept_back', 'not_told'] as const
 export type StudioRuleProofsAway = (typeof STUDIO_RULE_PROOFS_AWAY)[number]
@@ -59,6 +77,12 @@ export const StudioRuleSetArea = z.strictObject({
   number: RulesNumber.nullable(),
   proofs: StudioRuleProofs.nullable(),
   why: z.enum(STUDIO_RULE_PROOFS_AWAY).nullable(),
+  /** How its settings, its people and its keys stand now. Null: the Runtime has not said it, or was not heard for a day. */
+  facts: z.array(StudioRuleFact).nullable(),
+  /** False: it does not take the rules of the organisation. Null: the Runtime is older than them. */
+  takesRules: z.boolean().nullable(),
+  /** The Runtime was heard last at this time, and that is more than a day ago. */
+  silentSince: Timestamp.nullable(),
 })
 export type StudioRuleSetArea = z.infer<typeof StudioRuleSetArea>
 
@@ -89,7 +113,8 @@ export type StudioRuleSetsSeen = z.infer<typeof StudioRuleSetsSeen>
 export const STUDIO_RULES_REPORT = 'nexgile.rules-report/v1'
 export const STUDIO_RULES_REPORT_FORMATS = ['json', 'pdf'] as const
 export type StudioRulesReportFormat = (typeof STUDIO_RULES_REPORT_FORMATS)[number]
-export const STUDIO_RULE_STATES = ['kept', 'not_kept', 'needs_answer', 'not_ours', 'not_known'] as const
+/** `old`: somebody said yes, and the time for which that counts is over. */
+export const STUDIO_RULE_STATES = ['kept', 'not_kept', 'needs_answer', 'old', 'not_ours', 'not_known'] as const
 /**
  * How it stands with one kind of proof in one area. `there`: the record holds it. `none`: nothing of this kind has happened there yet. `deleted`: nothing is
  * left, and runs were deleted after their time. `kept_back`: the settings of that Runtime do not let it tell. `not_told`: it has not said.
@@ -99,7 +124,7 @@ export type StudioProofState = (typeof STUDIO_PROOF_STATES)[number]
 
 const Name = z.string().nullable()
 const Since = z.strictObject({ number: RulesNumber, at: Timestamp, by: Name.describe('Who approved it. Null: their account was deleted.'), or_earlier: z.boolean().describe('Nobody looked further back than this version.') })
-const InAll = z.strictObject({ kept: Count, not_kept: Count, needs_answer: Count, not_ours: Count, not_known: Count })
+const InAll = z.strictObject({ kept: Count, not_kept: Count, needs_answer: Count, old: Count, not_ours: Count, not_known: Count })
 
 export const StudioRulesReportRule = z.strictObject({
   id: z.string(),
@@ -114,7 +139,7 @@ export const StudioRulesReportRule = z.strictObject({
   adds: z.array(z.strictObject({ part: z.string(), what: z.string().optional(), place: z.string().optional(), level: z.string().optional(), then: z.string() })).describe('Each line that the rule adds to the content rules.'),
   stricter: z.array(z.strictObject({ part: z.string(), what: z.string().optional(), place: z.string().optional(), level: z.string().optional(), asks: z.string(), holds: z.string(), because: z.array(z.string()) })).describe('Where another set or a rule of the organisation is stricter. That holds.'),
   question: z.string().nullable(),
-  answer: z.strictObject({ says: z.enum(['yes', 'no', 'not_ours']), words: z.string(), by: Name, at: Timestamp.nullable() }).nullable(),
+  answer: z.strictObject({ says: z.enum(['yes', 'no', 'not_ours']), words: z.string(), by: Name, at: Timestamp.nullable(), on: z.iso.date().nullable().describe('The day on which it was done.'), value: z.number().int().nullable().describe('The number of the organization in place of ours.') }).nullable(),
   test: z.strictObject({ file: z.string(), name: z.string() }).describe('The automatic test of Nexgile OpenCode that shows it.'),
   proof: z.array(z.strictObject({ kind: z.string(), title: z.string(), runtime: z.string(), area: z.string(), state: z.enum(STUDIO_PROOF_STATES), count: Count, first: Timestamp.nullable(), last: Timestamp.nullable() })),
 })

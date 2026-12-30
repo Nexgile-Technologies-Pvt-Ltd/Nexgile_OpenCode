@@ -214,6 +214,7 @@ export interface ApiRoutes {
         }>
         readable: Array<string>
         shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        notKept: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
         sources: {
           least: string
           below: "person" | "say_so" | "try_again"
@@ -5354,6 +5355,99 @@ export interface ApiRoutes {
       } | null
       mayDecide: boolean
     }
+  }
+  /** How often the record of the area shows each kind of thing that proves a rule of a standard, in a time of at most 400 days, and how many of them were not as the rule says. A day that is over keeps its numbers, also when its runs are deleted. */
+  'evidence.get': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      from: string
+      to: string
+      today: string
+      counts: Array<{
+        kind: "runs" | "approvals" | "answers" | "decisions" | "stops" | "texts" | "faults" | "releases" | "roles" | "deleted" | "settings" | "keys" | "lists" | "sign_ins"
+        count: number
+        exceptions: number | null
+      }>
+    }
+  }
+  /** What was not as a rule of a standard says, the newest first, each with its run and its entry in the record. */
+  'evidence.exceptions': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+      kind?: "texts" | "approvals" | "faults" | "releases" | "settings" | "lists" | "sign_ins"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      exceptions: Array<{
+        kind: "texts" | "approvals" | "faults" | "releases" | "settings" | "lists" | "sign_ins"
+        at: string
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+        } | null
+        number: number | null
+        about: string
+      }>
+      next: string | null
+    }
+  }
+  /** Who changed a setting, a key, a password, a role or a release in a time, when and why, the newest first. Names alone, never a value. */
+  'evidence.changes': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+      group?: "settings" | "keys" | "roles" | "releases"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      changes: Array<{
+        number: number
+        at: string
+        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release"
+        by: {
+          kind: "person" | "access_key" | "studio" | "server" | "program"
+          name: string | null
+        }
+        about: string | null
+        more: string | null
+        reason: string | null
+      }>
+      next: string | null
+    }
+  }
+  /** The same as files for an auditor, in one archive: the counts, the exceptions with links to their runs, who changed what, who had which role, the access keys, each day, and the digest of each file. No text of a case and no secret is in them. */
+  'evidence.files': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: unknown
   }
   /** With whom in Studio this Runtime is connected, which keys of releases count here, and which of them wait for a second person. It is there when the settings file says `studio.onPages: true`. */
   'studio.page': {
@@ -21993,6 +22087,10 @@ recovery.open POST ~/recovery/open operator
 organization_rules.get GET ~/organization-rules builder,approver,operator,auditor,administrator
 organization_rules.take POST ~/organization-rules/versions administrator application/json
 organization_rules.choose PUT ~/organization-rules/from-studio administrator
+evidence.get GET ~/evidence administrator,auditor
+evidence.exceptions GET ~/evidence/exceptions administrator,auditor
+evidence.changes GET ~/evidence/changes administrator,auditor
+evidence.files GET ~/evidence/files administrator,auditor
 studio.page GET ~/studio builder,approver,operator,auditor,administrator
 studio.connect POST ~/studio/connection administrator
 studio.leave POST ~/studio/connection/end administrator

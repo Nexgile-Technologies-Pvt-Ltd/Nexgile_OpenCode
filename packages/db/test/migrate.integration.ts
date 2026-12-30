@@ -534,6 +534,7 @@ describe('bun run db:migrate', () => {
       'studio_project_origins',
       'studio_project_people',
       'studio_projects',
+      'studio_proof_days',
       'studio_registry_folders',
       'studio_registry_notes',
       'studio_registry_outside',

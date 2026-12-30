@@ -39,7 +39,7 @@ export const OF_THE_ORGANISATION = idsOf(`
   units.rules units.setRules units.placeRuntime units.placeText units.placeEntry
   contentRules.page contentRules.versions contentRules.version contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.approve
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
-  contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.setsSeen contentRules.setReport
+  contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.setsSeen contentRules.setReport contentRules.timeReport contentRules.timeFile
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
   allRuntimes.get allRuntimes.csv tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
   parts.list parts.stops parts.turn parts.ask`)

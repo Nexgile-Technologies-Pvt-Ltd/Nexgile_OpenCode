@@ -8,6 +8,7 @@ import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { AreaEventRow, EventPlace, NewAreaEvent, ReceiverName } from './events.ts'
+import type { FactsOfDay, ProofCounts, ProofDay } from './proofs.ts'
 import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
 import type { TrustChangeOfStore, TrustRow } from './studio-trust.ts'
 import type { KeyRole } from './people.ts'
@@ -243,8 +244,8 @@ export async function addSignIn(tx: AdminTx, signIn: { id: string; personId: str
     values (${signIn.id}, ${signIn.personId}, ${signIn.tokenHash}, array(select jsonb_array_elements_text(${JSON.stringify(signIn.groups)}::text::jsonb)), ${signIn.refreshToken}, ${signIn.at}, ${signIn.at}, ${signIn.at}, ${signIn.endsAt})`
 }
 
-/** The session of a token, while it holds: not ended, not over at `now`, and its person not deactivated. */
-export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Promise<(SignInRow & { person: PersonRow }) | null> {
+/** The session of a token, while it holds: not ended, not over at `now`, and its person not deactivated. `usedSince`: only when the person has done something since then. */
+export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date, usedSince: Date | null = null): Promise<(SignInRow & { person: PersonRow }) | null> {
   interface Raw extends Omit<SignInRow, 'groups'> {
     groups: string
     p_id: string
@@ -259,7 +260,7 @@ export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Pro
     await sqlOf(tx)<Raw>`
       select s.id, s.person_id as "personId", to_jsonb(s.groups)::text as groups, s.refresh_token as "refreshToken", s.started_at as "startedAt", s.checked_at as "checkedAt", s.last_seen_at as "lastSeenAt", s.ends_at as "endsAt",
         p.id as p_id, p.issuer as p_issuer, p.subject as p_subject, p.email as p_email, p.name as p_name, p.created_at as p_created_at, p.last_seen_at as p_last_seen_at
-      from sign_ins s join people p on p.id = s.person_id where s.token_hash = ${tokenHash} and s.ended_at is null and s.ends_at > ${now} and p.deactivated_at is null`,
+      from sign_ins s join people p on p.id = s.person_id where s.token_hash = ${tokenHash} and s.ended_at is null and s.ends_at > ${now} and p.deactivated_at is null and (${usedSince}::timestamptz is null or s.last_seen_at > ${usedSince})`,
   )
   if (!row) return null
   return {
@@ -275,13 +276,13 @@ export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Pro
   }
 }
 
-/** Notes that a session was used; or, with `checked`, what the sign-in service said when it was asked again. */
-/** Which of these sessions are not over. That a page stays open is no use of a session, so nothing is written down. */
-export async function openSignIns(tx: AdminTx, ids: readonly string[], now: Date): Promise<string[]> {
-  const rows = await sqlOf(tx)<{ id: string }>`select id from sign_ins where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and ended_at is null and ends_at > ${now}`
+/** Which of these sessions are not over. That a page stays open is no use of a session, so nothing is written down. `usedSince`: as in `findSignIn`. */
+export async function openSignIns(tx: AdminTx, ids: readonly string[], now: Date, usedSince: Date | null = null): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from sign_ins where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and ended_at is null and ends_at > ${now} and (${usedSince}::timestamptz is null or last_seen_at > ${usedSince})`
   return rows.map(({ id }) => id)
 }
 
+/** Notes that a session was used; or, with `checked`, what the sign-in service said when it was asked again. */
 export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Date; checked?: { groups: readonly string[]; refreshToken: Uint8Array | null } }): Promise<boolean> {
   const sql = sqlOf(tx)
   if (!seen.checked) await sql`update people set last_seen_at = ${seen.at} from sign_ins s where s.id = ${signInId} and people.id = s.person_id and people.last_seen_at < ${seen.at}`
@@ -513,6 +514,7 @@ export async function addStudioLink(tx: AdminTx, link: Pick<StudioLinkRow, 'runt
 async function tellDaysAgain(tx: AdminTx): Promise<void> {
   await sqlOf(tx)`update studio_days set told = 0 where told > 0`
   await sqlOf(tx)`update studio_agent_days set told = 0 where told > 0`
+  await sqlOf(tx)`update proof_days set told = 0 where told > 0`
 }
 
 /** Keeps which numbers Studio does not get. When they are others than before, Studio gets every day again, without them or with them. */
@@ -645,6 +647,26 @@ export async function markAgentDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<St
 /** Deletes the days before `before` (`2026-01-31`), which no page of Studio shows any more. */
 export async function deleteOldAgentDays(tx: AdminTx, before: string): Promise<number> {
   return (await sqlOf(tx)`delete from studio_agent_days where day < ${before}::date returning day`).length
+}
+
+interface RawDay extends Omit<ProofDay, 'counts' | 'facts'> {
+  counts: string | null
+  facts: string | null
+}
+const dayOf = ({ counts, facts, ...row }: RawDay): ProofDay => ({ ...row, counts: counts === null ? null : (JSON.parse(counts) as ProofCounts), facts: facts === null ? null : (JSON.parse(facts) as FactsOfDay) })
+
+/** The days that changed since Studio heard of them, the oldest first. */
+export async function listUntoldProofDays(tx: AdminTx, limit: number): Promise<ProofDay[]> {
+  return all(await sqlOf(tx)<RawDay>`
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, is_whole as "isWhole", version from proof_days where told < version order by proof_days.day, area_id limit ${limit}`).map(dayOf)
+}
+/** Studio has these. What was counted in the meantime stays to be told. */
+export async function markProofDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<ProofDay, 'area' | 'day' | 'version'>>): Promise<void> {
+  await sqlOf(tx)`
+    update proof_days d set told = x.version from jsonb_to_recordset(${JSON.stringify(days)}::text::jsonb) as x (area text, day date, version int) where d.area_id = x.area and d.day = x.day and d.told < x.version`
+}
+export async function deleteOldProofDays(tx: AdminTx, before: string): Promise<number> {
+  return (await sqlOf(tx)`delete from proof_days where day < ${before}::date returning day`).length
 }
 
 /** As `tellWorkers`. */

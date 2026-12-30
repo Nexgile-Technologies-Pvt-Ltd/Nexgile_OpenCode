@@ -45,6 +45,8 @@ const LISTS: readonly List[] = [
   { area: 'keyhole', path: 'starts/systems', place: { after: 'orders.returns.desk' }, of: 'addresses', back: 'Back to the first ones' },
   { area: 'beacon', path: 'programs/calls', place: { before: PLACE }, of: 'calls', back: 'The newest ones' },
   { area: 'ropewalk', path: 'changes', place: { before: '7' }, of: 'changes', back: 'The newest ones' },
+  { area: 'chronicle', path: 'evidence', place: { before: '2027-01-04T08:00:00.000Z~faults/3/0198b3c2-7f10-7a44-9d1e-3b1f0c5a2e11' }, of: 'exceptions', back: 'The newest ones' },
+  { area: 'chronicle', path: 'evidence', place: { changesBefore: '2027-01-04T08:00:00.000Z~7' }, of: 'changes', back: 'The newest ones' },
   { area: 'annals', path: 'memory', place: { after: PLACE }, of: 'memories', back: 'The newest ones' },
   { area: 'annals', path: 'memory/waiting', place: { after: PLACE }, of: 'proposals', says: 'There is nothing more here. Go back to the newest ones.', back: 'The newest ones' },
   { area: 'mailroom', path: 'memory/values', place: { after: PLACE }, of: 'values', back: 'The newest ones' },

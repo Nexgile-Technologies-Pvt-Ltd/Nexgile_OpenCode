@@ -56,6 +56,7 @@ export const LATE = [
   'content.readable',
   'database',
   'documents',
+  'evidence',
   'figures',
   'identities',
   'inbox.comes',

@@ -1,7 +1,7 @@
 /** What the page about the content rules says, without React (SAF-1). */
 import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
-import { KNOWN_MEMORY_SERVICES } from '@nexgile/agent-spec/content-rules'
+import { type FactWords, findLawSet, isLawSetId, KNOWN_MEMORY_SERVICES, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import { written } from '@nexgile/agent-spec/signs'
 import { StudioContentRulesConflict, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesRefusal, type StudioContentRulesRuntime, type StudioContentRulesVersion } from '@nexgile/platform-client'
 import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber, formatPercent } from '../../format'
@@ -55,7 +55,25 @@ export const memoryWord = (t: TFunction, choice: MemoryChoice): string => (choic
 
 /** A set or a rule that this page does not know has its id. */
 export const setTitle = (t: TFunction, set: string): string => t(`studio.contentRules.sets.of.${set}.title`, { defaultValue: set })
-export const setRuleTitle = (t: TFunction, set: string, rule: string): string => t(`studio.contentRules.sets.of.${set}.${rule}.title`, { defaultValue: rule })
+export function setRuleTitle(t: TFunction, set: string, id: string): string {
+  if (!isLawSetId(set)) return id
+  const law = findLawSet(set)
+  const rule = law.rules.find((one) => one.id === id)
+  if (rule) return t(wordsOfRule(set, rule, 'title'))
+  const point = pointsOfSet(law).find((one) => answerOfPoint(one.id) === id)
+  return point ? pointWords(t, set, point.id) : id
+}
+/** "CC1.4: Your people are trained": a point of a standard in our words. */
+export const pointWords = (t: TFunction, set: LawSetId, point: string): string => t('studio.contentRules.difference.kind', { kind: point, place: t(wordsOfPoint(set, point)) })
+/** A number of an area, or what a rule wants it to be: "after 15 minutes". */
+export const factWords = (t: TFunction, { key, count }: FactWords): string => t(key, count === undefined ? {} : { count, number: formatNumber(count) })
+/** "after 6 hours at the latest": the number that somebody wrote in place of the one of a set. */
+function ownNumberWords(t: TFunction, what: string, value: string): string {
+  const [set = '', id = ''] = what.split('/')
+  const rule = isLawSetId(set) ? findLawSet(set).rules.find((one) => one.id === id) : undefined
+  const wanted = rule && wantedOf(rule, undefined)
+  return wanted ? factWords(t, wordsOfBound(wanted.fact, withNumber(wanted.bound, Number(value)))) : value
+}
 
 // ── what is different ────────────────────────────────────────────────────────
 
@@ -67,7 +85,9 @@ const isMark = (what: string): what is OrderMark => MARKS.includes(what)
 
 /** The word that says what follows, in the words of its part of the page. */
 function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value: string | null): string {
-  if (value === null && part.startsWith('set')) return t(part === 'set' ? 'studio.contentRules.sets.off' : part === 'set_lawyer' ? 'studio.contentRules.sets.lawyer.no' : 'studio.contentRules.sets.noAnswer')
+  if (value === null && part === 'set_value') return t('studio.contentRules.difference.setsNumber')
+  if (value === null && part === 'not_kept') return t('studio.contentRules.difference.kept')
+  if (value === null && part.startsWith('set')) return t(part === 'set' ? 'studio.contentRules.sets.off' : part === 'set_lawyer' ? 'studio.contentRules.difference.noLawyer' : part === 'set_day' ? 'studio.contentRules.difference.noDay' : 'studio.contentRules.sets.noAnswer')
   if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
@@ -85,6 +105,9 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'set': return t('studio.contentRules.sets.inUse')
     case 'set_answer': return t(`studio.contentRules.sets.says.${value}`, { defaultValue: value })
     case 'set_edition': return value
+    case 'set_value': return ownNumberWords(t, what ?? '', value)
+    case 'set_day': return formatDate(`${value}T12:00:00`)
+    case 'not_kept': return t('studio.contentRules.difference.notKept')
     case 'set_lawyer': {
       const [, name, on] = /^(.*), (\d{4}-\d\d-\d\d)$/.exec(value) ?? []
       return name && on ? t('studio.contentRules.sets.lawyer.yes', { name, date: formatDate(`${on}T12:00:00`) }) : value
@@ -115,10 +138,12 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'set': return t('studio.contentRules.difference.set', { name: setTitle(t, what) })
     case 'set_edition': return t('studio.contentRules.difference.setEdition', { name: setTitle(t, what) })
     case 'set_lawyer': return t('studio.contentRules.difference.setLawyer', { name: setTitle(t, what) })
-    case 'set_answer': {
+    case 'set_answer': case 'set_value': case 'set_day': {
       const [set = '', rule = ''] = what.split('/')
-      return t('studio.contentRules.difference.setAnswer', { name: setTitle(t, set), rule: setRuleTitle(t, set, rule) })
+      const words = t('studio.contentRules.difference.setAnswer', { name: setTitle(t, set), rule: setRuleTitle(t, set, rule) })
+      return part === 'set_day' ? t('studio.contentRules.difference.setDay', { what: words }) : words
     }
+    case 'not_kept': return kindWord(t, what)
     default: return t(`studio.contentRules.difference.part.${part}`, { defaultValue: part })
   }
 }
@@ -133,9 +158,15 @@ function moreOf(t: TFunction, { added = 0, removed = 0, fields = [] }: StudioCon
   return formatList([...counts, ...others])
 }
 
+/** "Yes" beside a number of their own says nothing that the number does not. */
+function withoutPlainYes(changes: readonly StudioContentRulesChange[]): readonly StudioContentRulesChange[] {
+  const numbers = new Set(changes.filter(({ part }) => part === 'set_value').map(({ what }) => what))
+  return numbers.size === 0 ? changes : changes.filter(({ part, what, before, after, fields }) => part !== 'set_answer' || !numbers.has(what) || fields !== undefined || [before, after].some((says) => says !== null && says !== 'yes'))
+}
+
 /** The table of differences. What is the same in several places is one line. */
 export const differenceLines = (t: TFunction, changes: readonly StudioContentRulesChange[]): Difference[] =>
-  [...Map.groupBy(changes, ({ part, what, place, level, before, after }, at) => (place === undefined ? at : JSON.stringify([part, what, level, before, after]))).values()].map((same, at) => lineOf(t, same, at))
+  [...Map.groupBy(withoutPlainYes(changes), ({ part, what, place, level, before, after }, at) => (place === undefined ? at : JSON.stringify([part, what, level, before, after]))).values()].map((same, at) => lineOf(t, same, at))
 
 function lineOf(t: TFunction, same: readonly StudioContentRulesChange[], at: number): Difference {
   const change = same[0]!
@@ -150,6 +181,8 @@ function lineOf(t: TFunction, same: readonly StudioContentRulesChange[], at: num
   }
 }
 
+/** One answer can be other words, another number and another day. */
+const ANSWER_PARTS: readonly string[] = ['set_answer', 'set_value', 'set_day']
 /** So many things are named in a sentence about a version. */
 const NAMED = 3
 
@@ -172,14 +205,15 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   }
   const has = (...parts: string[]) => changes.some(({ part }) => parts.includes(part))
   if (has('harm', 'harm_away', 'harm_says', 'harm_tell')) words.push(t('studio.contentRules.summary.harm'))
-  if (has('set_answer')) {
-    const count = changes.filter(({ part }) => part === 'set_answer').length
+  if (has(...ANSWER_PARTS)) {
+    const count = new Set(changes.filter(({ part }) => ANSWER_PARTS.includes(part)).map(({ what }) => what)).size
     words.push(t('studio.contentRules.summary.setAnswers', { count, number: formatNumber(count) }))
   }
   if (has('set_lawyer')) words.push(t('studio.contentRules.summary.setLawyer'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
+  if (has('not_kept')) words.push(t('studio.contentRules.summary.notKept'))
   const rest = Math.max(0, words.length - NAMED) + (moreChanges > 0 ? 1 : 0)
   return formatList(rest > 0 ? [...words.slice(0, NAMED), t('studio.contentRules.summary.more')] : words)
 }

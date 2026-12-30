@@ -522,6 +522,33 @@ describe('"Take again"', () => {
     expect(await desk().again(area.id, SHOP, crypto.randomUUID(), OLGA)).toBe('not_there')
   })
 
+  test('one with something in it that the area keeps nowhere is not written down, also when nobody can prove it, and its run gets the sign (GRD-1)', async () => {
+    await setUp()
+    const kept = async () => Number((await world.sql`select count(*)::int as n from event_messages where area_id = ${area.id}`)[0].n)
+    const CARD = '4111 1111 1111 1111'
+    // hidden, and kept encrypted: as it always was
+    await taken(sent({ type: 'order.returned', id: 'A-1', note: `Paid with ${CARD}` }))
+    expect(await kept()).toBe(1)
+    area.policy = { ...DEFAULT_CONTENT_POLICY, notKept: ['card'] }
+    const { runId } = await taken(sent({ type: 'order.returned', id: 'A-2', note: `Paid with ${CARD}` }))
+    expect((await inputOf(runId)) as { note: string }).toMatchObject({ order: 'A-2', note: expect.stringMatching(/^Paid with \[card 1 \w+\]$/) })
+    const line = await lineOf()
+    expect(await desk().again(area.id, SHOP, line.id, OLGA)).toBe('not_kept')
+    expect(await desk().arrival(area.id, SHOP, line.id, { seesValues: true })).toMatchObject({ message: null, whyNoMessage: 'not_kept', arrival: { outcome: 'started' } })
+    // in a text that is no JSON, in a header, and from somebody who is not the shop
+    await taken(sent(`{ "note": "${CARD}", `))
+    await taken(sent({ type: 'order.returned', id: 'A-3' }, { headers: { 'x-shop-note': CARD } }))
+    expect(await take(sent({ type: 'order.returned', id: 'A-4', note: CARD }, { secret: 'another-secret-of-somebody-4711' }))).toEqual({ kind: 'not_proven' })
+    expect(await kept()).toBe(1)
+    // the others are, and so is one with another kind
+    await taken(sent({ type: 'order.returned', id: 'A-5', note: 'DE89 3704 0044 0532 0130 00' }))
+    expect(await kept()).toBe(2)
+    // where the area lets cards through, nothing of them is hidden, and the message is as good as any
+    area.policy = { ...DEFAULT_CONTENT_POLICY, notKept: ['card'], places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, card: 'let_through' }, from_outside: { ...DEFAULT_CONTENT_POLICY.places.from_outside, card: 'note' } } }
+    await taken(sent({ type: 'order.returned', id: 'A-6', note: CARD }))
+    expect(await kept()).toBe(3)
+  })
+
   test('goes when the record of its run goes', async () => {
     await setUp()
     const { runId } = await taken(sent({ type: 'order.returned', id: 'A-1' }, { id: 'evt-1' }))

@@ -663,6 +663,13 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.own.makeSecretMore': 'team',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
+  // no version of the rules can be approved in a personal space, so no set works there and no report is made
+  'studio.contentRules.sets.period.readme.notSigned': 'team',
+  'studio.contentRules.sets.readBy': 'otherTeam',
+  'studio.contentRules.sets.repair.areaNotTold': 'team',
+  'studio.contentRules.sets.repair.notTaken': 'team',
+  'studio.contentRules.sets.time.notYours': 'team',
+  'studio.contentRules.sets.why.rules_not_taken': 'team',
   'studio.contentRules.sign.others': 'team',
   'studio.person.find.none': 'team',
   'studio.person.gone': 'team',

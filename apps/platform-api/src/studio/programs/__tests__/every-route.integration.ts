@@ -4,7 +4,7 @@
  * itself, because the list is the table of routes. Run by `bun run test:platform studio/programs` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { API_TOKEN_SCOPE_NAMES, ROUTES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, type AnyRouteDef, type StudioScope } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPE_NAMES, ROUTES, STUDIO_AUDIT_SCOPE, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, type AnyRouteDef, type StudioScope } from '@nexgile/platform-client'
 import { callWith, mintToken, type MintedToken } from '../../../../test/helpers/api-tokens.ts'
 import { requestFor } from '../../../../test/helpers/isolation.ts'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
@@ -15,7 +15,10 @@ import { accessWorld, type AccessWorld } from '../../access/__tests__/access-wor
 setDefaultTimeout(900_000)
 
 const routeOf = (id: string) => (ROUTES as Record<string, AnyRouteDef>)[id]!
-const FOR_PROGRAMS = STUDIO_ROUTE_IDS.filter((id) => routeOf(id).auth === 'session_or_token')
+const isForAudit = (id: string) => routeOf(id).scopes?.[0] === STUDIO_AUDIT_SCOPE
+const FOR_PROGRAMS = STUDIO_ROUTE_IDS.filter((id) => routeOf(id).auth === 'session_or_token' && !isForAudit(id))
+/** What only Owners, Admins and auditors read, with the right of the audit log (GRD-1). */
+const FOR_AUDIT = STUDIO_ROUTE_IDS.filter(isForAudit)
 const FOR_PEOPLE = STUDIO_ROUTE_IDS.filter((id) => routeOf(id).auth === 'session')
 const rightOf = (id: string) => routeOf(id).scopes![0] as StudioScope
 
@@ -105,7 +108,8 @@ test('the list: each route of Studio has one right or a reason, and what only pe
   expect(Object.keys(PEOPLE).sort()).toEqual([...STUDIO_PEOPLE_ONLY].sort())
   const named = Object.entries(PEOPLE).flatMap(([why, ids]) => ids.trim().split(/\s+/).map((id) => [`studio.${id}`, why]))
   expect(FOR_PEOPLE.map((id) => [id, routeOf(id).peopleOnly!]).sort()).toEqual(named.sort())
-  expect(FOR_PROGRAMS.length + FOR_PEOPLE.length).toBe(STUDIO_ROUTE_IDS.length)
+  expect(FOR_AUDIT).toEqual(['studio.contentRules.timeReport', 'studio.contentRules.timeFile'])
+  expect(FOR_PROGRAMS.length + FOR_PEOPLE.length + FOR_AUDIT.length).toBe(STUDIO_ROUTE_IDS.length)
   expect(FOR_PROGRAMS.filter((id) => !(STUDIO_SCOPES as readonly string[]).includes(rightOf(id)) || routeOf(id).scopes!.length !== 1)).toEqual([])
   expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:release')).toEqual(RELEASE)
   // whatever changes something needs more than the right to read. These only look at the text in their body, and keep nothing
@@ -123,6 +127,19 @@ test('the right of the route: with the other two, and with every right outside S
   const other = await tokenOf(eddie, API_TOKEN_SCOPE_NAMES.filter((name) => !(STUDIO_SCOPES as readonly string[]).includes(name)))
   expect(await notRefused(FOR_PROGRAMS, async () => other, scopeMissing)).toEqual([])
   expect(await notRefused(FOR_PROGRAMS, (id) => tokenOf(eddie, STUDIO_SCOPES.filter((name) => name !== rightOf(id))), scopeMissing)).toEqual([])
+})
+
+test('what auditors read: the right of the audit log opens it for whoever may read that, and no right of Studio does', async () => {
+  const { owner, viewer } = s.c.members.A
+  const missing = () => ({ status: 403, code: 'forbidden', details: { requiredScopes: [STUDIO_AUDIT_SCOPE] } })
+  const without = await tokenOf(owner, API_TOKEN_SCOPE_NAMES.filter((name) => name !== STUDIO_AUDIT_SCOPE))
+  expect(await notRefused(FOR_AUDIT, async () => without, missing)).toEqual([])
+  for (const id of FOR_AUDIT) {
+    const { input } = await setUp(id)
+    expect([id, (await askAs(id, owner, input)).status, (await ask(id, await tokenOf(owner, [STUDIO_AUDIT_SCOPE]), input)).status]).toEqual([id, 200, 200])
+    // a right never gives more than the person has
+    for (const who of [eddie, viewer]) expect([id, (await askAs(id, who, input)).status, (await ask(id, await tokenOf(who, [STUDIO_AUDIT_SCOPE]), input)).status]).toEqual([id, 403, 403])
+  }
 })
 
 /** Requests of the isolation suite that Eddie, a signed-in Editor, is refused too: the program gets his answer. */

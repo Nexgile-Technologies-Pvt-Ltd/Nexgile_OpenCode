@@ -1,11 +1,12 @@
 /** What the page about the content rules says (SAF-1). */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, type StudioContentRulesRuntime } from '@nexgile/platform-client'
+import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, STUDIO_FACT_CHANGES, STUDIO_PERIOD_VERDICTS, STUDIO_POINT_LISTS, STUDIO_RULES_PERIOD_FORMATS, type StudioContentRulesRuntime } from '@nexgile/platform-client'
 import { AWAY_RULES, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FOUND_RULES, HARM_CHOICES, HARM_LEVELS, HARM_RULES, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content'
-import { changesOfWritten, findLawSet, LAW_SETS, type OrganizationRules, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { answerOfPoint, changesOfWritten, findLawSet, LAW_SETS, type OrganizationRules, pointsOfSet, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, switchedOff, switchedOn, wordsAsked, wordsOfPoint, wordsOfRule, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { CLOUDS, KIND_CHOICES } from '../rules'
+import { QUICK_TIMES } from '../time'
 import { checkName, checkWords, type Difference, differenceLines, everywhereWords, happensWord, isWell, kindsInWords, levelsWord, momentWord, notHeldWords, placesWord, reachWords, rulesProblem, summaryOf, titleOf } from '../words'
 
 setupI18n()
@@ -21,9 +22,18 @@ test('every word that the page puts together has its text', () => {
     ['reach', STUDIO_CONTENT_RULES_REACH.filter((reach) => reach !== 'holds' && reach !== 'refused')], ['review.not', ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space']],
     ['sets.state', SET_RULE_STATES], ['sets.why', SET_RULE_REASONS], ['sets.says', SET_ANSWERS], ['sets.proof', Object.keys(PROOFS)], ['sets.proofState', ['there', 'list', 'none', 'deleted', 'kept_back', 'not_told']],
     ...['on', 'off', 'newer'].map((mode) => [`sets.turn.${mode}`, ['title', 'about', 'press']] as const),
-    ...LAW_SETS.flatMap(({ id, rules }) => [[`sets.of.${id}`, ['title', 'law', 'about']] as const, ...rules.map((rule) => [`sets.of.${id}.${rule.id}`, ['title', 'law', 'here', ...(rule.held.by === 'person' || rule.held.by === 'groups' ? ['ask'] : [])]] as const)]),
+    ...LAW_SETS.map(({ id }) => [`sets.of.${id}`, ['title', 'law', 'about']] as const),
+    ['sets.period.verdict', STUDIO_PERIOD_VERDICTS], ['sets.period.list', STUDIO_POINT_LISTS], ['sets.period.how', STUDIO_FACT_CHANGES], ['sets.time.save', STUDIO_RULES_PERIOD_FORMATS], ['sets.time', QUICK_TIMES], ['sets.time.wrong', ['missing', 'before', 'toCome', 'long', 'old']],
+    ['sets.laws.by', ['texts', 'program', 'groups']], ['sets.laws.tab', ['missing', 'rules', 'points']], ['sets.time.tab', ['open', 'rules', 'points']],
+    ['sets.repair', ['newer', 'setOff', 'notTaken', 'noArea', 'areaNotTold', 'ends', 'noProject', 'different']],
   ]
   for (const [group, list] of groups) for (const one of list) expect(said(`${group}.${one}`), `${group}.${one}`).toBeTruthy()
+})
+test('each rule and each point of each set has its words', () => {
+  for (const { id, points: standard, rules } of LAW_SETS) {
+    const keys = [...rules.flatMap((rule) => [wordsOfRule(id, rule, 'title'), wordsOfRule(id, rule, 'here'), ...wordsAsked(id, rule), ...(rule.held.by === 'person' || rule.held.by === 'groups' ? [wordsOfRule(id, rule, 'ask')] : []), ...('own' in rule.held && rule.held.own ? [wordsOfRule(id, rule, 'own')] : [])]), ...(standard ? pointsOfSet(findLawSet(id)).map((point) => wordsOfPoint(id, point.id)) : [])]
+    for (const key of keys) expect(words[key], key).toBeTruthy()
+  }
 })
 
 /** Every line of the difference between two versions, as the table shows it. */
@@ -47,10 +57,12 @@ const AFTER: OrganizationRules = {
 }
 const GDPR = switchedOn({}, findLawSet('gdpr'))
 const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
+const SOC2 = switchedOn({}, findLawSet('soc2'))
+const HOLDS: WrittenRules = { sets: { soc2: { ...SOC2.sets!.soc2!, answers: { 'session-hours': { says: 'yes', value: 8 }, 'roles-reviewed': { says: 'yes', on: '2026-12-01' } } } } }
 
 describe('what is different', () => {
   test('each part of the rules has its line, and no line has a bare name of the program in it', () => {
-    const all = [...changesOfWritten(BEFORE, AFTER), ...changesOfWritten({}, AFTER), ...changesOfWritten(BEFORE, {}), ...changesOfWritten({}, { content: { harm: {} } }), ...changesOfWritten({}, GDPR), ...changesOfWritten(GDPR, ANSWERED), ...changesOfWritten(ANSWERED, {})]
+    const all = [...changesOfWritten(BEFORE, AFTER), ...changesOfWritten({}, AFTER), ...changesOfWritten(BEFORE, {}), ...changesOfWritten({}, { content: { harm: {} } }), ...changesOfWritten({}, GDPR), ...changesOfWritten(GDPR, ANSWERED), ...changesOfWritten(ANSWERED, {}), ...changesOfWritten(SOC2, HOLDS), ...changesOfWritten(HOLDS, SOC2), ...changesOfWritten({}, switchedOn({}, findLawSet('pci-dss')))]
     expect(new Set(all.map(({ part }) => part))).toEqual(new Set(RULES_PARTS))
     for (const change of all) {
       const [{ what, before, after }, ...others] = differenceLines(t, [change]) as [Difference, ...Difference[]]
@@ -62,7 +74,7 @@ describe('what is different', () => {
   test('a set of rules for a law: it, its edition, an answer and a lawyer', () => {
     expect(lines({}, GDPR)[0]).toEqual(['Set “GDPR”', 'Off', 'In use'])
     expect(lines(GDPR, ANSWERED)).toEqual([
-      ['Edition of the set “GDPR”', '1', '2'], ['GDPR: Sensitive data has a reason', 'No answer yet', 'No'], ['GDPR: checked by a lawyer', 'No, not yet', 'By Nora Notary, on Dec 1, 2026'],
+      ['Edition of the set “GDPR”', '1', '2'], ['GDPR: Sensitive data has a reason', 'No answer yet', 'No'], ['GDPR: checked by a lawyer', 'Nobody yet', 'By Nora Notary, on Dec 1, 2026'],
     ])
     expect(lines(GDPR, switchedOff(GDPR, 'gdpr'))[0]).toEqual(['Set “GDPR”', 'In use', 'Off'])
     expect(summary({}, GDPR)).toContain('“GDPR” switched on')
@@ -75,6 +87,23 @@ describe('what is different', () => {
       ['Where agents remember', 'Only in the database of the Runtime', 'Also at these services'], ['Memory service “Bedrock AgentCore”', 'Nothing', 'Allowed'], ['Memory service “house”', 'Nothing', 'Allowed'],
     ])
     expect(summary({}, { memory: { services: ['mem0'] } })).toBe('where agents remember changed')
+  })
+  test('a number of their own, a day, and a point that no rule meets', () => {
+    const [hours, looked] = ['SOC 2: Everybody signs in again after some hours', 'SOC 2: Somebody looks at all roles twice a year']
+    expect(lines(SOC2, HOLDS)).toEqual([[hours, 'the number of the set', 'after 8 hours at the latest'], [looked, 'No answer yet', 'Yes'], [`${looked}, done on`, 'No day named', 'Dec 1, 2026']])
+    expect(lines(HOLDS, SOC2)).toEqual([[hours, 'after 8 hours at the latest', 'the number of the set'], [looked, 'Yes', 'No answer yet'], [`${looked}, done on`, 'Dec 1, 2026', 'No day named']])
+    expect(summary(SOC2, HOLDS)).toBe('2 answers')
+    const gone = structuredClone(HOLDS)
+    gone.sets!.soc2!.answers!['session-hours'] = { says: 'not_ours', words: 'One sign-in serves the whole company.' }
+    expect(lines(HOLDS, gone)).toEqual([[hours, 'Yes', 'Not our case (other words)'], [hours, 'after 8 hours at the latest', 'the number of the set']])
+    const point = pointsOfSet(findLawSet('soc2')).find(({ list, rules }) => list === 'yours' && rules.length === 0)!.id
+    const [[what, ...says]] = lines(SOC2, { sets: { soc2: { ...SOC2.sets!.soc2!, answers: { [answerOfPoint(point)]: { says: 'no' } } } } }) as [string[]]
+    expect([what!.startsWith(`SOC 2: ${point}, `), says]).toEqual([true, ['No answer yet', 'No']])
+  })
+  test('what a set keeps nowhere', () => {
+    const [before, after]: WrittenRules[] = [{}, { content: { notKept: ['card'] } }]
+    expect(lines(before!, after!)).toEqual([['Card numbers', 'Kept as the areas decide', 'Never kept, not encrypted either']])
+    expect(summary(before!, after!)).toBe('what is never kept changed')
   })
   test('says what it was and what it is', () => {
     const table = lines(BEFORE, AFTER)

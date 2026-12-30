@@ -77,6 +77,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.domain', 'outside.domains', 'outside.kinds')).Outside },
   { path: 'sealed-box', title: 'box.title', group: 'setUp', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
   { path: 'changes', title: 'changes.title', group: 'setUp', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'runs.head', 'setting')).Changes },
+  { path: 'evidence', title: 'evidence.title', group: 'setUp', needs: 'evidence.get', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Evidence.tsx'), 'access', 'changes', 'evidence', 'runs.content', 'setting')).Evidence },
   { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'studio')).Studio },
   { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
   { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head')).NewParts },

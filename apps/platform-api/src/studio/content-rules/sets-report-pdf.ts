@@ -5,31 +5,12 @@ import type { JSONContent } from '@tiptap/core'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
 import { apart } from '../../doc-files/scripts.ts'
 import { fileWords, type Translate } from '../../specs/doc-files/words.ts'
+import { bold, code, heading, type Line, link, paragraph, table, text, typed } from './pdf-blocks.ts'
 
 const SETS = 'studio.contentRules.sets'
 /** Rows of areas that one rule, or the table of all areas, has room for. The JSON names every one. */
 const AREAS_SHOWN = 20
 const ALL_AREAS_SHOWN = 200
-
-type Line = readonly JSONContent[]
-const text = (value: string, ...marks: JSONContent[]): JSONContent => ({ type: N.text, text: value, ...(marks.length > 0 && { marks: marks as { type: string }[] }) })
-const bold = (value: string): JSONContent => text(value, { type: N.bold })
-const code = (value: string): JSONContent => text(value, { type: N.code })
-const link = (value: string, href: string): JSONContent => text(value, { type: N.link, attrs: { href } })
-/** The editor takes no text without a letter. */
-const inline = (line: Line): JSONContent[] => line.filter(({ type, text: words }) => type !== N.text || words !== '')
-const lines = (all: readonly Line[]): JSONContent[] => all.filter((line) => inline(line).length > 0).flatMap((line, at) => [...(at === 0 ? [] : [{ type: N.hardBreak }]), ...inline(line)])
-/** What a person wrote, with their own line breaks. */
-const typed = (words: string): Line[] => words.split(/\r\n|\r|\n/).map((line) => [text(line.trim())])
-const heading = (level: number, words: string): JSONContent => ({ type: N.heading, attrs: { level }, content: [text(words)] })
-const paragraph = (...all: Line[]): JSONContent => ({ type: N.paragraph, content: lines(all) })
-const table = (head: readonly string[], rows: ReadonlyArray<ReadonlyArray<readonly Line[]>>): JSONContent => ({
-  type: N.specTable,
-  content: [
-    { type: N.specTableRow, content: head.map((words) => ({ type: N.specTableHeader, content: [text(words)] })) },
-    ...rows.map((cells) => ({ type: N.specTableRow, content: cells.map((cell) => ({ type: N.specTableCell, content: lines(cell) })) })),
-  ],
-})
 
 export function reportPdf(report: StudioRulesReport, t: Translate, timeZone: string): { job: DocFileJob; document: DocFileDocument } {
   const w = (key: string, values: Record<string, unknown> = {}) => t(`${SETS}.${key}`, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'string' ? apart(value) : value])))

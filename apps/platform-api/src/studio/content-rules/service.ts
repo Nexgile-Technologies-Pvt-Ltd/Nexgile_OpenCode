@@ -40,7 +40,7 @@ const encoder = new TextEncoder()
 /** Somebody whose account is deleted, as the signed file names them. */
 const NOBODY = 'person:deleted-account'
 
-function record<A extends AuditAction>(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, action: A, details: AuditDetailsOf<A>): Promise<void> {
+export function record<A extends AuditAction>(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, action: A, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...actor.meta, details }, tx)
 }
 

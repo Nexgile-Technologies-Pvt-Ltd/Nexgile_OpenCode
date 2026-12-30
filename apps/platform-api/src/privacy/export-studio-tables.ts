@@ -327,12 +327,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // OBS-5: what waits in each area, and its budget
   studio_runtime_areas: {
-    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'facts', 'told_at', 'known_since'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_areas')<Row>`
       select org_id, runtime_id, area, waiting, waiting_since, budget_per, to_char(budget_from, 'YYYY-MM-DD') as budget_from, to_char(budget_to, 'YYYY-MM-DD') as budget_to,
-        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, told_at
+        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, facts, told_at, known_since
       from studio_runtime_areas where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text)) order by runtime_id, area limit ${limit}`,
+  },
+  // GRD-1: what proved the rules of a standard on each day
+  studio_proof_days: {
+    columns: ['org_id', 'runtime_id', 'area', 'day', 'counts', 'facts', 'is_whole', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_proof_days')<Row>`
+      select org_id, runtime_id, area, to_char(day, 'YYYY-MM-DD') as day, counts, facts, is_whole, told_at
+      from studio_proof_days where org_id = ${tx.orgId}
+        and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area, day) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'day')}::date)) order by runtime_id, area, day limit ${limit}`,
   },
   // LIB-1: the same for each agent
   studio_runtime_agent_numbers: {

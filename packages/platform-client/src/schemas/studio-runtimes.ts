@@ -30,6 +30,8 @@ export const STUDIO_RUNTIME_LIMITS = {
   silentMinutes: 5,
   /** Days of the numbers that one request answers with, and for which they are kept. */
   numberDays: 400,
+  /** Days for which it is kept what proved the rules of a standard on each day: two years, and a little to look back at them. */
+  proofDays: 800,
   /** Packages in areas that one answer with numbers names. */
   packages: 500,
 } as const

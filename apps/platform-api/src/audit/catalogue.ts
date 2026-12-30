@@ -7240,6 +7240,12 @@ export const AUDIT_ACTIONS = {
     description: 'A version of the content rules was signed: every connected Runtime hears of it, and its file can be taken. `digest`: the SHA-256 of what was signed. `fingerprint`: the SHA-256 of the public key.',
     sample: { number: 9, digest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST },
   },
+  'studio.rules.report_saved': {
+    targetType: 'organization',
+    details: z.strictObject({ sets: z.array(z.string().max(40)).max(20), from: z.iso.date(), to: z.iso.date(), format: z.enum(['pdf', 'csv', 'zip', 'json']), number: Count }),
+    description: 'A person, or a program with their token, saved the report about the ready sets of rules for a time, for an auditor. `number`: the version of the content rules that held at its end. `zip`: with the numbers of every day.',
+    sample: { sets: ['soc2', 'pci-dss'], from: '2026-11-01', to: '2026-11-30', format: 'zip', number: 9 },
+  },
   'studio.signing.key_set': {
     targetType: 'organization',
     details: z.strictObject({ fingerprint: ReleaseDigest, heldBy: z.enum(STUDIO_KEY_HOLDERS), instead: ReleaseDigest.nullable() }),

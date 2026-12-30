@@ -537,6 +537,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'alerts.take': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program)}/taker` }) },
   'alerts.give_back': { who: 'any_role', keys: false, status: 204, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program, true)}/taker` }) },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
+  'evidence.get': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence') },
+  'evidence.exceptions': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/exceptions') },
+  'evidence.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/changes?group=roles') },
+  'evidence.files': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/files') },
   'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
   'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },

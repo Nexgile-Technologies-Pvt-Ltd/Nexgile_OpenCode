@@ -24,7 +24,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -50,6 +50,7 @@ import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import type { LimitDesk } from '../units/limit-desk.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
 import { forgetNow, storeNow } from './now.ts'
+import { storeProofDays } from './proof-days.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
@@ -67,9 +68,9 @@ const HEARD_MS = 60_000
 const ORDERS_OF_NEWS = 4
 const DAY_MS = 86_400_000
 /** A day begins up to 14 hours before ours. What a wrong clock dates into another year is no day of a Runtime. */
-const isOfRuntime = (now: number) => {
+const isOfRuntime = (now: number, days: number = STUDIO_RUNTIME_LIMITS.numberDays) => {
   const day = (at: number) => new Date(at).toISOString().slice(0, 10)
-  const [first, last] = [day(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS), day(now + DAY_MS)]
+  const [first, last] = [day(now - days * DAY_MS), day(now + DAY_MS)]
   return (line: { day: string }): boolean => line.day >= first && line.day <= last
 }
 /** Runtimes of whose list of releases, and of whose rules, the digest is remembered. */
@@ -472,6 +473,22 @@ export class StudioLinkService {
       },
       { name: 'studio.link.now' },
     )
+  }
+
+  /** What the record of each area held on each day, and how its settings stood then (GRD-1). */
+  async proofs(me: SignedIn, { days }: StudioLinkProofDays): Promise<StudioLinkTold> {
+    const now = this.deps.now()
+    const kept = days.filter(isOfRuntime(now, STUDIO_RUNTIME_LIMITS.proofDays))
+    const leftOut = await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return storeProofDays(tx, me.runtimeId, kept, new Date(now))
+      },
+      { name: 'studio.link.proofs' },
+    )
+    if (leftOut > 0) this.deps.logger.warn('A Runtime told of more areas for a day than Studio keeps', { event: 'studio.link.proofs_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
+    return leftOut > 0 ? { leftOut } : {}
   }
 
   /** A test out of a real case, as a proposal for the project of its package. */

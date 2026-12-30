@@ -3,6 +3,7 @@ import { type OrganizationRules, withSets, type WrittenRules } from '@nexgile/ag
 import type { OrgTx } from '@nexgile/db'
 import type { StudioContentRulesConflict, StudioContentRulesRefusal } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
+import { scopesCover } from '../../authz/scopes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
@@ -16,6 +17,8 @@ export interface RulesActor extends StudioActor {
   /** The right to write the rules, which is that of whoever connects Runtimes. */
   mayWrite: boolean
   mayApprove: boolean
+  /** They, and the program that acts for them, may read the audit log, so also who changed a setting of a Runtime (GRD-1). */
+  seesNames: boolean
   /** A person at a page, and no program with a token of theirs: whoever may write or approve sees the words of a secret list there. */
   isAtPage: boolean
 }
@@ -23,7 +26,7 @@ export interface RulesActor extends StudioActor {
 /** Also on a route without a transaction of its own. */
 export function rulesActor(ctx: RequestContext): RulesActor {
   const member = ctx.org!
-  return { ...actorOf(ctx), mayWrite: memberAllows(member, 'studio.runtime.manage'), mayApprove: memberAllows(member, 'studio.release.approve'), isAtPage: ctx.principal.kind === 'user' }
+  return { ...actorOf(ctx), mayWrite: memberAllows(member, 'studio.runtime.manage'), mayApprove: memberAllows(member, 'studio.release.approve'), seesNames: memberAllows(member, 'audit.read') && (!('scopes' in ctx.principal) || scopesCover(ctx.principal.scopes, 'audit.read')), isAtPage: ctx.principal.kind === 'user' }
 }
 
 export const seesSecrets = (actor: Pick<RulesActor, 'isAtPage' | 'mayWrite' | 'mayApprove'>): boolean => actor.isAtPage && (actor.mayWrite || actor.mayApprove)

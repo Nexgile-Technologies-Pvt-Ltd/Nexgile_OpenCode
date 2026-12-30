@@ -25,10 +25,10 @@ const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch: fakeFe
 const at = '2026-12-28T10:00:00.000Z'
 const OLIVIA = { id: IDS.acme, name: 'Olivia Owner' }
 const on = (rules: WrittenRules, ...ids: Array<(typeof LAW_SET_IDS)[number]>) => ids.reduce((all, id) => switchedOn(all, findLawSet(id)), rules) as Rules
-const area = (name: string, more: object = {}) => ({ runtime: { id: IDS.user, name: 'Kiel', console: null }, area: name, number: 8, why: null, proofs: { at, keepsDays: 365, deletedRuns: 0, list: { number: 12, digest: 'a'.repeat(64), at }, events: [{ type: 'content.checked', count: 1_204, first: '2026-11-03T08:00:00.000Z', last: at }] }, ...more })
+const area = (name: string, more: object = {}) => ({ runtime: { id: IDS.user, name: 'Kiel', console: null }, area: name, number: 8, why: null, proofs: { at, keepsDays: 365, deletedRuns: 0, list: { number: 12, digest: 'a'.repeat(64), at }, events: [{ type: 'content.checked', count: 1_204, first: '2026-11-03T08:00:00.000Z', last: at }] }, facts: null, takesRules: null, silentSince: null, ...more })
 const seenAs = (of: object): SetsSeen => {
   const seen = StudioRuleSetsSeen.parse({ people: [OLIVIA], areas: [], projects: [], ...of })
-  return { seen, outside: seenOutside(seen), error: null, again: () => {} }
+  return { seen, outside: seenOutside({ ...seen, now: at }), error: null, again: () => {} }
 }
 const NOBODY: SetsSeen = { seen: null, outside: NOTHING_SEEN, error: null, again: () => {} }
 const page = (rules: Rules, more: object = {}) => StudioContentRulesPage.parse({
@@ -39,7 +39,7 @@ const EDIT = { save: async () => {}, choose: () => {}, orgId: IDS.acme }
 const row = (shown: string, id: string) => shown.split('<li').find((part) => part.includes(`data-rules-set="${id}"`))!
 const rule = (shown: string, id: string) => shown.split('data-set-rule="').find((part) => part.startsWith(`${id}"`))!
 const setPage = (id: ComponentProps<typeof SetPage>['id'], rules: Rules, sets = NOBODY, edit: ComponentProps<typeof SetPage>['edit'] = EDIT, more: object = {}) =>
-  whole(<SetPage id={id} rules={rules} edit={edit} client={client} orgId={IDS.acme} page={page(rules, more)} sets={sets} />)
+  whole(<SetPage id={id} rules={rules} edit={edit} client={client} orgId={IDS.acme} slug="acme" page={page(rules, more)} sets={sets} />)
 
 describe('the card with the sets', () => {
   const card = (rules: Rules, edit: ComponentProps<typeof Sets>['edit'] = EDIT, sets = NOBODY) => whole(<Sets rules={rules} edit={edit} page={page(rules)} slug="acme" sets={sets} />)
@@ -51,7 +51,7 @@ describe('the card with the sets', () => {
     expect(plain(row(shown, 'fair'))).toContain('Fair treatment Compares groups of people in tests')
     expect(shown.match(/role="switch"/g)).toHaveLength(LAW_SET_IDS.length)
     expect(shown.match(/aria-checked="true"/g)).toHaveLength(1)
-    expect(plain(shown)).toEndWith('A set helps you to keep a law. It is no legal advice.')
+    expect(plain(shown)).toEndWith('A set helps you to keep a law or a standard. It is no legal advice and no approval.')
   })
   test('with every question answered it is in use, as in the picture of the task', () => {
     const answered = ['special', 'automated', 'processors'].reduce<Rules>((all, id) => withAnswer('gdpr', id, { says: 'yes' })(all), on({}, 'gdpr'))
@@ -89,14 +89,14 @@ describe('the page of a set', () => {
         for (const part of [place, file]) expect(plain(text), `${id}/${one}`).toContain(part)
         expect(text, `${id}/${one}`).toMatch(/data-set-state="(?:kept|not_kept|needs_answer|not_ours|not_known)"/)
       }
-      expect(plain(shown)).toContain('No, not yet')
-      expect(plain(shown)).toContain('It is no legal advice.')
+      expect(plain(shown)).toMatch(/Read on \w+ \d+, 2026 by the team of Nexgile OpenCode\. No lawyer and no auditor has checked it\./)
+      expect(plain(shown)).toContain('It is no legal advice and no approval.')
       expect(shown.match(/data-set-rule=/g)).toHaveLength(rules.length)
     }
   })
   test('off: nothing can be answered, and what holds already is seen', () => {
     const shown = setPage('gdpr', {})
-    expect(shown).not.toContain('data-set-give-answer')
+    expect(shown).not.toContain('data-rule-step="answer"')
     expect(shown).not.toContain('data-set-lawyer-open')
     expect(plain(shown)).toContain('This set is off.')
     expect(rule(shown, 'minimise')).toContain('data-set-state="not_kept"')
@@ -110,15 +110,15 @@ describe('the page of a set', () => {
     expect(rule(shown, 'special')).toContain('data-set-state="not_kept"')
     expect(plain(rule(shown, 'automated'))).toContain('Written by Somebody who is not here any more on')
     expect(rule(shown, 'processors')).toContain('data-set-state="not_ours"')
-    expect(shown.match(/data-set-give-answer/g)).toHaveLength(3)
-    expect(setPage('gdpr', rules, seenAs({ areas }), null)).not.toContain('data-set-give-answer')
+    expect(shown.match(/data-rule-step="answer"/g)).toHaveLength(3)
+    expect(setPage('gdpr', rules, seenAs({ areas }), null)).not.toContain('data-rule-step="answer"')
   })
   test('whoever has just written an answer has a name, although the names were read before', () => {
     const rules = on({}, 'gdpr')
     rules.sets!.gdpr!.answers = { special: { says: 'yes', by: IDS.user, at } }
     const now = page(rules)
     const writers = [{ id: IDS.user, name: 'Adam Admin' }]
-    const shown = whole(<SetPage id="gdpr" rules={rules} edit={EDIT} client={client} orgId={IDS.acme} sets={NOBODY} page={{ ...now, draft: { ...now.draft!, version: { ...now.draft!.version, writers } } }} />)
+    const shown = whole(<SetPage id="gdpr" rules={rules} edit={EDIT} client={client} orgId={IDS.acme} slug="acme" sets={NOBODY} page={{ ...now, draft: { ...now.draft!, version: { ...now.draft!.version, writers } } }} />)
     expect(plain(rule(shown, 'special'))).toContain('Written by Adam Admin on')
   })
   test('the record: what is there, what was deleted after its time, what is kept back, and an area that never deletes', () => {

@@ -27,7 +27,7 @@ const AFTER_A_RESTORE = {
     conversations conversation_turns conversation_events conversation_summaries conversation_sheets channel_talks files read_pages asked_tests case_tests quality_agents quality_runs run_questions
     search_shelves search_documents search_parts search_models search_vectors search_work agent_memory_search agent_memory_state agent_memory_deletions
     knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_sources knowledge_readings knowledge_source_pages
-    knowledge_source_nodes knowledge_fact_readings knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents
+    knowledge_source_nodes knowledge_fact_readings knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents proof_days
     a2a_tasks a2a_contexts a2a_call_backs a2a_refusals alert_rounds alert_looks connection_tests connection_looks tool_looks source_looks workers worker_offers try_worlds model_states
     model_tests run_facts_left run_sums_left package_uses chat_agents`),
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */

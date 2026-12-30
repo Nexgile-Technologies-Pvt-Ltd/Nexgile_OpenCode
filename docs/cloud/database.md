@@ -2135,6 +2135,9 @@ The base tables:
 - `0573_severities_of_judges.sql` (EVA-2, [how bad a finding is](../agents/judges.md#how-bad-a-finding-is)) adds `studio_judge_severities`: one
   row for each judge of the program for which an organisation has other values than those that come with it. A judge of the organisation has
   them in its own file, and a project has its copy in its files. Expand only: a new table.
+- `0574_studio_proof_days.sql` (GRD-1, [the report for a time](../agents/rules-for-laws.md#the-report-for-a-time)) adds `studio_proof_days` on the tenant
+  convention: of each day of an area of a connected Runtime how many events its record holds that prove a rule of a standard, and the least and the most that
+  each of its settings was. `studio_runtime_areas` gets `facts`, how those settings stand now, and `known_since`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

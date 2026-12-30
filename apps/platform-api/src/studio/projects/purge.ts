@@ -324,6 +324,11 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_runtime_areas where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_areas where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_proof_days', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_proof_days')`
+      delete from studio_proof_days where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_proof_days where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_runtime_agent_numbers', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_agent_numbers')`
       delete from studio_runtime_agent_numbers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_agent_numbers where org_id = ${tx.orgId} limit ${rows})) returning 1`,

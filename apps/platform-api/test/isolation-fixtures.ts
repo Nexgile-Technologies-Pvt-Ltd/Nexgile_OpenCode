@@ -4403,6 +4403,12 @@ function studioDecisionTableFixture(request: { of?: 'version' | 'project' | 'eff
 const EXAMPLE_BY_B = { place: 'input', text: 'By B', then: 'pass', waits: false, hidden: [], note: '' }
 const NOBODYS_ID = '00000000-0000-7000-8000-000000000000'
 
+/** Today, for a report about a time. */
+const today = (): { from: string; to: string } => {
+  const day = new Date().toISOString().slice(0, 10)
+  return { from: day, to: day }
+}
+
 /** SAF-1, SAF-2: a fixture of a route of the content rules of A. A has a signed version 1, version 2 is in `state`, and there is an example. */
 function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; example?: true; set?: true; params?: Record<string, string>; query?: Record<string, string>; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
   return {
@@ -5254,6 +5260,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studioLink.now': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/all-runtimes/__tests__/all-runtimes.integration.ts)',
+  },
+  'studioLink.proofs': {
+    exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/content-rules/__tests__/period.integration.ts)',
   },
   'studioLink.agents': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
@@ -7682,6 +7691,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.runExamples': studioContentRulesFixture({ body: () => ({ rules: 'newest', after: null }) }),
   'studio.contentRules.setsSeen': studioContentRulesFixture(),
   'studio.contentRules.setReport': studioContentRulesFixture({ set: true, query: { format: 'json' } }),
+  'studio.contentRules.timeReport': studioContentRulesFixture({ query: today() }),
+  'studio.contentRules.timeFile': studioContentRulesFixture({ query: { ...today(), format: 'json' } }),
   'studio.contentRules.begin': studioContentRulesFixture({ params: { beginning: 'bank' }, body: (draft) => ({ draft, newest: 1 }) }),
   'studio.decisionTables.list': {
     setup: async (ctx) => {

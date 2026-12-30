@@ -20,6 +20,7 @@ as before, and tells its numbers when the line is back.
 | for each area: how many runs wait for a person and since when, and what is left of its budget | |
 | which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
 | the address of its Console, only when its settings say [`studio.tellsConsole`](#what-the-administrator-of-the-runtime-decides) | |
+| for each area, when a [ready set of rules for a law or a standard](rules-for-laws.md#what-proves-a-rule) is on: how many events of each kind its record holds, in all and for each day, how many were an exception, the newest signed list, and as numbers the settings for which a rule of that set asks, each with the day of its last change | |
 | for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
@@ -32,9 +33,10 @@ as before, and tells its numbers when the line is back.
 Studio says the same on its page **Runtimes**, under **Everything that a Runtime sends here**. A test holds that list against the messages, field by field.
 
 **No input, no output and no name** of the real work is in it: no text of a run, no person, no title of an area, no error message. The
-messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused. The one exception is a
-test that somebody made of a case: it says what happened, without the data of a person, and nothing sends it but the yes of two people. An
-area [switches that off](case-tests.md#switch-it-off).
+messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused. There are two exceptions, and both are the choice of an area.
+A test that somebody made of a case says what happened, without the data of a person, and nothing sends it but the yes of two people. An
+area [switches that off](case-tests.md#switch-it-off). And the name of the colleague who changed a setting last goes with the numbers of the settings, only
+where the area says [`tellsWhoChanged`](area-settings.md#which-settings).
 
 **With which keys the organisation signs** comes with the list of the releases: name, public key, and since when another one signs. That Studio says so does not make a key count. [Two people of the Runtime](#the-page-studio) decide it, or its settings file.
 

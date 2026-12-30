@@ -11,14 +11,14 @@
  *    workspace); `operator` routes under `/internal/v1/ops/`. Other internal-listener paths need an exemption.
  * 4. Every `POST` answering 201 or 202 declares `idempotency`; `'supported'` only on `POST` or `PATCH` with a JSON
  *    response; `{ refuse }` needs a reason.
- * 5. A route of Studio (`studio.…`) takes a token with exactly one right of `STUDIO_SCOPES`, or says why only people reach it
+ * 5. A route of Studio (`studio.…`) takes a token with exactly one right of `STUDIO_SCOPES` or `STUDIO_AUDIT_SCOPE`, or says why only people reach it
  *    (`peopleOnly`), and never both (OPN-1).
  * 6. Ids are unique and look like `<area>.<verb>`; no two routes share a method and path; every path parameter has
  *    a schema.
  */
 import type { z } from 'zod'
 import { isNonJsonResponse, pathParamNames, ROUTE_SCOPES, type AnyRouteDef, type RouteTable } from './define.ts'
-import { STUDIO_PEOPLE_ONLY, STUDIO_SCOPES } from './schemas/studio-rights.ts'
+import { STUDIO_AUDIT_SCOPE, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES } from './schemas/studio-rights.ts'
 
 /** Public paths outside `/api/v1/` (each fixed by a standard or by load balancers). */
 export const NON_API_PUBLIC_PATHS: Readonly<Record<string, string>> = {
@@ -113,10 +113,10 @@ export function structuralRouteProblems(route: AnyRouteDef): RouteRuleProblem[] 
   if (/^\/api\/v1\/orgs\/:(?!orgId(?:\/|$))/.test(route.path)) add('scope', `the organisation parameter is named :orgId (got ${route.path})`)
   if (route.id.startsWith('studio.')) {
     const rights: readonly string[] = route.scopes ?? []
-    const isRight = route.auth === 'session_or_token' && rights.length === 1 && (STUDIO_SCOPES as readonly string[]).includes(rights[0]!)
+    const isRight = route.auth === 'session_or_token' && rights.length === 1 && ([...STUDIO_SCOPES, STUDIO_AUDIT_SCOPE] as readonly string[]).includes(rights[0]!)
     const isForPeople = route.auth === 'session' && rights.length === 0 && (STUDIO_PEOPLE_ONLY as readonly (string | undefined)[]).includes(route.peopleOnly)
     if (!isForPeople && !(isRight && route.peopleOnly === undefined)) {
-      add('studio', `is a route of Studio: give it one right for programs (studioRead, studioWrite or studioRelease) or say why only people reach it (studioPeople), both of schemas/studio-rights.ts`)
+      add('studio', `is a route of Studio: give it one right for programs (studioRead, studioWrite or studioRelease, or studioAudit for what only auditors read) or say why only people reach it (studioPeople), both of schemas/studio-rights.ts`)
     }
   } else if (route.peopleOnly !== undefined) {
     add('studio', 'has peopleOnly, which is for the routes of Studio')

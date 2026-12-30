@@ -6,7 +6,7 @@
  *
  * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
  */
-import { OrderProgress, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkNow, StudioLinkNumbers, StudioLinkPair, StudioLinkTestsWanted } from '@nexgile/agent-spec/studio-link'
+import { OrderProgress, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkNow, StudioLinkNumbers, StudioLinkPair, StudioLinkProofDays, StudioLinkTestsWanted } from '@nexgile/agent-spec/studio-link'
 import type { STUDIO_LINK_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -82,6 +82,13 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
       async handle(ctx, { bodyStream }) {
         const me = await signedIn(ctx, 'POST', '/now')
         return { ...(await link.now(me, await bodyOf(me, bodyStream, StudioLinkNow))) }
+      },
+    },
+    'studioLink.proofs': {
+      ...signed,
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/proofs')
+        return { ...(await link.proofs(me, await bodyOf(me, bodyStream, StudioLinkProofDays))) }
       },
     },
     'studioLink.cases': {

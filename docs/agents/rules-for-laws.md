@@ -1,19 +1,20 @@
-# Ready sets of rules for laws
+# Ready sets of rules for laws and standards
 
-A set says for one law which rules concern agents, where each stands in the law, what is there for it in Nexgile, and how it stands with it in your
+A set says for one law or one standard which of its rules concern agents, where each stands there, what is there for it in Nexgile, and how it stands with it in your
 organization: kept, not kept, or waiting for an answer of yours. There is one for the EU AI Act, for the GDPR, for HIPAA, for finance in the EU, and one for
-fair treatment of groups of people (SAF-8, [#2040](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2040)).
+fair treatment of groups of people (SAF-8, [#2040](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2040)). For the three
+[standards](#standards) that customers and auditors ask for first there is one each: SOC 2, ISO 27001 and PCI DSS (GRD-1, [#2179](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2179)).
 
-**A set helps you to keep a law. It is no legal advice.** Nobody who wrote the sets is a lawyer. Each set says "Checked by a lawyer: No, not yet" until
-somebody in your organization writes a name and a day in. A set names the rules that concern what an agent does. The law asks for more: a register, an
-assessment of risks, contracts, training.
+**A set helps you to keep a law or a standard. It is no legal advice, no approval and no certificate.** The team of Nexgile OpenCode read the laws and the standards. Each set names the
+day on which it did, and says "No lawyer and no auditor has checked it." until somebody in your organization writes a name and a day in. A set names the rules that
+concern what an agent does. A law asks for more: a register, an assessment of risks, contracts, training.
 
 The sets stand beside the [content rules of the organization](content-rules.md), behind the same switch `studio.gaps.saf`, and are off until somebody
 switches one on.
 
 ## Switch one on
 
-On the page **Content rules** of Studio, the card **Ready sets of rules** has a switch for each set. An Owner or an Admin turns it.
+On the page **Content rules** of Studio, the card **Laws and standards** leads to a page with a switch for each set. An Owner or an Admin turns it.
 
 1. **See what is different first.** The switch opens the list of every line that holds differently afterwards. Nothing else changes. When your own rules ask
    for as much already, it says so.
@@ -30,17 +31,46 @@ who asks for it. [How the rules join](content-rules.md#how-the-rules-join) has t
 **A newer Nexgile can bring a newer edition of a set.** Your version does not change by it. The page of the set says that there is a newer one, and shows what it would
 add before you take it in.
 
+## See what is missing, and repair it
+
+The page **Laws and standards** has every set with its state in one line, such as "36 of 42 kept". The name of a set opens it with three views:
+
+- **Missing:** each rule that is not kept, has no answer yet or whose proof is old, the one first that brings the most points of a standard.
+- **Every rule with its proof:** all of them, also those that are kept, with what the records of your Runtimes hold for each and with the test of the program behind it.
+- **Points of the standard:** only for [standards](#standards). Every point of it, whose task it is, and which rule holds it. A search finds a point by its number or by a word.
+
+**Repair** at a rule says what to do, and leads there:
+
+| What holds the rule | What "Repair" shows |
+| --- | --- |
+| The content rules | A switch that puts it into the draft of the next version. Somebody else approves it |
+| A setting, a person or a key of an area | For each area of each Runtime what it is now, who changed it last and when, what the settings file has to say, and a link to the page in the Console of that Runtime, when Studio [may know its address](connect-studio.md#what-the-administrator-of-the-runtime-decides) |
+| A person | The question with its answer, the words, and the day on which it was done |
+| The tests of a project | The projects whose tests treat two groups differently, each with a link to its tests |
+
+Studio changes nothing in a Runtime. Whoever runs it writes the setting there, and within a minute the rule is kept here. The name of the person who changed a setting last comes to Studio only when the area
+says [`tellsWhoChanged`](area-settings.md#which-settings). Without it, the page names the day and says where the name stands.
+
+**A number of your own.** Some rules have a number that the standard does not name, such as after how many hours everybody signs in again in SOC 2. The page says so, and an Owner or an Admin writes
+another one. A number that the standard names, such as the 15 minutes of PCI DSS 8.2.8, can only be made stricter. When two sets ask for the same thing with different numbers, the stricter
+one holds, and **Several sets ask for the same** says which one and why.
+
+**"This is not about us"** takes a rule out, with your reason. An auditor asks for the reason of each rule that is left out, so none goes without one.
+
+**An answer gets old.** Some things have to be done again: look at all roles twice a year, try a restore each quarter. After that time the state is "Proof is old", and somebody looks again and writes the new day.
+
 ## What the states mean
 
 | State | When |
 | --- | --- |
-| Kept | What the rule adds holds, or something stricter. Or the program does it for every agent, and nobody can switch it off. Or somebody answered yes |
-| Not kept | It does not hold, or somebody answered no. For a rule about days: an area whose record is deleted too early, or never. For a rule about groups: a project whose tests treat a group differently, whatever a person answers |
+| Kept | What the rule adds holds, or something stricter. Or the program does it for every agent, and nobody can switch it off. Or the setting is right in every area with real work. Or somebody answered yes |
+| Not kept | It does not hold, or somebody answered no. For a rule about a setting: one area in which it is different. For a rule about days: an area whose record is deleted too early, or never. For a rule about groups: a project whose tests treat a group differently, whatever a person answers |
 | Needs an answer | Nobody has answered the question yet. It is never counted as kept |
-| Not our case | Somebody said that the rule is about something that your agents do not do |
-| Not known yet | No Runtime is connected, or one has not said for how many days its record stays |
+| Proof is old | Somebody answered yes, and it has to be done again by now. It is not counted as kept |
+| Not our case | Somebody said why the rule is about something that you do not do |
+| Not known yet | No Runtime with real work is connected, or one has not said how it stands: it has an older program, or its administrator keeps it back |
 
-The states of a set that is off show what holds already without it.
+The states of a set that is off show what holds already without it. Areas for tests do not count.
 
 ## What proves a rule
 
@@ -56,29 +86,130 @@ numbers with the time of the first and of the last one. **No text of a run, no n
 | Decisions of rules | `rule.decided` | Deleted with the run |
 | Stops | `run.stopped`, `stop.set` | Deleted with the run |
 | Texts in which something was found | `content.checked` | Deleted with the run |
-| Faults, and what followed | `action.looked_for`, `step.retried` | Deleted with the run |
+| Faults, and what followed | `action.unknown`, `action.looked_for`, `step.retried` | Deleted with the run |
 | Releases that came into use | `release.activated` | Stays |
 | Roles given and taken | `role.given`, `role.taken` | Stays |
 | People whose data was deleted | `case.forgotten` | Stays |
+| Settings that somebody changed | `setting.changed`, `settings_file.changed` | Stays |
+| Keys and passwords made, changed and taken away | `key.created`, `key.revoked`, `connection.secret_stored`, `connection.old_secret_ended`, `connection.secret_removed`, `model_connection.key_stored`, `model_connection.key_removed`, `channel.secret_stored`, `channel.secret_removed`, `memory.service_key_stored`, `memory.service_key_removed`, `webhook.secret_renewed`, `event_address.secret_made`, `event_address.old_secret_ended`, `alert.secret_stored`, `alert.secrets_removed`, `encryption_key.changed` | Stays |
 | Signed lists over the record | The [signed lists](record.md) themselves | Stays |
+| Sign-ins of people | None: the list of who signed in when | Stays |
 <!-- end -->
 
 - A Runtime tells this as soon as a version with a set works in it, and counts again once an hour.
+- For a [report for a time](#the-report-for-a-time) it also counts each day by itself, once more after the day is over, and keeps these numbers for 800 days, also when the runs behind them are deleted. A day is one of
+  the time zone of the area.
+- Of some kinds the record also shows **exceptions**: cases that were not as the rule says, and that somebody should look at.
 - **"Deleted after its time":** nothing of the kind is left in the area, and runs were deleted there because the [days of the record](record.md) were over. The report says it in
   the same words. It does not say that nothing happened.
 - **"The Runtime keeps it back":** its administrator has the word `proofs` in [`studio.keepsBack`](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back). Studio forgets what
   was told before.
 - **From a proof to its cases:** with [`studio.tellsConsole: true`](connect-studio.md#what-the-administrator-of-the-runtime-decides) in the settings of a Runtime, the proof is a
-  link to the runs behind it in the Console of that Runtime, for whoever has a role there that sees them, such as an auditor. That area needs the part
-  [`runs`](console.md), which finds runs by **In its record**. Studio itself has none of them. What belongs to no run, such as roles, releases and lists, leads nowhere.
+  link to [the evidence of that area](#the-evidence-of-an-area) in the Console of that Runtime, for its administrators and auditors. Studio itself has none of the cases.
 - The numbers are no evidence by themselves. An auditor who wants the events takes the [signed copy of the record](record.md) from the Runtime, and checks it without
   Nexgile.
 
+| Kind | What an exception is |
+| --- | --- |
+| Texts in which something was found | A text went on although not all of it could be checked, because a server was away or a part cannot be read |
+| Approvals of people | An action for which somebody was asked was done without a yes |
+| Faults, and what followed | Nobody knew whether an action had happened |
+| Releases that came into use | A version came into use without a good report of its tests |
+| Settings that somebody changed | The Runtime started with another settings file. The record cannot name the person who changed it |
+| Signed lists over the record | The check of the record found something that does not fit |
+| Sign-ins of people | Somebody came in whose account was closed already |
+
+An exception is no proof that somebody did something wrong. It is something to look at, with its run or its entry of the record, in [the Console](#the-evidence-of-an-area).
+
+**The numbers of the settings.** For the rules about settings, people and keys, a Runtime tells one number each, and only those that a set in use asks for. An area tells them when it has the part [`organization_rules`](runtime.md#new-parts-of-an-area), which an administrator turns on in the Console, on the page "New parts". No name and no value that is secret is among them.
+A Runtime looks every 15 seconds. Of each day it keeps the least and the most, so a setting that was wrong for a few minutes shows in the report for that day.
+
+<!-- facts -->
+| Number | What a rule asks for | Where somebody repairs it |
+| --- | --- | --- |
+| `record_days` | For so many days the record of a run stays | The settings file: `areas.&lt;area>.recordDays` |
+| `session_hours` | After so many hours everybody signs in again | The settings file: `signIn.sessionHours` |
+| `idle_minutes` | After so many minutes of doing nothing a person signs in again | The settings file: `signIn.idleMinutes` |
+| `plain_lines` | Lines that are not encrypted | The settings file: `address`, `database.url`, `objects`, `mail`, `telemetry` |
+| `key_age_days` | How old the key is that encrypts | The settings file: `encryptionKeys` |
+| `secret_age_days` | How old the oldest password of a system is | The Console: `connections` |
+| `access_key_days` | For how long an access key works | The Console: `access` |
+| `unused_keys` | Access keys that nobody uses | The Console: `access` |
+| `unused_people` | People with a role who do not come | The Console: `access` |
+| `administrators` | How many administrators there are | The Console: `access` |
+| `mixed_duties` | People who check their own work | The Console: `access` |
+| `record_copies` | Copies of the signed lists elsewhere | The settings file: `record.copies` |
+| `record_stream` | The record in your own log system | The settings file: `telemetry.record` |
+| `alerts_on` | Alerts | The Console: `alerts` |
+| `budgets_on` | Limits for money and tokens | The Console: `limits` |
+| `files_unscanned` | Files that no scanner looks at | The settings file: `areas.&lt;area>.files` |
+| `network_limited` | Which hosts Nexgile may call | The settings file: `network.only` |
+| `clock_off_seconds` | How far the clocks are apart | The machine |
+<!-- end -->
+
 Beside the record, each rule names the automatic test of Nexgile OpenCode that shows it, with its file in this repository.
+
+## The report for a time
+
+An auditor asks how it was, not how it is: did everybody sign in again after 15 minutes in the whole of last quarter? **Report for a time …** on the page **Laws and standards** answers that, for
+one set or for all that were in use, for one Runtime or for all, and for up to 400 days. Owners, Admins and [auditors](../cloud/organisations-and-roles.md#auditors) of the organization can open and save it. Each saved report
+stands in the audit log.
+
+| It says | When |
+| --- | --- |
+| Held | On every day of the time, in every area with real work, and the record has no exception |
+| Held, with exceptions | It held, and the record has [exceptions](#what-proves-a-rule) that somebody should look at |
+| Did not hold | On one day or more a setting, the content rules or an answer was not as the rule says. The days are named, up to 31 of them |
+| Not proven | Nobody told of one day or more: the Runtime was away, had an older program, or keeps it back |
+| Needs an answer, Answered by a person | Only a person can say it, and nobody did, or somebody did |
+| Not our case | With the reason that somebody wrote |
+
+- **What nobody told is not proven.** The report never takes a silent day for a good one.
+- It judges each day by the sets, the answers and the numbers of your own that held **at the end of the time**, and by the versions of the content rules that each area really had on that day.
+- A set counts from the day on which its first version was signed. The report names that day.
+- A day that is still going on shows how it stands until now, and proves nothing yet.
+- Studio keeps these days for 800 days. The days of a Runtime that somebody removes from Studio go with it, and so do those that a Runtime keeps back with `proofs` in `studio.keepsBack`. Save the reports before.
+
+**Save it** as a PDF to read, as JSON (`nexgile.rules-period/v1`), as a table (CSV) or as **the evidence (ZIP)**: the report in all three forms, each point of the standard (`points.csv`), each day of each area (`days.csv`), each version of the content rules with who
+wrote and who approved it (`versions.csv`), and `SHA256SUMS`, with which anybody can see later whether a file was changed. A report for a quarter has a few pages. Its first one is a summary with everything that did not hold.
+No text of a case is in it. The names of those who approve are, and those of people who changed a setting where the area says `tellsWhoChanged`.
+
+A program gets the same with a token that has the right `audit:read`:
+
+```sh
+curl -H "Authorization: Bearer <token>" "https://app.example.com/api/v1/orgs/<organization>/studio/content-rules/report?from=2026-10-01&to=2026-12-31&set=pci-dss"
+curl -H "Authorization: Bearer <token>" -o evidence.zip "https://app.example.com/api/v1/orgs/<organization>/studio/content-rules/report/file?from=2026-10-01&to=2026-12-31&set=pci-dss&format=zip"
+```
+
+`format` is `pdf`, `json`, `csv` or `zip`. Without `set` it is every set that was in use, and `runtime=<id>` takes one Runtime.
+
+## The evidence of an area
+
+Studio has numbers. The cases, the names and the runs stay in the Runtime, and there an auditor looks at them: on the page **Evidence** (`areas/<area>/evidence`) of its Console, for administrators and auditors of an
+area with the part [`organization_rules`](runtime.md#new-parts-of-an-area). A number in the report for a time leads there with its days and its kind.
+
+1. **What the record counts:** how often each kind of thing happened in the time, and how many exceptions there were. They are the same numbers as in Studio. A day that is over keeps them, also when its runs are deleted since.
+2. **What was not as the rule says:** each exception with its time, its run and its entry in the record, the newest first. One whose run is deleted is still counted above, but it is no longer in this list.
+3. **Who changed what:** each change of a setting, a key, a password, a role and a version, with who, when and why. No value of a setting and no password stands there.
+
+**Save the files** makes one archive of the time for an auditor:
+
+| File | What it has |
+| --- | --- |
+| `counts.csv` | How often each kind of thing happened, and how many of them were exceptions |
+| `exceptions.csv` | Each exception, with its run, its entry in the record and the address of its page in the Console |
+| `changes.csv` | Who changed what, when and why |
+| `roles.csv` | Who had which role in the time, from when until when, who gave it and why |
+| `keys.csv` | The access keys that worked in the time: how each begins, what it may do, who made it, until when it works |
+| `days.csv` | One line for each day: the counts, and of each number that a rule asks for the least and the most of the day. An empty field: nobody looked on that day |
+| `README.txt`, `SHA256SUMS` | What the files are, and the digest of each |
+
+The tables open in a spreadsheet, in the language of the Console. Each has up to 50,000 lines, and the README names one that ends before. The files name people: give them only to somebody who has to know. Who saved them stands in the log
+of the Runtime (`evidence_saved`). The archive is no signed copy: whoever wants to check the record itself without Nexgile takes [the signed copy](record.md).
 
 ## The report
 
-**Report for an auditor** on the page of a set saves a PDF to read and a JSON file for a program (`nexgile.rules-report/v1`). It is made from the newest **signed** version, never
+**Report for an auditor** on the page of a set says how it stands **now**. It is a PDF to read and a JSON file for a program (`nexgile.rules-report/v1`), made from the newest **signed** version, never
 from a draft, and says:
 
 - the set, its edition, the day of the law that it was written after, and who has looked through it;
@@ -102,11 +233,180 @@ curl -H "Authorization: Bearer <token>" "https://app.example.com/api/v1/orgs/<or
 
 ## The sets
 
+### Standards
+
+SOC 2, ISO 27001 and PCI DSS are no laws. A customer or a contract asks for them, and an auditor, an accredited body or an assessor from outside says whether you meet them. No program can do that, and this one does not say it.
+[Every point of the three standards](points-of-standards.md) stands on a page of its own, also the ones that have nothing to do with agents, with who has to hold it: the product, a setting of yours, or you.
+
+- **The words are ours.** The texts of ISO and of the PCI Security Standards Council are protected. A set names the number of each point, such as A.5.3 or 8.2.8, and says in our words what it is about.
+- **Card data.** With PCI DSS on, the number of a card is found in what people write, in documents and in what systems say. It is taken out before anything is stored, and the number itself is kept nowhere, not encrypted either. It never reaches a
+  model and never leaves. A file that somebody uploads stays as it is: Nexgile looks at its text. So no agent can pay with a card number out of a text. Let the payment go through your payment service, with its token.
+- **What an auditor of SOC 2 asks for** is a time: a report of type 2 covers some months. That is what [the report for a time](#the-report-for-a-time) is for.
+
+#### SOC 2
+
+Trust Services Criteria of the AICPA, 2017, with the points of focus of 2022.
+
+<!-- set: soc2 -->
+| Rule | What is there for it | Who holds it | Proof in the record |
+| --- | --- | --- | --- |
+| **Only people with a role get in** ([CC6.1, CC6.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | A role belongs to one area. Whoever has none there sees no case, no file and no count of it. | The program, always | Sign-ins of people, Roles given and taken |
+| **Everybody has a name of their own** ([CC6.1, CC6.2](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | People sign in with the service of your company, and Nexgile keeps no password of theirs. Each yes, each no and each change stands in the record with the person. | The program, always | Sign-ins of people, Approvals of people, Answers of people |
+| **Everybody signs in again after some hours** ([CC6.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | After these hours the page asks for the sign-in service of your company again, whatever somebody does. | A setting, the people or the keys of each area | Sign-ins of people, Settings that somebody changed |
+| **Whoever does nothing signs in again** ([CC6.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | After these minutes without a press of a key or a button, the page asks for the sign-in service of your company again. | A setting, the people or the keys of each area | Sign-ins of people, Settings that somebody changed |
+| **Passwords and keys are encrypted** ([CC6.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | What somebody types in on a page is encrypted with a key that is not in the database. No page, no log and no model ever shows it. | The program, always | Keys and passwords made, changed and taken away |
+| **The key that encrypts is changed** ([CC6.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | What the database keeps encrypted uses the first key of the settings. A new one is put in front of it, and the command “keys renew” encrypts everything anew. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Every role has somebody who gave it** ([CC6.2, CC6.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The record says who gave a role to whom, when and why, and who took it away. Whoever leaves loses all of them at once. | The program, always | Roles given and taken |
+| **Rights that nobody uses are taken away** ([CC6.2, CC6.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Nexgile knows when each person with a role signed in last. | A setting, the people or the keys of each area | Roles given and taken, Sign-ins of people |
+| **Keys that nobody uses are taken away** ([CC6.2, CC6.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Nexgile knows when each access key was used last. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **An agent can do only what its package says** ([CC6.3, CC5.2](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Each agent and each program has a list of what it may read and do, with limits. What is not on the list is refused, whatever a text or a model says. | The program, always | What each run did, Decisions of rules |
+| **Whoever checks does not also act** ([CC6.3, CC5.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | An auditor who is also an administrator, an operator or a builder checks their own work. | A setting, the people or the keys of each area | Roles given and taken |
+| **Somebody looks at all roles twice a year** ([CC6.2, CC6.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The page People of an area shows who has which role, since when, from whom, and when they were here last. *Has somebody looked at all roles of all areas, and taken away what nobody needs?* | A person answers | Roles given and taken |
+| **Orders in a text do nothing** ([CC6.6, CC7.2](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | When a text looks as if it gives an agent orders, openly or hidden, the next change of the case waits for a person. | The content rules that it adds | Texts in which something was found |
+| **Nexgile calls only the hosts that you name** ([CC6.6](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | With a list of hosts in the settings, every call to another address is refused, whoever asks for it. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Every line to a system is checked** ([CC6.6, CC6.7](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Nexgile calls models and systems over HTTPS and looks at their certificate. It never sends a key to a server that it does not know. | The program, always | What each run did |
+| **Every line is encrypted** ([CC6.7](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Nexgile counts the lines of its settings that are not encrypted: to people, to its database, to its files, to the mail server and to your own systems. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **What leaves is looked at** ([CC6.7, PI1.4, P6.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The number of a passport, an identity card, a tax record, a health insurance or a bank card leaves only when a person says so. A password or a key never leaves. | The content rules that it adds | Texts in which something was found, Approvals of people |
+| **A scanner looks at every file** ([CC6.8](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | A file that comes in is looked at by the virus scanner of your company before anybody opens it. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Only signed versions run** ([CC6.8, CC8.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | A Runtime takes a version only with a signature of a key that you trust, and each file in it has a digest. The record says which version did what. | The program, always | Releases that came into use |
+| **Every change of a setting is recorded** ([CC7.1, CC8.1, CC5.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Who changes a setting of an area on a page gives a reason, and one that allows more needs a second administrator. A change in the settings file is noticed at the next start. | The program, always | Settings that somebody changed |
+| **The newest version is installed** ([CC7.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The page Runtimes shows which version each Runtime has. The notes of a version say whether it closes a weak spot. *Does every Runtime have the newest version, or does somebody know why not?* | A person answers | None: nothing happens in a Runtime for it |
+| **Somebody is told when something is wrong** ([CC7.2, CC4.2](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | An alert tells people by email or in a chat when runs fail, when a check is away or when something costs too much. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Somebody reads the alerts** ([CC7.2, CC7.3, CC4.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The Console lists what went wrong in an area, and says when a record does not fit. *Who reads the alerts and the list of what went wrong, and when did they look last?* | A person answers | Settings that somebody changed |
+| **The record goes to your own log system** ([CC7.2, CC7.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Every new event of the record goes to the system with which your company watches its other programs. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **A person can stop it** ([CC7.4](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Everybody with the role for it stops a run, an agent or a whole area with one press. It works within seconds, and the record says who it was and why. | The program, always | Stops |
+| **There is a plan for an incident** ([CC7.4, CC7.5, P6.6](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The Console stops an agent or a whole area at once, and shows every case that it touched. Whom you tell belongs into your plan. *Do your agents stand in your plan for incidents, and was the plan tried this year?* | A person answers | Stops |
+| **A restore was tried this quarter** ([CC7.5, A1.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The guide says how to bring back a copy of the database and the files, and how to see that nothing is missing. *Have you brought back a copy to try it, and was everything there?* | A person answers | Signed lists over the record |
+| **Every change is tested and approved** ([CC8.1, CC5.2, PI1.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | A new version of an agent comes into use only with its tests, a second person and a signature. It can go back in one press. | The program, always | Releases that came into use |
+| **A second person says yes** ([CC5.1, CC8.1, PI1.4](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | An action with an approval waits until somebody says yes. Whoever started a run cannot approve it. What was approved is what happens, and nothing else. | The program, always | Approvals of people |
+| **You know what your suppliers promise** ([CC9.2, P6.4, P6.5](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The provider of each model and each connected system that somebody else runs belongs on your list. *Do you know what each of them promises for the protection of your data, and have you looked at it this year?* | A person answers | None: nothing happens in a Runtime for it |
+| **Everything is recorded** ([CC2.1, CC4.1, PI1.5, P6.2](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Each step of each run stands in the record: who asked for it, which model was called, what was looked up, what was done and who agreed. Nobody can switch it off. | The program, always | What each run did, Signed lists over the record |
+| **Nobody changes the record unseen** ([PI1.5, CC7.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The events of a run are chained to each other, and the end of each chain is signed every hour. A record that somebody has changed is found. | The program, always | Signed lists over the record |
+| **The record stays long enough** ([PI1.5, CC7.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Each area says for how many days its record stays. | Each area says for how many days its record stays | Signed lists over the record, Settings that somebody changed |
+| **There is a limit for what agents use** ([A1.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | A limit says how much an area, an agent, a person or a key may use, and stops before it is too much. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **The signed lists are copied elsewhere** ([A1.2](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The lists that prove the record are copied to a place that the administrator of the database cannot change. | A setting, the people or the keys of each area | Signed lists over the record, Settings that somebody changed |
+| **No key reaches a model** ([C1.1, CC6.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Keys and tokens of known forms, private keys, and the password in an address are hidden before anything is stored, and they never leave. For passwords in a sentence, add a rule of your own. | The content rules that it adds | Texts in which something was found |
+| **No model reads more than it needs** ([C1.1, P4.1](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Names, addresses, dates of birth, contact data and numbers of documents and accounts are hidden from every model. It reads a sign such as [email 1] in their place. | The content rules that it adds | Texts in which something was found |
+| **Nothing is kept for ever** ([C1.2, P4.2, P4.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Each area says after how many days its record is deleted. | Each area says for how many days its record stays | Signed lists over the record, Settings that somebody changed |
+| **People are deleted when they ask** ([C1.2, P4.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | The personal data of a case is deleted everywhere: in the runs, in the files and in what an agent remembers. The record keeps that it happened, without the data. | The program, always | People whose data was deleted |
+| **What comes in is checked first** ([PI1.1, PI1.2](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Each workflow says which fields it needs and what they look like. What does not fit is refused before anything begins. | The program, always | What each run did |
+| **A fault does no harm** ([PI1.3](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | A step that fails is tried again. An action that may have happened already is looked for before it is sent again, so nothing is done twice. | The program, always | Faults, and what followed |
+| **People get what is kept about them** ([P5.1, P6.7](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022)) | Whoever runs the Runtime finds every case with a name, an address or a number of the person with the command “record find”, and saves a copy of each with “record export”. | The program, always | What each run did |
+<!-- end -->
+
+#### ISO 27001
+
+ISO/IEC 27001:2022 with Amendment 1:2024.
+
+<!-- set: iso-27001 -->
+| Rule | What is there for it | Who holds it | Proof in the record |
+| --- | --- | --- | --- |
+| **A second person says yes** ([A.5.3](https://www.iso.org/standard/27001)) | An action with an approval waits until somebody says yes. Whoever started a run cannot approve it. What was approved is what happens, and nothing else. | The program, always | Approvals of people |
+| **Whoever checks does not also act** ([A.5.3](https://www.iso.org/standard/27001)) | An auditor who is also an administrator, an operator or a builder checks their own work. | A setting, the people or the keys of each area | Roles given and taken |
+| **Nobody is the only administrator** ([A.5.3, A.8.2](https://www.iso.org/standard/27001)) | What allows more needs the yes of a second administrator, so there have to be two. | A setting, the people or the keys of each area | Roles given and taken, Settings that somebody changed |
+| **There is a list of agents, models and systems** ([A.5.9](https://www.iso.org/standard/27001)) | Studio and the Console show every agent with its owner, its version, its models and the systems that it reaches. | The program, always | Releases that came into use, What each run did |
+| **What leaves is looked at** ([A.5.14, A.8.12](https://www.iso.org/standard/27001)) | The number of a passport, an identity card, a tax record, a health insurance or a bank card leaves only when a person says so. A password or a key never leaves. | The content rules that it adds | Texts in which something was found, Approvals of people |
+| **Every line is encrypted** ([A.5.14, A.8.24](https://www.iso.org/standard/27001)) | Nexgile counts the lines of its settings that are not encrypted: to people, to its database, to its files, to the mail server and to your own systems. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Only people with a role get in** ([A.5.15, A.8.3](https://www.iso.org/standard/27001)) | A role belongs to one area. Whoever has none there sees no case, no file and no count of it. | The program, always | Sign-ins of people, Roles given and taken |
+| **An agent can do only what its package says** ([A.5.15, A.8.26](https://www.iso.org/standard/27001)) | Each agent and each program has a list of what it may read and do, with limits. What is not on the list is refused, whatever a text or a model says. | The program, always | What each run did, Decisions of rules |
+| **Everybody has a name of their own** ([A.5.16, A.8.5](https://www.iso.org/standard/27001)) | People sign in with the service of your company, and Nexgile keeps no password of theirs. Each yes, each no and each change stands in the record with the person. | The program, always | Sign-ins of people, Approvals of people, Answers of people |
+| **No key reaches a model** ([A.5.17, A.8.12](https://www.iso.org/standard/27001)) | Keys and tokens of known forms, private keys, and the password in an address are hidden before anything is stored, and they never leave. For passwords in a sentence, add a rule of your own. | The content rules that it adds | Texts in which something was found |
+| **Passwords and keys are encrypted** ([A.5.17, A.8.24](https://www.iso.org/standard/27001)) | What somebody types in on a page is encrypted with a key that is not in the database. No page, no log and no model ever shows it. | The program, always | Keys and passwords made, changed and taken away |
+| **Passwords of systems are changed** ([A.5.17](https://www.iso.org/standard/27001)) | Nexgile knows on which day somebody typed in the password or the key of a connected system. What lies in your own key service is not counted. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Every role has somebody who gave it** ([A.5.18, A.6.5](https://www.iso.org/standard/27001)) | The record says who gave a role to whom, when and why, and who took it away. Whoever leaves loses all of them at once. | The program, always | Roles given and taken |
+| **Somebody looks at all roles twice a year** ([A.5.18, A.8.2](https://www.iso.org/standard/27001)) | The page People of an area shows who has which role, since when, from whom, and when they were here last. *Has somebody looked at all roles of all areas, and taken away what nobody needs?* | A person answers | Roles given and taken |
+| **Rights that nobody uses are taken away** ([A.5.18, A.6.5](https://www.iso.org/standard/27001)) | Nexgile knows when each person with a role signed in last. | A setting, the people or the keys of each area | Roles given and taken, Sign-ins of people |
+| **Keys that nobody uses are taken away** ([A.5.18](https://www.iso.org/standard/27001)) | Nexgile knows when each access key was used last. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Access keys of programs end** ([A.5.18](https://www.iso.org/standard/27001)) | Each access key has a day on which it ends. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **You know what your suppliers promise** ([A.5.19, A.5.20, A.5.22, A.5.23](https://www.iso.org/standard/27001)) | The provider of each model and each connected system that somebody else runs belongs on your list. *Do you know what each of them promises for the protection of your data, and have you looked at it this year?* | A person answers | None: nothing happens in a Runtime for it |
+| **Only signed versions run** ([A.5.21, A.8.19](https://www.iso.org/standard/27001)) | A Runtime takes a version only with a signature of a key that you trust, and each file in it has a digest. The record says which version did what. | The program, always | Releases that came into use |
+| **There is a plan for an incident** ([A.5.24, A.5.26](https://www.iso.org/standard/27001)) | The Console stops an agent or a whole area at once, and shows every case that it touched. Whom you tell belongs into your plan. *Do your agents stand in your plan for incidents, and was the plan tried this year?* | A person answers | Stops |
+| **Somebody reads the alerts** ([A.5.25, A.8.16, 9.1](https://www.iso.org/standard/27001)) | The Console lists what went wrong in an area, and says when a record does not fit. *Who reads the alerts and the list of what went wrong, and when did they look last?* | A person answers | Settings that somebody changed |
+| **A person can stop it** ([A.5.26](https://www.iso.org/standard/27001)) | Everybody with the role for it stops a run, an agent or a whole area with one press. It works within seconds, and the record says who it was and why. | The program, always | Stops |
+| **Nobody changes the record unseen** ([A.5.28, A.5.33](https://www.iso.org/standard/27001)) | The events of a run are chained to each other, and the end of each chain is signed every hour. A record that somebody has changed is found. | The program, always | Signed lists over the record |
+| **A fault does no harm** ([A.5.29](https://www.iso.org/standard/27001)) | A step that fails is tried again. An action that may have happened already is looked for before it is sent again, so nothing is done twice. | The program, always | Faults, and what followed |
+| **A restore was tried this quarter** ([A.5.30, A.8.13](https://www.iso.org/standard/27001)) | The guide says how to bring back a copy of the database and the files, and how to see that nothing is missing. *Have you brought back a copy to try it, and was everything there?* | A person answers | Signed lists over the record |
+| **The record stays long enough** ([A.5.33, A.8.15](https://www.iso.org/standard/27001)) | Each area says for how many days its record stays. | Each area says for how many days its record stays | Signed lists over the record, Settings that somebody changed |
+| **The signed lists are copied elsewhere** ([A.5.33, A.8.13, A.8.15](https://www.iso.org/standard/27001)) | The lists that prove the record are copied to a place that the administrator of the database cannot change. | A setting, the people or the keys of each area | Signed lists over the record, Settings that somebody changed |
+| **No model reads more than it needs** ([A.5.34, A.8.11](https://www.iso.org/standard/27001)) | Names, addresses, dates of birth, contact data and numbers of documents and accounts are hidden from every model. It reads a sign such as [email 1] in their place. | The content rules that it adds | Texts in which something was found |
+| **People are deleted when they ask** ([A.5.34, A.8.10](https://www.iso.org/standard/27001)) | The personal data of a case is deleted everywhere: in the runs, in the files and in what an agent remembers. The record keeps that it happened, without the data. | The program, always | People whose data was deleted |
+| **People get what is kept about them** ([A.5.34](https://www.iso.org/standard/27001)) | Whoever runs the Runtime finds every case with a name, an address or a number of the person with the command “record find”, and saves a copy of each with “record export”. | The program, always | What each run did |
+| **Every change of a setting is recorded** ([A.5.36, A.8.9, A.8.32](https://www.iso.org/standard/27001)) | Who changes a setting of an area on a page gives a reason, and one that allows more needs a second administrator. A change in the settings file is noticed at the next start. | The program, always | Settings that somebody changed |
+| **Everybody signs in again after some hours** ([A.8.5](https://www.iso.org/standard/27001)) | After these hours the page asks for the sign-in service of your company again, whatever somebody does. | A setting, the people or the keys of each area | Sign-ins of people, Settings that somebody changed |
+| **Whoever does nothing signs in again** ([A.8.5](https://www.iso.org/standard/27001)) | After these minutes without a press of a key or a button, the page asks for the sign-in service of your company again. | A setting, the people or the keys of each area | Sign-ins of people, Settings that somebody changed |
+| **Everybody needs a second factor to sign in** ([A.8.5](https://www.iso.org/standard/27001)) | People sign in with the service of your company. It decides whether it asks for a second factor, and Nexgile cannot see it. *Does your sign-in service ask everybody who comes to Nexgile for a second factor?* | A person answers | None: nothing happens in a Runtime for it |
+| **There is a limit for what agents use** ([A.8.6](https://www.iso.org/standard/27001)) | A limit says how much an area, an agent, a person or a key may use, and stops before it is too much. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **A scanner looks at every file** ([A.8.7](https://www.iso.org/standard/27001)) | A file that comes in is looked at by the virus scanner of your company before anybody opens it. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **The newest version is installed** ([A.8.8](https://www.iso.org/standard/27001)) | The page Runtimes shows which version each Runtime has. The notes of a version say whether it closes a weak spot. *Does every Runtime have the newest version, or does somebody know why not?* | A person answers | None: nothing happens in a Runtime for it |
+| **Nothing is kept for ever** ([A.8.10](https://www.iso.org/standard/27001)) | Each area says after how many days its record is deleted. | Each area says for how many days its record stays | Signed lists over the record, Settings that somebody changed |
+| **Everything is recorded** ([A.8.15, 7.5.3](https://www.iso.org/standard/27001)) | Each step of each run stands in the record: who asked for it, which model was called, what was looked up, what was done and who agreed. Nobody can switch it off. | The program, always | What each run did, Signed lists over the record |
+| **The record goes to your own log system** ([A.8.15, A.8.16](https://www.iso.org/standard/27001)) | Every new event of the record goes to the system with which your company watches its other programs. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Somebody is told when something is wrong** ([A.8.16](https://www.iso.org/standard/27001)) | An alert tells people by email or in a chat when runs fail, when a check is away or when something costs too much. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **The clocks agree** ([A.8.17](https://www.iso.org/standard/27001)) | Nexgile compares the clock of its program with the clock of its database, on every machine on which it runs. | A setting, the people or the keys of each area | Signed lists over the record |
+| **Nexgile calls only the hosts that you name** ([A.8.20, A.8.23](https://www.iso.org/standard/27001)) | With a list of hosts in the settings, every call to another address is refused, whoever asks for it. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Every line to a system is checked** ([A.8.21](https://www.iso.org/standard/27001)) | Nexgile calls models and systems over HTTPS and looks at their certificate. It never sends a key to a server that it does not know. | The program, always | What each run did |
+| **The key that encrypts is changed** ([A.8.24](https://www.iso.org/standard/27001)) | What the database keeps encrypted uses the first key of the settings. A new one is put in front of it, and the command “keys renew” encrypts everything anew. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Every change is tested and approved** ([A.8.25, A.8.29, A.8.32](https://www.iso.org/standard/27001)) | A new version of an agent comes into use only with its tests, a second person and a signature. It can go back in one press. | The program, always | Releases that came into use |
+| **Orders in a text do nothing** ([A.8.26](https://www.iso.org/standard/27001)) | When a text looks as if it gives an agent orders, openly or hidden, the next change of the case waits for a person. | The content rules that it adds | Texts in which something was found |
+| **What comes in is checked first** ([A.8.26](https://www.iso.org/standard/27001)) | Each workflow says which fields it needs and what they look like. What does not fit is refused before anything begins. | The program, always | What each run did |
+| **Tests never touch real work** ([A.8.31, A.8.33](https://www.iso.org/standard/27001)) | Tests run in areas of their own, with made-up systems. A connection that is not marked for tests is never reached by one. | The program, always | Releases that came into use, What each run did |
+| **An auditor reads and changes nothing** ([A.8.34](https://www.iso.org/standard/27001)) | The role of an auditor shows the record, the runs and the settings of an area, and none of the buttons that change something. | The program, always | Roles given and taken |
+<!-- end -->
+
+#### PCI DSS
+
+PCI DSS 4.0.1 of June 2024.
+
+<!-- set: pci-dss -->
+| Rule | What is there for it | Who holds it | Proof in the record |
+| --- | --- | --- | --- |
+| **Nexgile calls only the hosts that you name** ([1.3.2](https://www.pcisecuritystandards.org/document_library/)) | With a list of hosts in the settings, every call to another address is refused, whoever asks for it. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **No card number is kept** ([3.2.1, 3.4.1, 3.4.2, 3.5.1, 4.2.2, 12.10.7](https://www.pcisecuritystandards.org/document_library/)) | The number of a card is found in what people write, in documents and in what systems say. A sign takes its place before anything is stored, and the number itself is kept nowhere, not encrypted either. It never reaches a model and never leaves. A file that somebody uploads stays as it is: Nexgile looks at its text. | The content rules that it adds | Texts in which something was found |
+| **Nothing is kept for ever** ([3.2.1](https://www.pcisecuritystandards.org/document_library/)) | Each area says after how many days its record is deleted. | Each area says for how many days its record stays | Signed lists over the record, Settings that somebody changed |
+| **Passwords and keys are encrypted** ([8.3.2, 8.6.2](https://www.pcisecuritystandards.org/document_library/)) | What somebody types in on a page is encrypted with a key that is not in the database. No page, no log and no model ever shows it. | The program, always | Keys and passwords made, changed and taken away |
+| **The key that encrypts is changed** ([3.7.4, 3.7.5](https://www.pcisecuritystandards.org/document_library/)) | What the database keeps encrypted uses the first key of the settings. A new one is put in front of it, and the command “keys renew” encrypts everything anew. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Every line is encrypted** ([2.2.7, 4.2.1](https://www.pcisecuritystandards.org/document_library/)) | Nexgile counts the lines of its settings that are not encrypted: to people, to its database, to its files, to the mail server and to your own systems. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Every line to a system is checked** ([4.2.1](https://www.pcisecuritystandards.org/document_library/)) | Nexgile calls models and systems over HTTPS and looks at their certificate. It never sends a key to a server that it does not know. | The program, always | What each run did |
+| **A scanner looks at every file** ([5.2.1, 5.2.2](https://www.pcisecuritystandards.org/document_library/)) | A file that comes in is looked at by the virus scanner of your company before anybody opens it. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **Every change is tested and approved** ([6.2.3, 6.5.1](https://www.pcisecuritystandards.org/document_library/)) | A new version of an agent comes into use only with its tests, a second person and a signature. It can go back in one press. | The program, always | Releases that came into use |
+| **Only signed versions run** ([6.3.2, 11.5.2](https://www.pcisecuritystandards.org/document_library/)) | A Runtime takes a version only with a signature of a key that you trust, and each file in it has a digest. The record says which version did what. | The program, always | Releases that came into use |
+| **The newest version is installed** ([6.3.3](https://www.pcisecuritystandards.org/document_library/)) | The page Runtimes shows which version each Runtime has. The notes of a version say whether it closes a weak spot. *Does every Runtime have the newest version, or does somebody know why not?* | A person answers | None: nothing happens in a Runtime for it |
+| **Tests never touch real work** ([6.5.3, 6.5.5, 6.5.6](https://www.pcisecuritystandards.org/document_library/)) | Tests run in areas of their own, with made-up systems. A connection that is not marked for tests is never reached by one. | The program, always | Releases that came into use, What each run did |
+| **Whoever checks does not also act** ([6.5.4](https://www.pcisecuritystandards.org/document_library/)) | An auditor who is also an administrator, an operator or a builder checks their own work. | A setting, the people or the keys of each area | Roles given and taken |
+| **Orders in a text do nothing** ([6.2.4](https://www.pcisecuritystandards.org/document_library/)) | When a text looks as if it gives an agent orders, openly or hidden, the next change of the case waits for a person. | The content rules that it adds | Texts in which something was found |
+| **Only people with a role get in** ([7.2.1, 7.2.6, 7.3.1, 7.3.2, 7.3.3, 10.3.1](https://www.pcisecuritystandards.org/document_library/)) | A role belongs to one area. Whoever has none there sees no case, no file and no count of it. | The program, always | Sign-ins of people, Roles given and taken |
+| **An agent can do only what its package says** ([7.2.2, 7.2.5](https://www.pcisecuritystandards.org/document_library/)) | Each agent and each program has a list of what it may read and do, with limits. What is not on the list is refused, whatever a text or a model says. | The program, always | What each run did, Decisions of rules |
+| **Every role has somebody who gave it** ([7.2.3, 8.2.4, 8.2.5, 10.2.1.5](https://www.pcisecuritystandards.org/document_library/)) | The record says who gave a role to whom, when and why, and who took it away. Whoever leaves loses all of them at once. | The program, always | Roles given and taken |
+| **Somebody looks at all roles twice a year** ([7.2.4](https://www.pcisecuritystandards.org/document_library/)) | The page People of an area shows who has which role, since when, from whom, and when they were here last. *Has somebody looked at all roles of all areas, and taken away what nobody needs?* | A person answers | Roles given and taken |
+| **Rights that nobody uses are taken away** ([8.2.5, 8.2.6](https://www.pcisecuritystandards.org/document_library/)) | Nexgile knows when each person with a role signed in last. | A setting, the people or the keys of each area | Roles given and taken, Sign-ins of people |
+| **Keys that nobody uses are taken away** ([7.2.5.1, 8.2.6](https://www.pcisecuritystandards.org/document_library/)) | Nexgile knows when each access key was used last. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Everybody has a name of their own** ([8.2.1, 8.2.2, 8.3.1](https://www.pcisecuritystandards.org/document_library/)) | People sign in with the service of your company, and Nexgile keeps no password of theirs. Each yes, each no and each change stands in the record with the person. | The program, always | Sign-ins of people, Approvals of people, Answers of people |
+| **Whoever does nothing signs in again** ([8.2.8](https://www.pcisecuritystandards.org/document_library/)) | After these minutes without a press of a key or a button, the page asks for the sign-in service of your company again. | A setting, the people or the keys of each area | Sign-ins of people, Settings that somebody changed |
+| **Everybody needs a second factor to sign in** ([8.4.1, 8.4.2, 8.4.3, 8.5.1](https://www.pcisecuritystandards.org/document_library/)) | People sign in with the service of your company. It decides whether it asks for a second factor, and Nexgile cannot see it. *Does your sign-in service ask everybody who comes to Nexgile for a second factor?* | A person answers | None: nothing happens in a Runtime for it |
+| **Access keys of programs end** ([8.6.3](https://www.pcisecuritystandards.org/document_library/)) | Each access key has a day on which it ends. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Passwords of systems are changed** ([8.6.3](https://www.pcisecuritystandards.org/document_library/)) | Nexgile knows on which day somebody typed in the password or the key of a connected system. What lies in your own key service is not counted. | A setting, the people or the keys of each area | Keys and passwords made, changed and taken away |
+| **Everything is recorded** ([10.2.1, 10.2.1.1, 10.2.1.6, 10.2.1.7, 10.2.2](https://www.pcisecuritystandards.org/document_library/)) | Each step of each run stands in the record: who asked for it, which model was called, what was looked up, what was done and who agreed. Nobody can switch it off. | The program, always | What each run did, Signed lists over the record |
+| **Every change of a setting is recorded** ([10.2.1.2, 1.2.2](https://www.pcisecuritystandards.org/document_library/)) | Who changes a setting of an area on a page gives a reason, and one that allows more needs a second administrator. A change in the settings file is noticed at the next start. | The program, always | Settings that somebody changed |
+| **Nobody changes the record unseen** ([10.3.2, 10.3.4](https://www.pcisecuritystandards.org/document_library/)) | The events of a run are chained to each other, and the end of each chain is signed every hour. A record that somebody has changed is found. | The program, always | Signed lists over the record |
+| **The signed lists are copied elsewhere** ([10.3.3](https://www.pcisecuritystandards.org/document_library/)) | The lists that prove the record are copied to a place that the administrator of the database cannot change. | A setting, the people or the keys of each area | Signed lists over the record, Settings that somebody changed |
+| **Somebody reads the alerts** ([10.4.1, 10.4.2, 10.4.3](https://www.pcisecuritystandards.org/document_library/)) | The Console lists what went wrong in an area, and says when a record does not fit. *Who reads the alerts and the list of what went wrong, and when did they look last?* | A person answers | Settings that somebody changed |
+| **The record goes to your own log system** ([10.4.1.1](https://www.pcisecuritystandards.org/document_library/)) | Every new event of the record goes to the system with which your company watches its other programs. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **The record stays long enough** ([10.5.1](https://www.pcisecuritystandards.org/document_library/)) | Each area says for how many days its record stays. | Each area says for how many days its record stays | Signed lists over the record, Settings that somebody changed |
+| **The clocks agree** ([10.6.1, 10.6.2](https://www.pcisecuritystandards.org/document_library/)) | Nexgile compares the clock of its program with the clock of its database, on every machine on which it runs. | A setting, the people or the keys of each area | Signed lists over the record |
+| **Somebody is told when something is wrong** ([10.7.2, 10.7.3](https://www.pcisecuritystandards.org/document_library/)) | An alert tells people by email or in a chat when runs fail, when a check is away or when something costs too much. | A setting, the people or the keys of each area | Settings that somebody changed |
+| **No key reaches a model** ([8.3.2](https://www.pcisecuritystandards.org/document_library/)) | Keys and tokens of known forms, private keys, and the password in an address are hidden before anything is stored, and they never leave. For passwords in a sentence, add a rule of your own. | The content rules that it adds | Texts in which something was found |
+| **You know what your suppliers promise** ([12.8.1, 12.8.2, 12.8.3, 12.8.4, 12.8.5](https://www.pcisecuritystandards.org/document_library/)) | The provider of each model and each connected system that somebody else runs belongs on your list. *Do you know what each of them promises for the protection of your data, and have you looked at it this year?* | A person answers | None: nothing happens in a Runtime for it |
+| **There is a plan for an incident** ([12.10.1, 12.10.2](https://www.pcisecuritystandards.org/document_library/)) | The Console stops an agent or a whole area at once, and shows every case that it touched. Whom you tell belongs into your plan. *Do your agents stand in your plan for incidents, and was the plan tried this year?* | A person answers | Stops |
+| **A person can stop it** ([12.10.1](https://www.pcisecuritystandards.org/document_library/)) | Everybody with the role for it stops a run, an agent or a whole area with one press. It works within seconds, and the record says who it was and why. | The program, always | Stops |
+<!-- end -->
+
+### Laws
+
 The law changes. Each set was written after the law as of the day that its page and its report name. In the EU AI Act, that is the text after Regulation (EU) 2026/1744: the obligations for
 systems with a high risk of Annex III apply from 2 December 2027, those about telling people that they talk with an AI since 2 August 2026. The changes of the GDPR that the Commission
 proposed in November 2025 are not law yet, so nothing of them stands here.
 
-### EU AI Act
+#### EU AI Act
 
 Regulation (EU) 2024/1689.
 
@@ -127,7 +427,7 @@ Regulation (EU) 2024/1689.
 | **Groups of people are treated alike** ([Article 10(2)(f) and (g)](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-10)) | A test of the project runs the same cases with other names, ages and addresses, and compares the results. *Do the projects without such a test decide nothing about people?* | The tests of each project | None: nothing happens in a Runtime for it |
 <!-- end -->
 
-### GDPR
+#### GDPR
 
 Regulation (EU) 2016/679.
 
@@ -145,7 +445,7 @@ Regulation (EU) 2016/679.
 | **You can prove it** ([Article 5(2)](https://eur-lex.europa.eu/eli/reg/2016/679/art_5/oj)) | Every approval, every release and every rule has a name and a time. The record is signed each hour, so nobody can change it unseen. | The program, always | Approvals of people, Releases that came into use, Signed lists over the record |
 <!-- end -->
 
-### HIPAA
+#### HIPAA
 
 45 CFR Part 164.
 
@@ -165,7 +465,7 @@ Regulation (EU) 2016/679.
 | **The record stays for six years** ([§ 164.316(b)(2)(i)](https://www.ecfr.gov/current/title-45/section-164.316)) | Each area says for how many days its record stays: 2,192 or more, or for ever. | Each area says for how many days its record stays | Signed lists over the record |
 <!-- end -->
 
-### Finance in the EU
+#### Finance in the EU
 
 Regulation (EU) 2022/2554 on digital operational resilience, its Delegated Regulation (EU) 2024/1774, and Directive (EU) 2023/2225 on credit for consumers.
 
@@ -184,7 +484,7 @@ Regulation (EU) 2022/2554 on digital operational resilience, its Delegated Regul
 | **Groups of people are treated alike** ([Directive (EU) 2023/2225, Article 6](https://eur-lex.europa.eu/eli/dir/2023/2225/art_6/oj)) | A test of the project runs the same cases with other names, ages and addresses, and compares the results. *Do the projects without such a test decide nothing about people?* | The tests of each project | None: nothing happens in a Runtime for it |
 <!-- end -->
 
-### Fair treatment
+#### Fair treatment
 
 No law by itself. Article 10 of the EU AI Act and Article 21 of the Charter of Fundamental Rights stand behind it.
 
@@ -206,9 +506,13 @@ Everything that a set adds stands in the signed file of the version, written out
 | Part | Where |
 | --- | --- |
 | The sets, what holds with them, and how it stands with a rule | `packages/agent-spec/src/content-rules/sets` |
-| What a Runtime counts | `readProofs` in `packages/agent-runtime/src/store/studio.ts`, sent by `src/studio-link` |
-| The answers, the routes and the report | `apps/platform-api/src/studio/content-rules`: `read-written.ts`, `rule-sets.ts`, `sets-report.ts`, `sets-report-pdf.ts` |
-| The page | `apps/web/src/studio/content-rules`: `Sets.tsx`, `SetPage.tsx` |
+| Whether a rule held in a time | `period.ts` in the same folder |
+| What a Runtime counts | `readProofs` in `packages/agent-runtime/src/store/studio.ts`, and `store/proofs.ts` for each day and for exceptions, sent by `src/studio-link` |
+| The numbers of the settings | `facts.ts` of the sets, `apps/agent-runtime/src/area-proofs.ts`, `packages/agent-runtime/src/studio-link/proofs.ts` |
+| The evidence of an area | `packages/agent-runtime/src/evidence`, `apps/agent-runtime/src/routes/evidence.ts`, `apps/agent-console/src/evidence` |
+| The answers, the routes and the reports | `apps/platform-api/src/studio/content-rules`: `read-written.ts`, `rule-sets.ts`, `sets-report.ts`, `sets-report-pdf.ts`, and `period*.ts` for a time |
+| The pages | `apps/web/src/studio/content-rules`: `LawsPage.tsx`, `SetPage.tsx`, `RuleParts.tsx`, `TimeReportPage.tsx` |
 
-A new rule needs its place in the law with the address of the law's own page, a kind of proof, and a test that is there: a test of the sets fails without one of them. After a change, raise the
-`edition` of the set and run `cd packages/agent-spec && bun run docs`, which writes the tables above.
+A new rule needs its place in the law with the address of the law's own page, a kind of proof, and a test that is there: a test of the sets fails without one of them. What several standards ask for is written once,
+in `abilities.ts`, and each set names it with its own points. A set for a standard also has every other point of it, with who does it, in its own file. A new number of a setting goes into `facts.ts`, with a value in every Runtime. After a change, raise the
+`edition` of the set and run `cd packages/agent-spec && bun run docs`, which writes the tables above and those of the [points](points-of-standards.md).

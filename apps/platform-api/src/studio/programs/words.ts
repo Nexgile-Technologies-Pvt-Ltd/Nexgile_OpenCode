@@ -121,6 +121,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.contentRules.tryInRuntime': { says: 'The same in a connected Runtime, with the checks that only the network of your company has.' },
   'studio.contentRules.examples': { says: 'The examples that must stay right when somebody changes the rules. A program does not get their texts.' },
   'studio.contentRules.setsSeen': { says: 'What the records of the connected Runtimes and the tests of the projects show for the ready sets of rules for laws.' },
+  'studio.contentRules.timeReport': { says: 'How it stood with the ready sets of rules in a time: on which days each rule held, what proves it, and which days nobody told of. For Owners, Admins and auditors.' },
+  'studio.contentRules.timeFile': { says: 'The same as PDF, as a table, as JSON, or as an archive with every day and a list of digests.' },
   'studio.contentRules.setReport': { says: 'The report for an auditor about one of these sets, as JSON or as PDF.' },
   'studio.contentRules.runExamples': { says: 'Whether these examples are right with a version of the rules, some at a time.' },
   'studio.caseTests.list': { says: 'The tests from real cases that Runtimes propose for a project.' },

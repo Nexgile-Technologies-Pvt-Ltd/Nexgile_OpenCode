@@ -4,7 +4,7 @@
  * starts by hand, because it goes the same way (`Starts`), and every answer is a line that people can read.
  */
 import type { Clock, Json } from '../contracts/index.ts'
-import type { HidesInName } from '../content-checks/index.ts'
+import type { HidesInName, HoldsNotKept } from '../content-checks/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, SecretUnreadable } from '../secrets/index.ts'
 import { addEventArrival, addEventMessage, type AreaTx, countEventArrival, type EventArrivalRow, type EventMessageRow, type EventOutcome, getTrigger, listEventSecrets, madeSaveable, sha256, type Store, type TriggerRow } from '../store/index.ts'
@@ -74,6 +74,7 @@ export interface AddressDoorOptions {
   starts: Pick<Starts, 'startByEvent' | 'refuseEvent'>
   keys: RuntimeKeys
   hidesInName: HidesInName
+  holdsNotKept: HoldsNotKept
   /** The secrets that the settings file names for the events of a start. */
   secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<string>>
   /** The largest message of an address that names no limit, in bytes: where the area takes files, an event may bring some. */
@@ -176,12 +177,12 @@ export class AddressDoor {
     const read = early ?? readMessage(type, message.bytes)
     const from = key ? { accessKey: key.id } : {}
     if (!read.ok) {
-      const keeping = this.keep(areaId, address, size, { headers, type, text: textIn(message.bytes), ...from }, now)
+      const keeping = await this.keep(areaId, address, size, { headers, type, text: textIn(message.bytes), ...from }, now)
       const result = await this.notRead(arrived, read.why === 'other_type' ? 415 : 400, read.why, NOT_READ[read.why])
       return { kind: 'taken', form: sign.form, status: result.status, events: [await this.write(arrived, keeping, { ...result, ...about, part: 1, eventId: null }, now)] }
     }
     const events = eventsIn(sign, read.body, message, address)
-    const keeping = this.keep(areaId, address, size, { headers, type, body: withoutSecrets(sign, read.body, events), ...from }, now)
+    const keeping = await this.keep(areaId, address, size, { headers, type, body: withoutSecrets(sign, read.body, events), ...from }, now)
     const results = await this.each({ ...arrived, accessKey: async () => key }, row, events, message, keeping, about, now)
     const challenge = challengeIn(sign, read.body)
     if (challenge !== null) return { kind: 'question', text: challenge, status: 200 }
@@ -308,7 +309,7 @@ export class AddressDoor {
     }
     // a wrong key can be the right one with a sign too much, or the one of another address
     const text = takesKey || isBareSecret(sign) || bytes.byteLength > LONGEST_WRONG ? null : textIn(bytes)
-    const keeping = text === null ? null : this.keep(areaId, { keepDays: MOST_KEEP_DAYS }, bytes.byteLength, { headers: headersToKeep(arrived.headers, sign), type: headerOf('content-type'), text }, now)
+    const keeping = text === null ? null : await this.keep(areaId, { keepDays: MOST_KEEP_DAYS }, bytes.byteLength, { headers: headersToKeep(arrived.headers, sign), type: headerOf('content-type'), text }, now)
     await this.write(arrived, keeping, { ...refusal(401, why, null), outcome: 'not_proven', secret: null, by, isExample, againOf: null, part: 1, eventId: null }, now)
     return { kind: 'not_proven' }
   }
@@ -320,9 +321,11 @@ export class AddressDoor {
 
   // --- What is written down -----------------------------------------------------------------------------------------------------------------
 
-  private keep(areaId: string, address: Pick<EventAddress, 'keepDays'>, size: number, kept: KeptMessage, now: Date): Keeping {
+  /** Not of an address that keeps none, and not with something in it that the rules of the area keep nowhere: then nobody can have it read once more. */
+  private async keep(areaId: string, address: Pick<EventAddress, 'keepDays'>, size: number, kept: KeptMessage, now: Date): Promise<Keeping> {
     const id = Bun.randomUUIDv7()
-    return { id, isWritten: false, row: address.keepDays === 0 ? null : { id, at: now, size, ...sealMessage(this.options.keys, areaId, id, kept) } }
+    const isKept = address.keepDays !== 0 && !(await this.options.holdsNotKept(areaId, [kept.headers, kept.type ?? null, kept.body ?? null, kept.text ?? null]))
+    return { id, isWritten: false, row: isKept ? { id, at: now, size, ...sealMessage(this.options.keys, areaId, id, kept) } : null }
   }
 
   private async write(arrived: Arrived, keeping: Keeping | null, line: Line, now: Date): Promise<EventResultOfOne> {
