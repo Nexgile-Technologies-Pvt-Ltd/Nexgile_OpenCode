@@ -1,5 +1,6 @@
 /** Tables of a workbook at the made-up Microsoft 365 (ACT-1): rows, columns, order, filters and the table itself, with what is in the way of each. */
 import { describe, expect, test } from 'bun:test'
+import type { JsonObject } from '../../../../contracts/index.ts'
 import { excelWorld } from './excel-world.ts'
 
 const w = excelWorld()
@@ -48,7 +49,7 @@ describe('find-row', () => {
     expect((await w.out('find-row', { file, column: 'Id', value: 'r20999' })).map(({ row }: any) => row)).toEqual([21_000])
     expect(w.asked.length).toBeLessThanOrEqual(6)
     const many = await w.done('find-row', { file, column: 'Of', value: '7' }, { operation: { app: 'microsoft-365', action: 'find-row', version: '1', limit: 10 } })
-    expect([many.output.length, many.more]).toEqual([10, true])
+    expect([(many.output as unknown[]).length, many.more]).toEqual([10, true])
   }, 20_000)
   test('says what is wrong', async () => {
     await w.book({ ...COSTS, Two: { rows: [['Item'], ['x']], tables: { Two: 'A1:A2' } } })
@@ -63,7 +64,7 @@ describe('find-row', () => {
 describe('change-row', () => {
   test('writes the listed columns of one row, and can be taken back', async () => {
     await w.book(COSTS)
-    const input = { file, column: 'Item', value: 'power', cells: [{ column: 'Real', number: '300', was: '280' }, { column: 'No', text: '012a' }] }
+    const input: JsonObject = { file, column: 'Item', value: 'power', cells: [{ column: 'Real', number: '300', was: '280' }, { column: 'No', text: '012a' }] }
     const { output } = await w.done('change-row', input)
     expect(output).toEqual({ table: 'Costs', sheet: 'Costs', row: 3, cells: [{ cell: 'D3', before: '280', beforeKind: 'number', now: '300', nowKind: 'number' }, { cell: 'A3', before: '012', beforeKind: 'text', now: '012a', nowKind: 'text' }] })
     expect((await w.raw('Costs', 'A3:E3'))[0]).toEqual(['012a', 'Power', 310.5, 300, 10.5])
@@ -283,7 +284,7 @@ describe('make-table, change-table and delete-table-keep-cells', () => {
   test('keeps what stood in the row of the totals', async () => {
     await w.book(TOTALS)
     const { output } = await w.done('change-table', { file, totals: false })
-    expect(output.before).toEqual({ name: 'Costs', totals: true, style: 'medium 2', stripes: true, row: [{ column: 'No', kind: 'text', text: 'All' }, { column: 'Real', kind: 'formula', text: '=SUBTOTAL(109,[Real])' }] })
+    expect((output as any).before).toEqual({ name: 'Costs', totals: true, style: 'medium 2', stripes: true, row: [{ column: 'No', kind: 'text', text: 'All' }, { column: 'Real', kind: 'formula', text: '=SUBTOTAL(109,[Real])' }] })
     expect((await table()).showTotals).toBe(false)
     await w.undone('change-table', { file, totals: false }, output)
     expect((await w.raw('Costs', 'A6:F6', 'formulas'))[0]).toEqual(['All', '', '', '=SUBTOTAL(109,[Real])', '', ''])

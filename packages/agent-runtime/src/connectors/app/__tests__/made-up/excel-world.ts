@@ -26,9 +26,9 @@ export function excelWorld() {
     get: async (path: string, file = FILE): Promise<any> => (await callAt('GET', path, undefined, file)).body,
     writes: (sheet: string, cell: string, value: Json) => world.theirs('PATCH', `worksheets/${encodeURIComponent(sheet)}/range(address='${cell}')`, { values: [[value]] }),
     /** Takes an action back as the gateway does it: each field of the undo from the answer, and else from the input. */
-    async undone(action: string, input: JsonObject, output: JsonObject, how: 'done' | 'ask' = 'done'): Promise<any> {
+    async undone(action: string, input: JsonObject, given: Json, how: 'done' | 'ask' = 'done'): Promise<any> {
       const undo = w.app.actions[action]!.undo!
-      const names = Object.keys((w.app.actions[undo]!.input as any).properties)
+      const [names, output] = [Object.keys((w.app.actions[undo]!.input as any).properties), given as JsonObject]
       return w[how](undo, Object.fromEntries(names.flatMap((name) => { const value = Object.hasOwn(output, name) ? output[name] : input[name]; return value === undefined ? [] : [[name, value]] })))
     },
     /** What an agent reads: `C5: number 1200`. */

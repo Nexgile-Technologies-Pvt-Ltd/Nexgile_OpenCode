@@ -278,4 +278,4 @@ const unprotectSheet: AppFunction = async (parts) => inSession(parts, async (boo
 export const RUN: Readonly<Record<string, AppFunction>> = {
   'list-sheets': listSheets, 'list-named-ranges': listNamedRanges, 'list-notes-in-workbook': listNotes, 'make-sheet': makeSheet, 'rename-sheet': renameSheet, 'move-sheet': moveSheet, 'put-sheet-back': putSheetBack, 'delete-sheet': deleteSheet, 'protect-sheet': protectSheet, 'unprotect-sheet': unprotectSheet,
 }
-export const SHOWS: Readonly<Record<string, Show>> = { 'sheet-that-goes': shownSheet }
+export const SHOW: Readonly<Record<string, Show>> = { 'sheet-that-goes': shownSheet }

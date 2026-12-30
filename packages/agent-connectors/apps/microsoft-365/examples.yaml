@@ -5040,35 +5040,20 @@ actions:
       output: {sheet: April, position: 1}
   delete-sheet:
     - input: {file: Finance/Budget.xlsx, sheet: April, used: A1:B3}
-      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      agreed:
+        parts: [{title: April!A1:B3, text: "Item | Plan\nRent | 1200\n | 1200", raw: {state: bde9d88eeecd4efb96aeda30a0b3e425}}]
+        records: 6
+        facts: [{kind: stands_in, value: Finance/Budget.xlsx}]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
       answer:
-        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-        value:
-          - {id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}
-          - {id: "{00000000-0001-0000-0001-000000000000}", name: May, visibility: Visible}
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
       then:
-        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/usedRange(valuesOnly=true), query: {$select: address}}
-          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B3}
-        - request:
-            method: GET
-            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/range(address='A1%3AB3')
-            query: {$select: "values,formulas,numberFormat,valueTypes"}
-          answer:
-            "@odata.type": "#microsoft.graph.workbookRange"
-            values: [[Item, Plan], [Rent, 1200], ["", 1200]]
-            formulas: [[Item, Plan], [Rent, 1200], ["", =SUM(B2:B2)]]
-            numberFormat: [[General, General], [General, "#,##0.00"], [General, "#,##0.00"]]
-            valueTypes: [[String, String], [String, Double], [Empty, Double]]
-          takes: [404]
-        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
-          status: 201
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
-            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
-            persistChanges: true
-          prepares: true
-          repeats: true
-          takes: [409, 423]
         - request:
             method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
@@ -5117,20 +5102,20 @@ actions:
       output: {sheet: April}
     - input: {file: Finance/Budget.xlsx, sheet: April, used: A1:B3}
       known: {sheet: April}
-      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      agreed:
+        parts: [{title: April!A1:B3, text: "Item | Plan\nRent | 1200\n | 1200", raw: {state: bde9d88eeecd4efb96aeda30a0b3e425}}]
+        records: 6
+        facts: [{kind: stands_in, value: Finance/Budget.xlsx}]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
       answer:
-        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: May, visibility: Visible}]
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
       then:
-        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
-          status: 201
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
-            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
-            persistChanges: true
-          prepares: true
-          repeats: true
-          takes: [409, 423]
         - request:
             method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
@@ -5551,42 +5536,20 @@ actions:
       output: {table: Costs, sheet: Costs, row: 3, cells: [{cell: C3, before: "280", beforeKind: number, now: "300", nowKind: number}]}
   delete-row:
     - input: {file: Finance/Budget.xlsx, row: 3, column: Item, value: Power}
-      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      agreed:
+        parts: [{title: "Costs, 3", text: "Item: Power\nPlan: 310.5\nReal: 280", raw: {state: bdafae95dbb60814c66e5392d9a961c0, row: 2}}]
+        records: 1
+        facts: [{kind: stands_in, value: Finance/Budget.xlsx}]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
       answer:
-        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Costs, showHeaders: true, showTotals: false}]
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
       then:
-        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/range, query: {$select: address}}
-          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Costs!A1:C3}
-        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/columns, query: {$select: name}}
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-            value: [{id: "1", name: Item}, {id: "2", name: Plan}, {id: "3", name: Real}]
-        - request:
-            method: GET
-            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='A3%3AA3')
-            query: {$select: "values,numberFormat,valueTypes,text"}
-          answer: {"@odata.type": "#microsoft.graph.workbookRange", values: [[Power]], numberFormat: [[General]], text: [[Power]], valueTypes: [[String]]}
-        - request:
-            method: GET
-            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='A3%3AC3')
-            query: {$select: "values,formulas,numberFormat,valueTypes"}
-          answer:
-            "@odata.type": "#microsoft.graph.workbookRange"
-            values: [[Power, 310.5, 280]]
-            formulas: [[Power, 310.5, 280]]
-            numberFormat: [[General, General, General]]
-            valueTypes: [[String, Double, Double]]
-          takes: [404]
-        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
-          status: 201
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
-            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
-            persistChanges: true
-          prepares: true
-          repeats: true
-          takes: [409, 423]
         - request:
             method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables
@@ -5648,26 +5611,20 @@ actions:
       output: {table: Costs, sheet: Costs, row: 3}
     - input: {file: Finance/Budget.xlsx, row: 3, column: Item, value: Power}
       known: {table: Costs, sheet: Costs, row: 2, state: bdafae95dbb60814c66e5392d9a961c0, next: "4f53cda18c2baa0c0354bb5f9a3ecbe5", count: 2}
-      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      agreed:
+        parts: [{title: "Costs, 3", text: "Item: Power\nPlan: 310.5\nReal: 280", raw: {state: bdafae95dbb60814c66e5392d9a961c0, row: 2}}]
+        records: 1
+        facts: [{kind: stands_in, value: Finance/Budget.xlsx}]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
       answer:
-        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Costs, showHeaders: true, showTotals: false}]
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
       then:
-        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/range, query: {$select: address}}
-          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Costs!A1:C2}
-        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/columns, query: {$select: name}}
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-            value: [{id: "1", name: Item}, {id: "2", name: Plan}, {id: "3", name: Real}]
-        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
-          status: 201
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
-            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
-            persistChanges: true
-          prepares: true
-          repeats: true
-          takes: [409, 423]
         - request:
             method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables
@@ -5883,37 +5840,20 @@ actions:
       output: {table: Costs, sheet: Costs, column: Left, range: Costs!D2:D3, state: "0cfc2a8cd71610539bb2b0a2c9bd9e35"}
   delete-column:
     - input: {file: Finance/Budget.xlsx, column: Real}
-      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      agreed:
+        parts: [{title: Real, text: "1200\n280", raw: {state: f78f693d3331b3bb32ce850410eb456f}}]
+        records: 2
+        facts: [{kind: stands_in, value: Finance/Budget.xlsx}]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
       answer:
-        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Costs, showHeaders: true, showTotals: false}]
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
       then:
-        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/range, query: {$select: address}}
-          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Costs!A1:C3}
-        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/columns, query: {$select: name}}
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
-            value: [{id: "1", name: Item}, {id: "2", name: Plan}, {id: "3", name: Real}]
-        - request:
-            method: GET
-            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/Costs/range(address='C2%3AC3')
-            query: {$select: "values,formulas,numberFormat,valueTypes"}
-          answer:
-            "@odata.type": "#microsoft.graph.workbookRange"
-            values: [[1200], [280]]
-            formulas: [[1200], [280]]
-            numberFormat: [[General], [General]]
-            valueTypes: [[Double], [Double]]
-          takes: [404]
-        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
-          status: 201
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
-            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
-            persistChanges: true
-          prepares: true
-          repeats: true
-          takes: [409, 423]
         - request:
             method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables
@@ -5968,18 +5908,20 @@ actions:
       output: {table: Costs, column: Real}
     - input: {file: Finance/Budget.xlsx, column: Real}
       known: {table: Costs, column: Real}
-      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/columns, query: {$select: name}}
-      answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: [{id: "1", name: Item}, {id: "2", name: Plan}]}
+      agreed:
+        parts: [{title: Real, text: "1200\n280", raw: {state: f78f693d3331b3bb32ce850410eb456f}}]
+        records: 2
+        facts: [{kind: stands_in, value: Finance/Budget.xlsx}]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
       then:
-        - request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
-          status: 201
-          answer:
-            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
-            id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
-            persistChanges: true
-          prepares: true
-          repeats: true
-          takes: [409, 423]
         - request:
             method: GET
             path: /me/drive/root:/Finance/Budget.xlsx:/workbook/tables/Costs/columns

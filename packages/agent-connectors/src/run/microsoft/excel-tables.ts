@@ -493,4 +493,4 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   'find-row': findRow, 'change-row': changeRow, 'delete-row': deleteRow, 'add-column': addColumn, 'delete-column': deleteColumn, 'sort-table': sortTable, 'filter-table': filterTable, 'clear-table-filter': clearFilter,
   'make-table': makeTable, 'change-table': changeTable, 'put-table-back': putTableBack, 'delete-table-keep-cells': deleteTableKeepCells,
 }
-export const SHOWS: Readonly<Record<string, Show>> = { 'row-that-goes': shownRow, 'column-that-goes': shownColumn }
+export const SHOW: Readonly<Record<string, Show>> = { 'row-that-goes': shownRow, 'column-that-goes': shownColumn }

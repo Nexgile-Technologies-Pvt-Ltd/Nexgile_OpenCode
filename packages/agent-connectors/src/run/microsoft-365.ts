@@ -2,8 +2,8 @@
 import { RUN as calendar } from './microsoft/calendar.ts'
 import { RUN as excel } from './microsoft/excel.ts'
 import { RUN as cells } from './microsoft/excel-cells.ts'
-import { RUN as sheets, SHOWS as sheetsShown } from './microsoft/excel-sheets.ts'
-import { RUN as tables, SHOWS as tablesShown } from './microsoft/excel-tables.ts'
+import { RUN as sheets, SHOW as sheetsShown } from './microsoft/excel-sheets.ts'
+import { RUN as tables, SHOW as tablesShown } from './microsoft/excel-tables.ts'
 import { RUN as files } from './microsoft/files.ts'
 import { RUN as lists } from './microsoft/lists.ts'
 import { RUN as mail } from './microsoft/mail.ts'
@@ -16,7 +16,7 @@ import type { AppShows } from './shown.ts'
 
 export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...mailCame, ...calendar, ...files, ...excel, ...cells, ...sheets, ...tables, ...lists, ...planner, ...todo, ...talk }
 
-export const SHOWS: AppShows[string] = { ...sheetsShown, ...tablesShown }
+export const SHOW: AppShows[string] = { ...sheetsShown, ...tablesShown }
 
 /** Every list of SharePoint has columns of its own. */
 export { FIELDS } from './microsoft/lists.ts'
