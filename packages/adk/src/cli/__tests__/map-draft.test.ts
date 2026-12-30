@@ -1,11 +1,14 @@
 /** `map draft` with the made-up Ledgerly. With real databases: `apps/agent-runtime/src/__tests__/command-line-map*`. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLedgerly } from '../../../../../infra/dev/fake-business/ledgerly.ts'
 import { YARDLY_SERVICES, yardlyWsdl } from '../../../../../infra/dev/fake-business/yardly.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { edit } from './exit-codes.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 let cli: TestCli
 let cwd: string

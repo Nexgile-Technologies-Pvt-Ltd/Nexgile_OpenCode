@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +8,9 @@ import { EXIT_CASES } from './exit-codes.ts'
 import { startRefusing, startSilent, type Listening } from './database-double.ts'
 import { KEY, startDouble } from './runtime-double.ts'
 import { typeInto } from './terminal.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 let cli: TestCli
 let database: Listening

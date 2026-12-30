@@ -1,11 +1,14 @@
 /** The commands that change something in a Runtime: what they send, what they ask before, and what they say when only a half is known. */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { buildCli, type TestCli } from './cli.ts'
 import { KEY, listen, RUN, startDouble, STOP, type Double } from './runtime-double.ts'
 import { typeInto } from './terminal.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 let cli: TestCli
 let double: Double

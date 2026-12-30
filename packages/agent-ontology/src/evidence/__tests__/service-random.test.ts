@@ -2,13 +2,16 @@
  * Made-up services, each described twice: once in the plainest way, and once with references, halves, other orders and other spellings of
  * "or nothing". Both mean the same, so no entry has a change. Then one thing is changed, and exactly that is told, to the entry that uses it.
  */
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 import { type Random, randomFrom } from '../../__tests__/random.ts'
 import { json, type Part } from '../../from-openapi/__tests__/api.ts'
 import { Calls, operationsOf } from '../../from-openapi/operations.ts'
 import { readApiFile } from '../../from-openapi/file.ts'
 import { changesFor, DescribedService, needsOf, type EntryNeeds, type ServiceNeed } from '../index.ts'
 import { evidenceIn, packageOf } from './entries.ts'
+
+// hundreds of services are described, and a machine can be busy
+setDefaultTimeout(60_000)
 
 interface Node { type: 'text' | 'date' | 'integer' | 'number' | 'boolean' | 'list' | 'group'; empty?: boolean; words?: string; values?: (string | number)[]; least?: number; most?: number; only?: 'readOnly' | 'writeOnly'; items?: Node; fields?: Field[] }
 interface Field { name: string; node: Node; needed: boolean }

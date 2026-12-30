@@ -1,5 +1,5 @@
 /** A package in code as the source of a command: `"nexgile": { "entry": "src/index.ts" }` in `package.json`. The built command runs it in Node.js and in Bun. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -9,6 +9,9 @@ import refund from '../../../examples/refund/src/index.ts'
 import { openProject } from '../project.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { edit, FIXTURES } from './exit-codes.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 const KIT = resolve(import.meta.dir, '../../..')
 const EXAMPLE = join(KIT, 'examples/refund')

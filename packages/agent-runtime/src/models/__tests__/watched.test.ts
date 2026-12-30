@@ -182,14 +182,17 @@ describe('a list of models (MDL-2)', () => {
     expect(reader.pieces.join('')).toBe('The second one writes.')
   })
 
+  /** A wait that lasts until somebody ends it, and `end` does so once it has begun, however slow the machine is. */
+  const endedIn = (end: () => void) => (_time: Date, signal?: AbortSignal): Promise<void> => new Promise((_resolve, reject) => {
+    signal!.addEventListener('abort', () => reject(signal!.reason as Error), { once: true })
+    setTimeout(end)
+  })
+
   test('enough between two models: the second one is not asked', async () => {
     const reader = new Reader()
     const { client, clock } = made()
-    vendors.plan(() => {
-      setTimeout(reader.stop, 5)
-      return { kind: 'error', status: 503 }
-    })
-    clock.waitUntil = (_time, signal) => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason as Error), { once: true }))
+    vendors.plan({ kind: 'error', status: 503 })
+    clock.waitUntil = endedIn(reader.stop)
     expect(await client.call(request(), undefined, reader)).toMatchObject({ kind: 'answer', ended: 'enough', message: { text: '' }, tries: [{ failure: 'server_error' }] })
     expect(vendors.seen).toHaveLength(1)
   })
@@ -197,12 +200,9 @@ describe('a list of models (MDL-2)', () => {
   test('a cancel in that wait still rejects', async () => {
     const [reader, cancel] = [new Reader(), new AbortController()]
     const { client, clock } = made()
-    vendors.plan(() => {
-      setTimeout(() => cancel.abort(new Error('canceled')), 5)
-      return { kind: 'error', status: 503 }
-    })
-    clock.waitUntil = (_time, signal) => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason as Error), { once: true }))
-    expect(client.call(request(), cancel.signal, reader)).rejects.toThrow('canceled')
+    vendors.plan({ kind: 'error', status: 503 })
+    clock.waitUntil = endedIn(() => cancel.abort(new Error('canceled')))
+    await expect(client.call(request(), cancel.signal, reader)).rejects.toThrow('canceled')
   })
 
   test('enough before the first word of a model that is tried again: it stays away for the others', async () => {

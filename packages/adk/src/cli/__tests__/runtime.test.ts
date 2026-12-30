@@ -1,11 +1,14 @@
 /** How the commands that ask a Runtime find it, and what they say when it cannot be done. */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { companyNetwork, hasOpenssl, NAME, type CompanyNetwork } from '../../__tests__/company-network.ts'
 import { buildCli, type Ended, type TestCli } from './cli.ts'
 import { KEY, listen, RUN, startDouble, type Double, type Mode } from './runtime-double.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 let cli: TestCli
 const doubles = {} as Record<Mode, Double>

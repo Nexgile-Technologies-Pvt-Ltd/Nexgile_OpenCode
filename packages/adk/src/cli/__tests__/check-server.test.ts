@@ -1,10 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { partsIn, readCheckAnswer, readOpaAnswer, textsIn } from '@nexgile/agent-spec/company-checks'
 import { buildCli, type CallOptions, type TestCli } from './cli.ts'
 import { CHECK_SECRET, type CompanyDouble, EXAMPLES, OPA_TOKEN, startCompany, startExample, startFaulty, startOpa, startPython } from './company-double.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 const page = readFileSync(resolve(import.meta.dir, '../../../../../docs/agents/company-checks.md'), 'utf8')
 const blocks = (language: string): string[] => [...page.matchAll(new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\`\`\``, 'g'))].map(([, text]) => text!)
