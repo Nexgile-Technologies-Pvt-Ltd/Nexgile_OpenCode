@@ -102,7 +102,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
       words,
       isTested: true,
       create: 'bases.index.keep',
-      asks: { create: t('bases.index.keep.title', { store: visible(store.title) }), save: t('bases.index.keep.change') },
+      asks: (draft) => ({ create: t(aboutOf(draft).use === 'write' ? 'bases.index.keep.own' : 'bases.index.keep.title', { store: visible(store.title) }), save: t('bases.index.keep.change') }),
       save: (_, { settings: written, secret, replaces, secretEndsAt, reason }) => client('knowledge_bases.save_index', { params, body: { settings: toKeep(written), secret, replaces, reason, ...(secretEndsAt !== undefined && { secretEndsAt }) } }, TAKES),
       lacks: (draft) => said(missingIn(draft, 'keep', store)),
       looser: secondFor,

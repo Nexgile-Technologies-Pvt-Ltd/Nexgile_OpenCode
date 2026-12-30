@@ -30,9 +30,10 @@ async function form(bench: Bench, context: BrowserContext, store: Database, chan
   await expect(button(page, 'Test it')).toBeVisible()
   return { page, base, given, at: `${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}` }
 }
-async function keep(page: Page): Promise<void> {
+async function keep(page: Page, asked: RegExp): Promise<void> {
   await settled(page)
   await button(page, 'Keep it').click()
+  await expect(dialog(page).getByRole('heading')).toHaveText(asked)
   await dialog(page).getByLabel(REASON).fill('The help desk works with it')
   await dialog(page).getByRole('button', { name: 'Save now' }).click()
 }
@@ -57,7 +58,7 @@ for (const store of Object.keys(IN_DATABASES) as Database[]) {
     await expect(main(page).locator('[data-seen]')).not.toContainText('Refunds of large groups')
     await fits(page)
     await expectAccessible(page)
-    await keep(page)
+    await keep(page, /^Search in this index of .+ from now on\?$/)
     await expect(usedNow(page)).toContainText(`${title}, ${given.index}`)
     // the password stands nowhere any more, and nobody compares stores when one is connected
     expect(await page.content()).not.toContain('made-up:password')
@@ -98,7 +99,7 @@ for (const store of Object.keys(IN_DATABASES) as Database[]) {
     await button(page, 'Test it').click()
     await expect(main(page).getByText(/^A small index was made, written, searched and deleted again in [\d,]+ ms\./)).toBeVisible({ timeout: 20_000 })
     await expectAccessible(page)
-    await keep(page)
+    await keep(page, /^Let the Runtime make an index in .+ for this knowledge base\?$/)
     await expect(usedNow(page)).toContainText('Searches ask it: 2 documents, 2 parts.', { timeout: 30_000 })
     await page.goto(`${at}/test`)
     await searches(page, 'What happens when an order is late?')

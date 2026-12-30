@@ -74,7 +74,7 @@ interface EditOptions {
   /** Which of them nobody can give later. */
   isNeeded?: (part: string) => boolean
   /** It has no name of its own that a person would know, so this is asked instead, such as whether an index is to be used. */
-  asks?: { create: string; save: string }
+  asks?: (draft: Draft) => { create: string; save: string }
   /** The button that saves is not the first thing to do, because a test comes before it. */
   look?: Look
   /** It is tested before it is saved, so another place needs its secret at once too, although it is only used for the test then. */
@@ -343,7 +343,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
             look={look}
             confirmLook="main"
             offBecause={waits && !isOnlySecret ? waitsId(`connections.${name}`) : (heldBack?.(toTry) ?? null)}
-            title={asks && !isOnlySecret ? asks[held === null ? 'create' : 'save'] : t(isOnlySecret ? 'connect.secret.save.title' : held === null ? 'connect.create.title' : 'connect.save.title', { name: visible(name) })}
+            title={asks && !isOnlySecret ? asks(draft)[held === null ? 'create' : 'save'] : t(isOnlySecret ? 'connect.secret.save.title' : held === null ? 'connect.create.title' : 'connect.save.title', { name: visible(name) })}
             confirm={t(isOnlySecret ? 'connect.secret.save.now' : 'connect.save.now')}
             reasonLabel={isOnlySecret ? null : t('changes.reason')}
             mayOpen={isReady}

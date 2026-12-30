@@ -2931,6 +2931,7 @@
   "bases.index.here.more": "PostgreSQL der Runtime",
   "bases.index.keep": "Behalten",
   "bases.index.keep.change": "Die Änderung an diesem Index speichern?",
+  "bases.index.keep.own": "Soll die Runtime für diese Wissensbasis einen Index in {{store}} anlegen?",
   "bases.index.keep.title": "Ab jetzt in diesem Index von {{store}} suchen?",
   "bases.index.kind.day": "Datum",
   "bases.index.kind.number": "Zahl",
