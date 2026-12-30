@@ -166,6 +166,8 @@ describe('whoever chooses the judges', () => {
     await begin({ letters: POLITE }, letterFiles())
     const before = (await agent()).fitting.map(({ id }: { id: string }) => id)
     expect(before.length).toBeGreaterThan(1)
+    // exactly those that the form offers
+    expect(before).toEqual((await get('/quality/choices', people.ada)).agents.find(({ agent }: { agent: string }) => agent === 'writer').judges.filter(({ fits }: { fits: { state: string } | null }) => fits?.state === 'offered').map(({ id }: { id: string }) => id))
     // the package has made one of them its own, and another one is taken in the setting
     const [mine, taken, ...rest] = before.map((id: string) => id.slice('ready:'.length).split('@')) as Array<[string, string]>
     await lettersIn(program, letterFiles(undefined, { 'judges/mine.yaml': `id: mine\ntitle: My own\nready: ${mine![0]}\nversion: ${mine![1]}\n` }))
