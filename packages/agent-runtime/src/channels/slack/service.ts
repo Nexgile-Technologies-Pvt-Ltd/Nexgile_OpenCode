@@ -51,7 +51,7 @@ export interface SlackDeps {
 }
 
 /** What a refusal means for the message. Every other word means that Slack never takes it. */
-const MEANS: Readonly<Record<string, ChannelProblemCode>> = {
+export const MEANS: Readonly<Record<string, ChannelProblemCode>> = {
   ...Object.fromEntries(['ratelimited', 'rate_limited', 'message_limit_exceeded'].map((word) => [word, 'busy' as const])),
   ...Object.fromEntries(['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout', 'team_added_to_org', 'temporarily_unavailable'].map((word) => [word, 'away' as const])),
   ...Object.fromEntries(['invalid_auth', 'not_authed', 'account_inactive', 'token_revoked', 'token_expired', 'not_allowed_token_type', 'no_permission', 'access_denied', 'org_login_required', 'ekm_access_denied', 'forbidden_team'].map((word) => [word, 'login' as const])),

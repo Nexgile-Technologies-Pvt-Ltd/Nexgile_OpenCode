@@ -6,6 +6,7 @@ A [ready connection](ready-connections.md) is built from the documents of the ve
 bun run connection:prove                    # the systems that can be checked, and how each signs in
 bun run connection:prove todoist            # the whole round
 bun run connection:prove todoist --reads-only
+bun run connection:prove telegram-bot       # a bot in Telegram, Slack or Microsoft Teams
 ```
 
 It signs in, says whose account it is, tries each action that reads, each action that changes something, each [start](starts.md) and each choice of the catalogue, and takes everything that it made away again. At the end stands a report without anything of the account, which can go into an issue.
@@ -30,6 +31,29 @@ It signs in, says whose account it is, tries each action that reads, each action
 **Sign-in in the browser.** Enter `http://localhost:4177/signed-in` as a redirect address of your program at the vendor. The command shows the address of the page, and goes on by itself after you have agreed. A vendor that takes only `https` addresses, or a browser on another computer: name one with `--redirect https://…`, and paste the address of the page that does not open into the terminal.
 
 **Behind a proxy.** The variables `HTTPS_PROXY` and `NO_PROXY` hold. When the proxy opens TLS with a certificate of the company, name its file: `--certificate company-ca.pem`.
+
+## A bot in Slack, Microsoft Teams or Telegram
+
+`slack-bot`, `teams-bot` and `telegram-bot` check the [channel](channels.md) through which people talk with an agent. No agent and no Runtime takes part: the command is the bot for a few minutes, and you are the person who writes to it. Have the chat program open beside the terminal.
+
+| Step | What you do |
+| --- | --- |
+| The bot is set up | The command says where to make one, with an address or a file that has everything filled in. Make it in a workspace or a tenant that is there for tests, and **never take a bot with which people talk** |
+| A message in, the answer out | Write one line to the bot. It answers, its answer grows, and you say whether you see it |
+| An approval | Press "Approve" |
+| A file, both ways | Send the file that the command names, and open the one that comes back |
+| A channel, a command and the page of the bot | Only where the chat program has them |
+| A message changed and deleted | Change your first message, and at the end delete it |
+
+- **It goes on by itself** as soon as the chat program has told the bot. Press Enter to leave a step out. When you have done it and nothing comes, the command asks once, waits half a minute more, and writes that the chat program did not say it.
+- **What others write to the bot meanwhile** gets no answer and stands in no report.
+- **Everything that the bot has written goes away again.** Your own messages stay in Slack and in Teams, because a bot cannot delete them there: the command names them, and asks whether you have.
+
+**Where the messages come in.** Slack and Telegram need nothing: the command opens a line to Slack, and asks Telegram for news. Teams brings its messages only to an `https` address. Let a tunnel lead from such an address to port 4178 of this machine (`--port` names another one), and say the address with `--address https://…`. The command asks the address for a word of its own before it begins, so you know at once when the tunnel leads elsewhere. With `--address`, Slack and Telegram bring their messages there too, as in a Runtime that is reached from outside.
+
+**Telegram** knows one address for each bot. When the bot has another one already, somebody uses it: the check does not begin, and the address stays. At the end, the check takes its own address away.
+
+The differences from our copy, the report and the exit code are those of the systems. The tests for the differences lie in `scripts/connection-prove/__tests__/found/`.
 
 ## What comes out
 
@@ -72,6 +96,8 @@ bun infra/dev/fake-apps.ts                                             # the cop
 bun run connection:prove todoist --made-up http://127.0.0.1:4154       # the page of the copies has the keys
 ```
 
+For a bot, that page is also the chat program: write there as one of its people.
+
 ## For developers
 
 | Place | What lies there |
@@ -80,6 +106,7 @@ bun run connection:prove todoist --made-up http://127.0.0.1:4154       # the pag
 | `packages/agent-connectors/src/proof/check.ts` | What drives a round: the order, waiting, the journal, taking away, and holding each answer against the copy |
 | `packages/agent-connectors/src/proof/copies/<system>.json` | What our copy answers to each request: the fields and their types, without values. `bun run connection:copies` writes them |
 | `scripts/connection-prove/` | The command: the terminal, the ways to sign in, the journal on this disk |
+| `scripts/connection-prove/chat/` | The check of a bot: `bots.ts` has what differs between the chat programs, `chat-check.ts` drives the steps, and `copies/` holds what our copies answer and send |
 | `scripts/connection-prove/__tests__/` | Every round against its copy, the real program at a terminal, and a check that ends at any request |
 
 **A new system needs a round.** A test is red while an action, a start or a choice of the catalogue is in no round.

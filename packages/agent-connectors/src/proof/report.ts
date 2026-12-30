@@ -2,14 +2,13 @@
  * What a check found, as a file for an issue, and the small test for each difference (RDY-3, docs/agents/check-a-connection.md). Neither holds anything of
  * the account: names of actions and fields, kinds of values, codes and times. What is left over there is named, and its address stays on the screen.
  */
-import type { AppDescription } from '../schema/index.ts'
 import { type Checked, type CheckReport, type CheckState, countsOf, type Difference, sayDifference, WHYS } from './results.ts'
 
 export const STATE_WORDS: Readonly<Record<CheckState, string>> = { works: 'works', refused: 'refused, and right so', differs: 'differs from our copy', not_tried: 'not tried' }
 const KIND_WORDS: Readonly<Record<Checked['kind'], string>> = { account: 'sign-in', action: 'action', start: 'start', choice: 'list to choose from', fields: 'own fields', channel: 'channel' }
 
 /** `way`: how the check signed in, such as "with a key". */
-export function reportText(report: CheckReport, app: Pick<AppDescription, 'name'>, { way }: { way: string }): string {
+export function reportText(report: CheckReport, app: { name: string }, { way }: { way: string }): string {
   const { results, isWhole, isStopped, left, made, takenAway, version, day, ms } = report
   const counts = countsOf(results)
   const of = (state: CheckState) => results.filter((one) => one.state === state)
@@ -55,7 +54,7 @@ export function testText(report: CheckReport): string | null {
   const said = all.map(({ name, difference }) => `  // ${sayDifference(difference)}\n  ${JSON.stringify({ name, ...difference })},`)
   return `/**
  * In this a real account was not as our made-up copy, on ${sayDay(report.day)}: \`bun run connection:prove ${report.system}\`. Each test is red until the copy or the description
- * says the same, or \`../../known.ts\` says why it may stay so (docs/agents/check-a-connection.md).
+ * says the same, or \`known.ts\` says why it may stay so (docs/agents/check-a-connection.md).
  */
 import { settledByNow } from '../settled-by-now.ts'
 

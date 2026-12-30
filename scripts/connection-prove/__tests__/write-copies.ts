@@ -1,13 +1,19 @@
-/** Writes what the made-up copy of each system answers, so that a check of a real account can be held against it (RDY-3): `bun run connection:copies [system…]`. */
+/** Writes what the made-up copy of each system and of each chat program answers, so that a check of a real account can be held against it (RDY-3): `bun run connection:copies [system…]`. */
 import { writeFileSync } from 'node:fs'
 import { sayRecord } from '@nexgile/agent-connectors/proof'
 import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
+import { CHAT_PROGRAMS } from '../chat/bots.ts'
+import { recordOfBot } from './chat-world.ts'
 import { copyWorld } from './copies-world.ts'
 
 const FOLDER = '../../../packages/agent-connectors/src/proof/copies/'
 const world = await copyWorld()
-const systems = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(ROUNDS)
-for (const system of systems) {
+const wanted = process.argv.length > 2 ? process.argv.slice(2) : [...Object.keys(ROUNDS), ...Object.keys(CHAT_PROGRAMS)]
+for (const id of wanted.filter((one) => Object.hasOwn(CHAT_PROGRAMS, one))) {
+  writeFileSync(new URL(`../chat/copies/${id}.json`, import.meta.url), sayRecord(await recordOfBot(id)))
+  console.log(id)
+}
+for (const system of wanted.filter((one) => Object.hasOwn(ROUNDS, one))) {
   writeFileSync(new URL(`${FOLDER}${system}.json`, import.meta.url), sayRecord(await world.recordOf(system)))
   console.log(system)
 }

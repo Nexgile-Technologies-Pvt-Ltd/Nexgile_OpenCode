@@ -11,11 +11,10 @@ import { durationMs } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../json.ts'
 import type { ActionDescription, AppDescription } from '../schema/index.ts'
 import { attemptOf } from '../testing/attempt.ts'
-import { type Copy, isKnown } from './copy.ts'
+import { type Copy, isKnown, unlikeCopy } from './copy.ts'
 import type { Account, Doors, DoorsOf, Heard, Order, Outcome, OwnFile, Seen } from './doors.ts'
 import { type Checked, type CheckReport, type Difference, type LeftBehind, together, type Why } from './results.ts'
 import { type Act, type Asks, type Here, type JsonLike, lacks, type Look, missing, type PersonDoes, type Round, type StepHow, unlike } from './round.ts'
-import { apart } from './shape.ts'
 
 /** Something that the check makes, as it stands in the journal: enough to find it again and to take it away after a sudden end. */
 export interface Made {
@@ -102,8 +101,6 @@ const REFUSED_RIGHTLY: Readonly<Record<string, Why>> = { right_missing: 'right_m
 const IS_AWAY = new Set(['timeout', 'connection_lost', 'not_reachable', 'system_away', 'settings_away', 'no_settings'])
 const NOT_LET_IN = new Set(['sign_in_needed', 'no_person_access'])
 const PLAN_STATUS = 402
-/** Of these nobody has to say how the answer looks: each system has its own words for them. */
-const EVERYWHERE = new Set([400, 401, 403, 429])
 
 type Done = Extract<Outcome, { kind: 'done' }>
 
@@ -566,20 +563,7 @@ export class Check {
   /** Where the answers of this step are not as those of the copy. */
   private compared(): Difference[] {
     const { copy, round } = this.options
-    if (!copy) return []
-    return this.heard.flatMap(({ line, status, value }): Difference[] => {
-      const known = copy.statusesOf(line)
-      if (known.length === 0 || EVERYWHERE.has(status) || status >= 500) return []
-      const shape = copy.shapeOf(line, status)
-      if (shape === undefined) {
-        const same = known.filter((one) => one < 400)
-        // that it is refused stands in the end of the step
-        return status >= 400 || same.length === 0 ? [] : [{ what: 'status', line, at: null, ours: same.join(' or '), theirs: String(status) }]
-      }
-      if (shape === null || (value === undefined && shape.kinds.includes('empty'))) return []
-      if (value === undefined) return [{ what: 'kind', line, at: '', ours: shape.kinds.join('|'), theirs: 'empty' }]
-      return apart(shape, value, round).map((one) => ({ ...one, line }))
-    })
+    return copy ? unlikeCopy(copy, this.heard, round) : []
   }
 
   // ---- one call

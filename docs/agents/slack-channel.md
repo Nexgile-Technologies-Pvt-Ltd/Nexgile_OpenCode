@@ -2,7 +2,7 @@
 
 This page takes the administrator of a company from nothing to an app in Slack that answers with the agents of an area. What such a bot does and does not do is the same in every chat program, and stands in [channels.md](channels.md).
 
-> **How far this was tried.** Everything here ran against a made-up Slack that checks what the real one checks: the signature of each event, the rights of the app for each call, the shape of each message, and the limits for calls in a minute. It has **not** run in a real workspace yet ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). The steps at Slack follow its documents of 28 December 2026.
+> **How far this was tried.** Everything here ran against a made-up Slack that checks what the real one checks: the signature of each event, the rights of the app for each call, the shape of each message, and the limits for calls in a minute. It has **not** run in a real workspace yet ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). The steps at Slack follow its documents of 28 December 2026. With a bot that is there for tests, [`bun run connection:prove slack-bot`](check-a-connection.md#a-bot-in-slack-microsoft-teams-or-telegram) goes through all of it in a few minutes.
 
 ## What you need
 

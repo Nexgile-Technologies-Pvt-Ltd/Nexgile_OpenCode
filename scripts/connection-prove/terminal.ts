@@ -86,7 +86,10 @@ export function openTerminal({ input, output }: Lines = { input: process.stdin, 
           while (typed !== '') {
             const one = [...typed][0]!
             typed = typed.slice(one.length)
-            if (one === CTRL_C || (one === CTRL_D && answer === '')) throw new NobodyThere()
+            if (one === CTRL_C || (one === CTRL_D && answer === '')) {
+              output.write('\n')
+              throw new NobodyThere()
+            }
             if (one === '\r' || one === '\n') {
               if (one === '\r' && typed.startsWith('\n')) typed = typed.slice(1)
               // what came behind a secret in one go is a part of it, and no answer to the next question

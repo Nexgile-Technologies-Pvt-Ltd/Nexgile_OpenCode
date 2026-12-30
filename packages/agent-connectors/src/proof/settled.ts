@@ -5,7 +5,7 @@ import { type Copy, isKnown } from './copy.ts'
 import type { Difference } from './results.ts'
 import type { Shape } from './shape.ts'
 
-export function isSettled({ app, copy }: { app: AppDescription; copy: Copy }, name: string, difference: Difference): boolean {
+export function isSettled({ app, copy }: { app: Pick<AppDescription, 'id' | 'actions' | 'starts'>; copy: Copy }, name: string, difference: Difference): boolean {
   if (isKnown(app.id, name, difference)) return true
   const { what, line, at, ours, theirs } = difference
   // `403` of "not_allowed, 403" says nothing more: the code is ours
@@ -36,7 +36,7 @@ function placesIn(shape: Shape | null | undefined, at: string): Array<{ shape: S
 }
 
 /** How late a change may show, as the description says it, in seconds. */
-function lateOf({ actions, starts = {} }: AppDescription, name: string): number {
+function lateOf({ actions, starts = {} }: Pick<AppDescription, 'actions' | 'starts'>, name: string): number {
   const late = Object.hasOwn(actions, name) ? actions[name]!.look?.late : Object.hasOwn(starts, name) ? starts[name]!.ask.behind : undefined
   return late === undefined ? 0 : durationMs(late)! / 1000
 }

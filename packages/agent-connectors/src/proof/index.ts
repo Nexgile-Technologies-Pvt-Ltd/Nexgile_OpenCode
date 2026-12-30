@@ -2,7 +2,7 @@
 export { type Apart, apart, joined, readBack, type Shape, shapeOf, type Written, written } from './shape.ts'
 export { type Checked, type CheckReport, type CheckState, countsOf, type Difference, DIFFERENCES, type LeftBehind, sayDifference, STATES, together, type Why, WHYS } from './results.ts'
 export { type Act, type Ask, type Asks, type Here, type Input, type JsonLike, type Lack, lacks, type Look, missing, type PersonDoes, type Round, type StepHow, unlike } from './round.ts'
-export { type Copy, type CopyRecord, copyOf, isKnown, Recorder, sayRecord } from './copy.ts'
+export { type Copy, type CopyRecord, copyOf, isKnown, Recorder, sayRecord, unlikeCopy } from './copy.ts'
 export { Check, type CheckOptions, type Journal, type Made, type Said, versionOf } from './check.ts'
 export type { Account, DoorNeeds, Doors, DoorsOf, Heard, Order, Outcome, OwnFile, Seen, StartOrder } from './doors.ts'
 export { isSettled } from './settled.ts'
