@@ -73,8 +73,8 @@ describe('the routes the shell starts with', () => {
     const groups = [...modules.get('shell/api-routes.ts')!.matchAll(/\b[A-Z_]+_ROUTES\b(?=[^']*from '@nexgile\/platform-client')/g)].map(([name]) => name)
     expect(groups).toContain('GUEST_ORGS_ROUTES')
     const brought = withTheirs(groups.map((group) => [...code].find(([, text]) => text.includes(`export const ${group} = {`))![0]))
-    // 24 on 29 December 2026, before that 71: 85 KB (compressed) more
-    expect(brought.size, [...brought].sort().join(' ')).toBeLessThanOrEqual(32)
+    // 18 on 30 December 2026: 7 KB (compressed) less than the 24 of the day before, and 92 less than the 71 before that
+    expect(brought.size, [...brought].sort().join(' ')).toBeLessThanOrEqual(24)
   })
 
   test('the bell brings hardly more: it is on every page, and builds addresses and lines of the inbox', () => {
