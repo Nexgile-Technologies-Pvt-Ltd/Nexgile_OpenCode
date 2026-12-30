@@ -1893,6 +1893,44 @@ It follows these documents, read on 2026-12-30: [developers.facebook.com/documen
 | `POST /_dev/instagram/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/instagram/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Instantly: mail campaigns, the people in them, answers, and the mailboxes that send
+
+`instantly`, at `/api.instantly.ai`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No key, or one that is not right | 401 { statusCode, error: "Unauthorized", message } | [developer.instantly.ai](https://developer.instantly.ai/quickstart) |
+| A workspace without a paid plan | 402 { statusCode, error: "Payment Required", message } | [developer.instantly.ai](https://developer.instantly.ai/api-reference/campaign/list-campaign) |
+| A key without the scope of the endpoint | 403 | [developer.instantly.ai](https://developer.instantly.ai/api-reference/campaign/list-campaign) |
+| A field that does not exist, a wrong value, a number that is no UUID | 400 FST_ERR_VALIDATION | [developer.instantly.ai](https://developer.instantly.ai/api-reference/campaign/create-campaign) |
+| A time zone that is not one of its 102, such as Europe/Berlin | 400 FST_ERR_VALIDATION | [developer.instantly.ai](https://developer.instantly.ai/api-reference/campaign/create-campaign) |
+| More than 100 on a page | 400 FST_ERR_VALIDATION | [developer.instantly.ai](https://developer.instantly.ai/api-reference/lead/list-leads) |
+| More than 1,000 people at once, a campaign and a list together | 400 | [developer.instantly.ai](https://developer.instantly.ai/api-reference/lead/add-leads-in-bulk-to-a-campaign-or-list) |
+| Somebody who is there already, is blocked, or has no right address | 200, and the answer counts them | [developer.instantly.ai](https://developer.instantly.ai/api-reference/lead/add-leads-in-bulk-to-a-campaign-or-list) |
+| A mail of which nobody knows whether it went out | 400 send_outcome_unknown with "email_id" | [developer.instantly.ai](https://developer.instantly.ai/api-reference/email/reply-to-an-email) |
+| More than 20 questions for mails in a minute | 429 with Retry-After | [developer.instantly.ai](https://developer.instantly.ai/api-reference/email/list-email) |
+| More than 100 requests in a second | 429 without Retry-After | [developer.instantly.ai](https://developer.instantly.ai/getting-started/rate-limit) |
+| An address that nobody has had checked | 404 | [developer.instantly.ai](https://developer.instantly.ai/api-reference/email-verification/check-an-email-verification-status) |
+
+It does not play: webhooks: Instantly sends them without a signature, so the start asks instead; subsequences, inbox placement tests and the AI agents; the sending itself: `let_it_send` sends the next mails; adding mailboxes, warming them up, orders of domains; tags, opportunities and their value; the waiting for a search after a change; 6,000 requests in a minute.
+
+It follows these documents, read on 2026-12-30: [developer.instantly.ai/quickstart](https://developer.instantly.ai/quickstart), [developer.instantly.ai/getting-started/rate-limit](https://developer.instantly.ai/getting-started/rate-limit), [developer.instantly.ai/api-reference/workspace/get-workspace](https://developer.instantly.ai/api-reference/workspace/get-workspace), [developer.instantly.ai/api-reference/campaign/create-campaign](https://developer.instantly.ai/api-reference/campaign/create-campaign), [developer.instantly.ai/api-reference/campaign/list-campaign](https://developer.instantly.ai/api-reference/campaign/list-campaign), [developer.instantly.ai/api-reference/campaign/patch-campaign](https://developer.instantly.ai/api-reference/campaign/patch-campaign), [developer.instantly.ai/api-reference/campaign/activatestart-or-resume-a-campaign](https://developer.instantly.ai/api-reference/campaign/activatestart-or-resume-a-campaign), [developer.instantly.ai/api-reference/campaign/stopor-pause-a-campaign](https://developer.instantly.ai/api-reference/campaign/stopor-pause-a-campaign), [developer.instantly.ai/api-reference/campaign/delete-campaign](https://developer.instantly.ai/api-reference/campaign/delete-campaign), [developer.instantly.ai/api-reference/analytics/get-campaigns-analytics](https://developer.instantly.ai/api-reference/analytics/get-campaigns-analytics), [developer.instantly.ai/api-reference/analytics/get-campaign-steps-analytics](https://developer.instantly.ai/api-reference/analytics/get-campaign-steps-analytics), [developer.instantly.ai/api-reference/lead/list-leads](https://developer.instantly.ai/api-reference/lead/list-leads), [developer.instantly.ai/api-reference/lead/add-leads-in-bulk-to-a-campaign-or-list](https://developer.instantly.ai/api-reference/lead/add-leads-in-bulk-to-a-campaign-or-list), [developer.instantly.ai/api-reference/lead/patch-lead](https://developer.instantly.ai/api-reference/lead/patch-lead), [developer.instantly.ai/api-reference/lead/update-the-interest-status-of-a-lead](https://developer.instantly.ai/api-reference/lead/update-the-interest-status-of-a-lead), [developer.instantly.ai/api-reference/lead-list/list-lead-list](https://developer.instantly.ai/api-reference/lead-list/list-lead-list), [developer.instantly.ai/api-reference/email/list-email](https://developer.instantly.ai/api-reference/email/list-email), [developer.instantly.ai/api-reference/email/reply-to-an-email](https://developer.instantly.ai/api-reference/email/reply-to-an-email), [developer.instantly.ai/api-reference/email-verification/create-email-verification](https://developer.instantly.ai/api-reference/email-verification/create-email-verification), [developer.instantly.ai/api-reference/account/list-account](https://developer.instantly.ai/api-reference/account/list-account).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/instantly/make_key` | `{ "scopes": ["campaigns:read"], "team"? }` a key with these scopes only |
+| `POST /_dev/instantly/answer_comes` | `{ "from": "otto@northwind.test", "text": "…", "automatic"?: true, "campaign"?, "team"? }` somebody in a campaign writes back |
+| `POST /_dev/instantly/let_it_send` | `{ "campaign"?, "team"? }` the campaign sends its next mail to everybody who still waits for one |
+| `POST /_dev/instantly/wants_no_more` | `{ "email": "otto@northwind.test", "team"? }` somebody has pressed "unsubscribe" |
+| `POST /_dev/instantly/changed_there` | `{ "campaign"?, "name"?, "email"?, "first"?, "team"? }` somebody has renamed a campaign, or a person of it, in Instantly |
+| `POST /_dev/instantly/no_outcome` | `{ "was_sent": true }` the next answer to a mail is refused, because nobody knows whether it went out |
+| `POST /_dev/instantly/bulk_limit` | `{ "is_reached": true }` the key has read so many mails that it gets none for half an hour |
+| `POST /_dev/instantly/credits` | `{ "left": 0, "team"? }` so many checks of addresses are left |
+| `POST /_dev/instantly/plan` | { "is_paid": false, "team"? } |
+| `POST /_dev/instantly/blocks` | `{ "who": "northwind.test", "team"? }` this address or this domain gets no mail of the workspace |
+| `POST /_dev/instantly/status` | `{ "status": -1, "campaign"?, "team"? }` how the campaign stands |
+| `POST /_dev/instantly/people` | `{ "many": 1000, "campaign"?, "team"? }` so many more people are in the campaign |
+
 <!-- end of services -->
 
 ## What this does not prove

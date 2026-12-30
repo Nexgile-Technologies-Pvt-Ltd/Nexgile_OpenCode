@@ -15,9 +15,9 @@ export type LeftOut = (typeof LEFT_OUT)[number]
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
  * from, the files of the system that go with it, which version stays in the history, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, until when the system takes it,
- * what it costs, how much of that is left before, and the branch into which it goes.
+ * what it costs, how much of that is left before, the branch or the campaign into which it goes, and which value of the text is not there for how many of those who get it.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
 
 /** What somebody may do, as SharePoint and others have it. Any other word is the name that the system itself has for a right. */

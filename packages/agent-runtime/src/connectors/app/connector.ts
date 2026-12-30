@@ -310,8 +310,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
     const hasOwnDay = part !== undefined && system.settings.app.pace?.own_day?.includes(part) === true
+    const hasOwnLimit = part !== undefined && system.settings.app.pace?.own_limit?.includes(part) === true
     return system.ask(request, take, {
-      ...(part !== undefined && { part }), ...(hasOwnDay && { hasOwnDay }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
+      ...(part !== undefined && { part }), ...(hasOwnDay && { hasOwnDay }), ...(hasOwnLimit && { hasOwnLimit }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: (body, status, headers, now) => {
         heard(status, body)

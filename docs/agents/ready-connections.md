@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-37 systems with 936 actions, of which 409 only read and 527 change something, and 101 starts.
+38 systems with 957 actions, of which 418 only read and 539 change something, and 102 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
+| [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
 | [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
@@ -484,7 +485,7 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 | `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
 | `people`, `records` | To how many people it goes, how many records it changes |
 | `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already`, `not_checked` (nobody has checked their address), `in_another` (such as another sequence of mails) |
-| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into` |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many) |
 
 - **It is asked when a person is**, before they are. A `BadInput` of it refuses the action, and nobody is asked about something that cannot be done. When the system does not answer, the action waits for it.
 - **The yes is for exactly this.** After the yes, the gateway asks the function again. When something is different, a person is asked again, and the page says what changed. So the same question gives the same answer: no time of now, and no number that is new each time. When it is the same, the function in `code` gets it as `agreed` and sends `agreed.parts` as they are. A repeated call after a lost answer gets what the yes was given for.
@@ -693,7 +694,7 @@ A system that refuses with a line of plain text has no code, and `unless` with `
 
 `not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
-Some systems count a part of their calls for itself, such as posts beside everything else. Give this part an address of its own in `addresses`, also when it is the same one, and name it: `pace: { own_day: [publish] }`. Then only these calls rest when their day is used up.
+Some systems count a part of their calls for itself, such as posts beside everything else. Give this part an address of its own in `addresses`, also when it is the same one, and name it: `pace: { own_day: [publish] }`. Then only these calls rest when their day is used up. `own_limit: [mails]` says the same for a shorter time: when the system asks for a pause with one of these calls, such as after 20 in a minute, the others go on.
 
 ### A start
 

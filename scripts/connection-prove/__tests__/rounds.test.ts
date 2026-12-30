@@ -13,6 +13,8 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
   apollo: ['enrich-company', 'enrich-many', 'enrich-person', 'enrich-person', 'find-companies', 'make-account', 'make-contact', 'make-deal', 'make-task', 'write-down-call'],
   // no program deletes a post or a message on Instagram
   instagram: ['answer-message', 'write-post'],
+  // a mail that went out is there for whoever got it, and a credit that was used does not come back
+  instantly: ['answer-mail', 'check-address'],
   // a message is there for whoever got it
   x: ['write-message'],
   // only an administrator of Microsoft 365 deletes a chat or a team

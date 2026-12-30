@@ -296,6 +296,8 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   ] as const).map(([code, means, status, said, subcode, message]) => ({ entry: `codes.${code}`, status, body: { error: { message, type: 'OAuthException', code: said, ...(subcode !== undefined && { error_subcode: subcode }), fbtrace_id: 'A-made-up' } }, means })).concat([
     { entry: 'not a professional account', status: 400, body: { error: { message: '(#10) The Instagram account is not a professional account.', type: 'OAuthException', code: 10, fbtrace_id: 'A-made-up' } }, means: 'server_refused' } as never,
   ]),
+  // https://developer.instantly.ai/api-reference/campaign/create-campaign: a field that is wrong or does not exist
+  instantly: [{ entry: 'codes.FST_ERR_VALIDATION', status: 400, body: { statusCode: 400, code: 'FST_ERR_VALIDATION', error: 'Bad Request', message: 'body/name must NOT have fewer than 1 characters' }, means: 'server_refused' }],
   // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet
   apollo: [
     { entry: 'codes.AUTHENTICATION', status: 401, body: { error_details: { code: 'AUTH.AUTHENTICATION.API_KEY_INVALID', message: 'This API key is not valid.', suggestions: [], context: {} } }, means: 'sign_in_needed' },

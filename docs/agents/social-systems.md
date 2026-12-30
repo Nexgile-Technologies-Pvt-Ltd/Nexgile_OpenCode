@@ -1,8 +1,8 @@
-# X, YouTube and Instagram
+# X, YouTube, Instagram and Instantly
 
-This page says how an administrator connects X, YouTube and Instagram, three of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All were tried with a [made-up copy](made-up-apps.md) only. The checks with a real account are on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+This page says how an administrator connects X, YouTube, Instagram and Instantly, four of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All were tried with a [made-up copy](made-up-apps.md) only. The checks with a real account are on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
-What goes out here is public, and most of it cannot be taken back in the eyes of those who have seen it. So by default [a person says yes first](ready-connections.md#a-person-says-yes-first), also when a package forgot to ask. They see in whose name it goes out, the finished text and the pictures.
+What goes out here is public or reaches many people at once, and most of it cannot be taken back in the eyes of those who have seen it. So by default [a person says yes first](ready-connections.md#a-person-says-yes-first), also when a package forgot to ask. They see in whose name it goes out, the finished text and the pictures.
 
 ## X
 
@@ -189,3 +189,66 @@ For two accounts of one company make two connections. When somebody signs in, In
 ### What stays, and what leaves: Instagram
 
 [Meta wants](https://developers.facebook.com/terms) what people wrote to be deleted as soon as nobody needs it any more. So texts, names and numbers of comments, messages and posts [leave the record](record.md#what-a-system-does-not-allow-to-keep) 30 days after the run. The numbers by which Instagram knows a post, a comment, a message, a talk and a person stay, and so does what your own account has written.
+
+## Instantly
+
+### Before you connect it: a key with rights of its own
+
+1. Open [Settings, Integrations, API Keys](https://app.instantly.ai/app/settings/integrations) in Instantly and make a key of **API V2**. A key of the first version does not work.
+2. Tick the scopes in the table below that your actions need, and **`workspaces:read`** besides. By it the Runtime reads whose key it is, and shows the name of the workspace. Copy the key at once, because Instantly shows it only then.
+3. A key belongs to a workspace and not to a person. Whoever holds it reaches all campaigns of that workspace. For two teams that may not see each other, make two workspaces.
+
+### Connect it
+
+21 actions: campaigns and their numbers, the people in them, mails and answers, and the mailboxes that send. A workflow can start when somebody answers.
+
+```yaml
+areas:
+  sales:
+    features: [connections]
+    connections:
+      instantly:
+        kind: app
+        settings:
+          app: instantly
+          sign_in: key
+          actions: [find-campaigns, read-campaign, read-numbers-of-campaign, find-mails, read-mail, answer-mail, pause-campaign]
+          starts: [answer-came]
+        secret: { env: INSTANTLY_API_KEY }
+```
+
+<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
+| Right | What it opens | What needs it |
+| --- | --- | --- |
+| `campaigns:read` | Read campaigns and their numbers | Find campaigns, Read a campaign, Make a campaign, Change a campaign, Put a campaign back as it was, Start a campaign, Pause a campaign, Delete a campaign, Read the numbers of a campaign. With `campaign`: Find leads, Add leads, Find mails, An answer to a campaign |
+| `campaigns:create` | Make campaigns | Make a campaign |
+| `campaigns:update` | Change, start and pause campaigns | Change a campaign, Put a campaign back as it was, Start a campaign, Pause a campaign |
+| `campaigns:delete` | Delete campaigns | Delete a campaign |
+| `leads:read` | Read leads | Start a campaign, Find leads, Add leads, Change a lead, Put a lead back as it was, Delete a lead |
+| `leads:create` | Add leads | Add leads |
+| `leads:update` | Change leads | Change a lead, Put a lead back as it was |
+| `leads:delete` | Delete leads | Delete a lead |
+| `lead_lists:read` | Read the lists of leads | Find lists of leads. With `list`: Find leads, Add leads |
+| `emails:read` | Read mails | Find mails, Read a mail, Answer a mail, Count unread mails, An answer to a campaign |
+| `emails:create` | Answer mails | Answer a mail |
+| `accounts:read` | Read the mailboxes that send | Make a campaign, Start a campaign, List the mailboxes that send. With `senders`: Change a campaign |
+| `email_verifications:read` | Read what became of a check of an address | Check a mail address |
+| `email_verifications:create` | Have addresses checked | Check a mail address |
+<!-- /rights -->
+
+### What to know
+
+- **A campaign writes to many people by itself, for weeks.** So starting one waits for a person, and so does adding people to one. Before saying yes they see every mail as the first of those people gets it, with the names filled in, from which mailbox it goes, how many people get it, on which days and at which hours, and for how many of them a value is missing that a text wants.
+- **While a campaign runs, its mails, its senders and its times cannot change.** Only its name and its limits can. Pause it first. When it is started again, a person sees the new mails. Whoever got all its mails already gets none of the new ones.
+- **Whoever wants no more mails is never written to again,** whichever campaign they said it in. The same goes for an address from which mails came back. Both are left out when people are added, and the approval names them. Somebody who is in another campaign already is left out too, unless `evenInOthers` says otherwise.
+- **Every campaign that is made here has the line for "unsubscribe"** in the head of its mails, which mail programs show as a button. Whether somebody opens a mail or presses a link in it is not watched, unless `looksWhoOpens` and `looksWhoClicks` say so. In some countries you may do that only when the person has agreed.
+- **Whether you may write to somebody** who is no customer yet is a question of law, and in Germany and Austria mostly it is no. The approval is the place to look at it. Nobody here does it for you.
+- **An answer** goes out from the mailbox that got the mail, to whoever wrote it. By default one with others in copy (`cc`) waits for a person. When every answer is to wait, say so in the package or in the settings.
+- **When an answer gets lost**, the Runtime looks whether the change is there before it does it once more. Sometimes Instantly itself does not know whether a mail went out. Then nothing is sent again, and the step asks somebody to look into the folder "Sent" of that mailbox.
+- **Checking an address costs a credit.** The Runtime first asks whether the address was checked before, and that costs nothing. A check can last longer than a minute, and then the answer says `still_checked`.
+- **Mails can be read 20 times a minute,** for the whole workspace. "An answer to a campaign" takes one or two of them each time it looks. When the minute is used up, the step waits for the next one.
+- **Times** are those of a place, such as `Europe/Berlin`. Instantly knows 102 places. For another one the Runtime takes one whose clocks show the same for the next two years, and says no when there is none.
+- **How it goes with somebody** (`interest`), such as that a meeting is booked, holds for this person in this campaign or list. When your workspace has the global sync of lead status on, Instantly changes it wherever this address stands. A campaign can end for whoever has one, and putting it back does not start that again.
+- **Undo** pauses a campaign that was started, starts one that was paused, deletes one that was made, and puts back what was changed on a campaign or a person, as long as nobody else has changed it since. Mails that went out stay with whoever got them.
+- **No webhooks.** Instantly sends them without a signature, so nobody can tell whether one is real. The start asks by itself instead.
+- **Setting up mailboxes, warming them up, buying domains and the agents of Instantly are left out.**

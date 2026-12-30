@@ -110,7 +110,7 @@ export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
 export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
-export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into'] as const
+export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks'] as const
 /**
  * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
  * system says it, and changes nothing for that.

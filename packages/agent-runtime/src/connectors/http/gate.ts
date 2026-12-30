@@ -41,8 +41,9 @@ class Part {
   /** So many pieces of work go on since it said that this is too much: one, and one more with each that gets done. Null: the settings alone say how many calls. */
   room: number | null = null
   refusals = 0
-  /** Of a part that counts a day of its own: until then nothing of it is asked. */
+  /** Of a part that counts for itself: until then nothing of it is asked, and why. */
   overUntil = 0
+  why = DAY_USED_UP
 
   hasRoom(place: Place): boolean {
     if (this.room === null) return true
@@ -92,13 +93,14 @@ export class Gate {
 
   constructor(private readonly system: string) {}
 
-  /** The system asks for a pause, for everybody. `code`: why, which everybody hears who comes meanwhile. `ofPart`: the day of this part alone is used up, and the others go on. */
+  /** The system asks for a pause, for everybody. `code`: why, which everybody hears who comes meanwhile. `ofPart`: only this part is to pause, and the others go on. */
   pause(ms: number, code: string = TOO_MANY_CALLS, ofPart?: string): void {
     const until = performance.now() + ms
     if (ofPart !== undefined) {
       const part = this.partOf(ofPart)
-      part.overUntil = Math.max(part.overUntil, until)
-      const over = this.dayOver(part)
+      if (until >= part.overUntil) [part.overUntil, part.why] = [until, code]
+      part.pausedUntil = Math.max(part.pausedUntil, until)
+      const over = this.partOver(part)
       if (over !== null) for (const one of this.waiting.filter((each) => each.part === part)) one.fail(over)
       this.waiting = this.waiting.filter((one) => over === null || one.part !== part)
       return
@@ -112,14 +114,15 @@ export class Gate {
   /**
    * The system says that it is asked too much; `waitMs`: for how long, if it says that. When it does not, everybody who wants the same part of it pauses, longer each
    * time. After it one piece of work goes on alone, the first that has begun. Otherwise a crowd shares the few calls that a system takes in a minute: each gets some
-   * of those that it needs, nobody gets all of them, and everybody begins again, for ever.
+   * of those that it needs, nobody gets all of them, and everybody begins again, for ever. `isOwn`: the part has a limit of its own, so a pause with a time holds for
+   * it alone too.
    */
-  refused(place: Place, waitMs: number | null, name = ''): void {
+  refused(place: Place, waitMs: number | null, name = '', isOwn = false): void {
     const now = performance.now()
     const part = this.partOf(name)
     place.isRefused = true
     part.room = 1
-    if (waitMs !== null) return this.pause(waitMs)
+    if (waitMs !== null) return this.pause(waitMs, TOO_MANY_CALLS, isOwn ? name : undefined)
     // those that were on their way together are refused together
     if (now < part.pausedUntil) return
     if (now - part.pausedUntil > FORGOTTEN_AFTER_MS) part.refusals = 0
@@ -164,8 +167,9 @@ export class Gate {
     return part
   }
 
-  private dayOver({ overUntil }: Part): CallFailure | null {
+  private partOver({ overUntil, why }: Part): CallFailure | null {
     const pause = overUntil - performance.now()
+    if (pause > MOST_WAIT_MS && why === TOO_MANY_CALLS) return new CallFailure('not_sent', TOO_MANY_CALLS, `${this.system} has asked for a pause with calls of this kind that lasts ${Math.ceil(pause / 1000)} more seconds, so it was not called.`)
     return pause <= MOST_WAIT_MS ? null : new CallFailure('not_sent', DAY_USED_UP, `${this.system} takes no more calls of this kind today, so it was not called. It is asked again in ${inMinutes(pause)}. Its other calls go on.`)
   }
 
@@ -181,7 +185,7 @@ export class Gate {
     const [place, part] = [given ?? {}, this.partOf(name)]
     signal.throwIfAborted()
     this.atOnce = limits.atOnce
-    const tooLong = this.tooLong() ?? this.dayOver(part)
+    const tooLong = this.tooLong() ?? this.partOver(part)
     if (tooLong !== null) throw tooLong
     const { promise, resolve, reject } = Promise.withResolvers<void>()
     const mine: Waiting = { limits, place, part, spaced, go: resolve, fail: reject }

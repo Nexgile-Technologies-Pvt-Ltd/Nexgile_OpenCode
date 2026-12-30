@@ -11,6 +11,7 @@ import { deskToken } from './fake-apps/desk.ts'
 import { DEV_DOCUSIGN, docusignUser } from './fake-apps/docusign.ts'
 import { DEV_DYNAMICS } from './fake-apps/dynamics.ts'
 import { DEV_GOOGLE_MAPS, googleMapsKey } from './fake-apps/google-maps.ts'
+import { instantlyKey } from './fake-apps/instantly.ts'
 import { DEV_SALESFORCE } from './fake-apps/salesforce.ts'
 import { DEV_SAP } from './fake-apps/sap.ts'
 import { DEV_SUCCESSFACTORS } from './fake-apps/successfactors.ts'
@@ -31,6 +32,7 @@ const saidBy = async (world: World, service: 'docusign' | 'successfactors' | 'wo
 /** How somebody signs in at each of them, as the settings of a ready connection say it. */
 const APPS: Record<TrialApp, MadeUpApp> = {
   apollo: { settings: { sign_in: 'key' }, secret: apolloKey('fabrikam') },
+  instantly: { settings: { sign_in: 'key' }, secret: instantlyKey('fabrikam') },
   'google-maps': { service: 'google_maps', settings: { sign_in: 'key', fields: { project: DEV_GOOGLE_MAPS.project } }, secret: googleMapsKey() },
   zendesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('zendesk', 'mia') },
   freshdesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('freshdesk', 'mia') },

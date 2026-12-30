@@ -87,6 +87,11 @@ test('versions and rights stand there in words, those who are not shown by their
   expect(lines.slice(from + 204, from + 206)).toEqual(['  And 2 more, with a change for 0', '  Stays in the history: 5.0'])
 })
 
+test('for how many of those who get a mail a value of its text is missing', () => {
+  const lines = shownText({ ...request, shows: { parts: [{ to: 'Otto', text: 'Hello Otto' }], people: 3, facts: [{ kind: 'into', value: 'Spring' }, { kind: 'lacks', value: 'firstName: 1 of 3' }] } }).split('\n')
+  expect(lines.slice(-4, -2)).toEqual(['  Goes to: Spring', '  Without a value: firstName: 1 of 3'])
+})
+
 test('what its pictures show for people who cannot see them, or that nobody has written it, and until when it is possible', () => {
   const shows: ShownBefore = { parts: [{ text: 'Back again', files: ['file_1', 'file_2'], described: ['A lamp\nAmount: 1', null] }], facts: [{ kind: 'until', value: '2027-01-21T13:00:00.000Z' }] }
   const lines = shownText({ ...request, shows }).split('\n')
