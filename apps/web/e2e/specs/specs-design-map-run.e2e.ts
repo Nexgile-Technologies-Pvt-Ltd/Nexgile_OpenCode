@@ -6,13 +6,12 @@
  *   a commenter's **Confirm it** waits as a suggestion, an editor's is an edit that leaves the rest of the block alone. Below a name stands
  *   what the code calls the part. axe, 320 px, and the switch turned off again.
  * - The plan of a run says how many parts it found and which file does not read, before anybody starts it.
- * - **The run** (with runner containers): from Start to the finished map nobody presses anything; the map says that a run made it; what the agent
+ * - **The run** (with runner containers): from the approval of its tree to the finished map nobody presses anything; the map says that a run made it; what the agent
  *   added stands there as concluded, and what it could not prove does not.
  *
  * What is found, how it is compared with a map that is there, rights and failures are tested in platform-api (`draw-map.integration.ts`).
  */
 import type { Page } from '@playwright/test'
-import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { SMALL_SHOP, SMALL_SHOP_PARTS } from '../../../platform-api/src/specs/design-map/__tests__/small-shop.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -21,12 +20,15 @@ import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { EDDIE, TEAM, VICTOR } from './support/connections-shop.ts'
 import { drawn, expectSound, legend, list, map, named, sheet, states } from './support/design-map.ts'
+import { pageTurn } from './support/design-page-agent.ts'
 import { designs } from './support/design-shop.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { approveTree, branchTurn, treeTurn } from './support/tree-agent.ts'
 
 const m = (key: string, values?: Record<string, string | number>) => en(`specs.designMap.${key}`, values)
 const MIA = 'member@acme.test'
+const FEATURE = 'Order a basket'
 const block = (...lines: string[]) => ['```component', ...lines, '```'].join('\n')
 const said = (page: Page) => page.locator('[data-map-said]')
 const confirm = (page: Page) => sheet(page).locator('[data-box-confirm]')
@@ -145,35 +147,37 @@ async function shopToRead(team: SpecsTeam, fakeGithub: Parameters<Parameters<typ
 }
 const runMap = (page: Page, state?: string) => page.locator(`[data-recovery-map${state ? `="${state}"` : ''}]`)
 
-test('DGN-1: the plan of a run says how many parts it found and which file does not read; without the switch nothing of it', async ({ page, browser, specsTeam, fakeGithub }) => {
+test('DGN-1: the plan of a run says how many parts it found and which file does not read; without the switch nothing of it', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
   const { at, home, project } = await shopToRead(team, fakeGithub, 'SUM')
   const client = clientOf(team)
-  const plan = async () => {
+  // a run in full depth reads the product before it has a tree, which nobody answers here
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  const plan = async (state: 'planned' | 'reading') => {
     const { id } = await client.call('specs.recovery.create', { params: at, body: { filesPerArea: 20 } })
-    await openShown(page, team, `${home}?run=${id}`, page.locator(`[data-recovery-run="${id}"][data-recovery-run-state="planned"]`))
-    return id
-  }
-  const off = await plan()
-  await expect(runMap(page)).toHaveCount(0)
-  await client.call('specs.recovery.stop', { params: { ...at, runId: off } })
-
-  await withFullDepth(team)
-  await expect(async () => {
-    const id = await plan()
+    await openShown(page, team, `${home}?run=${id}`, page.locator(`[data-recovery-run="${id}"]`))
     try {
-      await expect(runMap(page, 'found')).toBeVisible({ timeout: 2_000 })
+      await expect(page.locator(`[data-recovery-run="${id}"][data-recovery-run-state="${state}"]`)).toBeVisible({ timeout: 30_000 })
     } catch (error) {
       await client.call('specs.recovery.stop', { params: { ...at, runId: id } })
       throw error
     }
-  }).toPass({ timeout: 120_000 })
+    return id
+  }
+  const off = await plan('planned')
+  await expect(runMap(page)).toHaveCount(0)
+  await client.call('specs.recovery.stop', { params: { ...at, runId: off } })
+
+  await withFullDepth(team)
+  // the switch takes a moment to come through
+  await expect(async () => void (await plan('reading'))).toPass({ timeout: 120_000 })
+  await expect(runMap(page, 'found')).toBeVisible()
   await expect(runMap(page)).toContainText(en('specs.recovery.map.found_other', { count: SMALL_SHOP_PARTS.length }))
   await expect(runMap(page).locator('[data-recovery-map-line="broken"]')).toContainText('services/returns/package.json')
   await expectNoSeriousViolations(page, { include: 'main' })
   // nothing is written before somebody starts it
-  expect((await client.call('specs.projectDocs.list', { params: at })).items).toEqual([])
+  for (const kind of ['system_design', 'feature'] as const) expect((await client.call('specs.projectDocs.list', { params: at, query: { kind } })).items).toEqual([])
   const viewer = team.people[VICTOR]!.page
   await openShown(viewer, team, `${specsPaths.project(team.orgSlug, project.key)}/design`, viewer.locator('[data-map-empty]'))
 })
@@ -181,7 +185,7 @@ test('DGN-1: the plan of a run says how many parts it found and which file does 
 test.describe('A run, with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('DGN-1: from Start to the finished map nobody presses anything, and a second run changes nothing', async ({ page, browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+  test('DGN-1: from the approval to the finished map nobody presses anything, and a second run changes nothing', async ({ page, browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     // the answers start in the workspace of the agent, which starts its container first
     test.setTimeout(600_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
@@ -189,8 +193,7 @@ test.describe('A run, with runner containers', () => {
     let repository = ''
     const asked: string[] = []
     const model = await scriptedModel((body) => {
-      const messages: Array<{ role?: string; tool_calls?: unknown[] }> = body?.messages ?? []
-      const text = JSON.stringify(messages)
+      const text = JSON.stringify(body?.messages ?? [])
       if (text.includes('This answer completes the map of the system')) {
         asked.push('map')
         const parts = [
@@ -201,14 +204,10 @@ test.describe('A run, with runner containers', () => {
         ]
         return { content: `Looked.\n\n\`\`\`json\n${JSON.stringify({ parts })}\n\`\`\`` }
       }
-      if (!text.includes('This answer works on one area of a long run')) return undefined
-      asked.push(text.includes('## The map of the system') && text.includes('Parcel carrier') ? 'area with the map' : 'area')
-      const step = messages.filter((one) => one.role === 'assistant' && (one.tool_calls?.length ?? 0) > 0).length
-      const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
-      if (step > 1 || !readSkill || !propose) return { content: 'The documents of this area are proposed.' }
-      // a document is proposed only by who read its writing rules, and an area without one is tried again minutes later
-      if (step === 0) return { toolCalls: [{ name: readSkill, arguments: { project: 'RUN', skill: 'requirements-writing-rules' } }] }
-      return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: 'Order a basket', summary: 'What a customer does', markdown: '## Overview\n\nA customer orders a basket.\n' } }] }
+      const branch = branchTurn(body, 'RUN', FEATURE)
+      if (branch) asked.push(text.includes('## The map of the system') && text.includes('Parcel carrier') ? 'branch with the map' : 'branch')
+      // the pages of the design that come after the branches: `specs-design-pages-run.e2e.ts`
+      return treeTurn(body, FEATURE) ?? branch ?? pageTurn(body, 'RUN') ?? undefined
     }, { reply: 'ok' })
     const shop = await shopToRead(team, fakeGithub, 'RUN')
     repository = shop.repository
@@ -217,11 +216,11 @@ test.describe('A run, with runner containers', () => {
     const client = clientOf(team)
     const eddie = team.people[EDDIE]!.page
     await eddie.setViewportSize({ width: 1440, height: 900 })
+    // the yes to the tree is the one press; what becomes of a tree is tested in `specs-recovery-tree.e2e.ts`
     const drawnByRun = async () => {
       const { id } = await client.call('specs.recovery.create', { params: shop.at, body: { filesPerArea: 200, budgetUsd: 50 } })
-      await openShown(eddie, team, `${shop.home}?run=${id}`, runMap(eddie, 'found'))
-      await eddie.locator('[data-recovery-press="start"]').click()
-      await eddie.locator('[data-recovery-save]').click()
+      await approveTree(clientOf(team, eddie), { ...shop.at, runId: id })
+      await openShown(eddie, team, `${shop.home}?run=${id}`, runMap(eddie))
       await expect(runMap(eddie, 'drawn')).toBeVisible({ timeout: 300_000 })
       return id
     }
@@ -231,10 +230,10 @@ test.describe('A run, with runner containers', () => {
       en('specs.recovery.map.concluded_other', { count: 2 }),
       m('run.broken_one', { names: 'services/returns/package.json' }),
     ])
-    // the areas come after it, and know it
+    // the branches come after it, and know it
     await expect(eddie.locator(`[data-recovery-run="${first}"][data-recovery-run-state="done"]`)).toBeVisible({ timeout: 300_000 })
     expect(asked[0]).toBe('map')
-    expect(new Set(asked.slice(1))).toEqual(new Set(['area with the map']))
+    expect(new Set(asked.slice(1))).toEqual(new Set(['branch with the map']))
 
     await runMap(eddie).locator('[data-recovery-map-open]').click()
     await expect(map(eddie)).toBeVisible()
@@ -251,12 +250,14 @@ test.describe('A run, with runner containers', () => {
     await page.close()
 
     // the same code once more: nothing is written, nothing waits
-    const overview = (await client.call('specs.designMap.get', { params: shop.at, query: {} })).documents[0]!
-    const before = await storedMarkdown(team, overview.id)
+    const now = async () => client.call('specs.designMap.get', { params: shop.at, query: {} })
+    const { documents: [overview], waiting } = await now()
+    const before = await storedMarkdown(team, overview!.id)
     const second = await drawnByRun()
     await client.call('specs.recovery.stop', { params: { ...shop.at, runId: second } })
-    expect(await storedMarkdown(team, overview.id)).toBe(before)
+    expect(await storedMarkdown(team, overview!.id)).toBe(before)
     expect(await boxes()).toEqual(all)
-    expect((await client.call('specs.designMap.get', { params: shop.at, query: {} })).waiting).toEqual([])
+    // what the first run wrote for the sections of the overview goes on waiting (DGN-2), and nothing new does
+    expect((await now()).waiting).toEqual(waiting)
   })
 })
