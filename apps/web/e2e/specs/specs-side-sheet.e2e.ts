@@ -19,6 +19,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { PAGE_SCROLLER, pageScroller } from '../support/page-scroller.ts'
 import { REPO_ROOT } from '../support/people.ts'
 import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
@@ -42,7 +43,7 @@ const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const drawerEdge = (page: Page) => page.locator('[data-agent-drawer-edge]')
 const query = (page: Page) => new URL(page.url()).searchParams
 const openIn = (page: Page) => query(page).get('sheet')
-const places = (page: Page) => page.evaluate(() => [document.querySelector('[data-table-region]')!.scrollTop, document.querySelector('main')!.scrollTop])
+const places = (page: Page) => page.evaluate((scroller) => [document.querySelector('[data-table-region]')!.scrollTop, document.querySelector(scroller)!.scrollTop], PAGE_SCROLLER)
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 interface Shop {
@@ -95,7 +96,7 @@ test.describe('the side sheet', () => {
     // … and a page that is higher than the window, as with a small window or many filters: its own place is kept too
     await region(page).evaluate((element) => { element.style.marginBlockEnd = '300px' })
     await region(page).evaluate((element) => element.scrollBy(0, 211))
-    await page.locator('main').evaluate((element) => element.scrollBy(0, 97))
+    await pageScroller(page).evaluate((element) => element.scrollBy(0, 97))
     await expect.poll(() => places(page)).toEqual([211, 97])
 
     // A press: how long until its text is there, and what moved

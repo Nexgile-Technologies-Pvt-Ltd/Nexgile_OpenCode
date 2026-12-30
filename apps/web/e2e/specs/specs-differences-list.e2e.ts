@@ -18,6 +18,7 @@
 import type { Browser, Page } from '@playwright/test'
 import type { DifferenceOverview } from '@nexgile/platform-client'
 import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.ts'
+import { pageScroller } from '../support/page-scroller.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { holds } from '../support/waits.ts'
@@ -485,7 +486,7 @@ test('DFT-6: the list on a phone: nothing scrolls sideways, and every button is 
     }
     // the last line can be read above the bar
     await card(page, 'requirements').locator('[data-line]').last().scrollIntoViewIfNeeded()
-    await page.locator('main').evaluate((main) => main.scrollTo({ top: main.scrollHeight }))
+    await pageScroller(page).evaluate((scroller) => scroller.scrollTo({ top: scroller.scrollHeight }))
     const [last, dock] = [await card(page, 'requirements').boundingBox(), await bar(page).boundingBox()]
     expect(last!.y + last!.height, `${width} px`).toBeLessThanOrEqual(dock!.y + 1)
     await wellMade(page)

@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pageScroller } from '../support/page-scroller.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -162,7 +163,7 @@ test('Work: 230 items, more than one call of the server takes, changed at once a
   await readAgain
   // the rows come while somebody goes down, and only those near the window are drawn
   await expect(async () => {
-    await page.locator('main').evaluate((main) => main.scrollTo(0, main.scrollHeight))
+    await pageScroller(page).evaluate((scroller) => scroller.scrollTo(0, scroller.scrollHeight))
     expect(Number(await page.locator('[role$="grid"] [role="row"]:has([data-select-row])').last().getAttribute('aria-rowindex'))).toBeGreaterThanOrEqual(230)
   }).toPass({ timeout: 30_000 })
   await boxes.last().click({ modifiers: ['Shift'] })
