@@ -26,6 +26,11 @@ updates:
       docker:
         patterns:
           - "*"
+    # The client tools in the backup image have the major version of the databases (16). A dump that a newer pg_dump
+    # writes cannot be restored into the older server: "unsupported version in file header".
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "deps(docker)"
 
