@@ -8,6 +8,7 @@ import { visible } from '../../ui/outside.ts'
 import { allMade, namedIn, type OpenSheet } from '../sheets.ts'
 import type { Message } from '../talk.ts'
 import type { SheetCardsProps } from './SheetCards.tsx'
+import type { SheetPanelProps } from './SheetPanel.tsx'
 
 type Known = Answer<'conversations.sheets'>['sheets']
 
@@ -19,6 +20,7 @@ export interface Sheets {
   look(open: OpenSheet): void
   close(): void
   hold(isHeld: boolean): void
+  onVersions: SheetPanelProps['onVersions']
   cards: Pick<SheetCardsProps, 'about' | 'open' | 'onOpen'>
   /** Says above the field what the agent sees with the next message. */
   line: ReactNode
@@ -26,7 +28,8 @@ export interface Sheets {
   known: ReactNode
 }
 
-export function useSheets(params: { area: string; conversation: string }, messages: readonly Message[], at: number | null, isBeside: boolean): Sheets {
+/** `isFresh`: the person has just begun the conversation here, so its first answer is news too, also when it was there before the page. */
+export function useSheets(params: { area: string; conversation: string }, messages: readonly Message[], at: number | null, isBeside: boolean, isFresh: boolean): Sheets {
   const { t } = useTexts()
   const { address, voice } = useConsole()
   const [open, setOpen] = useState<OpenSheet | null>(null)
@@ -38,13 +41,16 @@ export function useSheets(params: { area: string; conversation: string }, messag
   const isHeld = useRef(false)
   const button = useRef<HTMLElement | null>(null)
   const made = useMemo(() => allMade(messages), [messages])
+  /** `2/3`: what that version is called. A person can have given it another name than the agent. */
+  const [titles, setTitles] = useState<ReadonlyMap<string, string | null>>(new Map())
+  const onVersions = useCallback((sheet: number, versions: ReadonlyArray<{ version: number; title: string | null }>): void => setTitles((now) => new Map([...now, ...versions.map(({ version, title }) => [`${sheet}/${version}`, title] as const)])), [])
   const titleOf = ({ sheet, version }: Pick<OpenSheet, 'sheet' | 'version'>): string => {
-    const title = about?.find((one) => one.sheet === sheet && one.version === version)?.title ?? made.get(`${sheet}/${version}`)?.title ?? about?.find((one) => one.sheet === sheet)?.title
+    const title = titles.has(`${sheet}/${version}`) ? titles.get(`${sheet}/${version}`) : made.get(`${sheet}/${version}`)?.title
     return title == null || title === 'show-sheet' ? t('chat.sheet.unnamed') : visible(title)
   }
 
   // an answer has made one while the page is open: it comes beside the conversation. Older messages that come in above bring nothing new
-  const before = useRef<{ keys: ReadonlySet<string>; first: number } | null>(null)
+  const before = useRef<{ keys: ReadonlySet<string>; first: number } | null>(isFresh ? { keys: new Set(), first: 0 } : null)
   useEffect(() => {
     if (at === null) return
     const was = before.current
@@ -102,7 +108,7 @@ export function useSheets(params: { area: string; conversation: string }, messag
   }
   const cards = useMemo(() => ({ about, open: open && isShown ? { sheet: open.sheet, version: open.version } : null, onOpen }), [about, open?.sheet, open?.version, isShown, onOpen])
   return {
-    open, isShown, isByPerson, look, close, cards,
+    open, isShown, isByPerson, look, close, cards, onVersions,
     hold: (held) => { isHeld.current = held },
     line: open && (
       <div className="flex items-center justify-between gap-2 text-label text-secondary" data-open-sheet={open.version}>

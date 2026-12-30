@@ -31,6 +31,9 @@ export interface SheetContentsProps {
   isLarge: boolean
 }
 
+/** So many refused things stand there at once. More of them are a press away: the page is what somebody wants to see. */
+const FEW = 4
+
 export function SheetContents({ host, title, version, content, view, onView, onCell, isLarge }: SheetContentsProps) {
   const { words } = host
   const isDark = useIsDark()
@@ -57,8 +60,8 @@ export function SheetContents({ host, title, version, content, view, onView, onC
         <>
           <div className={`min-w-0 overflow-hidden rounded-md border border-border bg-white ${isLarge ? 'h-[70dvh]' : 'h-[60dvh]'}`}>{host.page(version, title)}</div>
           {content.refused.length > 0 && (
-            <details open className="min-w-0 rounded-md bg-sunken px-3 py-2 text-label-sm" data-sheet-refused={content.refused.length}>
-              <summary className="min-h-6 cursor-pointer font-medium pointer-coarse:min-h-11">{words.say('refused')}</summary>
+            <details open={content.refused.length <= FEW} className="min-w-0 rounded-md bg-sunken px-3 py-2 text-label-sm" data-sheet-refused={content.refused.length}>
+              <summary className="min-h-6 cursor-pointer font-medium pointer-coarse:min-h-11">{words.say('refused')} <span className="font-normal text-secondary tabular-nums">({content.refused.reduce((sum, { times }) => sum + times, 0)})</span></summary>
               <ul role="list" className="mt-1 list-disc ps-4">
                 {content.refused.map(({ what, text, times }, at) => <li key={at} className="wrap-anywhere">{words.say(`refused.${what}`)}{text !== '' && <> <code className="font-mono text-mono-ui">{words.text(text)}</code></>}{times > 1 && ` ${words.say('times', { count: times })}`}</li>)}
               </ul>

@@ -42,6 +42,8 @@ export interface SheetPanelProps {
   mayChange: boolean
   /** The next version was saved. */
   onChanged(): void
+  /** What its versions are called. */
+  onVersions(sheet: number, versions: Whole['versions']): void
 }
 
 /** On a narrow window the pane comes from below, with its buttons where a thumb is. */
@@ -114,7 +116,7 @@ interface PaneProps extends Omit<SheetPanelProps, 'isByPerson' | 'isBeside'> {
   heading: React.RefObject<HTMLHeadingElement>
 }
 
-function Pane({ area, conversation, open, onOpen, onClose, onHold, cited, refusal, onSource, times, mayChange, onChanged, ...rest }: PaneProps) {
+function Pane({ area, conversation, open, onOpen, onClose, onHold, cited, refusal, onSource, times, mayChange, onChanged, onVersions, ...rest }: PaneProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client, fetchFile, address, voice } = useConsole()
@@ -124,6 +126,7 @@ function Pane({ area, conversation, open, onOpen, onClose, onHold, cited, refusa
   /** The newest list of versions that any answer has had: the one before is not taken away while the next one is on its way. */
   const versions = useRef<Whole['versions']>([])
   if (data && (data.versions.at(-1)?.version ?? 0) >= (versions.current.at(-1)?.version ?? 0)) versions.current = data.versions
+  useEffect(() => { if (data) onVersions(sheet, data.versions) }, [data])
   const words = useMemo(() => sheetWords(texts, times.moment), [texts, times])
   const shown = (at: number): string => address.base + addressOf('conversations.sheet_shown', { ...params, version: at })
   const turn = versions.current.find((one) => one.version === version)?.turn ?? 0

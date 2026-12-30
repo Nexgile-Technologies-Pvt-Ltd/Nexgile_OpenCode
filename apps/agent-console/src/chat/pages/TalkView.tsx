@@ -81,7 +81,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
     setSource(null)
     mark.current?.focus({ preventScroll: true })
   }
-  const sheets = useSheets(params, messages, at, isBeside)
+  const sheets = useSheets(params, messages, at, isBeside, isFirst)
   const { open: sheet, isShown: isSheetShown } = sheets
   const hasPane = isBeside && (source !== null || isSheetShown)
   const earlier = async (): Promise<void> => {
@@ -144,7 +144,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <div ref={end} />
       </div>
       {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
-      {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} refusal={(error) => refusalWords(texts, error)} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
+      {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} onVersions={sheets.onVersions} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} refusal={(error) => refusalWords(texts, error)} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
       {sheets.known}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}
     </div>

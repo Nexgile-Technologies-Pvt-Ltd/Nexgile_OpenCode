@@ -182,7 +182,7 @@ export function SheetPane(props: SheetPaneProps) {
         </div>
         {!isUnder && actions}
       </div>
-      <div tabIndex={0} role="group" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 print:overflow-visible" data-sheet-body="">
+      <div tabIndex={0} role="group" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 *:shrink-0 print:overflow-visible" data-sheet-body="">
         {children}
         {version < newest && !isEditing && <p className="text-label-sm text-secondary print:hidden">{words.say('newer', { version, newest })} <button type="button" onClick={() => onVersion(newest)} className={LINK}>{words.say('toNewest', { version: newest })}</button></p>}
         <p className={`text-label-sm empty:hidden print:hidden ${state.is === 'wrong' ? 'rounded-md bg-destructive-tint px-3 py-2' : 'text-secondary'}`} data-sheet-state={state.is}>{state.sentence}</p>
