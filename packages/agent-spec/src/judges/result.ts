@@ -1,5 +1,12 @@
 /** What came of a judgement: a whole number on the scale of the judge, or that there is none. */
 import { rangeOfScale, type JudgeScale } from '../schema/index.ts'
+import { type JudgePoint, type SeenWork, titleOfCall } from './seen.ts'
+
+/** What a judge points at, with its place in the record of a run: `event` is the number of the line there. */
+export interface JudgedPlace extends JudgePoint {
+  event?: number
+  run?: string
+}
 
 export interface JudgeResult {
   /** The file of the judge, or null for a check that stands in the test. */
@@ -16,6 +23,34 @@ export interface JudgeResult {
   /** How many models were asked. 0: a program judged, or there was nothing to judge. */
   asked: number
   costUsd: string
+  /** The call, the message or the sentence that its reason is about. */
+  at?: JudgedPlace
+}
+
+/** What of a point is really there: a model can name a call that was never made. Null: nothing. */
+export function placeOf(point: JudgePoint | undefined, { calls = [], talk = [] }: SeenWork): JudgedPlace | null {
+  if (!point) return null
+  const { sentence } = point
+  const call = point.call === undefined ? undefined : calls[point.call - 1]
+  const message = point.message === undefined ? undefined : talk[point.message - 1]
+  const there = call ?? message
+  if (!call && !message && sentence === undefined) return null
+  return {
+    ...(call && { call: point.call }), ...(message && { message: point.message }), ...(sentence !== undefined && { sentence }),
+    ...(there?.event !== undefined && { event: there.event }), ...(there?.run !== undefined && { run: there.run }),
+  }
+}
+
+/** `Call 2, List all invoices: `. Nothing when the reason is about no one place. */
+export function sayPlace(place: JudgePoint | null, { calls = [] }: SeenWork = {}): string {
+  if (!place) return ''
+  const call = place.call === undefined ? undefined : calls[place.call - 1]
+  const parts = [
+    ...(place.call === undefined ? [] : [`Call ${place.call}${call ? `, ${titleOfCall(call)}` : ''}`]),
+    ...(place.message === undefined ? [] : [`Message ${place.message}`]),
+    ...(place.sentence === undefined ? [] : [`Sentence ${place.sentence}`]),
+  ]
+  return parts.length === 0 ? '' : `${parts[0]}: `
 }
 
 /** Two results in percent count as the same when they are so near to each other. */

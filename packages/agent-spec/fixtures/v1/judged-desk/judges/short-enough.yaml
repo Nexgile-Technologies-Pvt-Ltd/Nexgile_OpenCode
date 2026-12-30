@@ -1,0 +1,5 @@
+id: short-enough
+title: Short enough
+version: 1
+ready: short-enough
+for: every_test

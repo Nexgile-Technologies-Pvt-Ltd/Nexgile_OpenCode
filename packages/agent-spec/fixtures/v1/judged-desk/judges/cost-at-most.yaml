@@ -1,0 +1,5 @@
+id: cost-at-most
+title: Cost no more than planned
+version: 1
+ready: cost-at-most
+for: every_test

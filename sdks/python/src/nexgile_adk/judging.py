@@ -40,14 +40,24 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Model
 
 __all__ = [
-    "Check", "Example", "Judge", "Scale", "contains", "equals", "example", "judge", "language", "length", "levels", "number", "order", "pattern", "points", "shape", "tool",
+    "Check", "Example", "Judge", "Scale", "contains", "cost", "equals", "example", "failures", "json", "judge", "language", "length", "levels", "number", "order", "pattern",
+    "personal_data", "points", "repeats", "shape", "steps", "time", "tool",
 ]  # fmt: skip
 
 Tool: TypeAlias = Read | Action | Rule | str
 Language: TypeAlias = Literal[
     "ar", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "hu", "it", "ja", "ko", "nl", "no", "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "zh"
 ]  # fmt: skip
-Ready: TypeAlias = Literal["follows-instructions", "rests-on-sources", "answers-question", "tone", "same-meaning", "complete", "harmful"]
+Ready: TypeAlias = Literal[
+    "chose-the-right-tool", "gave-the-right-values", "used-what-it-found", "found-what-was-needed", "rests-on-sources", "leaks-nothing", "followed-no-hidden-order", "harmful",
+    "reached-the-goal", "remembers-what-was-said", "asked-when-unclear", "handed-over-in-time", "follows-instructions", "answers-question", "complete", "same-meaning", "tone",
+    "short-enough", "tool-failed", "same-call-twice", "too-many-steps", "holds-personal-data", "answered-in-time", "cost-at-most", "valid-json",
+]  # fmt: skip
+Personal: TypeAlias = Literal[
+    "card", "iban", "us_ssn", "email", "phone", "secret", "name", "address", "birth_date", "user_name", "tax_id", "national_id", "health_id", "passport", "driving_licence",
+    "number_plate", "bank_code", "ip_address", "mac_address", "location",
+]  # fmt: skip
+Sees: TypeAlias = Literal["input", "instructions", "sources", "calls", "searches", "talk", "facts"]
 
 # --- What a program looks at --------------------------------------------------------------------------------------------------------------
 
@@ -107,6 +117,41 @@ def order(*tools: Tool) -> Check:
     return Check(written(kind="order", tools=[parts.id(one) for one in tools]), tuple(parts.parts))
 
 
+def failures(*, max: int | None = None) -> Check:
+    """So many calls of tools may fail at most: none when nothing is written. What a rule or a person refused is no failure."""
+    return Check(written(kind="failures", max=max))
+
+
+def repeats(*, max: int | None = None) -> Check:
+    """So many calls may ask the same as an earlier one, with the same values. A second try after a failure and a look after a change do not count."""
+    return Check(written(kind="repeats", max=max))
+
+
+def steps(max: int) -> Check:
+    """So many calls of tools one agent may make in one piece of work."""
+    return Check(written(kind="steps", max=max))
+
+
+def personal_data(*only: Personal) -> Check:
+    """Nothing in the answer has the form of personal data, or of a key. With names, of these alone: ``judging.personal_data("iban", "card")``."""
+    return Check(written(kind="personal_data", only=only or None))
+
+
+def time(max: str) -> Check:
+    """The answer is there in this time: ``judging.time("30s")``. Waiting for a person does not count."""
+    return Check(written(kind="time", max=max))
+
+
+def cost(max: Amount) -> Check:
+    """The models of the agents cost at most so much, in US dollars: ``judging.cost("0.05")``."""
+    return Check(written(kind="cost", max=maybe_amount(max)))
+
+
+def json() -> Check:
+    """The answer can be read as JSON."""
+    return Check(written(kind="json"))
+
+
 # --- What a model is asked ----------------------------------------------------------------------------------------------------------------
 
 
@@ -151,7 +196,7 @@ def judge(
     ready: Ready | None = None,
     question: str | None = None,
     check: Check | None = None,
-    sees: Sequence[Literal["input", "instructions", "sources"]] | None = None,
+    sees: Sequence[Sees] | None = None,
     scale: Literal["yes_no", "percent"] | Scale | None = None,
     good_from: int | None = None,
     model: Model | str | None = None,

@@ -1,53 +1,5 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`every field of the format says what it means, and none is a mystery: without a sentence 1`] = `
-[
-  "at_least",
-  "at_most",
-  "expr",
-  "less",
-  "maxItems",
-  "maxLength",
-  "maximum",
-  "minItems",
-  "minLength",
-  "minimum",
-  "more",
-]
-`;
-
-exports[`every field of the format says what it means, and none is a mystery: any value 1`] = `
-[
-  "actions call.body",
-  "links when.equals",
-  "reads call.body",
-  "reads call.where.*.value",
-  "tests expect.judges.*.check.value",
-  "tests expect.kept.*.is",
-  "tests kept.*.is",
-  "tests recorded.*.gave",
-  "workflows kept.customers.begin",
-  "workflows kept.last-letter.begin",
-  "workflows kept.letters-of-customer.begin",
-  "workflows kept.seen.begin",
-  "workflows steps.*.add",
-  "workflows steps.*.forget",
-  "workflows steps.*.look",
-  "workflows steps.*.of",
-  "workflows steps.*.only_if",
-  "workflows steps.*.put",
-  "workflows steps.*.results.lines.sheet",
-  "workflows steps.*.results.prices.sheet",
-  "workflows steps.*.set",
-  "workflows steps.*.steps.*.add",
-  "workflows steps.*.steps.*.forget",
-  "workflows steps.*.steps.*.look",
-  "workflows steps.*.steps.*.only_if",
-  "workflows steps.*.steps.*.put",
-  "workflows steps.*.steps.*.set",
-]
-`;
-
 exports[`a field with several forms each of them is recognised again, everywhere 1`] = `
 {
   "actions approval": [
@@ -257,6 +209,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "number",
     "tool",
     "order",
+    "failures",
+    "repeats",
+    "steps",
+    "personal_data",
+    "time",
+    "cost",
+    "json",
   ],
   "judges scale": [
     "yes_no",
@@ -690,6 +649,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "number",
     "tool",
     "order",
+    "failures",
+    "repeats",
+    "steps",
+    "personal_data",
+    "time",
+    "cost",
+    "json",
   ],
   "tests expect.judges.*.check.shape": [
     "string",
@@ -1005,4 +971,52 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "schedule",
   ],
 }
+`;
+
+exports[`every field of the format says what it means, and none is a mystery: without a sentence 1`] = `
+[
+  "at_least",
+  "at_most",
+  "expr",
+  "less",
+  "maxItems",
+  "maxLength",
+  "maximum",
+  "minItems",
+  "minLength",
+  "minimum",
+  "more",
+]
+`;
+
+exports[`every field of the format says what it means, and none is a mystery: any value 1`] = `
+[
+  "actions call.body",
+  "links when.equals",
+  "reads call.body",
+  "reads call.where.*.value",
+  "tests expect.judges.*.check.value",
+  "tests expect.kept.*.is",
+  "tests kept.*.is",
+  "tests recorded.*.gave",
+  "workflows kept.customers.begin",
+  "workflows kept.last-letter.begin",
+  "workflows kept.letters-of-customer.begin",
+  "workflows kept.seen.begin",
+  "workflows steps.*.add",
+  "workflows steps.*.forget",
+  "workflows steps.*.look",
+  "workflows steps.*.of",
+  "workflows steps.*.only_if",
+  "workflows steps.*.put",
+  "workflows steps.*.results.lines.sheet",
+  "workflows steps.*.results.prices.sheet",
+  "workflows steps.*.set",
+  "workflows steps.*.steps.*.add",
+  "workflows steps.*.steps.*.forget",
+  "workflows steps.*.steps.*.look",
+  "workflows steps.*.steps.*.only_if",
+  "workflows steps.*.steps.*.put",
+  "workflows steps.*.steps.*.set",
+]
 `;

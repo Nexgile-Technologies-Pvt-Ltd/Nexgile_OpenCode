@@ -27,6 +27,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/incoming-letters` | [Steps with scores](../../../docs/agents/scores.md): what a letter is about and how sure that is, the best of the earlier answers first, and an answer that is written until it is good enough |
 | `v1/targets` | [Tables that came as files](../../../docs/agents/questions.md#tables-from-files): an agent answers questions about the rows of an Excel file and of a CSV, which lie in the package. No database is asked |
 | `v1/judges` | One agent, and [judges](../../../docs/agents/judges.md) of every kind that say whether its answers are good |
+| `v1/judged-desk` | The help desk of `v1/helpdesk`, and every [ready judge that looks at the work](../../../docs/agents/judges.md#how-the-work-went): its tools, its searches, what left it, and whole conversations |
 | `v1/complaints` | An agent that writes to a customer: a person looks at each answer before it is sent |
 | `v1/knowledge` | Knowledge bases of the area: a search that decides by their approved rules, and one that explains with the rights of a person |
 | `v1/waiting-orders` | Questions over the facts of a knowledge base: which orders wait because of a part, over two documents |

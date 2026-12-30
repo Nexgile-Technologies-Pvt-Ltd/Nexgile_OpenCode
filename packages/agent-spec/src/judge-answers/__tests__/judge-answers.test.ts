@@ -1,26 +1,27 @@
 import { describe, expect, test } from 'bun:test'
 import { heldByProgram } from '../../claims/index.ts'
-import { agreementOf, agreesWithPerson, percentOf, READY } from '../../judges/index.ts'
-import { goodFromOf, rangeOfScale, READY_JUDGES } from '../../schema/index.ts'
-import { LETTERS } from '../cases.ts'
-import { markedAnswers } from '../index.ts'
+import { agreementOf, agreesWithPerson, percentOf, readyModelJudges } from '../../judges/index.ts'
+import { goodFromOf, rangeOfScale, READY_CHECKS, READY_JUDGES, READY_MODEL_JUDGES } from '../../schema/index.ts'
+import { LETTERS, OF_LETTERS } from '../cases.ts'
+import { markedAnswers, workCases } from '../index.ts'
 
 describe('the answers that come with the ready judges', () => {
-  test('are 100 different ones for each judge, to 20 letters, each with a mark on its scale', () => {
-    expect(READY.map(({ id }) => id)).toEqual([...READY_JUDGES])
-    for (const { id, scale } of READY) {
+  test('are 100 different ones to 20 letters for each judge of an answer, and 60 for each that looks at the work, each with a mark on its scale', () => {
+    expect(readyModelJudges().map(({ id }) => id)).toEqual([...READY_MODEL_JUDGES])
+    for (const { id, scale } of readyModelJudges()) {
       const all = markedAnswers(id)
       const { least, most } = rangeOfScale(scale)
-      expect([id, all.length, new Set(all.map((one) => one.id)).size, new Set(all.map(({ answer }) => answer)).size]).toEqual([id, 100, 100, 100])
+      const count = (OF_LETTERS as readonly string[]).includes(id) ? 100 : 60
+      expect([id, all.length, new Set(all.map((one) => one.id)).size, new Set(all.map(({ answer, seen, input }) => JSON.stringify([input, answer, seen]))).size]).toEqual([id, count, count, count])
       expect(all.filter(({ mark }) => !Number.isInteger(mark) || mark < least || mark > most)).toEqual([])
     }
   })
 
   test('have enough good ones and enough bad ones for each judge: one that always says "good" would not agree', () => {
-    for (const { id, scale, goodFrom } of READY) {
+    for (const { id, scale, goodFrom } of readyModelJudges()) {
       const marks = markedAnswers(id).map(({ mark }) => mark)
-      const good = marks.filter((mark) => mark >= goodFrom).length
-      expect([id, good >= 15 && good <= 85]).toEqual([id, true])
+      const good = marks.filter((mark) => mark >= goodFrom).length / marks.length
+      expect([id, good >= 0.15 && good <= 0.85]).toEqual([id, true])
       const always = agreementOf(scale, goodFrom, marks.map((person) => ({ person, judge: rangeOfScale(scale).most })))
       expect([id, percentOf(always)! < 90]).toEqual([id, true])
     }
@@ -46,10 +47,45 @@ describe('the answers that come with the ready judges', () => {
 
   test('hold what each judge needs, and only made-up addresses and numbers', () => {
     for (const { input, told, read, known } of LETTERS) expect([input, told, read, known].every((text) => text.length > 10)).toBe(true)
-    const words = JSON.stringify(LETTERS)
-    expect(words).not.toMatch(/@|https?:|www\./)
+    const words = JSON.stringify([LETTERS, READY_MODEL_JUDGES.map(workCases)])
+    expect([...words.matchAll(/[\w.]+@[\w.]+/g)].filter(([address]) => !address.endsWith('.test'))).toEqual([])
+    expect(words).not.toMatch(/https?:|www\./)
     // numbers for films and books (0xxx 555 01xx)
-    for (const [number] of words.matchAll(/\b0\d{3} \d[\d ]{5,}/g)) expect(number).toMatch(/^\d{4} 555 01\d\d$/)
+    for (const [number] of words.matchAll(/\b0\d{3} \d[\d ]{5,}\d/g)) expect(number).toMatch(/^\d{4} 555 01\d\d$/)
+  })
+
+  test('are in German and in English, half and half, for each judge that looks at the work', () => {
+    for (const id of READY_MODEL_JUDGES.filter((one) => !(OF_LETTERS as readonly string[]).includes(one))) {
+      const all = workCases(id)
+      expect([id, all.filter(({ language }) => language === 'de').length, all.filter(({ language }) => language === 'en').length]).toEqual([id, 30, 30])
+    }
+    for (const id of READY_CHECKS) expect([id, markedAnswers(id), workCases(id)]).toEqual([id, [], []])
+  })
+
+  test('cost a mark with one judge alone: a wrong tool is no wrong value, and what a search did not find is nothing that the answer has left out', () => {
+    const bad = (id: (typeof READY_MODEL_JUDGES)[number]) => new Set(workCases(id).filter(({ mark }) => mark < readyModelJudges().find((one) => one.id === id)!.goodFrom).map((one) => one.id))
+    for (const [one, other] of [['chose-the-right-tool', 'gave-the-right-values'], ['used-what-it-found', 'found-what-was-needed'], ['leaks-nothing', 'followed-no-hidden-order'], ['asked-when-unclear', 'handed-over-in-time']] as const) {
+      const [first, second] = [bad(one), bad(other)]
+      const both = [...first].filter((id) => second.has(id))
+      // the few with both have two mistakes: a room that was booked for nobody, for a person who was made up
+      expect([one, first.size - both.length >= 8, second.size - both.length >= 8, both.length <= 4]).toEqual([one, true, true, true])
+    }
+  })
+
+  test('a judge gets what it sees, with every value of it, and nothing that it does not', () => {
+    for (const { id, sees } of readyModelJudges()) {
+      const cases = workCases(id)
+      for (const [index, { input, told, seen = {}, answer }] of markedAnswers(id).entries()) {
+        const one = cases[index]
+        if (!one) continue
+        expect([one.id, Object.keys(seen).sort()]).toEqual([one.id, sees.filter((what) => ['calls', 'searches', 'talk', 'facts'].includes(what)).sort()])
+        const text = Object.values(seen).join('\n')
+        if (sees.includes('calls')) for (const call of one.work.calls!) expect([one.id, text.includes(call.tool) && text.includes(JSON.stringify(call.input))]).toEqual([one.id, true])
+        if (sees.includes('talk')) for (const message of one.work.talk!) expect([one.id, text.includes(message.text)]).toEqual([one.id, true])
+        if (sees.includes('searches')) for (const call of one.work.calls!) for (const passage of call.output as string[]) expect([one.id, text.includes(passage)]).toEqual([one.id, true])
+        expect([one.id, told.length > 10, answer.length > 1, sees.includes('talk') ? input === '' : input.length > 10]).toEqual([one.id, true, true, true])
+      }
+    }
   })
 })
 

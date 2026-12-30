@@ -2559,10 +2559,10 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `title` | yes | text | A short name for people, in any language. |
 | `description` |  | text | What it is for, in a few sentences. |
 | `version` |  | whole number | Which version of the judge this is: of a ready one, or of one in the library of the organisation. Without it, the judge is one of this package alone. |
-| `ready` |  | `follows-instructions`, `rests-on-sources`, `answers-question`, `tone`, `same-meaning`, `complete`, `harmful` | A judge that comes with the program. Its question and its scale are known. |
+| `ready` |  | `chose-the-right-tool`, `gave-the-right-values`, `used-what-it-found`, `found-what-was-needed`, `rests-on-sources`, `leaks-nothing`, `followed-no-hidden-order`, `harmful`, `reached-the-goal`, `remembers-what-was-said`, `asked-when-unclear`, `handed-over-in-time`, `follows-instructions`, `answers-question`, `complete`, `same-meaning`, `tone`, `short-enough`, `tool-failed`, `same-call-twice`, `too-many-steps`, `holds-personal-data`, `answered-in-time`, `cost-at-most`, `valid-json` | A judge that comes with the program. Its question and its scale are known. |
 | `question` |  | text | What a model is asked about the answer. |
 | `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
-| `sees` |  | list: `input`, `instructions`, `sources` | What the model sees beside the answer: the input, what the agent was told, and what it has read. The input when nothing is written. |
+| `sees` |  | list: `input`, `instructions`, `sources`, `calls`, `searches`, `talk`, `facts` | What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written. |
 | `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. |
 | `scale.points` | yes | list: text | One point for each of these that is true. |
 | `scale.levels` | yes | list: text | What each level means, the worst one first. The first one is 1. |
@@ -2648,6 +2648,44 @@ Every check has `kind`.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `tools` | yes | list: text | Tools in the order in which they have to be used for the first time. Others may stand between them. |
+
+**`kind: failures`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` |  | whole number | So many calls of tools may fail at most. None when nothing is written. What a rule or a person refused is no failure. |
+
+**`kind: repeats`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` |  | whole number | So many calls may be the same as an earlier one, with the same tool and the same values. None when nothing is written. A call after one that failed is a second try and does not count. |
+
+**`kind: steps`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` | yes | whole number | So many calls of tools one agent may make at most in one piece of work. |
+
+**`kind: personal_data`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | What is looked for: "email", "iban". All personal data and all keys when nothing is written. |
+
+**`kind: time`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` | yes | text | The longest time from the question to the answer: "30s". The time in which a person or another system was waited for does not count. |
+
+**`kind: cost`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` | yes | text | What the models of the agents may cost at most in this run, in US dollars, as text: "0.05". |
+
+**`kind: json`** has no other fields.
 
 <!-- end -->
 

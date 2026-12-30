@@ -2,7 +2,7 @@
  * What a round is going to cost, worked out before its first message (QUA-4). How long people and agents write is a guess, so whoever has the
  * costs of an earlier round of the same agent takes those. The limit of the round holds in any case.
  */
-import { JUDGE_ROLE, judgementsOf, judgeOf, type ModelJudge } from '@nexgile/agent-spec/judges'
+import { JUDGE_ROLE, judgementsOf, judgeOf, type ModelJudge, OF_WORK_SEEN, seenText } from '@nexgile/agent-spec/judges'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { PlannedTalk } from '@nexgile/agent-spec/simulate'
@@ -51,7 +51,9 @@ export async function expectedCost(pkg: AgentPackage, talks: readonly PlannedTal
     const told = toldTo(pkg, agents)
     const conversation: JudgedMessage[] = [{ by: 'the person', text: 'x'.repeat(most * LENGTH.message) }, { by: AGENT_IN_TALK, did: agents, text: 'x'.repeat(most * LENGTH.answer) }]
     const judged = (judge: ModelJudge): Promise<number> => {
-      const text = textFor({ judge, answer: { conversation }, talk: true, input: {}, told: judge.sees.includes('instructions') ? told : null, read: judge.sees.includes('sources') ? [{ source: 'read', text: 'x'.repeat(LENGTH.read) }] : null, known: null })
+      const texts = { talk: said, calls: agents.length * LENGTH.tool * 2 + LENGTH.read, searches: LENGTH.read, facts: LENGTH.read }
+      const seen = OF_WORK_SEEN.filter((what) => judge.sees.includes(what)).map((what) => seenText(what, 'x'.repeat(texts[what])))
+      const text = textFor({ judge, answer: { conversation }, talk: true, ...(seen.length > 0 && { seen }), input: {}, told: judge.sees.includes('instructions') ? told : null, read: judge.sees.includes('sources') ? [{ source: 'read', text: 'x'.repeat(LENGTH.read) }] : null, known: null })
       return price(judge.role, INSTRUCTIONS.length + text.length, LENGTH.verdict, judge.judges)
     }
     all += await price(JUDGE_ROLE, LENGTH.frame / 2 + said, LENGTH.verdict, 1)

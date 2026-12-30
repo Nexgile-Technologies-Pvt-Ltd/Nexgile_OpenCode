@@ -1,0 +1,5 @@
+id: same-call-twice
+title: No call twice
+version: 1
+ready: same-call-twice
+for: every_test

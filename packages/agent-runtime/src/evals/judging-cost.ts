@@ -3,7 +3,7 @@
  * then: its question, the input of the test, the instructions of the agent and the known answer. How long the answers will be is a guess, so
  * whoever has the costs of the last time takes those: `withLast` of `@nexgile/agent-spec/judges`.
  */
-import { type ExpectedJudge, type ModelJudge, plannedJudges } from '@nexgile/agent-spec/judges'
+import { type ExpectedJudge, type ModelJudge, OF_WORK_SEEN, plannedJudges, type SeenOfWork, seenText, seesWork } from '@nexgile/agent-spec/judges'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
@@ -21,6 +21,8 @@ const TOKEN = 4
 const ANSWER = `Xxxxx${' xxxxx'.repeat(13)} xxxx. `.repeat(10)
 /** What the tools of an agent say, together. */
 const SOURCES = [{ source: 'what the agent has read', text: 'x'.repeat(4_000) }]
+/** What the record of a usual run says for a judge that looks at the work: a few calls with their results, and a short conversation. */
+const SEEN: Readonly<Record<SeenOfWork, number>> = { calls: 5_000, searches: 4_000, talk: 1_200, facts: 3_000 }
 /** The reason and the result. A model that thinks writes that down before. */
 const SAYS = { atOnce: 100, afterThinking: 600 }
 
@@ -43,7 +45,7 @@ async function lengthFor(pkg: AgentPackage, test: PackageTest, judge: ModelJudge
   const known = test.expect.judges?.find((one) => one.judge === judge.id)?.known ?? null
   const { kind, id } = testedBy(test)
   const agents = kind === 'agent' ? [id] : agentsAtWork(pkg, id)
-  const toRate = { judge, answer: known ?? ANSWER, input: test.input as Json, told: judge.sees.includes('instructions') ? toldTo(pkg, agents) : null, read: judge.sees.includes('sources') ? SOURCES : null, known }
+  const toRate = { judge, answer: known ?? ANSWER, input: test.input as Json, told: judge.sees.includes('instructions') ? toldTo(pkg, agents) : null, read: judge.sees.includes('sources') ? SOURCES : null, known, ...(seesWork(judge.sees) && { seen: OF_WORK_SEEN.filter((what) => judge.sees.includes(what)).map((what) => seenText(what, 'x'.repeat(SEEN[what]))) }) }
   if (!judge.bySentences) return INSTRUCTIONS.length + textFor(toRate).length
   // the questions about its sentences are made as for a model, and nobody answers them
   let length = 0

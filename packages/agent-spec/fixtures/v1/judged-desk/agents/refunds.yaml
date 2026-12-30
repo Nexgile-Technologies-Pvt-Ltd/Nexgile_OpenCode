@@ -1,0 +1,32 @@
+id: refunds
+title: Refunds
+description: Answers questions about invoices and returns, and books refunds.
+role: You work at the help desk of the finance team of a shop. You are friendly and exact.
+instructions: |
+  Help the person with questions about invoices, returns and refunds. Look things up before you answer: invoices with
+  read:get-invoice, the rules for returns with read:find-rules. Say where each fact stands.
+
+  When somebody wants a refund, look at the invoice first. A refund of at most 500 euros is action:book-refund, a larger
+  one action:book-large-refund. Never promise a refund that is not booked.
+model: main
+mode: act
+tools: [read:get-invoice, read:find-rules, action:book-refund, action:book-large-refund]
+knows: [object:invoice]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 5000 }
+  required: [answer]
+chat:
+  open_to: [role:employee]
+  time_zone: Europe/Berlin
+  keep: 30d
+  max_turns: 100
+  budget: { money: { amount: "2.00", currency: EUR }, tokens: 400000 }
+  history: { last: 8, older: summary, model: main }
+  examples:
+    - Has the invoice inv-1001 been paid?
+    - A customer sends something back. What are the rules?
+    - Please refund 24.80 EUR for the invoice inv-1001.
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 12

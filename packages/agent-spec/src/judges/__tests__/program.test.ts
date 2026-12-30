@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { JUDGE_CHECKS, JudgeCheckSchema, type JudgeCheck, type Json } from '../../schema/index.ts'
-import { patternProblem, runCheck, textOf } from '../index.ts'
+import { needsAnswer, patternProblem, runCheck, textOf } from '../index.ts'
 
 /** `[the judge, a right answer or several, wrong answers with what is said to them]` */
 interface Case { check: JudgeCheck; right: Json[]; wrong: [Json, string][]; tools?: string[] }
@@ -52,8 +52,10 @@ describe('judges by a program', () => {
     for (const [answer, reason] of wrong) expect([answer, runCheck(check, answer, tools)]).toEqual([answer, { good: false, reason: expect.stringContaining(reason) }])
   })
 
-  test('every kind has a right and a wrong answer here', () => {
-    for (const kind of JUDGE_CHECKS) {
+  test('every kind has a right and a wrong answer here, and those that look at the work in work.test.ts', () => {
+    const ofWork = ['failures', 'repeats', 'steps', 'personal_data', 'time', 'cost', 'json']
+    expect(JUDGE_CHECKS.filter((kind) => !needsAnswer({ kind } as JudgeCheck) && !ofWork.includes(kind))).toEqual(['tool', 'order'])
+    for (const kind of JUDGE_CHECKS.filter((one) => !ofWork.includes(one))) {
       const all = CASES.filter(({ check }) => check.kind === kind)
       expect([kind, all.some(({ right }) => right.length > 0), all.some(({ wrong }) => wrong.length > 0)]).toEqual([kind, true, true])
     }

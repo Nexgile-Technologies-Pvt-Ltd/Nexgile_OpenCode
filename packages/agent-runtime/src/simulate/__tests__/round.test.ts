@@ -79,6 +79,31 @@ describe('one conversation', () => {
     expect(talk!.judges.find(({ title }) => title === 'Each sentence')).toMatchObject({ result: 33, least: 0, most: 100, good: false })
   })
 
+  test('a judge of whole conversations reads all of it, with what a colleague was asked, and the calls beside the message they were made for (EVA-1)', async () => {
+    const own = { ...pkg, judges: { ...pkg.judges, goal: { id: 'goal', title: 'Got it', ready: 'reached-the-goal', version: 1, for: 'every_test' }, twice: { id: 'twice', title: 'Not twice', ready: 'same-call-twice', version: 1, for: 'every_test' } } } as AgentPackage
+    const asked: string[] = []
+    const { talks: [talk] } = await round(world({
+      agent: ({ turn }) => (turn === 1 ? { says: '', acts: ['get-invoice'], asks: { answered: () => 'It is approved.' } } : { says: 'INV-1 is paid.', acts: ['get-invoice'] }),
+      judge: (request) => {
+        const { text } = request.messages[0] as { text: string }
+        if (!text.includes('have what they came for')) return judge(request)
+        asked.push(text)
+        return { reason: 'It said nothing about the day.', level: 3, message: 5 }
+      },
+    }, { pkg: own }), ONE)
+    expect(asked).toHaveLength(1)
+    const [text] = asked as [string]
+    const said = text.slice(text.indexOf('source="the conversation that you judge"'))
+    expect(said.match(/^Message \d+, the (?:person|program)[^:]*: .{0,40}/gmu)).toEqual([
+      'Message 1, the person: Is INV-1 paid? I ask for the 1. time.', expect.stringMatching(/^Message 2, the program: \(It asks a colleague:\) /u), 'Message 3, the person: (A colleague in the company says:) Yes.', 'Message 4, the program (before it wrote this, it did: get-invoice): It is approved.',
+      'Message 5, the person: Is INV-1 paid? I ask for the 2. time.', 'Message 6, the program (before it wrote this, it did: get-invoice): INV-1 is paid.',
+    ])
+    expect(text.match(/^Call \d+: .*$/gmu)).toEqual(['Call 1: get-invoice, for the answer to message 1', 'Call 2: get-invoice, for the answer to message 5'])
+    expect(talk!.judges.find(({ title }) => title === 'Got it')).toMatchObject({ result: 3, good: false, reason: 'Message 5: It said nothing about the day.' })
+    // asked anew for another message, it is no repetition
+    expect(talk!.judges.find(({ title }) => title === 'Not twice')).toMatchObject({ result: 1, good: true, asked: 0 })
+  })
+
   test('the user sees nothing of the instructions of the agent, and the agent nothing of the user', async () => {
     const { bench } = await round(world(), { users: ['new-here'], wishes: ['is-it-paid'] })
     const played = bench.scripted.requests.filter(({ role }) => role === 'simulated-user')

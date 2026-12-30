@@ -53,3 +53,37 @@ test('how many sentences rest on a source: the judge hears what was given and re
   // the last sentence stands in the whole answer and in the list of its sentences, and in no source
   expect([text.includes('Mia Berg'), text.includes('[person 1 kfzqt] gets the EUR 120.00 back.'), text.split('The money is there soon.').length - 1]).toEqual([false, true, 2])
 })
+
+test('what a judge sees of the calls and the conversation goes through the rules too, and what it points at is kept (EVA-1)', async () => {
+  const EXAMPLE = packageWith()
+  const model = new ScriptedModel(() => JSON.stringify({ reason: 'It asked for another person.', level: 1, call: 1 }))
+  const seen: Array<{ place: string; value: string }> = []
+  let verdict = 'pass'
+  const options = {
+    areaId: 'finance', caseId: 'case-1', runId: 'run-1', agent: 'writer', workflow: 'chat:writer', modelOf: () => 'made-up', models: model,
+    content: {
+      check: async (request: ContentRequest) => (seen.push({ place: request.place, value: JSON.stringify(request.value) }), { verdict, value: JSON.parse(JSON.stringify(request.value).replaceAll('Mia Berg', '[person 1 kfzqt]')) }),
+      reveal: async ({ value }: { value: unknown }) => ({ value, revealed: [] }),
+    },
+  } as unknown as JudgeWorkOptions
+  const sides = { shown: { input: 'Is it paid?', output: 'Yes.' }, output: 'Yes.' }
+  const call = { tool: 'get-invoice', title: 'Read an invoice', kind: 'read', agent: 'writer', step: 'chat', input: { of: 'Mia Berg' }, output: { paid: true }, state: 'done', event: 5, run: 'run-1', message: 3 }
+  const talk = [{ by: 'person', text: 'I am Mia Berg.' }, { by: 'agent', text: 'Hello!' }, { by: 'person', text: 'Is it paid?' }, { by: 'agent', text: 'Yes.', event: 9, run: 'run-1' }]
+  const work = { agent: sides, workflow: null, evidence: { steps: {}, agents: [{ step: 'chat', agent: 'writer', input: 'Is it paid?', output: 'Yes.' }], tools: [], models: new Set(), calls: [call], talk }, files: new Map() } as unknown as WorkOfAgent
+  const pkg = { ...EXAMPLE, judges: {}, agents: { writer: { ...EXAMPLE.agents['letter-reader']!, id: 'writer', chat: { starts: [] } } } } as unknown as AgentPackage
+  const judge = (ready: string) => judgeWork(pkg, { ready, version: 1 } as never, work, options, new AbortController().signal)
+
+  expect(await judge('gave-the-right-values')).toMatchObject({ result: 1, problem: null, reason: 'Call 1, Read an invoice: It asked for another person.', pointsAt: { call: 1, event: 5, run: 'run-1' } })
+  const { text } = model.requests[0]!.messages[0] as { text: string }
+  expect([seen.length, seen[0]!.place, seen[0]!.value.includes('Mia Berg'), text.includes('Mia Berg'), text.includes('[person 1 kfzqt]')]).toEqual([1, 'to_model', true, false, true])
+
+  // a program needs no model, so nothing goes anywhere
+  expect(await judge('same-call-twice')).toMatchObject({ result: 1, costUsd: '0' })
+  // one answer is not the end of a conversation
+  expect(await judge('reached-the-goal')).toMatchObject({ result: null, problem: 'not_at_end' })
+  expect(seen).toHaveLength(1)
+  // what the rules refuse is judged by nobody
+  verdict = 'refuse'
+  expect(await judge('remembers-what-was-said')).toMatchObject({ result: null, problem: 'refused_by_rules' })
+  expect([seen[1]!.value.includes('I am Mia Berg.'), model.requests.length]).toEqual([true, 1])
+})
