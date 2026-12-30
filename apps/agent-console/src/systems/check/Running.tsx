@@ -102,6 +102,3 @@ function Asked({ question: { number, words, link, isAgreed }, act, onAnswer }: {
     </Notice>
   )
 }
-
-/** What a system gives as an address can be anything. */
-export const isWeb = (address: string): boolean => URL.canParse(address) && new URL(address).protocol === 'https:'

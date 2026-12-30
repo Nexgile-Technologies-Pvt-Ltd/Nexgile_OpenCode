@@ -15,7 +15,7 @@ import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppCon
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
-import { createGitConnector, type GitConnectorOptions, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
+import { createGitConnector, createGitRepositories, type GitConnectorOptions, type GitRepositories, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { baseOfAccount } from './knowledge/account.ts'
 import { mayGoOn } from './secret-look.ts'
@@ -139,6 +139,8 @@ export interface Connectors {
   fetchFile(file: { areaId: string; from: readonly string[]; address: string; signal?: AbortSignal }, take: (file: ComingFile) => Promise<void>): Promise<FetchedFile | null>
   /** What goes along when a knowledge base reads a website with this connection. Null: the area has no such one, or it signs in in a way that fits no site, or its secret is not there. Rejects while the place of the secret is away. */
   signInOfSite(areaId: string, connection: string): Promise<HeadersOfSite | null>
+  /** For the workbenches: the way to the repositories of a Git server, for the service of the boxes. */
+  repositories: GitRepositories
   /** Reads that run end first. */
   close(): Promise<void>
 }
@@ -327,6 +329,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       const best = urls.toSorted((a, b) => b.url.length - a.url.length)[0]
       return best ? fileFetcher({ areaId, connection: best.name, address, signal }, take) : null
     },
+    repositories: createGitRepositories({ connectionOf: connectionsOf('git'), fetch, now, ...(ofGit?.serverFor && { serverFor: ofGit.serverFor }) }),
     async signInOfSite(areaId, name) {
       try {
         const connection = await httpOf(areaId, name, null)

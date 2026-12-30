@@ -26,6 +26,7 @@ import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
+import type { OnChangeProps } from './OnChange.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
@@ -41,6 +42,9 @@ const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(im
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
 const ON_WORKBENCH = { path: 'inbox/workbench', load: async () => (await withLateTexts(import('./OnWorkbench.tsx'), 'content.kind', 'plans', 'runs.fact', 'workbenches')).OnWorkbench }
+
+/** And for the files that an agent wants to bring into a repository. */
+const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem')).OnChange }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
@@ -148,6 +152,8 @@ function Basis({ place, view, times, refresh }: { place: InboxPlace; view: Appro
         <OpenPage<OnComputerProps> page={ON_COMPUTER} area={place.area.id} view={view} />
       ) : view.workbench ? (
         <OpenPage<OnWorkbenchProps> page={ON_WORKBENCH} place={place} view={{ ...view, workbench: view.workbench }} times={times} refresh={refresh} />
+      ) : view.push ? (
+        <OpenPage<OnChangeProps> page={ON_CHANGE} area={place.area.id} view={{ ...view, push: view.push }} times={times} />
       ) : (
         <Section title={t('inbox.input')}>
           <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>

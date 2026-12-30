@@ -102,6 +102,11 @@ export const ApprovalView = z.object({
   computer: z.object({ step: z.string(), picture: ComputerPictureView.nullable() }).nullable(),
   /** An agent wants a package on its workbench that nobody has named: the step of the run that has it. The yes is for this run. `input` holds the same three. */
   workbench: z.object({ step: z.string(), from: z.string(), name: z.string(), why: z.string() }).nullable(),
+  /**
+   * Commits go into a Git repository with this: which ones, and to which branch. `into`: a pull request asks to take them into that one. What they change, line by line, says
+   * `approvals.change`. Null: it is another action, or the values are not `shown`.
+   */
+  push: z.object({ step: z.string(), repository: z.string(), branch: z.string(), into: z.string().nullable(), commit: z.string() }).nullable(),
   /** The same was done before, and this person has taken it back. A yes does it once more. */
   takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(),
   because: z.string().nullable(),
@@ -231,7 +236,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
     askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
@@ -252,6 +257,13 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const { names: ofPackage, run: itsRun, inputFields, limits: left, ...texts } = view
   const { view: shown, trueValues, change } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
   return { ...shown, sentences: texts.sentences.map((one, number) => atTheirPlaces(one, shown.sentences[number]!, change)), names: ofPackage, run: itsRun, inputFields, limits: left, trueValues }
+}
+
+/** The words of the package say which action it is, and the Runtime has filled in the rest of the input. */
+export function pushOf(requestKey: string, action: AgentPackage['actions'][string] | undefined, { repository, branch, into, commit }: JsonObject): ApprovalView['push'] {
+  if (!action || !('git' in action.call) || (action.call.git !== 'push' && action.call.git !== 'open_pull_request')) return null
+  if (typeof repository !== 'string' || typeof branch !== 'string' || typeof commit !== 'string') return null
+  return { step: requestKey.slice(0, requestKey.lastIndexOf('/')), repository, branch, into: typeof into === 'string' ? into : null, commit }
 }
 
 async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['takenBack']> {

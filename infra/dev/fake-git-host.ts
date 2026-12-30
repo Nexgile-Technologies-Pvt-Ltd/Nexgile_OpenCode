@@ -86,7 +86,7 @@ export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories
     else if (path === '/_dev/merge' && pull) merge(pull, said.repository!)
     else if (path === '/_dev/comment' && pull) host.repository(said.repository!)!.comment(pull, { author: 'mia', text: said.text ?? '', file: said.file ?? null, line: said.line ?? null, answers: null })
     else if (path !== '/_dev') return Response.json({ error: 'There is nothing like this here.' }, { status: 404 })
-    return Response.json({ name: 'fake-git-host', fault: fake.fault, repositories: repositories.map(({ name }) => ({ name, pulls: host.repository(name)!.pulls, pushes: host.repository(name)!.pushes })), log: log.slice(-200) })
+    return Response.json({ name: 'fake-git-host', fault: fake.fault, repositories: host.all().map(({ spec: { name }, pulls, pushes }) => ({ name, pulls, pushes })), log: log.slice(-200) })
   }
   const server = Bun.serve({
     port, hostname: '127.0.0.1', idleTimeout: 60, maxRequestBodySize: 256 * 1024 * 1024,
