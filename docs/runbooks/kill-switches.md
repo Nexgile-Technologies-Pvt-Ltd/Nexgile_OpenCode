@@ -271,6 +271,22 @@ accounts under Account, Git accounts.
 - **If an access may have leaked**: `delete from person_git_accounts` for the organisation ends what is kept here, and an Owner of the GitHub organisation, or
   the person under "Authorized GitHub Apps", ends it at GitHub.
 
+### cloud.own_machines
+
+Not a kill switch: the rollout of machines that an organisation connects itself (MCH-9, [the guide](../cloud/own-machines.md),
+[ADR 0046](../adr/0046-workspaces-on-a-customers-machine.md)), off by default. While it is on for an organisation, its Owners and Admins pair machines
+in their own network, and a new workspace can run on one. Do not turn it on for a customer before the steps for MCH-9 in
+[#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294) are done.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.own_machines --allow-org <slug> …`.
+- **When to take it away**: a program or a workspace on such a machine reaches something of the platform that it should not, or the connections slow
+  the service down (`own_machines_connected`, `own_machine_calls_total{result="failed"}`). `bun run admin flags kill cloud.own_machines …`, or
+  `--remove-allow-org <slug>` for one organisation. To stop one machine only, its Owner or Admin pauses or removes it.
+- **What people see**: Settings, Machines is gone, and **New workspace** offers our cloud only; the routes answer 403 `feature_disabled`. The connection
+  of each program ends within 10 seconds, and its log says that the switch is off. A workspace that is on such a machine says that its machine is away.
+- **What keeps working**: every workspace in our cloud. On the machines nothing is stopped or deleted: the programs ask again every 5 minutes.
+- **Back on**: the programs connect by themselves, and their workspaces go on.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

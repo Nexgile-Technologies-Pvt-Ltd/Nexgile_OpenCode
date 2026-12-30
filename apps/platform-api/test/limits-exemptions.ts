@@ -276,6 +276,22 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'capped per document and per person, and messages per connection (SPECS_COLLAB_*).',
   },
   {
+    route: 'machines.line',
+    bound: 'public',
+    reason:
+      'The WebSocket of a program on a machine of a customer (MCH-9): public only because no person calls it. All machines of a company ' +
+      'come from one address, up to 500 for an organisation, and connect again at the same moment after a cut or a release of ours: with ' +
+      '60 a minute some of them would stay away for minutes. 1,200 a minute per address, at most 1,000 connections of a copy that have ' +
+      'not said who they are, ten seconds for that, and nothing is read before the signature was checked but one indexed row.',
+  },
+  {
+    route: 'machines.release',
+    bound: 'public',
+    reason:
+      'Which version of the program for own machines is the newest (MCH-9): the same few lines for everybody, from memory. All machines of a ' +
+      'company ask from one address, also at the same moment after a restart. 600 a minute per address.',
+  },
+  {
     route: 'specs.codeImports.git.refs',
     bound: 'public',
     reason:

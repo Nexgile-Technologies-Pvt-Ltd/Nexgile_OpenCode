@@ -35,6 +35,7 @@ export const FLAG_KEYS = [
   'cloud.git_relay',
   // PRQ-6: commits and pull requests in the person's name
   'cloud.person_commits',
+  'cloud.own_machines',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

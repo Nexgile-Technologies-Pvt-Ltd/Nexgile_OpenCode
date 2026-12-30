@@ -22,6 +22,7 @@ import { FLAG_KEY_PATTERN } from '@nexgile/platform-client/schemas/flags'
 import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
+import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
   CodePageSchema,
   INVITATION_START_KINDS,
@@ -79,6 +80,7 @@ import {
   LIBRARY_PUBLISHED_FROM_KINDS,
   LIBRARY_SKILL_TARGETS,
   LIBRARY_SCAN_LEVELS,
+  MACHINE_SYSTEMS,
   OAUTH_CLIENT_KINDS,
   OPEN_POINT_KEY_PATTERN,
   OPEN_POINT_KINDS,
@@ -1280,6 +1282,79 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ stored_values_deleted: Count, protector_versions_deleted: Count }),
     description: "A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time.",
     sample: { stored_values_deleted: 1, protector_versions_deleted: 1 },
+  },
+  // MCH-9: the machines that an organisation connects itself (modules/own-machines)
+  'machine.key_made': {
+    targetType: 'machine_key',
+    details: z.strictObject({ machine_id: Uuid.nullable() }),
+    description: 'MCH-9: somebody made a key that pairs one machine, within an hour. The key is not recorded. `machine_id`: the machine that it pairs again.',
+    sample: { machine_id: null },
+  },
+  'machine.key_withdrawn': {
+    targetType: 'machine_key',
+    details: z.strictObject({}),
+    description: 'MCH-9: a key that no machine had used was withdrawn.',
+    sample: {},
+  },
+  'machine.pair_refused': {
+    targetType: 'machine_key',
+    details: z.strictObject({ reason: z.enum(['used', 'withdrawn', 'expired']) }),
+    description: "MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, or its hour was over (`expired`). A key that never was one belongs to no organisation and is only logged.",
+    sample: { reason: 'used' },
+  },
+  'machine.paired': {
+    targetType: 'machine',
+    details: z.strictObject({ version: z.string().max(20), system: z.enum(MACHINE_SYSTEMS), again: z.boolean(), pairing_id: Uuid }),
+    description: "MCH-9: a machine used the key `pairing_id`, and takes workspaces of the organisation from now on. `again`: a machine that was paired before got a new certificate, and the ones before are refused since.",
+    sample: { version: '1.0.0', system: 'linux', again: false, pairing_id: '01a2273d-97a2-7000-9e62-918f72541c81' },
+  },
+  'machine.updated': {
+    targetType: 'machine',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'paused', 'trusted_only'])).max(3), paused: z.boolean().optional(), trusted_only: z.boolean().optional() }),
+    description: 'MCH-9: a machine was renamed (never which name), paused or not any more, or is for trusted people only or not any more.',
+    sample: { fields: ['paused'], paused: true },
+  },
+  'machine.person_added': {
+    targetType: 'machine',
+    details: z.strictObject({ user_id: Uuid }),
+    description: 'MCH-9: a person may have workspaces on a machine that is for trusted people only.',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81' },
+  },
+  'machine.person_removed': {
+    targetType: 'machine',
+    details: z.strictObject({ user_id: Uuid }),
+    description: 'MCH-9: a person may have no new workspaces any more on a machine that is for trusted people only.',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81' },
+  },
+  'machine.removed': {
+    targetType: 'machine',
+    details: z.strictObject({ workspaces: Count }),
+    description: 'MCH-9: a machine was removed. Its program is refused from then on. `workspaces`: how many lie on it, and say since then that their machine is gone.',
+    sample: { workspaces: 2 },
+  },
+  'machine.refused': {
+    targetType: 'machine',
+    details: z.strictObject({ reason: z.enum(REFUSALS) }),
+    description: "MCH-9: a program that named a certificate of this machine was refused: it did not have the key (`signature_invalid`), the certificate had ended (`certificate_ended`) or belongs to a removed machine (`machine_removed`), or another program with the same certificate is connected (`another_copy`). The same within an hour is one row.",
+    sample: { reason: 'another_copy' },
+  },
+  'machine.certificate_renewed': {
+    targetType: 'machine',
+    details: z.strictObject({ certificate_id: Uuid }),
+    description: 'MCH-9: a connected machine got a certificate for a new key of its own. The one before it ends when the new one is used.',
+    sample: { certificate_id: '01a2273d-97a2-7000-9e62-918f72541c81' },
+  },
+  'machine.program_changed': {
+    targetType: 'machine',
+    details: z.strictObject({ from: z.string().max(20), to: z.string().max(20) }),
+    description: 'MCH-9: another version of the program runs on a machine.',
+    sample: { from: '1.0.0', to: '1.1.0' },
+  },
+  'machine.update_failed': {
+    targetType: 'machine',
+    details: z.strictObject({ version: z.string().max(20), stays: z.string().max(20), reason: z.enum(['signature', 'did_not_start']) }),
+    description: 'MCH-9: a machine did not take a new version of the program: it is not signed by us or is another file than was signed (`signature`), or it did not start and the machine went back by itself (`did_not_start`). `stays`: the version that works there.',
+    sample: { version: '1.1.0', stays: '1.0.0', reason: 'did_not_start' },
   },
   'workspace.access_granted': {
     targetType: 'workspace',

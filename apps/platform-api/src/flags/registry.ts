@@ -324,6 +324,19 @@ export const FLAGS = [
     enforcedIn: 'modules/git/person/service.ts (PersonGit.choiceOf, which every use asks) and modules/git/identity-handlers.ts (the choice, 403 feature_disabled), per organisation',
   },
   {
+    key: 'cloud.own_machines',
+    description:
+      "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. Nothing on the machine is deleted.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'workspaces.places'] },
+    enforcedIn:
+      'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

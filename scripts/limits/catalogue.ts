@@ -581,6 +581,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledgeConnections.recount', 'SRC-3.2'],
   ['specs.knowledgeConnections.discard', 'SRC-3.2'],
   ['specs.knowledgeConnections.pairingCode', 'SRC-10'],
+  ['machines.*', 'MCH-9'],
+  ['workspaces.places', 'MCH-9'],
   ['relay.body', 'RPO-9'],
   ['relay.part', 'RPO-9'],
   ['relay.end', 'RPO-9'],

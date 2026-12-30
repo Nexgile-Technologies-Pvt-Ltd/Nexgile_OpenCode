@@ -270,6 +270,7 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
+  ownMachines: OwnMachinesConfig
   /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
   abuse: AbuseConfig
   /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
@@ -539,6 +540,17 @@ export interface AbuseConfig {
    * are refused in staging and production, and any other name everywhere. Null: no `abuse.detect` job.
    */
   source: AbuseSourceKind | null
+}
+
+/** Machines that organisations connect themselves (MCH-9, docs/cloud/own-machines.md). */
+export interface OwnMachinesConfig {
+  /** OWN_MACHINES_DIR: the folder with the signed release of `nexgile-machine` that this installation serves; null: none. */
+  dir: string | null
+  /**
+   * OWN_MACHINES_PEER_URL: where the other copies of platform-api reach the internal listener of this one (`ws://10.0.3.7:4101`), because a machine's connection
+   * is in one copy. Null: the address of this process in the network that it is in.
+   */
+  peerUrl: string | null
 }
 
 /** Workspaces and runners (PLT-07 step 5). */
@@ -1580,6 +1592,8 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
+  OWN_MACHINES_DIR: z.string().max(500).optional(),
+  OWN_MACHINES_PEER_URL: z.string().max(300).optional(),
   RUNNER_DIAL_PROXY: z.string().max(200).optional(),
   RUNNER_TLS_CA_KEY_FILE: z.string().max(4096).optional(),
   RUNNER_K8S_API: z.string().max(2048).optional(),
@@ -2387,6 +2401,14 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
   return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
 }
 
+/** OWN_MACHINES_DIR and OWN_MACHINES_PEER_URL (MCH-9). */
+function parseOwnMachines(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): OwnMachinesConfig {
+  const dir = e.OWN_MACHINES_DIR?.trim() || null
+  const peerUrl = e.OWN_MACHINES_PEER_URL?.trim().replace(/\/+$/, '') || null
+  if (peerUrl !== null && !/^wss?:\/\/[^\s/@?#]+$/.test(peerUrl)) problems.push('OWN_MACHINES_PEER_URL: must be ws://<host>:<port> or wss://<host>:<port>, the internal listener of this process as other copies of platform-api reach it')
+  return { dir: dir && resolvePath(cwd, dir), peerUrl }
+}
+
 /** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */
 export function isDnsServer(value: string): boolean {
   if (isIP(value) !== 0) return true
@@ -3124,6 +3146,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const gitHosts = parseGitHosts(e, problems)
+  const ownMachines = parseOwnMachines(e, problems, process.cwd())
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
   const mcp = parseMcp(e, problems)
@@ -3272,6 +3295,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     givenCheckers,
     operators,
     gitHosts,
+    ownMachines,
     sso,
     oauth,
     mcp,

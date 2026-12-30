@@ -15,6 +15,7 @@ import { listenerOf, type Listener } from '../http/bind-routes.ts'
 import { createDeps } from '../http/deps.ts'
 import type { RateLimitKey, RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { GATEWAY_ROUTE, UPGRADES_PER_MINUTE_PER_IP, UPGRADES_PER_MINUTE_PER_USER } from '../modules/gateway/index.ts'
+import { PER_ADDRESS_MINUTE } from '../modules/own-machines/doors.ts'
 import { WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from '../modules/git/github/webhooks.ts'
 import { INSTALLS_PER_ORG_HOUR } from '../modules/git/handlers.ts'
 import { CONNECTION_CREATES_PER_ORG_HOUR, REPOSITORY_ADDS_PER_ORG_HOUR, TOKEN_ROTATIONS_PER_ORG_HOUR, WEBHOOK_SETUPS_PER_ORG_HOUR } from '../modules/git/connection-handlers.ts'
@@ -473,6 +474,8 @@ export function routeLimits(routes: RouteTable = ROUTES, handlers: Record<string
         ]
         return { ...base, rules, countedBy: 'gateway' as const }
       }
+      // MCH-9: the WebSocket of a machine, counted by its own door (own-machines/doors.ts)
+      if (id === 'machines.line') return { ...base, rules: [{ key: 'ip', limit: PER_ADDRESS_MINUTE, windowSeconds: 60 }], countedBy: 'gateway' as const }
       if (id === 'specs.collab.socket') {
         // SPC-02's co-editing WebSocket: no rule of its own (test/limits-exemptions.ts says why); the socket counts
         // its connections and messages, which the Specs area of the page lists.

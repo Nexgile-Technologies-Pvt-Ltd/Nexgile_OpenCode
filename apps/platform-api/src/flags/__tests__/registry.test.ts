@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on)', 'every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.own_machines (MCH-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
@@ -34,6 +34,8 @@ describe('the registry', () => {
       ['cloud.git_relay', false, '2027-06-20'],
       // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
       ['cloud.person_commits', false, '2027-06-20'],
+      // MCH-9 (#2334): off until its steps on #2294 are done
+      ['cloud.own_machines', false, '2027-06-27'],
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.knowledge_threads', false, '2027-06-20'],
       ['specs.arriving_meetings', false, '2027-06-25'],
@@ -804,6 +806,9 @@ describe('the registry', () => {
       expect(routes.get(id) as string[] | undefined).toEqual([...others.filter((key) => before.includes(key)), 'specs.enabled', ...others.filter((key) => !before.includes(key))])
     }
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
+    // MCH-9: the organisation's own machines (their programs are refused in the service)
+    for (const id of routes.keys()) if (id.startsWith('machines.')) expect(routes.get(id)).toEqual(['cloud.own_machines'])
+    expect(routes.get('workspaces.places')).toEqual(['cloud.own_machines'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
     // SGN-9: passing on, its lists too
@@ -855,6 +860,15 @@ describe('the registry', () => {
       'handover.project.things',
       'handover.requests.answer',
       'handover.requests.list',
+      // MCH-9: the machines of the organisation
+      'machines.get',
+      'machines.keys.create',
+      'machines.keys.withdraw',
+      'machines.list',
+      'machines.people.add',
+      'machines.people.remove',
+      'machines.remove',
+      'machines.update',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',
@@ -863,6 +877,7 @@ describe('the registry', () => {
       'workspaces.create',
       'workspaces.line',
       'workspaces.line.ask',
+      'workspaces.places',
     ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'screen:copy': 'cloud.desktop_screen',

@@ -47,6 +47,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,
   'workspace.manage': ADMINS,
+  'machine.read': ADMINS,
+  'machine.manage': ADMINS,
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
   'specs.project.create': WRITERS,

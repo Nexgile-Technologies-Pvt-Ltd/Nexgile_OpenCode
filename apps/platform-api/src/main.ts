@@ -491,6 +491,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
+  deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
@@ -693,6 +694,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const gw = createGateway(deps, options.gateway)
     webSockets = new WebSocketRouteRegistry(defaultWebSocketRoutes)
     webSockets.register(gw.route)
+    // MCH-9: the connections that the machines of customers open
+    webSockets.register(deps.ownMachines.doors.route)
     await gw.start()
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
@@ -1518,6 +1521,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       // SPC-02 step 14: the co-editing sockets do not wait for running requests; they store their rooms and close
       // with 4503 now (at most 8 s), so their clients reconnect to another instance (the hook awaits the same run)
       void collab?.close()
+      // MCH-9: the machines of customers connect to another copy now, and the calls that run here end over the old connections
+      deps.ownMachines.drain()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)

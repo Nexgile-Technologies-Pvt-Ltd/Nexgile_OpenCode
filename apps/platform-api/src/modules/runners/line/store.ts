@@ -216,6 +216,13 @@ export async function machines(tx: OrgTx, at: Date): Promise<MachineRow[]> {
     order by w.id`
 }
 
+/** Which of these workspaces run on a machine of the organisation (MCH-9), and not in our environment. */
+export async function onOwnMachines(tx: OrgTx, workspaceIds: readonly string[]): Promise<Set<string>> {
+  const rows = await tx.named('runners.line_elsewhere')<{ id: string }>`
+    select id from workspaces where org_id = ${tx.orgId} and own_machine_id is not null and id = any(${[...new Set(workspaceIds)]}::uuid[])`
+  return new Set(rows.map((r) => r.id))
+}
+
 export interface AtWorkRow {
   id: string
   workspaceId: string

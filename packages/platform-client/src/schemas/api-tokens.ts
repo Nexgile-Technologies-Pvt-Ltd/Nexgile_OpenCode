@@ -16,13 +16,13 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'directory:sync'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'directory:sync', 'machines:read', 'machines:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
   scope: ApiTokenScope
   /** Where the page groups it. */
-  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage' | 'specs' | 'studio'
+  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage' | 'specs' | 'studio' | 'machines'
   /** The en.json key of its one-line description. */
   descriptionKey: string
   /** The lowest role the scope is for (an editor's `members:write` token gets 403 on every members route). */
@@ -58,6 +58,9 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'studio:release', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRelease', minRole: 'editor', personalOnly: true },
   // the company's directory over SCIM (directory.ts): the owners make its token under Single sign-on
   { scope: 'directory:sync', area: 'members', descriptionKey: 'web.apiTokens.scopes.directorySync', minRole: 'admin', madeElsewhere: true },
+  // MCH-9: the organisation's own machines (own-machines.ts). Not part of `workspaces:write`: whoever pairs a machine decides where code runs
+  { scope: 'machines:read', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesRead', minRole: 'admin' },
+  { scope: 'machines:write', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesWrite', minRole: 'admin' },
 ]
 
 /** The scopes somebody may choose for a token. */

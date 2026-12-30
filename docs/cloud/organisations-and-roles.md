@@ -48,6 +48,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `studio.skill.approve` (approve a version of a skill for all projects, never of one that they wrote something in; LIB-2, [Skills](../agents/skills.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
+| `machine.read`, `machine.manage` (see, pair, pause and remove the [machines of the organisation](own-machines.md); MCH-9) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
 | `automations.read`, `automations.manage` (a project's automations: every project role reads them, Editor and above manage them; SAG-04) | resource grant only | | | |
 

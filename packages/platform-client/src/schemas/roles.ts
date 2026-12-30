@@ -42,6 +42,9 @@ const ADMINS = [
   // the company's directory over SCIM: its token has this role; a person never calls it
   'directory.sync',
   'workspace.manage',
+  // MCH-9: the machines that the organisation connects itself
+  'machine.read',
+  'machine.manage',
   'org.export',
   'automations.pause',
   // SAG-03: approve, reject and deprecate library skills, For everyone (the settings that weaken review also need an owner)

@@ -264,6 +264,14 @@
         "@types/ws": "^8.18.2",
       },
     },
+    "apps/own-machine": {
+      "name": "@nexgile/own-machine",
+      "version": "1.0.0",
+      "dependencies": {
+        "@nexgile/platform-client": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "apps/platform-api": {
       "name": "@nexgile/platform-api",
       "version": "0.0.0",
@@ -1579,6 +1587,8 @@
     "@nexgile/feedback-button": ["@nexgile/feedback-button@workspace:packages/feedback-button"],
 
     "@nexgile/file-readers": ["@nexgile/file-readers@workspace:packages/file-readers"],
+
+    "@nexgile/own-machine": ["@nexgile/own-machine@workspace:apps/own-machine"],
 
     "@nexgile/pi-agent-server": ["@nexgile/pi-agent-server@workspace:packages/pi-agent-server"],
 

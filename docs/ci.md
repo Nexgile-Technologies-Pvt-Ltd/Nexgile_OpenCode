@@ -789,7 +789,7 @@ OPS-05 adds the five scan jobs of Security: `Security / sast`,
 `Security / custom-rules`, `Security / dependencies`, `Security / secrets` and
 `Security / workflows` (OPS-05 leaves `iac` advisory).
 OPS-14 adds `Cloud CI / licenses` (`bun run licenses:check`: every package of
-the web app, the API image, the runner image, the relay and the agent Runtime against
+the web app, the API image, the runner image, the relay, the program for own machines and the agent Runtime against
 `scripts/licenses/policy.json`, and that the kit for Python has no other package).
 
 ## Owner actions

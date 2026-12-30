@@ -2266,6 +2266,13 @@ The base tables:
   `notes` is what one reading of the sources found, kept so that nobody reads the same ones twice (`sources_sha`). `depth_check_requirements`: how far it is
   with each requirement, whose words it knows again by a digest (`text_sha`). `spec_agent_chat_messages` gets `depth_check`: how the check of an answer
   stands. All go with the answer, the document and the project. Expand only: new tables, and a column that is empty.
+- `0617_own_machines.sql` (MCH-9, [machines of a customer](own-machines.md)) adds five tables on the tenant convention: `own_machines`, one for each machine
+  that an organisation connected, with what its program said last and which copy of platform-api holds its connection; `own_machine_keys`, the one-time keys
+  that pair one, each as its hash; `own_machine_certificates`, the public keys with which they sign their connection; `own_machine_people`, who may have
+  workspaces on a machine for trusted people; and `own_machine_leftovers`, what is to be deleted on a machine that was away. `workspaces.own_machine_id` says
+  on which machine a workspace runs; empty, it runs in our cloud, and only then `runner_capacity_count()` counts it. A connection names its certificate and a
+  program its key before the organisation is known, so these two have an index of their own. Expand only. `0618_own_machines_index.sql` builds the index of
+  the workspaces of a machine.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

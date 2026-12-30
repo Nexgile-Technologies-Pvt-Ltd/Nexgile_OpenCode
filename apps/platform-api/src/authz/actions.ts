@@ -39,6 +39,9 @@ export const ROLE_ACTION_NAMES = [
   'workspace.list',
   'workspace.create',
   'workspace.manage',
+  // MCH-9: the machines that the organisation connects itself, with their names; pairing, pausing and removing one (owners and admins).
+  'machine.read',
+  'machine.manage',
   // Creating a spec project is an organisation action (SPC-01); everything inside a project is a resource grant.
   'specs.project.create',
   // SPC-14: searching Specs; the search itself keeps to the projects the person can view (their project roles).

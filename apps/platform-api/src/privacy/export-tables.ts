@@ -254,6 +254,22 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from repositories where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // MCH-9: the machines that the organisation connected, the removed ones too: its workspaces say on which one they are
+  own_machines: {
+    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machines')<Row>`
+      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, removed_at, removed_by, last_seen_at, created_at
+      from own_machines where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  own_machine_people: {
+    columns: ['org_id', 'machine_id', 'user_id', 'added_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machine_people')<Row>`
+      select org_id, machine_id, user_id, added_by, created_at from own_machine_people
+      where org_id = ${tx.orgId}
+        and (${afterId(after, 'machine_id')}::uuid is null or (machine_id, user_id) > (${afterId(after, 'machine_id')}::uuid, ${afterId(after, 'user_id')}::uuid))
+      order by machine_id, user_id limit ${limit}`,
+  },
   // TIM-4: what waits for a workspace or works in one; `resume` is the job that goes on with it, ids that the others name already
   workspace_line: {
     columns: ['id', 'org_id', 'workspace_id', 'project_id', 'kind', 'rank', 'subject', 'user_id', 'start_reason', 'actor_type', 'actor_id', 'state', 'blocked_by', 'asked_at', 'started_at', 'begun_at', 'ended_at', 'end_reason'],
@@ -486,7 +502,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // invitations.json
     invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'start_kind', 'start_id'],
     // workspaces/<id>/workspace.json
-    workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at'],
+    workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at', 'own_machine_id'],
     workspace_access: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at'],
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)

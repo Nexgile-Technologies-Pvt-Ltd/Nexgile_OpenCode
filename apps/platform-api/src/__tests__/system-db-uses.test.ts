@@ -71,6 +71,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'notifications.dev_script',
       'oauth.clients',
       'oauth.verify',
+      'own_machines',
       'plans',
       'privacy.deletion',
       'privacy.retention',

@@ -466,6 +466,18 @@ async function aWorkspace(ctx: TwoOrgContext): Promise<{ id: string; name: strin
   return { id, name, repoId: inst.repoId, fullName: inst.fullName }
 }
 
+/** A machine that A connected (MCH-9), and a key that nobody used yet. */
+async function aMachine(ctx: TwoOrgContext): Promise<{ id: string; name: string; keyId: string }> {
+  const [id, keyId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const name = `a-secret-machine-${++n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`insert into own_machines (id, org_id, name, system, version, paired_at) values (${id}, ${ctx.orgA.id}, ${name}, 'linux', '1.0.0', ${now})`
+  await ctx.world.t.admin`
+    insert into own_machine_keys (id, org_id, machine_id, key_hash, created_at, expires_at)
+    values (${keyId}, ${ctx.orgA.id}, ${id}, ${createHash('sha256').update(keyId).digest()}, ${now}, ${new Date(now.getTime() + 3_600_000)})`
+  return { id, name, keyId }
+}
+
 /** An access row of A's workspace for one of A's members, as the owner's `PUT …/access/:userId` would write it. */
 async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, role: 'editor' | 'viewer'): Promise<void> {
   await ctx.world.t.admin`
@@ -2114,7 +2126,7 @@ function pastWorkFixture(make: (p: { projectId: string; itemId: string; ruleId: 
           // PAS-2: a feature whose second criterion has no code behind it
           const place = { org_id: ctx.orgA.id, project_id: p.projectId, document_id: featureId }
           const rule = { ...place, text_key: 'a'.repeat(64), section: 'requirements' }
-          await tx.named('test.past_feature')`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${featureId}, ${place.org_id}, ${place.project_id}, 'feature', 'secret-baskets', 'Secret baskets', '', ${'0'.repeat(64)}, 0)`
+          await tx.named('test.past_feature')`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${featureId}, ${place.org_id}, ${place.project_id}, 'feature', 'secret-baskets', 'Secret baskets', '# Secret baskets', ${'0'.repeat(64)}, 016)`
           for (const [n, id] of [ruleId, coveredId].entries())
             await tx.named('test.past_rule')`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position, kind) values (${id}, ${place.org_id}, ${place.project_id}, ${featureId}, ${`REQ-SEC-00${n + 1}`}, ${`A secret rule ${n + 1}`}, ${rule.text_key}, ${rule.section}, ${n}, 'requirement')`
           await tx.named('test.past_rule_code')`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (${Bun.randomUUIDv7()}, ${place.org_id}, ${place.project_id}, ${featureId}, 'REQ-SEC-002', 'A secret rule 2', 'code', ${rule.text_key}, 'agent', ${at}, ${at})`
@@ -5563,6 +5575,74 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
     // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
     signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
+  },
+  // MCH-9: the organisation's own machines. What a program on one calls names no organisation: its key or its certificate does
+  'machines.list': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [m.id, m.name] }
+    },
+  },
+  'machines.get': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      return { input: { params: { orgId: A(ctx), machineId: m.id } }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx), machineId: m.id } } }
+    },
+  },
+  'machines.keys.create': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { machineId: m.id } }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx) }, body: { machineId: m.id } } }
+    },
+  },
+  'machines.keys.withdraw': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      return { input: { params: { orgId: A(ctx), keyId: m.keyId } }, ids: [m.keyId], mixed: { params: { orgId: B(ctx), keyId: m.keyId } } }
+    },
+  },
+  'machines.update': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      return { input: { params: { orgId: A(ctx), machineId: m.id }, body: { paused: true } }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx), machineId: m.id }, body: { paused: true } } }
+    },
+  },
+  'machines.remove': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      const body = { confirmName: m.name }
+      return { input: { params: { orgId: A(ctx), machineId: m.id }, body }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx), machineId: m.id }, body } }
+    },
+  },
+  'machines.people.add': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      const params = { machineId: m.id, userId: ctx.members.A.editor.userId }
+      return { input: { params: { orgId: A(ctx), ...params } }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx), ...params } } }
+    },
+  },
+  'machines.people.remove': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      const params = { machineId: m.id, userId: ctx.members.A.editor.userId }
+      await ctx.world.t.admin`insert into own_machine_people (org_id, machine_id, user_id) values (${A(ctx)}, ${m.id}, ${params.userId})`
+      return { input: { params: { orgId: A(ctx), ...params } }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx), ...params } } }
+    },
+  },
+  'workspaces.places': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [m.id, m.name] }
+    },
+  },
+  'machines.pair': {
+    exempt: 'the one-time key names its organisation, and takes no organisation id; a wrong, used or old one answers 400 the same way (src/modules/own-machines/__tests__/machines.integration.ts)',
+    signedOut: { request: { body: { key: 'NXM-AAAA-BBBB-CCCC-DDDD' } }, status: 400, code: 'validation_failed' },
+  },
+  'machines.release': { exempt: 'which version of a public program is the newest: the same for everybody' },
+  'machines.program': { exempt: 'a public program' },
+  'machines.line': {
+    exempt: "a WebSocket upgrade that own-machines/doors.ts answers, not the route binder; the certificate in it names one machine, whose organisation it is, and a machine never gets another organisation's work (src/modules/own-machines/__tests__/machines.integration.ts)",
   },
   // SRC-10: the requests of the relay in a customer's network. Each but the first is signed with the key of one relay
   'relay.pair': {

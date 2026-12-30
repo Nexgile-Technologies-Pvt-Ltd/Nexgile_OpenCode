@@ -59,6 +59,9 @@ export const SCOPES = {
   'studio:release': ['studio.project.view', 'studio.package.edit'],
   // the company's directory over SCIM; its token is made under Single sign-on, by an owner
   'directory:sync': ['directory.sync'],
+  // MCH-9: the machines that the organisation connects itself
+  'machines:read': ['machine.read'],
+  'machines:write': ['machine.read', 'machine.manage'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

@@ -31,7 +31,7 @@ import { workspaceSubject } from './subjects.ts'
 import { inOrder, isOfPerson, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRank, type Round } from './order.ts'
 import { restsNow } from './room.ts'
 import {
-  askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
+  askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, onOwnMachines, openRow,
   peopleGone, projectsGone, quietAgentWorkspaces, somebodyWaits, stillThere, tookOf, waitingRows, type LineRow, type MachineRow, type Resume,
 } from './store.ts'
 
@@ -138,8 +138,11 @@ export interface Line {
   take(orgId: string, workspaceId: string, request: LineRequest | Pick<LineRequest, 'reason' | 'actor'>): Promise<LineAnswer>
   /** The same in the caller's transaction. `isLocked`: it holds the workspace's lock (a route does). Call `kick` after the commit when it started. */
   ask(tx: OrgTx, ws: WorkspaceRow, request: LineRequest, isLocked?: boolean): Promise<LineAnswer>
-  /** Whether a new workspace may start at once: nobody waits, and there is room. The caller holds the limit lock. */
-  hasRoom(tx: OrgTx): Promise<boolean>
+  /**
+   * Whether a new workspace may start at once: nobody waits, and there is room. The caller holds the limit lock. `isElsewhere`: it runs on a machine of
+   * the organisation (MCH-9), so only the plan is asked.
+   */
+  hasRoom(tx: OrgTx, opts?: { isElsewhere?: boolean }): Promise<boolean>
   /** The work goes on: `begun` once it began in its workspace. Until then an instance that says nothing for a while is taken for gone. */
   holds(orgId: string, subject: string, begun: boolean): Promise<void>
   leave(tx: OrgTx, subject: string, reason?: 'done' | 'taken_out'): Promise<boolean>
@@ -194,8 +197,11 @@ export function createLine(deps: LineDeps): Line {
     const ordered = inOrder(rows, now.getTime(), await hadSince(tx, rows[0]!.askedAt))
     const room = { running: new Set(all.filter((w) => !w.isDraining).map((w) => w.id)), draining: new Set(all.filter((w) => w.isDraining).map((w) => w.id)), max }
     let next = nextRound(ordered, { ...room, capacity: Number.POSITIVE_INFINITY }, now.getTime())
-    // The row of the whole environment is locked only by those who start something.
-    if (next.start.length > 0) next = nextRound(ordered, { ...room, capacity: await capacityLeft(tx) }, now.getTime())
+    if (next.start.length > 0) {
+      const elsewhere = await onOwnMachines(tx, rows.map((r) => r.workspaceId))
+      // The row of the whole environment is locked only by those who start something in it.
+      if (next.start.some((id) => !elsewhere.has(id))) next = nextRound(ordered, { ...room, elsewhere, capacity: await capacityLeft(tx) }, now.getTime())
+    }
 
     const locked = new Set<string>()
     const refused = new Set<string>()
@@ -344,11 +350,11 @@ export function createLine(deps: LineDeps): Line {
       if (answer.state === 'started') await deps.kick(orgId, workspaceId)
       return answer
     },
-    async hasRoom(tx) {
+    async hasRoom(tx, opts = {}) {
       if (await somebodyWaits(tx)) return false
       const max = await deps.quota.runningMax(tx)
       if (max !== null && (await machines(tx, at())).length >= max) return false
-      return (await capacityLeft(tx)) > 0
+      return opts.isElsewhere === true || (await capacityLeft(tx)) > 0
     },
     async holds(orgId, subject, begun) {
       await deps.db.withOrg(orgId, (tx) => stillThere(tx, subject, at(), begun), { name: 'runners.line_holds' })

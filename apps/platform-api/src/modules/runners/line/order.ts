@@ -70,6 +70,8 @@ export interface Room {
   max: number | null
   /** Places left in the environment, before this round. */
   capacity: number
+  /** MCH-9: workspaces on machines of their organisation. They need no place in the environment, and nobody waits behind them for one. */
+  elsewhere?: ReadonlySet<string>
 }
 
 export interface Round<T> {
@@ -101,22 +103,24 @@ export function nextRound<T extends Waiting>(ordered: readonly T[], room: Room, 
       continue
     }
     const isDraining = room.draining.has(row.workspaceId)
-    if (waitedFor.size > (waitedFor.has(row.workspaceId) ? 1 : 0)) {
+    const isElsewhere = room.elsewhere?.has(row.workspaceId) === true
+    const before = isElsewhere ? round.wait.find((w) => w.blockedBy !== 'capacity' && w.row.workspaceId !== row.workspaceId) : round.wait[0]
+    if (isElsewhere ? before !== undefined : waitedFor.size > (waitedFor.has(row.workspaceId) ? 1 : 0)) {
       // An earlier one found no place, so there is none for this one, whatever it needs.
-      waits(row, round.wait[0]!.blockedBy)
+      waits(row, before!.blockedBy)
       continue
     }
     if (room.max !== null && held - (isDraining ? 1 : 0) >= room.max) {
       waits(row, 'plan')
       continue
     }
-    if (!isDraining && capacity <= 0) {
+    if (!isDraining && !isElsewhere && capacity <= 0) {
       waits(row, 'capacity')
       continue
     }
     if (!isDraining) {
       held++
-      capacity--
+      if (!isElsewhere) capacity--
     }
     running.add(row.workspaceId)
     round.start.push(row.workspaceId)

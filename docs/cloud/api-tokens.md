@@ -50,7 +50,7 @@ of the token's scopes.
 | `members:write` | `POST …/invitations`, `PATCH` and `DELETE …/members/:userId` | admin |
 | `repos:read` | `GET …/repositories` | viewer |
 | `workspaces:read` | `GET …/workspaces`, `GET …/workspace-line` | viewer |
-| `workspaces:write` | `POST …/workspaces`, `…/workspaces/:workspaceId/start`, `…/stop` | editor |
+| `workspaces:write` | `POST …/workspaces`, `…/workspaces/:workspaceId/start`, `…/stop`, `GET …/workspace-places` (where a new one can run) | editor |
 | `audit:read` | `GET …/audit-events`, `GET …/audit-events/follow` (for a [monitoring system](audit-log.md#following-it-from-a-monitoring-system)), `POST …/audit-events/export`. `GET …/studio/content-rules/report` and `…/report/file`, the [report for a time](../agents/rules-for-laws.md#the-report-for-a-time) | admin, or any role as an [auditor](organisations-and-roles.md#auditors) |
 | `usage:read` | `GET …/usage/summary`, `…/usage/daily`, `…/usage/export`, `…/plan`, `…/storage/usage` | admin |
 | `specs:read` | `POST /mcp`, the read tools of the Specs MCP endpoint (personal tokens only; HND-04); `GET …/specs-search` (SPC-14). `GET` of the Tests module (TST-1): `…/test-cases`, `…/test-criteria`, `…/line-tests` (WRK-3: the tests of an item's "done when" lines), `…/test-runs`, `…/test-executions`, `…/test-bugs`, `…/test-accounts`, `…/test-data` (OLD-8; the rows of real data are shown to people only), `…/ai-test-sets`; of releases (SCP-4): `…/releases`, `…/spec-releases`; of `…/measurements` (IMP-8); of `…/connections` (LNK-1: knowledge files are hidden without `knowledge:read`); of `…/design-map` (MAP-1); of `…/features/numbers` (EAS-1: how complete each feature is); and of clickable designs and slides, `…/drawings` and `…/documents/:documentId/drawings` (KNW-5) | viewer (the spec project's role decides) |
@@ -64,6 +64,8 @@ of the token's scopes.
 | `studio:write` | `…/studio`: make a project, save a version, draw a branch, make and start tests and tries, bring files in, comment (OPN-1; personal tokens only) | editor (the project's own rights decide) |
 | `studio:release` | `…/studio/projects/:projectId/releases`: ask for a release and withdraw what was asked for (OPN-1; personal tokens only). Approving, refusing and signing are session only | editor (the project's own rights decide) |
 | `directory:sync` | `…/scim/v2/…`: the people and groups of the company's directory ([directory.md](directory.md)), and nothing else. Only an owner makes such a token, under Settings, **Single sign-on**; it is always a service token | admin |
+| `machines:read` | `GET …/machines` and `…/machines/:machineId`: the [machines that the organisation connects itself](own-machines.md), with their state and load (MCH-9) | admin |
+| `machines:write` | `…/machines`: a key that pairs a machine, its name, a pause, who is trusted with it, and removing it; and what `machines:read` reads. Not part of `workspaces:write`, because whoever pairs a machine decides where code runs (MCH-9) | admin |
 
 **Studio** ([studio-for-programs.md](../agents/studio-for-programs.md)) takes only the token of a person: what is done there counts as
 somebody's, who then may not approve it. A service token cannot be made with a right for Studio (400) and is refused there (403). While

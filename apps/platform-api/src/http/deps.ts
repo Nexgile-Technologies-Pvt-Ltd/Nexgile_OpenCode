@@ -46,6 +46,7 @@ import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
 import { GIT_RELAY_FLAG } from '../relay/git.ts'
+import { OWN_MACHINES_FLAG, OwnMachineServices } from '../modules/own-machines/index.ts'
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
 import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
@@ -177,6 +178,8 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
+  /** MCH-9: the machines that organisations connect themselves. */
+  ownMachines: OwnMachineServices
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
@@ -354,6 +357,20 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
+  // MCH-9: a machine's connection, and what a person does with one. The rows of a connection are read with our own database: nobody is signed in there
+  const ownMachines =
+    overrides.ownMachines ??
+    new OwnMachineServices({
+      config,
+      db: ownDb,
+      auditSink,
+      logger,
+      keys,
+      rateLimitStore,
+      registry: metrics.registry,
+      now,
+      enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
+    })
   // SRC-10: what the customers' relays read for us. They are asked with our own database: a sync waits for them, and no person
   const relays =
     overrides.relays ??
@@ -578,6 +595,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     relays,
+    ownMachines,
     packagePlaces,
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),

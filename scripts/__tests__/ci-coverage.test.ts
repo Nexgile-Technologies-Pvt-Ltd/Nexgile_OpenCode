@@ -55,7 +55,7 @@ describe('the repository', () => {
   it('lints the cloud, specs and agent packages through lint:platform', () => {
     const root = JSON.parse(require('fs').readFileSync(join(ROOT, 'package.json'), 'utf-8')) as RootPackageJson
     const linted = followScript(root, listWorkspacePackages(ROOT, root), 'lint').linted
-    for (const dir of ['apps/web', 'apps/cloud-runner', 'apps/platform-api', 'apps/relay', 'packages/browser-host', 'packages/platform-client', 'packages/db', 'packages/spec-model', 'packages/agent-spec', 'packages/agent-ontology', 'packages/agent-connectors', 'packages/agent-picture', 'packages/agent-runtime', 'packages/adk', 'apps/agent-runtime', 'apps/agent-console']) {
+    for (const dir of ['apps/web', 'apps/cloud-runner', 'apps/platform-api', 'apps/relay', 'apps/own-machine', 'packages/browser-host', 'packages/platform-client', 'packages/db', 'packages/spec-model', 'packages/agent-spec', 'packages/agent-ontology', 'packages/agent-connectors', 'packages/agent-picture', 'packages/agent-runtime', 'packages/adk', 'apps/agent-runtime', 'apps/agent-console']) {
       expect(linted.has(dir)).toBe(true)
     }
   })

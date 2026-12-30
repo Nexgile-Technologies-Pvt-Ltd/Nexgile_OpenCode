@@ -108,6 +108,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.subprocessors.unsubscribe` (POST /api/v1/legal/subprocessors/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `machines.get` (GET /api/v1/orgs/:orgId/machines/:machineId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.keys.create` (POST /api/v1/orgs/:orgId/machines/keys) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.keys.withdraw` (DELETE /api/v1/orgs/:orgId/machines/keys/:keyId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.line` (GET /api/v1/machines/line) | IP address | 1,200 | 1 min | 429 `rate_limited` with `Retry-After`, before the upgrade | MCH-9 |
+| `machines.list` (GET /api/v1/orgs/:orgId/machines) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pair` (POST /api/v1/machines/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pair` (POST /api/v1/machines/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.people.add` (PUT /api/v1/orgs/:orgId/machines/:machineId/people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.people.remove` (DELETE /api/v1/orgs/:orgId/machines/:machineId/people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.program` (GET /api/v1/machines/programs/:name) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.release` (GET /api/v1/machines/release) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.remove` (DELETE /api/v1/orgs/:orgId/machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.update` (PATCH /api/v1/orgs/:orgId/machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `mcp.post` (POST /mcp) | person | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
@@ -2212,6 +2225,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `workspaces.line` (GET /api/v1/orgs/:orgId/workspace-line) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | TIM-4 |
 | `workspaces.line.ask` (POST /api/v1/orgs/:orgId/workspace-line/workspaces/:workspaceId/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TIM-4 |
 | `workspaces.list` (GET /api/v1/orgs/:orgId/workspaces) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
+| `workspaces.places` (GET /api/v1/orgs/:orgId/workspace-places) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `workspaces.rpc` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After`, before the upgrade | PLT-08 |
 | `workspaces.rpc` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc) | IP address | 1,200 | 1 min | 429 `rate_limited` with `Retry-After`, before the upgrade | PLT-08 |
 | `workspaces.start` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/start) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -2321,6 +2335,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `legal.subprocessors.confirm` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.subscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
+| A request body of `machines.pair` | request | 32 KiB | — | 413 `payload_too_large` | MCH-9 |
 | A request body of `mcp.post` | request | 2 MiB | — | 413 `payload_too_large` | HND-01 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |

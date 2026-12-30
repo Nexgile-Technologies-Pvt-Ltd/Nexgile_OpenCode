@@ -9,6 +9,9 @@
  * `ws.data = { ...data, kind, requestId, clientIp }`. Hono's middleware
  * does not run for an upgrade, so `upgrade` runs its own checks (Origin, session, rate limit); it gets the request id
  * and client IP from the same helpers as the middleware.
+ *
+ * The internal listener has one WebSocket of its own: another copy of platform-api that reaches a customer's machine through the
+ * connection that this copy holds (modules/own-machines/peers.ts, MCH-9).
  */
 import type { Server, ServerWebSocket } from 'bun'
 import { RELAY_LIMITS } from '@nexgile/platform-client'
@@ -21,6 +24,7 @@ import { resolveClientIp } from './http/middleware/client-ip.ts'
 import { edgeAllows } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
+import { PEER_PATH, type PeerSocket } from './modules/own-machines/peers.ts'
 import { trialFront } from './studio/hosted/index.ts'
 import { hostedFront } from './studio/hosted/real/index.ts'
 
@@ -126,9 +130,12 @@ export interface StartServersOptions {
   webSockets?: WebSocketRouteRegistry
 }
 
+/** What a WebSocket of the internal listener carries (own-machines/peers.ts). */
+type InternalSocket = PeerSocket['data']
+
 export interface RunningServers {
   public: Server<WebSocketData>
-  internal: Server<undefined> | null
+  internal: Server<InternalSocket> | null
   /** Requests being answered now (both listeners). */
   inFlight(): number
   /** Open WebSocket connections. */
@@ -302,9 +309,11 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
   })
   logger.info('Public listener started', { event: 'listening', listener: 'public', host: config.host, port: publicServer.port })
 
-  let internalServer: Server<undefined> | null = null
+  let internalServer: Server<InternalSocket> | null = null
   if (internalApp) {
-    internalServer = Bun.serve<undefined>({
+    // MCH-9: another copy of platform-api, for a machine whose connection is here
+    const { peers } = deps.ownMachines
+    internalServer = Bun.serve<InternalSocket>({
       hostname: config.internalHost,
       port: config.internalPort,
       // PLT-15 step 9: HTTPS when PLATFORM_INTERNAL_TLS_CERT and _KEY are set (config.ts checks production's rules).
@@ -314,11 +323,16 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       async fetch(req, server) {
         inFlight++
         try {
+          if (new URL(req.url).pathname === PEER_PATH) {
+            if (!(await peers.mayEnter(req))) return finish(toErrorResponse(new ApiError('unauthenticated'), resolveRequestId(null)))
+            return server.upgrade(req, { data: {} }) ? undefined : finish(toErrorResponse(new ApiError('bad_request', 'Expected a WebSocket upgrade request.'), resolveRequestId(null)))
+          }
           return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))
         } finally {
           inFlight--
         }
       },
+      websocket: { maxPayloadLength: 1024 * 1024, idleTimeout: 120, backpressureLimit: 64 * 1024 * 1024, ...peers.handlers },
       error(err) {
         logger.error('Unhandled server error', { event: 'request_failed', listener: 'internal', err })
         deps.errorReporter.capture(err, { route: 'unmatched' })
@@ -326,6 +340,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       },
     })
     logger.info('Internal listener started', { event: 'listening', listener: 'internal', host: config.internalHost, port: internalServer.port, tls: config.internalTls !== null })
+    deps.ownMachines.serve({ internal: internalApp, public: publicApp }, internalServer.port ?? config.internalPort)
   }
 
   return {

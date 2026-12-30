@@ -750,6 +750,21 @@
   "organizations": {
     "optional": false
   },
+  "own_machine_certificates": {
+    "optional": true
+  },
+  "own_machine_keys": {
+    "optional": true
+  },
+  "own_machine_leftovers": {
+    "optional": true
+  },
+  "own_machine_people": {
+    "optional": true
+  },
+  "own_machines": {
+    "optional": true
+  },
   "parity_closing_checks": {
     "optional": true
   },
