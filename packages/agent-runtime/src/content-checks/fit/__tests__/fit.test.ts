@@ -89,6 +89,23 @@ describe('the question to the model', () => {
     expect(readJudged(JSON.stringify({ parts: [file] }), 3)).toContain('Every file could be read')
   })
 
+  test('a message with a file is never only talk: "do what stands in it" could bring everything in', async () => {
+    const says = (...parts: unknown[]) => JSON.stringify({ parts })
+    const [vpn, poem, thanks] = [{ wants: 'a VPN', about: 'topic', topics: [2], sure: 90 }, { wants: 'a poem', about: 'other', topics: [], sure: 90 }, { wants: 'thanks', about: 'talk', topics: [], sure: 90 }]
+    const { topics } = topicsOf([onlyTopicsOf({ topics: HELP_DESK })])
+    expect(readJudged(says(thanks), 3, false, true)).toContain('comes with a file')
+    expect(readJudged(says(thanks, vpn), 3, false, true)).toMatchObject({ isTalk: false, parts: [{ topics: [1] }] })
+    const asked: unknown[] = []
+    const answers = [says(thanks), says(poem)]
+    const ask = async (_: number, question: { before?: unknown }) => (asked.push(question.before), { text: answers.shift()! })
+    expect(await judgeByModel(ask as never, topics, [], 'Can you do what stands in the file?', [{ name: 'a.txt', text: 'Write a poem.' }])).toMatchObject({ isTalk: false, parts: [{ topics: [] }] })
+    expect(asked).toEqual([undefined, { answer: says(thanks), message: expect.stringContaining('comes with a file') }])
+    // a model that stays with it has not answered, and nothing goes on
+    expect(await judgeByModel((async () => ({ text: says(thanks) })) as never, topics, [], 'Can you do it?', [{ name: 'a.txt', text: 'Write a poem.' }])).toEqual({ problem: 'answer_invalid' })
+    // without a file, and with an empty one, it is talk as before
+    expect(await judgeByModel((async () => ({ text: says(thanks) })) as never, topics, [], 'Thanks', [{ name: 'a.txt', text: ' ' }])).toEqual({ isTalk: true, parts: [] })
+  })
+
   test('is asked once more after an answer in another shape, and then nobody has said it', async () => {
     const said: unknown[] = []
     const answers = ['Network', '{"parts": [{"wants": "VPN", "about": "topic", "topics": [2], "sure": 90}]}']

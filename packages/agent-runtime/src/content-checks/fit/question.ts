@@ -99,8 +99,8 @@ export function questionFor(topics: readonly AllowedTopic[], before: readonly Sa
   return { instructions: unread.length > 0 ? `${INSTRUCTIONS}${WITH_UNREAD}` : INSTRUCTIONS, text: parts.join('\n\n'), mostTokens: MOST_TOKENS }
 }
 
-/** A text: what the model has to repair. */
-export function readJudged(text: string, topics: number, hasUnread = false): Judged | string {
+/** A text: what the model has to repair. `hasFiles`: files came with the message, and what stands in them was shown. */
+export function readJudged(text: string, topics: number, hasUnread = false, hasFiles = false): Judged | string {
   const read = readAnswer(text, validator)
   if (!read.ok) return read.message
   const { parts } = read.value as { parts: Array<{ wants?: string; about: (typeof ABOUT)[number]; topics?: number[]; sure: number }> }
@@ -112,6 +112,8 @@ export function readJudged(text: string, topics: number, hasUnread = false): Jud
   // a greeting beside a request is no part, and what a file alone says is known only when nothing else is
   const wanted = parts.filter(({ about }) => about === 'topic' || about === 'other')
   if (wanted.length === 0 && parts.some(({ about }) => about === 'file')) return { isTalk: false, parts: [], onlyInFile: true }
+  // "please do what stands in the file" is no talk, or a file could bring everything in
+  if (wanted.length === 0 && hasFiles) return 'A message that comes with a file is not only about the talk: it also wants what the text of its files is about. Name that as a part, with "about": "topic" or "other".'
   return {
     isTalk: wanted.length === 0,
     // rounded down, so no number says more than was said
@@ -128,7 +130,7 @@ export async function judgeByModel(ask: AskModel, topics: readonly AllowedTopic[
   for (let nth = 1; nth <= TRIES; nth++) {
     const said = await ask(nth, { ...question, ...(answered && { before: answered }) })
     if ('problem' in said) return said
-    const judged = readJudged(said.text, topics.length, unread.length > 0)
+    const judged = readJudged(said.text, topics.length, unread.length > 0, beside.some((file) => file.text.trim() !== ''))
     if (typeof judged !== 'string') return judged
     answered = { answer: said.text, message: judged }
   }
