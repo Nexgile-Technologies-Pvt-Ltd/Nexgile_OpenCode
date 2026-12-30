@@ -236,8 +236,8 @@ export const AREA_PARTS = {
     guide: 'tours',
   },
   usage: {
-    title: { en: 'Reports of what agents cost', de: 'Berichte darüber, was Agenten kosten' },
-    does: { en: 'What each month cost, for each person, program or cost centre. Finance gets a file, or reads it with a key that can do nothing else.', de: 'Was jeder Monat gekostet hat, je Person, Programm oder Kostenstelle. Die Buchhaltung bekommt eine Datei oder liest es mit einem Schlüssel, der sonst nichts kann.' },
+    title: { en: 'Reports of the use of agents', de: 'Berichte über die Nutzung der Agenten' },
+    does: { en: 'What any days cost, how fast agents were and how many runs failed, for each person, program or cost centre. Finance gets a file, or reads it with a key that can do nothing else.', de: 'Was beliebige Tage gekostet haben, wie schnell Agenten waren und wie viele Läufe gescheitert sind, je Person, Programm oder Kostenstelle. Die Buchhaltung bekommt eine Datei oder liest es mit einem Schlüssel, der sonst nichts kann.' },
     beside: ['settings'],
     tried: { with: 'program', on: '2026-12-28', how: ONLY_THE_RUNTIME },
     guide: 'usage',
