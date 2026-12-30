@@ -112,6 +112,9 @@ installation tokens).
 | `GET /internal/v1/runner/library-skills` | session | 30 per hour | none (reads only): the Skills Library skills the workspace loads (SAG-03) |
 | `GET /internal/v1/runner/library-skills/:name/versions/:version/bundle` | session | 200 per hour | none (reads only): the tar of a version that list may hold, streamed, never a signed address (SAG-03) |
 | `POST /internal/v1/runner/specs-access` | session | 600 per hour | none: the spec projects of the workspace's repositories that a person there can open, and with `call: true` an access of 15 minutes for the calls of their sessions (CWK-1, [cowork-specs-access.md](../security/cowork-specs-access.md)); each call made with it is `mcp.tool_called` |
+| `POST /internal/v1/runner/person-git` | session | 600 per hour | none: whose name stands on commits for one person in the workspace ([PRQ-6](../security/person-git-tokens.md)): the organisation's choice, and for each Git server the name and the address to commit with, or what is missing |
+| `POST /internal/v1/runner/person-git/push` | session | 600 per hour | none: an access of ten minutes for pushing to one repository through `/api/v1/git-person/<repository>.git`. 404 `not_here`, 409 `account_needed` (`needs`: `not_linked`, `ended`, `sso`) |
+| `POST /internal/v1/runner/person-git/pull` | session | 120 per hour | `git.person_pull_request`: opens one pull request in the person's name. Also 409 `host_refused` with the Git server's reason, and 503 `host_away` |
 | `POST /internal/v1/runner/code-index` | session | 60 per minute | none: which of a repository's files are generated, binary or too large, for the code coverage (CIX-5, [code-index.md](code-index.md#which-files-are-the-repositorys-own-code)) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 

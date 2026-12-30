@@ -8,7 +8,9 @@ import type { FakeGitHubFixtures, FixtureAccount, FixtureInstallation, FixtureRe
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { accountLoginProblem } from './install-page.ts'
+import { LargeFiles } from './large-files.ts'
 import { PersonTokens, type UserToken } from './person-tokens.ts'
+import { Rulesets } from './rulesets.ts'
 import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
@@ -121,6 +123,10 @@ export class FakeState {
   readonly installationTokens = new Map<string, InstallationToken>()
   /** PRQ-6: the tokens of people, and what they allowed (person-tokens.ts). */
   readonly people: PersonTokens
+  /** PRQ-6: the rules of branches and tags (rulesets.ts). */
+  readonly rulesets = new Rulesets()
+  /** PRQ-6: the objects of Git LFS (large-files.ts). */
+  readonly largeFiles = new LargeFiles()
   readonly pulls: Pull[] = []
   readonly issues: Issue[] = []
   readonly checkRuns: CheckRun[] = []

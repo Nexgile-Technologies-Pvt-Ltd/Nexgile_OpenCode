@@ -22,6 +22,7 @@ import type { Server } from 'bun'
 import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
+import { LFS_PATH } from './large-files.ts'
 import { checkRunPayload, devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
 import { changeTextsRoute, devIssuesRoute } from './issues.ts'
 import { gitDataRoute } from './git-data.ts'
@@ -578,6 +579,14 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       saveInstalls()
       return json({ repository: repo.fullName, protected: repo.protectedBranches })
     }
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'rulesets' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { rulesets?: unknown }
+      if (!Array.isArray(body.rulesets)) return json({ message: 'rulesets must be a list' }, 400)
+      return json({ rulesets: state.rulesets.set(repo.fullName, body.rulesets) })
+    }
 
     // Repository faults (WEB-04 step 10): Git smart HTTP for one repository answers a status until cleared.
     if (seg[0] === '_dev' && seg[1] === 'faults' && seg.length === 2) {
@@ -774,6 +783,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
       }
+      if (method === 'GET' && (rest[0] === 'rules' || rest[0] === 'rulesets')) {
+        const found = state.rulesets.answer(repo.fullName, rest, url.searchParams, state.actorLogin(actor))
+        if (found) return json(found)
+      }
       if (method === 'GET' && rest[0] === 'branches' && rest.length === 1) {
         return paged(state.branches(fullName).map(br => ({ name: br.name, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}` }, protected: repo.protectedBranches?.includes(br.name) ?? false })))
       }
@@ -915,6 +928,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const f = onRepository
         res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
       } else if (gitPath) res = await serveGit(req, url, gitPath, auth)
+      else if (url.pathname.startsWith('/_lfs/')) res = await state.largeFiles.place(req, url.pathname)
+      else if (LFS_PATH.test(url.pathname)) {
+        const [, owner, name, rest] = LFS_PATH.exec(url.pathname)!
+        const actor = actorOf(auth)
+        const repo = state.repo(`${owner}/${name}`)
+        if (!actor) res = new Response('Authentication required\n', { status: 401, headers: { 'www-authenticate': 'Basic realm="GitHub"' } })
+        else if (!repo || !state.canRead(actor, repo.fullName)) res = notFound()
+        else res = await state.largeFiles.answer(req, repo.fullName, rest!, state.canWrite(actor, repo.fullName), b.web)
+      }
       else if (req.method === 'POST' && (path === '/graphql' || url.pathname === '/api/graphql')) {
         if (auth.kind === 'none') res = unauthorized('This endpoint requires you to be authenticated.')
         else if (auth.kind === 'invalid' || auth.kind === 'jwt') res = unauthorized('Bad credentials')
@@ -947,9 +969,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const challenge = { 'www-authenticate': 'Basic realm="GitHub"', 'content-type': 'text/plain' }
     const actor = actorOf(auth)
     if (!actor) return new Response(auth.kind === 'none' ? 'Authentication required\n' : 'Invalid username or token. Password authentication is not supported for Git operations.\n', { status: 401, headers: challenge })
-    // Git is led on from a name of before without a word (a redirect on GitHub)
+    const hasMoved = !state.repo(gitPath.fullName)
     const repo = state.repo(gitPath.fullName) ?? state.fixtures.repositories.find(r => r.id === state.namesBefore.get(gitPath.fullName.toLowerCase()))
     if (!repo || !state.canRead(actor, repo.fullName)) return new Response('Repository not found.\n', { status: 404, headers: { 'content-type': 'text/plain' } })
+    // as on GitHub, Git is led on from a name of before, and goes on at the new one
+    if (hasMoved) {
+      const to = new URL(url)
+      to.pathname = to.pathname.replace(`/${gitPath.fullName}.git/`, `/${repo.fullName}.git/`)
+      return new Response(null, { status: 301, headers: { location: to.href } })
+    }
     const saml = samlRefusal(actor, repo.fullName, { api: '', web: `${url.protocol}//${url.host}` })
     if (saml) return new Response(`The '${repo.fullName.split('/')[0]}' organization has enabled or enforced SAML SSO.\nTo access this repository, visit the URL below and try again.\n`, { status: 403, headers: { 'content-type': 'text/plain', ...saml.headers } })
     if (isPushRequest(url.pathname, url.searchParams) && !state.canWrite(actor, repo.fullName)) {

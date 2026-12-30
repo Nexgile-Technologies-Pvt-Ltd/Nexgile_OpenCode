@@ -71,6 +71,7 @@ import { releasesHandlers } from './specs/releases/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
+import { personGitRunnerHandlers } from './modules/git/person/runner-routes.ts'
 import { filmRunnerHandlers } from './handoff/films/routes.ts'
 import { automationNoteHandlers } from './automations/notes-routes.ts'
 import { automationOfferHandlers, compareElsewhere } from './automations/offers/routes.ts'
@@ -199,6 +200,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
+    ...personGitRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),

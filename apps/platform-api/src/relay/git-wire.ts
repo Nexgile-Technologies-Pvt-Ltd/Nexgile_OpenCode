@@ -63,8 +63,8 @@ export class PktLines {
 
 const said = (err: unknown): string => (err instanceof GitRelayError ? err : new GitRelayError('cut')).message
 
-/** Git's answer, whose end says why when it breaks off. */
-export function withLastWord(body: ReadableStream<Uint8Array>, service: GitService): ReadableStream<Uint8Array> {
+/** Git's answer, whose end says why when it breaks off (`words`: for whoever is no relay). */
+export function withLastWord(body: ReadableStream<Uint8Array>, service: GitService, words: (err: unknown) => string = said): ReadableStream<Uint8Array> {
   const reader = body.getReader()
   const lines = new PktLines()
   return new ReadableStream<Uint8Array>(
@@ -76,7 +76,7 @@ export function withLastWord(body: ReadableStream<Uint8Array>, service: GitServi
             read = await reader.read()
           } catch (err) {
             if (lines.isRaw) return controller.error(err)
-            controller.enqueue(lastLine(service, lines.hasBands, said(err)))
+            controller.enqueue(lastLine(service, lines.hasBands, words(err)))
             return controller.close()
           }
           if (read.done) {

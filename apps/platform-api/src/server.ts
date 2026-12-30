@@ -24,6 +24,7 @@ import { resolveClientIp } from './http/middleware/client-ip.ts'
 import { edgeAllows } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
+import { PERSON_PUSH_MAX_BYTES } from './modules/git/person/proxy.ts'
 import { PEER_PATH, type PeerSocket } from './modules/own-machines/peers.ts'
 import { trialFront } from './studio/hosted/index.ts'
 import { hostedFront } from './studio/hosted/real/index.ts'
@@ -150,9 +151,10 @@ export interface RunningServers {
 
 /**
  * What the public listener takes in one request at most. Each route has a limit of its own, most of them far below; the
- * longest are an original and a push that come through a relay (`RELAY_LIMITS`). Without this, Bun answers 413 above 128 MB.
+ * longest are a push in a person's name (PRQ-6), and an original and a push that come through a relay (`RELAY_LIMITS`). Without
+ * this, Bun answers 413 above 128 MB.
  */
-export const MAX_REQUEST_BYTES = Math.max(RELAY_LIMITS.fileBytes, RELAY_LIMITS.gitBodyBytes) + 1024 * 1024
+export const MAX_REQUEST_BYTES = Math.max(PERSON_PUSH_MAX_BYTES, RELAY_LIMITS.fileBytes, RELAY_LIMITS.gitBodyBytes) + 1024 * 1024
 
 function idleTimeoutSeconds(config: PlatformConfig): number {
   // Bun closes a connection after `idleTimeout` seconds without data; keep it above the request time limit.

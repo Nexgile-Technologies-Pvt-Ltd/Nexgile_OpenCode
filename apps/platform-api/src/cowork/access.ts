@@ -46,7 +46,7 @@ export async function offBy(flags: CoworkDeps['flags'], tx: OrgTx, userId: strin
 }
 
 /** Whether a runner may ask for something as this person: see the head of this file. */
-async function worksHere(tx: OrgTx, workspaceId: string, userId: string, now: Date): Promise<boolean> {
+export async function worksHere(tx: OrgTx, workspaceId: string, userId: string, now: Date): Promise<boolean> {
   const role = await workspaceRoleFor(tx, workspaceId, userId)
   if (role === null) return false
   if (role === 'owner') return true

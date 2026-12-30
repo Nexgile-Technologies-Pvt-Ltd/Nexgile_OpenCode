@@ -158,7 +158,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's and CWK-5's four), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
@@ -179,6 +179,9 @@ describe('the routes', () => {
       'runner.librarySkills.list': 'GET /internal/v1/runner/library-skills',
       'runner.librarySkills.bundle': 'GET /internal/v1/runner/library-skills/:name/versions/:version/bundle',
       'runner.specsAccess': 'POST /internal/v1/runner/specs-access',
+      'runner.personGit': 'POST /internal/v1/runner/person-git',
+      'runner.personGitPush': 'POST /internal/v1/runner/person-git/push',
+      'runner.personGitPull': 'POST /internal/v1/runner/person-git/pull',
       'runner.runFilms.begin': 'POST /internal/v1/runner/run-films',
       'runner.runFilms.picture': 'PUT /internal/v1/runner/run-films/:filmId/pictures/:place',
       'runner.runFilms.part': 'PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber',

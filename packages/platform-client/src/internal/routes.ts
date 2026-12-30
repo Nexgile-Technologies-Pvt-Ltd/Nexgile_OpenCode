@@ -22,6 +22,9 @@
  * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    the session token (SAG-03)
  * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  the session token (SAG-03)
  * POST /internal/v1/runner/specs-access     runner.specsAccess           the session token (CWK-1)
+ * POST /internal/v1/runner/person-git       runner.personGit             the session token (PRQ-6)
+ * POST /internal/v1/runner/person-git/push  runner.personGitPush         the session token (PRQ-6)
+ * POST /internal/v1/runner/person-git/pull  runner.personGitPull         the session token (PRQ-6)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -49,6 +52,7 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
+import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
 import {
@@ -270,6 +274,37 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${SPECS_ACCESS_ROUTE}`,
     body: RunnerSpecsAccessRequest,
     response: RunnerSpecsAccess,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // PRQ-6: commits and pull requests in the name of the person who works in a session (internal/person-git.ts).
+  'runner.personGit': defineRoute({
+    id: 'runner.personGit',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}`,
+    body: RunnerPersonGitRequest,
+    response: RunnerPersonGit,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personGitPush': defineRoute({
+    id: 'runner.personGitPush',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/push`,
+    body: RunnerPersonPushRequest,
+    response: RunnerPersonPush,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personGitPull': defineRoute({
+    id: 'runner.personGitPull',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/pull`,
+    body: RunnerPersonPullRequest,
+    response: RunnerPersonPull,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
