@@ -104,14 +104,14 @@ describe('cloud-ci.yml', () => {
     expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner')
   })
 
-  test('stack: a job per sixteenth of the integration files, named for the launch gate', () => {
+  test('stack: a job per twenty-fourth of the integration files, named for the launch gate', () => {
     const { name, strategy } = workflow.jobs.stack!
-    const shards = Array.from({ length: 16 }, (_, i) => i + 1)
+    const shards = Array.from({ length: 24 }, (_, i) => i + 1)
     expect(strategy).toEqual({ 'fail-fast': false, matrix: { shard: shards } })
     const names = shards.map((shard) => name!.replace('${{ matrix.shard }}', String(shard)))
-    expect(names).toEqual(shards.map((shard) => `stack (${shard}/16)`))
+    expect(names).toEqual(shards.map((shard) => `stack (${shard}/24)`))
     expect(names.every((n) => STACK_JOB.test(n))).toBe(true)
-    // The sixteen upload next to each other
+    // The twenty-four upload next to each other
     expect(step('stack', "Upload the stack's logs").with?.name).toBe('cloud-stack-logs-${{ matrix.shard }}')
   })
 
@@ -121,12 +121,12 @@ describe('cloud-ci.yml', () => {
     expect(order.map((n) => names.indexOf(n))).not.toContain(-1)
     expect(order.map((n) => names.indexOf(n))).toEqual([...order.map((n) => names.indexOf(n))].sort((a, b) => a - b))
     expect(step('stack', 'Start the local stack').run).toBe('bun run cloud:dev --detach')
-    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/16')
-    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 16 }}', run: 'bun run test:isolation' })
+    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/24')
+    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 24 }}', run: 'bun run test:isolation' })
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts['test:isolation']).toBe('bun scripts/run-isolation-tests.ts')
     const results = step('stack', 'Upload the isolation results')
-    expect(results.if).toBe('${{ always() && matrix.shard == 16 }}')
+    expect(results.if).toBe('${{ always() && matrix.shard == 24 }}')
     expect(results.with).toMatchObject({ path: 'infra/tests/isolation/results/', 'retention-days': 14 })
     expect(step('stack', 'Stop the stack').if).toBe('${{ always() }}')
     const logs = step('stack', "Upload the stack's logs")
