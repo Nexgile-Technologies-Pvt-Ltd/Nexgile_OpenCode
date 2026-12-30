@@ -229,6 +229,17 @@ exports[`every event has a sentence in every language en 1`] = `
     Model: atelier-1"
 ,
   
+"sheet.made: “Read the letter” put a chart beside the chat (2 kB). What stands in it lies with the conversation.
+    (good)
+    Number beside the chat: 1"
+,
+  
+"sheet.made: “Read the letter” changed a document beside the chat: version 3 (90 B). What stands in it lies with the conversation.
+    (good)
+    Number beside the chat: 1
+    Made from version: 2"
+,
+  
 "file.written: “Read the letter” wrote a file: Text file, 900 B, version 1. Nobody looked for viruses in it.
     (good)
     File: Letter to Ada Example.txt"
@@ -2801,6 +2812,17 @@ exports[`every event has a sentence in every language de 1`] = `
     Datei: Way of Ada Example.png
     Was das Modell zeichnen sollte: The way of the parcel of Ada Example
     Modell: atelier-1"
+,
+  
+"sheet.made: „Read the letter“ hat ein Diagramm neben das Gespräch gelegt (2 kB). Der Inhalt liegt beim Gespräch.
+    (good)
+    Nummer neben dem Gespräch: 1"
+,
+  
+"sheet.made: „Read the letter“ hat ein Dokument neben dem Gespräch geändert: Version 3 (90 B). Der Inhalt liegt beim Gespräch.
+    (good)
+    Nummer neben dem Gespräch: 1
+    Aus Version: 2"
 ,
   
 "file.written: „Read the letter“ hat eine Datei geschrieben: Textdatei, 900 B, Version 1. Niemand hat darin nach Viren gesucht.

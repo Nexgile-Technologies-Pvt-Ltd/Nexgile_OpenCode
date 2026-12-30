@@ -102,6 +102,7 @@ describe('the events of a run', () => {
       case 'file.deleted':
       case 'file.made':
       case 'file.written':
+      case 'sheet.made':
       case 'code.kept':
       case 'computer.opened':
       case 'computer.acted':
@@ -146,7 +147,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(69)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(70)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })

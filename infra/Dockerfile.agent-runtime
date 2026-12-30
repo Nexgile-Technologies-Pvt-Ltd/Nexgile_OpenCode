@@ -186,6 +186,8 @@ COPY packages/document-systems/src /app/packages/document-systems/src
 COPY packages/file-readers/src /app/packages/file-readers/src
 COPY packages/redaction/src /app/packages/redaction/src
 COPY packages/sheet-cells/src /app/packages/sheet-cells/src
+# how a diagram is read (packages/agent-runtime/src/sheets/draw.ts): three files, and nothing else of this package
+COPY packages/shared/src/utils/mermaid-source.ts packages/shared/src/utils/mermaid-flowchart.ts packages/shared/src/utils/mermaid-sequence.ts /app/packages/shared/src/utils/
 COPY packages/text-recognition/src /app/packages/text-recognition/src
 COPY packages/text-vectors/src /app/packages/text-vectors/src
 COPY apps/agent-runtime/src /app/apps/agent-runtime/src

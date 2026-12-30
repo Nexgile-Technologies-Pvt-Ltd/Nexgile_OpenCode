@@ -27,6 +27,7 @@ export type RunEvent =
   | FileDeleted
   | FileMade
   | FileWritten
+  | SheetMade
   | FileRead
   | FileReadWhole
   | FileRows
@@ -295,6 +296,23 @@ interface FileWritten2 extends Omit<FileWritten1, 'v'> {
 }
 
 type FileWritten = FileWritten1 | FileWritten2
+
+/** An agent has put something beside a chat, or made its next version (TLK-1). What stands in it lies with the conversation, and the record names it alone. */
+interface SheetMade {
+  type: 'sheet.made'
+  v: 1
+  step: string
+  /** Which sheet of the conversation, and which version of it. Both are counted from 1. */
+  sheet: number
+  version: number
+  kind: 'page' | 'chart' | 'table' | 'document' | 'diagram' | 'picture' | 'code'
+  /** The version that it was made from. Null: it is the first one. */
+  basedOn: number | null
+  /** Bytes of its content. */
+  size: number
+  /** SHA-256 of the encrypted content. */
+  digest: string
+}
 
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
 interface FileRead {
@@ -1384,6 +1402,7 @@ export const RUN_EVENTS = {
   'file.deleted': [1],
   'file.made': [1],
   'file.written': [1, 2],
+  'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
