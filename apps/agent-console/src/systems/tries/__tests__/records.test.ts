@@ -47,7 +47,7 @@ test('the line of a try says how many entries came, and not the first value of t
   const written = [{ name: 'Sheet', value: 'January' }, { name: 'Cell', value: 'B2' }]
   expect(headOf(CHANGED, { sheet: 'January', cells: [cell('B2', '4000', '4200'), cell('B3', '3900', '3950')] }, written)).toEqual({ count: 2 })
   // the sheet had another name in the form
-  expect(headOf(CHANGED, { sheet: 'April', cells: [cell('B2', '4000', '4200')] }, written)).toEqual({ name: 'Sheet', value: 'April' })
+  expect(headOf(CHANGED, { sheet: 'April', cells: [cell('B2', '4000', '4200')] }, written)).toEqual([{ name: 'Sheet', value: 'April' }])
 })
 
 describe('what an action that takes a try back begins with', () => {

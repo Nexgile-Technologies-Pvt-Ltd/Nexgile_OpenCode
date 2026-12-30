@@ -21,7 +21,7 @@ const short = (text: string): string => {
 }
 
 /** `Repository with its owner, such as acme/shop` is what a field asks for. Beside its value the beginning is enough. */
-const called = (title: string): string => title.split(/[,.:;(]\s?/)[0]!.trim() || title
+export const called = (title: string): string => title.split(/[,.:;(]\s?/)[0]!.trim() || title
 
 /** The values in the order of the form, each with its place. What is empty says nothing. */
 function leavesOf(schema: DataSchema, value: unknown, name: string, place = ''): Array<Told & { place: string }> {
@@ -50,18 +50,23 @@ export function valuesOf(schema: ObjectData, input: Readonly<Record<string, unkn
   return (others.length > 0 ? others : first.length > 0 ? first : now).slice(0, MOST).map(({ name, value }) => ({ name, value }))
 }
 
+/** So many lists of an answer stand in its line. */
+const MOST_LISTS = 3
+
 /**
- * The first value that came back and that nobody had written in the form: the number of a commit, the key of an issue. Of a list, how many entries it has. Null: the
- * answer says nothing new.
+ * The first value that came back and that nobody had written in the form: the number of a commit, the key of an issue. Of a list, how many entries it has. An
+ * answer that begins with a list of records says of each such list how many are in it: two were handed over, and one was refused. Null: the answer says nothing new.
  */
-export function headOf(schema: DataSchema, output: unknown, input: Told[]): Told | { count: number } | null {
+export function headOf(schema: DataSchema, output: unknown, input: Told[]): Told[] | { count: number } | null {
   if (Array.isArray(output)) return { count: output.length }
   const written = new Set(input.map(({ value }) => value))
   const first = leavesOf(schema, output, '').find(({ value }) => !written.has(value))
   if (!first) return null
-  // the first value of one entry says little about a list of them
-  const [name, isEntry] = [first.place.split('/')[1]!, /^\/[^/]+\/\d+\//.test(first.place)]
-  return isEntry ? { count: ((output as Record<string, unknown[]>)[name] ?? []).length } : { name: first.name, value: first.value }
+  if (!/^\/[^/]+\/\d+\//.test(first.place)) return [{ name: first.name, value: first.value }]
+  // the first value of one entry says little about a list of them, and "1 entry" alone hides that it is the one that was refused
+  const { properties } = schema as ObjectData
+  const lists = listsOf(properties, output as Record<string, unknown>)
+  return Object.values(properties).filter(({ type }) => type === 'array').length === 1 ? { count: Number(lists[0]!.value) } : lists
 }
 
 /** What the action that takes a try back needs, as the Runtime fills it: the values of the same name, first from the answer. Null: one is missing. */
@@ -70,6 +75,14 @@ export function inputOfUndo(schema: ObjectData, input: Readonly<Record<string, u
   const found = Object.fromEntries(Object.entries(known).filter(([name, value]) => Object.hasOwn(schema.properties, name) && value !== null && value !== undefined))
   return (schema.required ?? []).every((name) => Object.hasOwn(found, name)) ? found : null
 }
+
+const listsOf = (properties: ObjectData['properties'], output: Record<string, unknown>): Told[] =>
+  Object.entries(properties)
+    .flatMap(([key, { type, title }]) => {
+      const all = output[key]
+      return type === 'array' && Array.isArray(all) && all.length > 0 ? [{ name: title === undefined ? key : called(title), value: String(all.length) }] : []
+    })
+    .slice(0, MOST_LISTS)
 
 /** Everything that somebody has written in the form. */
 export const allOf = (schema: ObjectData, input: Readonly<Record<string, unknown>>): Told[] => leavesOf(schema, input, '').map(({ name, value }) => ({ name, value }))

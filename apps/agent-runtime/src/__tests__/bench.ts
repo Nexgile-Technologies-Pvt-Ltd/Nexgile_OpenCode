@@ -69,6 +69,7 @@ import { activeRepairs, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
@@ -298,8 +299,8 @@ const COMPANY_CHECKS = `checks:
 const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'grindery', 'hatchery']
 /** With Google Workspace (#2013): each person their own account, and a service account for two mailboxes. */
 const GOOGLE_AREA = 'chandlery'
-/** For tests: a person tries the actions of the made-up GitHub on its page (#2142). In the second one the buttons are pressed. */
-const TRY_AREAS = ['workbench', 'toolroom']
+/** For tests: a person tries the actions of the made-up GitHub on its page (#2142), and in the last one those of the made-up Salesforce (#2140). In the second one the buttons are pressed. */
+const TRY_AREAS = ['workbench', 'toolroom', 'salesroom']
 BOOKING_AREAS.push(...APP_AREAS, GOOGLE_AREA, ...TRY_AREAS)
 // and those of the models (#2030): each has a list for `main`, with made-up vendors
 const models = await startVendors()
@@ -434,7 +435,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret }
+const APPS_ENV: Record<string, string> = { GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -457,6 +458,7 @@ const toTryIn = (): string => [
   excelLine,
 ].join('')
 const appsIn = (area: string): string => {
+  if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
   if (TRY_AREAS.includes(area)) return toTryIn()
   if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n${microsoftLine('mails-of-each', 'person', [INVOICES])}${microsoftLine('mails', 'program', [INVOICES, 'service-desk@fabrikam.test'])}`
   if (!APP_AREAS.slice(0, -1).includes(area)) return ''
@@ -2175,6 +2177,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** An administrator of the made-up Salesforce makes a record: `{ kind: "Contact", fields }`. */
   async madeInSalesforce(input: { kind: string; fields: object }) {
     return apps.do('salesforce', 'make', input)
+  },
+  /** Anything else that is done there: `{ command: "lock", input }`, as `do` of infra/dev/fake-apps.ts takes them. */
+  async inSalesforce({ command, input = {} }: { command: string; input?: Record<string, unknown> }) {
+    return (await apps.do('salesforce', command, input)) ?? {}
   },
   /** What stands in the made-up Zendesk or Salesforce by now: its tickets with their messages, and the mails that went to customers. */
   async deskState({ system = 'zendesk' }: { system?: 'zendesk' | 'salesforce' }) {

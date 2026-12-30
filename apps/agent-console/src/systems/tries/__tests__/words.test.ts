@@ -56,11 +56,20 @@ describe('with which values', () => {
 describe('what came back', () => {
   const output: ObjectData = { type: 'object', properties: { repo: { type: 'string', title: 'Repository', nullable: true }, commit: { type: 'string', title: 'Commit' } } }
   test('the first value of the answer; of a commit the beginning of its number', () => {
-    expect(headOf(output, { commit: '9f31c02a'.padEnd(40, '0'), repo: null }, [])).toEqual({ name: 'Commit', value: '9f31c02' })
+    expect(headOf(output, { commit: '9f31c02a'.padEnd(40, '0'), repo: null }, [])).toEqual([{ name: 'Commit', value: '9f31c02' }])
     // what somebody wrote in the form is nothing new
-    expect(headOf(output, { repo: 'acme/shop', commit: 'c1' }, [{ name: 'Repository', value: 'acme/shop' }])).toEqual({ name: 'Commit', value: 'c1' })
+    expect(headOf(output, { repo: 'acme/shop', commit: 'c1' }, [{ name: 'Repository', value: 'acme/shop' }])).toEqual([{ name: 'Commit', value: 'c1' }])
     expect(headOf(output, { repo: 'acme/shop' }, allOf(COMMIT, FIRST))).toBeNull()
     expect(headOf(output, {}, [])).toBeNull()
+  })
+  test('an answer of lists says how many are in each, so that one that was refused is not missed', () => {
+    const list = (title: string) => ({ type: 'array' as const, title, items: { type: 'object' as const, properties: { name: { type: 'string' as const, title: 'Its name' } } } })
+    const handed: ObjectData = { type: 'object', properties: { handedOver: list('What has changed hands'), isAlready: { type: 'array', title: 'Those of before', items: { type: 'string' } }, refused: list('What was refused, and why') } }
+    const [one, two] = [{ name: 'Lantern works' }, { name: 'Beacon works' }]
+    expect(headOf(handed, { handedOver: [one, two], isAlready: [], refused: [one] }, [])).toEqual([{ name: 'What has changed hands', value: '2' }, { name: 'What was refused', value: '1' }])
+    expect(headOf(handed, { handedOver: [], isAlready: [], refused: [one] }, [])).toEqual([{ name: 'What was refused', value: '1' }])
+    // a value of its own in front of them says more
+    expect(headOf({ ...handed, properties: { campaign: { type: 'string', title: 'Campaign' }, ...handed.properties } }, { campaign: 'c1', handedOver: [one] }, [])).toEqual([{ name: 'Campaign', value: 'c1' }])
   })
   test('of a list how many there are', () => {
     expect(headOf({ type: 'array', items: output }, [{}, {}], [])).toEqual({ count: 2 })

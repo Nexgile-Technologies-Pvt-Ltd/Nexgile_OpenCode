@@ -2,7 +2,7 @@
 id: salesforce
 name: Salesforce
 group: customers
-short: { en: "Cases, customers, leads, deals, fields of your own", de: "Kundenvorgänge, Kunden, Leads, Verkaufschancen, eigene Felder" }
+short: { en: "Cases, customers, leads, deals, reports, campaigns, emails, fields of your own", de: "Kundenvorgänge, Kunden, Leads, Verkaufschancen, Berichte, Kampagnen, E-Mails, eigene Felder" }
 words:
   en: [customer case, customer relationship, sales pipeline, support ticket, crm, service cloud, sales cloud]
   de: [Kundenvorgang, Kundenbeziehung, Vertrieb, Support-Ticket, CRM, Kundenstamm]
@@ -1180,7 +1180,7 @@ actions:
               record: { type: string, title: "Number of the record. Empty for a group", nullable: true }
               cells: { type: array, title: "Its values in the order of the columns. An amount has its currency: 49.90 EUR", items: { type: string, nullable: true } }
             required: [record, cells]
-        count: { type: integer, title: "For SELECT COUNT(): how many there are", nullable: true }
+        count: { type: integer, title: "How many there are, for SELECT COUNT()", nullable: true }
         isCut: { type: boolean, title: "There are more rows than these" }
       required: [kind, columns, rows, isCut]
     bounds: { kinds: { of: values, needed: true } }
@@ -2436,12 +2436,12 @@ actions:
         total: { type: array, title: Sums of the whole report, items: &report_sum { type: object, properties: { sum: { type: string, title: "Name of the sum in the report, such as s!AMOUNT" }, title: { type: string, title: As people see it }, value: { type: string, title: Value, format: decimal, nullable: true }, currency: { type: string, title: Its currency, nullable: true }, text: { type: string, title: "As Salesforce writes it", nullable: true } }, required: [sum, title] } }
         groups:
           type: array
-          title: "Its groups, each with its sums. A group inside of another one has the name of both"
+          title: Its groups
           items:
             type: object
             properties:
               names: { type: array, title: "Names at the side, from the outside in", items: { type: string } }
-              values: { type: array, title: "The same as Salesforce has them, such as the number of a person", items: { type: string, nullable: true } }
+              values: { type: array, title: "Names as Salesforce has them, such as the number of a person", items: { type: string, nullable: true } }
               across: { type: array, title: Names at the top, items: { type: string } }
               rows: { type: integer, title: How many rows, nullable: true }
               sums: { type: array, title: Its sums, items: *report_sum }

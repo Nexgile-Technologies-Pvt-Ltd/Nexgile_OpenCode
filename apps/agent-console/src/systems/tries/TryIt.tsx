@@ -175,7 +175,7 @@ function Form({ area, app, connection: { name: connection, ready }, id, one, exa
             {t('connections.try.go')}
           </Button>
           <p id={saysId} className="min-w-0 flex-1 basis-40 text-secondary">
-            {t(one.changes ? 'connections.try.changes' : 'connections.try.reads', { system: app.name })}
+            {isOff ? t('reason.sends') : t(one.changes ? 'connections.try.changes' : 'connections.try.reads', { system: app.name })}
           </p>
         </div>
         <div role="alert" className="empty:hidden">

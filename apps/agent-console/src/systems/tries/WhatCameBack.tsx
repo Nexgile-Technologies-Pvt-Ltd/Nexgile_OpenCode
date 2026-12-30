@@ -116,7 +116,7 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
   const state = STATES[look?.state ?? 'works']
   const back = look?.state === 'done' && one.undo && value !== null ? inputOfUndo(one.undo.schema, one.input, value) : null
   const isAsked = look?.state === 'waits' && look.asks === null
-  const result = head === null ? t(isAsked ? 'connections.try.state.held' : state.words) : 'count' in head ? t('connections.try.entries', { count: head.count }) : told(head)
+  const result = head === null ? t(isAsked ? 'connections.try.state.held' : state.words) : 'count' in head ? t('connections.try.entries', { count: head.count }) : head.map(told).join(' · ')
   const title = one.title[language]
   // whoever does not see the page hears how it ended, and that it waits for them
   useHeard(() => (look && look.state !== 'works' ? `${title}: ${result}` : null), { when: look && `${look.state} ${look.asks?.id ?? ''}`, isAnswer: true })
@@ -225,13 +225,14 @@ function Asked({ area, one, asks, times, at, refresh }: { area: string; one: Tri
       ))}
       <ComesOfIt area={area} view={{ shows: asks.shows, files: [], asksFirst: one.asksFirst }} times={times} />
       {asks.shows === null && ('cut' in asks.input ? <p className="break-words">{visible(asks.input.cut)}</p> : <Values value={inOrder(one.schema, asks.input.value as Json)} fields={fieldsOf(one.schema)} times={times} />)}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button look="main" disabled={isOff} onClick={say('yes')}>
           {t('connections.try.yes')}
         </Button>
         <Button disabled={isOff} onClick={say('no')}>
           {t('connections.try.no')}
         </Button>
+        {state.kind === 'sends' && <span className="text-secondary">{t('reason.sends')}</span>}
       </div>
       <SendingNotice state={state} at={at} sent="other" became="nothing" />
     </div>
