@@ -71465,6 +71465,9 @@
                                 }
                               ]
                             },
+                            "takesOver": {
+                              "type": "boolean"
+                            },
                             "problem": {
                               "anyOf": [
                                 {
@@ -71771,6 +71774,7 @@
                             "domain",
                             "version",
                             "runtimeId",
+                            "takesOver",
                             "problem",
                             "stopped",
                             "refused",
@@ -71975,6 +71979,7 @@
                     },
                     "version": "1.4.0",
                     "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                    "takesOver": false,
                     "problem": null,
                     "stopped": "key_away",
                     "refused": [

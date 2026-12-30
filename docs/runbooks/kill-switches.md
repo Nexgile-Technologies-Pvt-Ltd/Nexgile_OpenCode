@@ -2912,6 +2912,9 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   is not set. Take it away when trials cost too much, or when somebody gets into one that is not theirs. Every trial closes for everybody within seconds, its machine is
   stopped within a minute, and its models answer nothing. **Keeps working**: each trial still ends on its day and is deleted, and the operators
   still see and end them all. To delete them at once, end each on the operators' card ([how](../agents/trial-runtime-operators.md#switch-it-off)).
+  It also offers a Runtime for real work ([hosted-runtime.md](../agents/hosted-runtime.md)), where `STUDIO_HOSTED_REAL` allows the organisation. Taken away, nobody orders one
+  or changes one, and its page is gone. **Keeps working**: every Runtime that is there, with all its work, because a customer's business runs in it
+  ([how to stop one](../agents/hosted-runtime-operators.md#switch-it-off)).
 - **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, every route whose id begins with
   `studio.systems.` ([the fields of the company](../agents/connect-studio.md#the-fields-of-the-company)), and `studio.map.compare` as long as
   `studio.gaps.dat` is off too. The web app shows "Take in a service" in the business map and the ready connections only while it is on. Take it away

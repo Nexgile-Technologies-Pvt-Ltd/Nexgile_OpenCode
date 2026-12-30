@@ -18,6 +18,7 @@ What an agent has to know for a task is a [skill](skills.md), with files and pro
 only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md).
 A large company divides its work into [units](units.md), each with its own people, projects and Runtimes.
 Who has no Runtime yet can ask for one that Nexgile runs for two weeks, with made-up data, where the installation offers it: [try it hosted by Nexgile](trial-runtime.md).
+Who wants no machines of their own for real work either can order one there: [a Runtime that Nexgile runs](hosted-runtime.md), in a region that they choose, with their own sign-in service and, if they want, their own key.
 
 [One page](all-runtimes.md) has the numbers of all Runtimes, and says who answers for what.
 A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md) and [from a build server](build-server.md).

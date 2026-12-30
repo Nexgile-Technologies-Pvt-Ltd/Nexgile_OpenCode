@@ -16,7 +16,7 @@ With the things of [What you need](#what-you-need) at hand, the ten steps take l
 
 ## Try it on one machine
 
-Without any installation, where your Studio offers it: [Try it hosted by Nexgile](trial-runtime.md) makes a Runtime with made-up data for two weeks. A release that works there is installed here in the same way, from the same file.
+Without any installation, where your Studio offers it: [Try it hosted by Nexgile](trial-runtime.md) makes a Runtime with made-up data for two weeks. A release that works there is installed here in the same way, from the same file. When nobody in your company can keep a Runtime going, Nexgile can do it, for real work and in a region that you choose: [Runtime hosted by Nexgile](hosted-runtime.md).
 
 With Docker and a copy of this repository, one command starts the Runtime with a database and a made-up company around it: a sign-in service, a finance system and a model. It needs no key, no account and no settings.
 
