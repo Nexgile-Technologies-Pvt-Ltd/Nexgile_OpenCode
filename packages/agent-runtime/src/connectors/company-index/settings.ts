@@ -11,7 +11,7 @@ import { addressSchema, AuthoritySchema, encryptionProblem, line, problemIn, sig
 /** How the Runtime speaks with a store, and what it can show there. The first way is the usual one. */
 interface AboutStore {
   title: string
-  over: 'http' | 'sql' | 'commands'
+  over: 'http' | 'sql' | 'commands' | 'graph'
   ways: readonly Way[]
   /** An address as its owner finds it. */
   example: string
@@ -59,6 +59,7 @@ export const STORES = {
   milvus: { title: 'Milvus', over: 'http', ways: ['password', 'key', 'none'], example: 'https://vectors.example.com:19530' },
   pinecone: { title: 'Pinecone', over: 'http', ways: ['key'], example: 'https://handbook-abc123.svc.example.com' },
   'mongodb-atlas': { title: 'MongoDB Atlas', over: 'commands', ways: ['password', 'machine'], example: 'cluster0.example.com' },
+  neo4j: { title: 'Neo4j', over: 'graph', ways: ['password'], example: 'graph.example.com' },
   arangodb: { title: 'ArangoDB', over: 'http', ways: ['password', 'key'], example: 'https://documents.example.com:8529', hasDatabase: true },
   neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182', signsAs: 'neptune-db', isOnlyMadeUp: true },
   'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com', signsAs: 'neptune-graph', isOnlyMadeUp: true },
@@ -173,7 +174,7 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
   } else {
     if (url !== undefined) say(['url'], `${about.title} is a database: write "host" and "database" in place of an address.`)
     if (settings.host === undefined) say(['host'], `Write the machine, such as "${about.example}".`)
-    if (settings.database === undefined && (about.over === 'sql' || use === 'write')) say(['database'], 'Write the name of the database.')
+    if (settings.database === undefined && (about.over !== 'commands' || use === 'write')) say(['database'], 'Write the name of the database.')
     if (settings.user === undefined && !(store === 'mongodb-atlas' && way === 'machine')) say(['user'], 'Write the name of the account.')
   }
   if (way === 'machine' && about.google) {

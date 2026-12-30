@@ -1,9 +1,9 @@
 /** The common list of tests against the made-up stores. They run in each pull request; the programs themselves: `programs.integration.ts`. */
-import { PROJECT, startArango, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { PROJECT, startArango, startAzure, startLucene, startMilvus, startMongo, startNeo4j, startNeptune, startPinecone, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
 import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
-import { mongodb, OWNERS, pineconeDocuments, singlestore } from './owners.ts'
+import { mongodb, neo4j, OWNERS, pineconeDocuments, singlestore } from './owners.ts'
 
 interface Fake { url: string; called(): number; close(): Promise<void> }
 const overHttp = (store: StoreName, start: (size: number) => Promise<Fake>, settings: Omit<OpenedStore['settings'], 'store'>, secret: string | null, headers: Record<string, string>) => async (size: number): Promise<OpenedStore> => {
@@ -43,6 +43,13 @@ const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
     async open() {
       const fake = await startSingleStore({ version })
       return { settings: { store: 'singlestore', sign_in: 'password', host: '127.0.0.1', port: fake.port, user: 'reader', database: 'handbooks', tls: 'off' }, secret: 'made-up-word', requests: () => fake.questions.length, close: () => fake.close(), fill: (fill) => singlestore(fake.url, fill) }
+    },
+  })),
+  ...(['2026.11.0', '5.26.35'] as const).map((version): (typeof ABOUT)[number] => ({
+    store: 'neo4j', language: 'cypher', ...(version === '5.26.35' && { also: 'an older one' }),
+    async open() {
+      const fake = await startNeo4j({ version })
+      return { settings: { store: 'neo4j', sign_in: 'password', host: '127.0.0.1', port: fake.port, user: 'reader', database: 'neo4j', tls: 'off' }, secret: 'made-up-word', requests: () => fake.questions.length, close: () => fake.close(), fill: (fill) => neo4j(fake.url, fill) }
     },
   })),
   {

@@ -1,6 +1,6 @@
 /** The indexes that companies have already, or that a knowledge base of an area writes for itself. The search asks them; nothing here knows what a question is. */
 import * as stores from '../../search/stores/index.ts'
-import type { CommandLine, HttpLine, IndexStore, SqlLine, Work } from '../../search/stores/index.ts'
+import type { CommandLine, GraphLine, HttpLine, IndexStore, SqlLine, Work } from '../../search/stores/index.ts'
 import { DatabaseLines } from './databases.ts'
 import { isAtGoogle, keyFileOf } from './google.ts'
 import { type Around, asHttp, HttpLines, type LineParts } from './line.ts'
@@ -46,7 +46,7 @@ export const keepsFiles = (name: StoreName): boolean => storeOf(name).ownFiles !
 export const saysRights = (name: StoreName): boolean => storeOf(name).tooMuch !== undefined
 const storeOf = (name: StoreName): Pick<IndexStore<never>, 'own' | 'ownFiles' | 'tooMuch'> => {
   const { over } = aboutStore(name)
-  return over === 'sql' ? OVER_SQL[name]! : over === 'commands' ? stores.mongodbAtlas : OVER_HTTP[name]!
+  return over === 'sql' ? OVER_SQL[name]! : over === 'commands' ? stores.mongodbAtlas : over === 'graph' ? stores.neo4j : OVER_HTTP[name]!
 }
 
 export class CompanyIndexLines {
@@ -63,6 +63,7 @@ export class CompanyIndexLines {
     const { title, over } = aboutStore(name)
     if (over === 'sql') return this.databases.with(around, title, (line: SqlLine, signal) => work(OVER_SQL[name]!, line, signal))
     if (over === 'commands') return this.databases.with(around, title, (line: CommandLine, signal) => work(stores.mongodbAtlas, line, signal))
+    if (over === 'graph') return this.databases.with(around, title, (line: GraphLine, signal) => work(stores.neo4j, line, signal))
     return this.http.with<T>(around, title, (line, signal) => work(OVER_HTTP[name]!, line, signal))
   }
 

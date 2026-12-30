@@ -303,6 +303,11 @@ export interface CommandLine {
   run(command: Readonly<Record<string, unknown>>, signal: AbortSignal, more?: { database?: string; writes?: true; takes?: readonly number[] }): Promise<Record<string, unknown>>
 }
 
+/** A question to a graph, in Cypher: https://opencypher.org. Every value stands beside the text under a name. A whole number is one over there, too, and the numbers of a typed array are not. */
+export interface GraphLine {
+  rows(text: string, values: Readonly<Record<string, unknown>>, signal: AbortSignal, writes?: true): Promise<Array<Record<string, unknown>>>
+}
+
 /** A number of a vector has seven digits that say something. All that JSON would write is three times as long. */
 export const numbers = (vector: ArrayLike<number>): number[] => Array.from(vector, (one) => Number(one.toPrecision(7)))
 

@@ -8,13 +8,18 @@ import { whyNoSettings } from '../failure.ts'
 import { type Around, MachineTokens, type LineParts } from './line.ts'
 import { MongoPool } from './mongo-line.ts'
 import { MysqlPool } from './mysql-line.ts'
+import { Neo4jPool } from './neo4j-line.ts'
 import type { Database, Opening } from './pool.ts'
 import { PostgresPool } from './postgres-line.ts'
 import { wayOf } from './settings.ts'
 
 function databaseFor(opening: Opening): Database<unknown> {
-  const { store } = opening.settings
-  return store === 'mongodb-atlas' ? new MongoPool(opening) : store === 'singlestore' ? new MysqlPool(opening) : new PostgresPool(opening)
+  switch (opening.settings.store) {
+    case 'mongodb-atlas': return new MongoPool(opening)
+    case 'singlestore': return new MysqlPool(opening)
+    case 'neo4j': return new Neo4jPool(opening)
+    default: return new PostgresPool(opening)
+  }
 }
 
 /** The lines of all areas to databases. */

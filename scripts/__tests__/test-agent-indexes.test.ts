@@ -10,7 +10,7 @@ const names = Object.keys(PROGRAMS).sort()
 describe('the programs in which a company keeps an index', () => {
   test('each one is known to the tests that it has to pass', async () => {
     const tests = await read('packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts')
-    const known = [...tests.slice(tests.indexOf('const ABOUT'), tests.indexOf('const PROGRAMS')).matchAll(/^ {2}(?:\{|  )\s*store: '([a-z-]+)'/gm)].map(([, store]) => store!)
+    const known = [...tests.slice(tests.indexOf('const ABOUT'), tests.indexOf('const PROGRAMS')).matchAll(/^ {2}(?:\{|  )\s*store: '([a-z0-9-]+)'/gm)].map(([, store]) => store!)
     expect(known.sort()).toEqual(names)
   })
   test('each image is the one that was tried, and not whatever has its name today', () => {

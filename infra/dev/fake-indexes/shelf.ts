@@ -94,6 +94,17 @@ export class Reader {
   get later(): { kind: string; text: string } | undefined {
     return this.pieces[this.at + 1]
   }
+  /** The next ones as they stand there. */
+  following(count: number): string[] {
+    return this.pieces.slice(this.at, this.at + count).map(({ text }) => text)
+  }
+  get place(): number {
+    return this.at
+  }
+  /** What was read since that place. */
+  since(place: number): string {
+    return this.pieces.slice(place, this.at).map(({ text }) => text).join('')
+  }
   is(text: string): boolean {
     return this.next?.text.toLowerCase() === text.toLowerCase() && this.next.kind !== 'text'
   }

@@ -66,6 +66,14 @@ export const PROGRAMS: Record<string, Program> = {
     // it answers before its nodes do
     answers: async (_, container) => (await docker('inspect', '--format', '{{.State.Health.Status}}', container)).out === 'healthy',
   },
+  neo4j: {
+    // 2026.11.0, and 5.26.35, the version with long support. The free edition: it has no roles, and everything else that is needed
+    image: 'neo4j@sha256:cc4a557fe6ca37e102b27f2955cacc761d5eb7429d1c7d44da85f3cf28f80fea', port: 7687,
+    others: { '5.26': 'neo4j@sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5' },
+    env: { NEO4J_AUTH: 'neo4j/local-word' },
+    address: (at) => `bolt://neo4j:local-word@${at}`,
+    answers: async (_, container) => (await docker('exec', container, 'cypher-shell', '-u', 'neo4j', '-p', 'local-word', 'RETURN 1')).code === 0,
+  },
   qdrant: {
     image: 'qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23', port: 6333, env: { QDRANT__SERVICE__API_KEY: 'local-key' },
     address: http, answers: asks('/readyz'),

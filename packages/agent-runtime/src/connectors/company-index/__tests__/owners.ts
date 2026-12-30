@@ -4,6 +4,7 @@
  */
 import { MongoClient } from 'mongodb'
 import mysql from 'mysql2/promise'
+import neo4jDriver from 'neo4j-driver-lite'
 import pg from 'pg'
 import type { IndexFields } from '../../../search/stores/index.ts'
 import type { StoreName } from '../index.ts'
@@ -288,4 +289,28 @@ export async function mongodb(url: string, { name, parts, size, isNested }: Fill
     await client.close()
   }
   return { index: `handbooks.${name}`, fields: isNested ? NESTED : USUAL }
+}
+
+/** A node for each part. A node cannot keep an object, so what lies around a part is a node of its own, to which `metadata` leads. */
+export async function neo4j(url: string, { name, parts, size, isNested }: Fill): Filled {
+  const { username, password, host } = new URL(url)
+  const driver = neo4jDriver.driver(`bolt://${host}`, neo4jDriver.auth.basic(decodeURIComponent(username), decodeURIComponent(password)), { encrypted: false, telemetryDisabled: true })
+  const say = async (text: string, values: object = {}): Promise<unknown> => (await driver.executeQuery(`CYPHER 5 ${text}`, values)).records
+  try {
+    for (const index of ['near', 'words']) await say(`DROP INDEX ${name}_${index} IF EXISTS`)
+    await say(`DROP CONSTRAINT ${name}_id IF EXISTS`)
+    await say(`MATCH (p:${name}) OPTIONAL MATCH (p)-[:metadata]->(d) DETACH DELETE p, d`)
+    await say(`CREATE CONSTRAINT ${name}_id FOR (p:${name}) REQUIRE p.id IS UNIQUE`)
+    for (const some of inPieces(parts, atOnce(size))) {
+      const all = some.map(({ id, vector, text, year, changed, ...others }) => ({ id, vector, year, changed, text, others }))
+      const its = 'SET d += part.others, d.year = toInteger(part.year), d.changed = datetime(part.changed)'
+      await say(`UNWIND $all AS part CREATE (p:${name} { id: part.id, text: part.text }) ${isNested ? 'CREATE (p)-[:metadata]->(d:Around)' : 'WITH p, p AS d, part'} ${its} WITH p, part CALL db.create.setNodeVectorProperty(p, 'vector', part.vector) RETURN count(p)`, { all })
+    }
+    await say(`CREATE VECTOR INDEX ${name}_near FOR (p:${name}) ON (p.vector) OPTIONS { indexConfig: { \`vector.dimensions\`: ${size}, \`vector.similarity_function\`: 'cosine' } }`)
+    await say(`CREATE FULLTEXT INDEX ${name}_words FOR (p:${name}) ON EACH [p.text${isNested ? '' : ', p.title'}]`)
+    await say('CALL db.awaitIndexes(60)')
+  } finally {
+    await driver.close()
+  }
+  return { index: name, fields: isNested ? NESTED : USUAL }
 }

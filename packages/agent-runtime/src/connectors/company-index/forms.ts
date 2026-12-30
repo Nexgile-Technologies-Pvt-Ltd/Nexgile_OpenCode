@@ -36,7 +36,7 @@ export interface IndexForm {
   signIn: WayIntoIndex[]
 }
 
-const WHERE = { http: ['url'], sql: ['host', 'port', 'database'], commands: ['host', 'port', 'database'] } as const
+const WHERE = { http: ['url'], sql: ['host', 'port', 'database'], commands: ['host', 'port', 'database'], graph: ['host', 'port', 'database'] } as const
 /** Of a store at Google. Its address is known, and another one is only for a private way there. */
 const AT_GOOGLE = ['project', 'region', 'url']
 /** What somebody sets who knows why, for every store. */
@@ -55,7 +55,7 @@ function formOf(store: StoreName): IndexForm {
   const all = formFields(described)
   const named = (names: readonly string[]): FormField[] => names.flatMap((name) => all.find((one) => one.name === name) ?? [])
   // a database of a cluster is found without a port, and an index of MongoDB says its database itself
-  const needed = over === 'sql' ? ['host', 'database'] : over === 'commands' ? ['host'] : google ? ['project', 'region'] : ['url', ...(hasDatabase ? ['database'] : [])]
+  const needed = over === 'sql' || over === 'graph' ? ['host', 'database'] : over === 'commands' ? ['host'] : google ? ['project', 'region'] : ['url', ...(hasDatabase ? ['database'] : [])]
   const objects = described.properties!.sign_in!.anyOf!.flatMap(({ properties = {} }) => Object.entries(properties))
   const fieldsOf = (way: Way): FormField[] => {
     // the machine says at Google who it is without a word of the settings

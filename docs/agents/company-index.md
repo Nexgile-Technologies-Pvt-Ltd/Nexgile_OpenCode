@@ -17,6 +17,7 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 | `yugabytedb`: [YugabyteDB](https://docs.yugabyte.com/stable/additional-features/pg-extensions/extension-pgvector/) 2025.1 or later | Meaning and words | Password, certificate | Yes |
 | `arangodb`: [ArangoDB](https://docs.arango.ai/arangodb/stable/indexes-and-search/indexing/working-with-indexes/vector-indexes/) 3.12.10 or later, started with `--vector-index true` | Meaning and words | Name and password, key | Yes |
 | `singlestore`: [SingleStore](https://docs.singlestore.com/db/v10/reference/sql-reference/vector-functions/vector-indexing/) 9.0 or later | Meaning and words | Name and password | Yes |
+| `neo4j`: [Neo4j](https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/) 5.26 or later, also the hosted one (Aura) | Meaning and words | Name and password | Yes |
 | `azure-ai-search`: [Azure AI Search](https://learn.microsoft.com/azure/search/vector-search-how-to-query) | Meaning and words | Managed identity, key, OAuth | Yes |
 | `opensearch`: [OpenSearch](https://docs.opensearch.org/latest/) | Meaning and words | Signed requests of AWS, name and password | Yes |
 | `elasticsearch`: [Elasticsearch](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-knn-query) | Meaning and words | Key, name and password | Yes |
@@ -32,7 +33,7 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 
 Where a store only says which parts have a word, the Runtime orders them by the words that stand in them. What an index cannot do, its test says in a sentence, before anybody works with it.
 
-**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, YugabyteDB, ArangoDB, SingleStore, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, YugabyteDB, ArangoDB, SingleStore, Neo4j, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 ## Connect one on a page
 
@@ -90,8 +91,8 @@ areas:
 | `url`, or `host`, `port`, `database` | Where the store is. A database has no address with `https:`, and is named by its machine |
 | `user` | The account whose password is the secret |
 | `sign_in` | `key`, `password`, `certificate`, `machine`, `none`, `{ machine: { identity, audience } }`, `{ oauth: { token_url, client_id } }` or `{ aws: { service, region } }`, as the store knows it. The secret itself stands beside the settings as `secret`, or an administrator gives it on the page ([secrets.md](secrets.md)) |
-| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in SingleStore a table or a view, with its database or without, in ArangoDB a collection, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label. In the RAG Engine it is the number of the corpus, which stands beside its name in the console of Google |
-| `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source` |
+| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in SingleStore a table or a view, with its database or without, in ArangoDB a collection, in Neo4j the label of the nodes that are the parts, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label. In the RAG Engine it is the number of the corpus, which stands beside its name in the console of Google |
+| `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source`. In Neo4j `PART_OF.title` is the title of the one node to which the relation `PART_OF` of a part leads |
 | `rights` | What stands in the field of the rights: `groups` of your sign-in service, `emails` of people, or `roles` of the area |
 | `everybody` | The word that stands there when everybody may see a part, if there is one |
 | `project`, `region` | Only at Google, in place of an address: the project, and where its data is. Vertex AI Search is in `global`, `eu` and `us`, and the RAG Engine in single regions such as `europe-west3`. Another one is refused before it is asked |
@@ -124,6 +125,16 @@ areas:
 - A row without a key over one column is known by what is read of it. When its text changes, an older link to it leads nowhere.
 - The index gives what lies nearest, and then the conditions take out what this person may not see. From the version 10 on, SingleStore goes on by itself until it has enough. Before it, the Runtime asks once more without the index when too few are left, which takes longer.
 - A question that nobody waits for any more is ended over there, too.
+
+**Neo4j** is asked in Cypher over Bolt, with encryption unless `tls` says otherwise. The same connection reaches the graph for facts out of documents. What it needs, and what it does:
+
+- The version 5.26 or a later one. An older one is refused at the setup with the version that is needed.
+- With a `port` it is one machine, and the port of Bolt is 7687 as long as nobody has changed it. Without a port, `host` is the name of a cluster or of a hosted database, which says itself where its machines are and which of them takes a change.
+- The parts are the nodes with one label. Nothing says there which properties such a node has, so the first 20 of them show it. The properties of a neighbour belong to a part, too, when each part leads to only one of that kind, such as its document.
+- For the meaning a `VECTOR INDEX`, for words a `FULLTEXT INDEX`, each over this one label. A list of numbers and the newer type for vectors are both read. While an index is being built, and in a graph with up to 2,000 parts, the vectors are compared one by one. One without a length, or of another size, is left out.
+- The index gives what lies nearest, and then the conditions take out what this person may not see. When too few are left, the Runtime asks for more, and then compares all that fit.
+- A property with the rule that no two nodes have the same value (`IS UNIQUE`) is the key of a part. Without one, a part is known by the id that the database gives it, which it can give to another node after this one was deleted.
+- An index of our own is nodes with a label such as `nexgile_handbook`, each with a relation `PART_OF` to a node of its document. Nodes, labels and indexes that are not ours are not touched. A vector may have up to 4,096 numbers.
 
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
 
@@ -331,6 +342,7 @@ Give the Runtime an account of its own that can do only this:
 | `yugabytedb` | `SELECT` on the table or the view | `CREATE` on one schema, best one of its own. The extension `vector` is there already |
 | `arangodb` | Read-only on the database and on the collection | Read/write on a database of its own, in which it makes and drops collections. No right on another one |
 | `singlestore` | `SELECT` on the table or the view | `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE` and `DROP` on a database of its own. No right on another one |
+| `neo4j` | The role [`reader`](https://neo4j.com/docs/operations-manual/current/authentication-authorization/built-in-roles/), or `ACCESS`, `MATCH {*}` and `SHOW INDEX` on one database | The role `architect`, or on a database of its own also `WRITE`, `NAME MANAGEMENT`, `INDEX MANAGEMENT` and `CONSTRAINT MANAGEMENT`. The free edition has no roles: every account may do everything there |
 | `azure-ai-search` | The roles [Search Index Data Reader and Reader](https://learn.microsoft.com/azure/search/search-security-rbac): the definition of the index says what its fields are. A query key is not enough for that | Search Service Contributor and Search Index Data Contributor |
 | `opensearch` | `read` and `indices:admin/mappings/get` on the index | `create_index`, `crud` and `indices:admin/delete` on `nexgile-*`, and `cluster_composite_ops` |
 | `elasticsearch` | [`read` and `view_index_metadata`](https://www.elastic.co/guide/en/elasticsearch/reference/current/security-privileges.html) on the index | `create_index`, `delete_index`, `write` and `maintenance` on `nexgile-*` |

@@ -45,6 +45,8 @@ jobs:
           - arangodb@3.12.10
           - singlestore
           - singlestore@9.0
+          - neo4j
+          - neo4j@5.26
           - qdrant
           - opensearch
           - elasticsearch
@@ -90,6 +92,7 @@ jobs:
           - yugabytedb
           - arangodb
           - singlestore
+          - neo4j
 
     steps:
       - name: Checkout
