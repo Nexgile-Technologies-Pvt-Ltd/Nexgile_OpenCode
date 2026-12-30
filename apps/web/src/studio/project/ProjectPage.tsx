@@ -43,6 +43,8 @@ import { VIEWS } from './views'
 /** Read after the project: most projects have nothing to say there, and no lock. */
 const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: note }) => ({ default: note })))
 const LockBanner = lazy(() => import('../locks/LockBanner'))
+const ProtectedNote = lazy(() => import('../branches/ProtectedNote'))
+const BranchSwitch = lazy(() => import('../branches/BranchSwitch').then(({ BranchSwitch: button }) => ({ default: button })))
 const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })))
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
@@ -62,13 +64,15 @@ export interface OpenProjectViewProps {
   /** How far it is. Null while nobody knows. */
   progress?: StudioProgress | null
   menu?: ReactNode
+  /** The branch that the page is about, and the way to the others. */
+  branch?: ReactNode
   /** What is locked. */
   locks?: ReactNode
   note?: ReactNode
   asFile?: AsFile
 }
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, onStep, history, progress = null, menu, locks, note, asFile }: OpenProjectViewProps) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, onStep, history, progress = null, menu, branch, locks, note, asFile }: OpenProjectViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -101,6 +105,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
         </div>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5">
           <h1 ref={heading} tabIndex={-1} dir="auto" className="min-w-0 text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere outline-none">{project.title}</h1>
+          {branch}
           <p className="min-w-0 text-label-sm text-secondary wrap-anywhere">
             {progress && <span dir="auto" className="font-medium text-foreground" data-project-progress="">{[progressWords(t, progress), newerWords(t, progress)].filter(Boolean).join('. ')}. </span>}
             <span data-project-version={version}>{by ? t('studio.project.versionBy', { version, name: by, time: formatDateTime(project.updatedAt) }) : t('studio.project.version', { version, time: formatDateTime(project.updatedAt) })}</span>
@@ -129,16 +134,20 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
   )
 }
 
+/** A branch that is deleted, and not the whole project (BLD-8). */
+const deletedBranch = (error: unknown): { name: string; main: string } | null => (detailsOf(error).branch as { name: string; main: string } | undefined) ?? null
+
 /** The project was deleted, maybe while the page was open: who may make projects can bring it back. */
 export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown; orgSlug: string; onBringBack: (() => Promise<void>) | null }) {
   const { t } = useTranslation()
   const [problem, setProblem] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const { by, goneAt } = (detailsOf(error).deleted ?? {}) as { by?: { name?: string | null } | null; goneAt?: string }
+  const branch = deletedBranch(error)
   // The daily job deletes it for good some time after this moment, and from this moment on nobody can bring it back
   const isOver = goneAt !== undefined && Date.parse(goneAt) <= serverNow()
   const failed = problem === null ? null : studioProblem(problem)
-  useShellTitle('studio.project.deleted.title')
+  useShellTitle(branch ? 'studio.branches.gone.title' : 'studio.project.deleted.title')
   // whoever deleted it here pressed a button that is gone with the project
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -156,11 +165,12 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   }
   return (
     <div className="flex flex-col items-start gap-3" data-project-deleted="">
-      <h1 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.project.deleted.title')}</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{branch ? t('studio.branches.gone.titleOf', { name: branch.name }) : t('studio.project.deleted.title')}</h1>
       <p className="max-w-xl text-label">{by?.name ? t('studio.project.deleted.by', { name: by.name }) : t('studio.project.deleted.bySomebody')} {isOver ? t('studio.project.deleted.over') : goneAt && t('studio.project.deleted.until', { time: formatDateTime(goneAt) })}</p>
       {failed && !failed.silent && <RequestError problem={failed} />}
       <div className="flex flex-wrap items-center gap-3">
         {onBringBack && !isOver && <SecondaryButton onClick={() => void bringBack()} disabled={busy}>{t('studio.project.deleted.bringBack')}</SecondaryButton>}
+        {branch && <ShellLink href={studioProjectPath(orgSlug, branch.main, 'git')} className={LINK} data-to-main="">{t('studio.branches.gone.toMain')}</ShellLink>}
         <ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink>
       </div>
     </div>
@@ -201,6 +211,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
 
   const hasAccess = useGap('org', org.orgId) && !org.personal
   const hasFiles = useGap('flw', org.orgId)
+  const hasBranches = useGap('lib', org.orgId)
   const { value: far, again: lookHowFar } = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view })
   const progress = far?.projects[0] ?? null
   const { isLive, load } = VIEWS[view]
@@ -222,22 +233,27 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
 
   const may = (action: string) => open !== null && mayInProject(org, open.project, action)
-  const mayEdit = may('studio.package.edit')
+  const branch = open?.project.branch ?? null
+  // a protected branch is only read by those who may not release the project. The server refuses it all the same
+  const isProtected = branch !== null && !branch.mayChange && may('studio.package.edit')
+  const mayEdit = may('studio.package.edit') && !isProtected
   const isDeleted = reasonOf(error) === 'project_deleted'
   const actions: ProjectAction[] = [
-    ...(mayEdit ? ['describe', 'texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(roleAllows(org.role, 'studio.project.create') ? ['copy'] as const : []),
+    ...(may('studio.package.edit') ? ['describe'] as const : []), ...(mayEdit ? ['texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(roleAllows(org.role, 'studio.project.create') ? ['copy'] as const : []),
     ...(hasFiles ? ['saveAsFile'] as const : []), ...(hasFiles && mayEdit ? ['takeIn'] as const : []), ...(may('studio.project.create') ? ['putIn', 'delete'] as const : []),
   ]
   const asFile: AsFile | undefined = hasFiles ? { save: () => setAsked('saveAsFile'), takeIn: mayEdit ? () => setAsked('takeIn') : null } : undefined
   const bringBack = async () => {
-    await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
+    const gone = deletedBranch(error)
+    if (gone) await client.call('studio.branches.bringBack', { params: { orgId: org.orgId, projectId: gone.main, branchId: projectId } })
+    else await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
     await store.readAfter()
   }
   return (
     // From 50rem on the page is as high as the window and its parts scroll. In a low window, or a large one at 200 %, the
     // header with its views would leave no line for them: then the page keeps this height and scrolls as a whole
     <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full min-[50rem]:min-h-[36rem]" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
-      {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, 'studio.project.create') ? bringBack : null} /></div>}
+      {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, deletedBranch(error) ? 'studio.package.edit' : 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
         <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
           {!open && <NoProject />}
@@ -251,16 +267,17 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && (
         <OpenProjectView
-          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && !isProtected && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
           menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} action={asked} onAction={setAsked} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
-          locks={hasAccess && open.project.locks && open.project.locks.length > 0 && (
+          branch={hasBranches && branch && branch.count > 1 && <Suspense><BranchSwitch client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} view={view} branch={branch} /></Suspense>}
+          locks={<>{isProtected && <Suspense><ProtectedNote name={branch.name} orgSlug={org.slug} projectId={projectId} isOnGit={view === 'git'} /></Suspense>}{hasAccess && open.project.locks && open.project.locks.length > 0 && (
             <Suspense>
               <LockBanner
                 client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} locks={open.project.locks} mayUnlock={may('studio.project.lock')} mayAsk={mayEdit} isBeside={view === 'members'}
                 onChanged={() => store.readAfter()}
               />
             </Suspense>
-          )}
+          )}</>}
           note={mayEdit && (
             <Suspense>
               <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />

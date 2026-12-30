@@ -8,7 +8,7 @@
  *
  * A save into a project that is full first makes room (`sittings.ts`): what lies in the middle of old sittings is put together.
  *
- * Nothing changes what somebody locked (`../locks/check.ts`).
+ * Nothing changes what somebody locked (`../locks/check.ts`), and a protected branch is changed only by those who may release (`../branches/check.ts`).
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text of the package.
  */
@@ -19,6 +19,8 @@ import { STUDIO_WRITERS_MAX, type AuditAction, type AuditDetailsOf } from '../..
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { insertEntry, newProjectsAre } from '../access/store.ts'
+import { refuseChange, refuseProtected } from '../branches/check.ts'
+import { listBranches, markAllDeleted } from '../branches/store.ts'
 import { askGit } from '../git/links.ts'
 import { refuseLocked, type LocksEnv } from '../locks/check.ts'
 import { packageReading } from '../reading/index.ts'
@@ -26,7 +28,7 @@ import { unitForNew } from '../units/rights.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS, WAYS_TO_MAKE_ROOM } from './sittings.ts'
 import {
-  advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, goneBefore, insertProject, insertVersion, isInUse, lockProject, markDeleted, projectJson, readFiles, setSentVersion, takeAgain, versionJson, writeFiles,
+  advanceProject, copyFiles, countProjects, describeProject, filesOf, findProject, findVersion, goneBefore, insertProject, insertVersion, isInUse, lockProject, markDeleted, projectJson, readFiles, setSentVersion, takeAgain, versionJson, writeFiles,
   type NewVersion, type ProjectRow,
 } from './store.ts'
 
@@ -35,6 +37,8 @@ export interface StudioActor {
   userId: string | null
   audit: { type: AuditActorType; id: string | null }
   meta: { requestId: string | null; ip: string | null; userAgent: string | null }
+  /** Who let a change of somebody else in (`ChangedBy` in ../branches/check.ts). */
+  decidedBy?: string | null
 }
 
 /** The API token through which they do it (OPN-1), or null: a person in Studio, or the customer's Git. */
@@ -74,6 +78,8 @@ function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioA
 function missing(project: ProjectRow | null): ApiError {
   const deleted = project && projectJson(project).deleted
   if (!deleted) return new ApiError('not_found', 'This project does not exist.')
+  // the rest of the project may still be there
+  if (project.branchOf !== null) return new ApiError('not_found', 'This branch was deleted.', { details: { reason: 'project_deleted', deleted, branch: { name: project.branchName, main: project.branchOf } } })
   return new ApiError('not_found', 'This project was deleted.', { details: { reason: 'project_deleted', deleted } })
 }
 
@@ -137,8 +143,14 @@ export async function createProject(
 }
 
 export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, to: { title?: string; description?: string }): Promise<StudioProject> {
+  const { branchOf } = await openProject(tx, projectId)
+  // all branches have the title of their project
+  if (branchOf) {
+    await updateProject(env, tx, actor, branchOf, to)
+    return projectJson(await openProject(tx, projectId))
+  }
   const project = await holdProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, actor, projectId, 'project')
   const next = { title: to.title ?? project.title, description: to.description ?? project.description }
   const changed = (['title', 'description'] as const).filter((field) => next[field] !== project[field])
   if (changed.length > 0) {
@@ -148,13 +160,26 @@ export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
   return projectJson((await findProject(tx, projectId))!)
 }
 
+/** Refuses to delete a project or a branch while something in it is locked, a release of it is published, or it is protected. */
+export async function refuseGone(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string): Promise<void> {
+  await refuseChange(env, tx, actor, projectId, 'anything')
+  if (!(await isInUse(tx, projectId))) return
+  throw new ApiError('conflict', 'A release of this project is published, and Runtimes may work with it. Take back its releases first.', { details: { reason: 'has_releases' } })
+}
+
 export async function deleteProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string): Promise<void> {
   const project = await holdProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'anything')
-  if (await isInUse(tx, projectId)) {
-    throw new ApiError('conflict', 'A release of this project is published, and Runtimes may work with it. Take back its releases first.', { details: { reason: 'has_releases' } })
+  if (project.branchOf) throw new ApiError('conflict', 'This is a branch of a project. Delete it in the list of the branches, or delete the project with all of them.', { details: { reason: 'is_branch', main: project.branchOf } })
+  await refuseGone(env, tx, actor, projectId)
+  // the project goes with all its branches
+  for (const { id, isMain } of await listBranches(tx, projectId)) {
+    if (isMain) continue
+    await holdProject(tx, id)
+    await refuseGone(env, tx, actor, id)
   }
-  await markDeleted(tx, projectId, { userId: actor.userId, at: new Date(env.now()) })
+  const by = { userId: actor.userId, at: new Date(env.now()) }
+  await markDeleted(tx, projectId, by)
+  await markAllDeleted(tx, projectId, by)
   await record(env, tx, actor, 'studio.project.deleted', projectId, { version: project.version })
 }
 
@@ -162,13 +187,28 @@ export async function bringBackProject(env: StudioEnv, tx: OrgTx, actor: StudioA
   const project = await lockProject(tx, projectId)
   // a second click finds it open already
   if (project && !project.deletedAt) return projectJson(project)
+  if (project?.branchOf) throw new ApiError('conflict', 'This is a branch of a project. Bring it back in the list of the branches.', { details: { reason: 'is_branch', main: project.branchOf } })
   // the daily job may have begun with it
   if (!project?.deletedAt || project.deletedAt < goneBefore(env.now())) throw missing(null)
   if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
   await markDeleted(tx, projectId, null)
-  await askGit(env.queue, tx, projectId)
+  // those that went with it. One that somebody had deleted before that stays deleted
+  await markAllDeleted(tx, projectId, { back: project.deletedAt })
+  for (const { id } of await listBranches(tx, projectId)) await askGit(env.queue, tx, id)
   await record(env, tx, actor, 'studio.project.brought_back', projectId, { version: project.version })
   return projectJson((await findProject(tx, projectId))!)
+}
+
+/**
+ * The first version of a new branch: the files of a version of another one (BLD-8). `writtenBy`: everybody whose words these are and that no
+ * second person has released yet. Neither they nor whoever makes the branch approve its first release alone.
+ */
+export async function beginBranch(env: StudioEnv, tx: OrgTx, actor: StudioActor, to: string, from: { id: string; version: number }, writtenBy: ReadonlyArray<string | null>): Promise<void> {
+  const { fileCount, sizeBytes } = (await findVersion(tx, from.id, from.version))!
+  await insertVersion(tx, to, {
+    version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, tokenId: tokenIdOf(actor), createdAt: new Date(env.now()), message: '', basedOn: null, joined: false, restoredFrom: null, fileCount, sizeBytes, changedCount: 0,
+  })
+  await copyFiles(tx, from.id, from.version, to)
 }
 
 // ── versions ─────────────────────────────────────────────────────────────────
@@ -198,7 +238,11 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
     else gone.push(path)
   }
   // `nextVersion` asks for every change. Here nobody has to sort out two changes first, only to hear then that neither can be saved
-  if (bothChanged.length > 0) await refuseLocked(env, tx, projectId, [...bothChanged, ...write].map(({ path }) => path).concat(gone))
+  if (bothChanged.length > 0) {
+    const paths = [...bothChanged, ...write].map(({ path }) => path).concat(gone)
+    await refuseLocked(env, tx, projectId, paths)
+    await refuseProtected(tx, projectId, actor, paths)
+  }
   const joinedFiles = bothChanged.length > 0 ? await joinBoth(tx, project, change, bothChanged) : { files: [], deleted: [] }
   for (const file of joinedFiles.files) if (file.sha256 !== newest.get(file.path)?.sha256) write.push(file)
   gone.push(...joinedFiles.deleted.filter((path) => newest.has(path)))
@@ -246,12 +290,13 @@ async function isFull(tx: OrgTx, project: ProjectRow, storedBytes: number): Prom
 
 /**
  * Counts and writes the next version of a project that the caller holds, and makes room for it. The files are the caller's to write. Every
- * version but the first one is made here, so nothing changes a file that somebody locked.
+ * version but the first one is made here, so nothing changes a file that somebody locked, or a protected branch.
  */
 async function nextVersion(
   env: StudioEnv, tx: OrgTx, actor: StudioActor, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'writtenBy' | 'createdAt' | 'message' | 'named' | 'basedOn' | 'joined' | 'restoredFrom'>, changed: readonly string[], storedBytes: number,
 ): Promise<NewVersion> {
   await refuseLocked(env, tx, project.id, changed)
+  await refuseProtected(tx, project.id, actor, changed)
   const size = checkPackage(after)
   const room = { versions: 0, bytes: 0 }
   const ways = [...WAYS_TO_MAKE_ROOM]

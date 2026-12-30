@@ -68,7 +68,7 @@ export const inProjects = (tx: OrgTx, only: string | null = null) => tx.fragment
       group by t.id, f.project_id having bool_or(f.path = 'skills/' || t.name || '/SKILL.md')),
     known as materialized (select text_id, coalesce(folder_sha256, sha256) as sum, max(version) as same from studio_text_versions where org_id = ${tx.orgId} group by 1, 2)
     select f.text_id, p.id, p.title, s.same, u.version as taken
-    from studio_projects p join folders f on f.project_id = p.id
+    from studio_projects p join folders f on f.project_id = p.id ${only === null ? tx.fragment`and p.branch_of is null` : tx.fragment``}
       left join studio_text_uses u on u.org_id = p.org_id and u.project_id = p.id and u.text_id = f.text_id
       left join known s on s.text_id = f.text_id and s.sum = f.sum
     where p.org_id = ${tx.orgId} and p.deleted_at is null) h`
@@ -289,7 +289,7 @@ export const standingIn = (tx: OrgTx, projectId: string): Promise<Standing[]> =>
 export const notFor = async (tx: OrgTx, projectId: string): Promise<Set<string>> =>
   new Set((await tx.named('studio.texts.not_for')<{ id: string }>`
     select t.id from studio_texts t where t.org_id = ${tx.orgId} and t.audience = 'projects'
-      and not exists (select 1 from studio_text_shares s where s.org_id = t.org_id and s.text_id = t.id and s.project_id = ${projectId})`).map(({ id }) => id))
+      and not exists (select 1 from studio_text_shares s where s.org_id = t.org_id and s.text_id = t.id and s.project_id = studio_main_project(${projectId}::uuid))`).map(({ id }) => id))
 
 export async function setUse(tx: OrgTx, projectId: string, textId: string, version: number, at: Date): Promise<void> {
   await tx.named('studio.texts.set_use')`

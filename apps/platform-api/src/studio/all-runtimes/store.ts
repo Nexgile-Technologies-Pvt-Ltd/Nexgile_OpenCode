@@ -87,9 +87,9 @@ export interface NewestRelease {
 export const newestReleases = (tx: OrgTx): Promise<NewestRelease[]> =>
   tx.named('studio.all_runtimes.newest')<NewestRelease>`
     select n."projectId", n.title, n.package, n.version, n.digest, n.at, n.by, u.display_name as "byName", n.by is null or not exists (select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = n.by) as "hasLeft"
-    from (select distinct on (r.project_id) r.project_id as "projectId", p.title, r.package, r.version, r.digest, r.published_at as at, r.published_by as by
+    from (select distinct on (coalesce(p.branch_of, p.id)) coalesce(p.branch_of, p.id) as "projectId", p.title, r.package, r.version, r.digest, r.published_at as at, r.published_by as by
       from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
-      where r.org_id = ${tx.orgId} and r.state = 'published' and not r.for_tests order by r.project_id, r.published_at desc, r.id desc) n left join users u on u.id = n.by`
+      where r.org_id = ${tx.orgId} and r.state = 'published' and not r.for_tests order by coalesce(p.branch_of, p.id), r.published_at desc, r.id desc) n left join users u on u.id = n.by`
 
 /** When each of these releases came out, by its digest. One that Studio did not make is not there. */
 export async function releasedAt(tx: OrgTx, digests: readonly string[]): Promise<Map<string, number>> {

@@ -87,7 +87,7 @@ async function answersFor(tx: OrgTx, userId: string): Promise<{ items: StudioAns
       union all select 3, 'skill', t.id::text, t.name, null, null from studio_texts t where t.org_id = ${tx.orgId} and t.owner_id = ${userId}
       union all select 4, 'table', t.id::text, coalesce(v.title, t.name), null, null from studio_decision_tables t
         left join studio_decision_table_versions v on v.org_id = t.org_id and v.table_id = t.id and v.version = t.version where t.org_id = ${tx.orgId} and t.owner_id = ${userId}
-      union all select 5, 'tests', s.id::text, s.title, p.id, p.title from studio_test_sets s
+      union all select 5, 'tests', s.id::text, s.title, p.id, p.title || case when p.branch_of is null then '' else ' (' || p.branch_name || ')' end from studio_test_sets s
         join studio_projects p on p.org_id = s.org_id and p.id = s.project_id and p.deleted_at is null where s.org_id = ${tx.orgId} and s.owner_id = ${userId}
     ) x order by x.place, lower(x.name), x."projectId", x.id limit ${L.shown}`
   return firsts(rows, ({ kind, id, name, projectId, projectTitle }) => ({ kind, id, name, project: projectId === null ? null : { id: projectId, name: projectTitle ?? '' } }))
@@ -104,7 +104,7 @@ async function onlyManagerOf(tx: OrgTx, userId: string): Promise<{ items: Array<
           where dm.org_id = o.org_id and dm.group_id = o.directory_group_id and dp.user_id = m.user_id))))`
   const rows = await tx.named('studio.access.one_manages')<{ id: string; name: string; total: number }>`
     select p.id, p.title as name, count(*) over ()::int as total from studio_projects p
-    where p.org_id = ${tx.orgId} and p.deleted_at is null and p.access = 'people'
+    where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and p.access = 'people'
       and exists (select 1 from studio_project_people e ${theirs(tx, userId)} where e.org_id = p.org_id and e.project_id = p.id and e.may = 'manage' and ${isTheirs(tx, userId)})
       and not exists (select 1 from studio_project_people o where o.org_id = p.org_id and o.project_id = p.id and o.may = 'manage' and ${another})
     order by lower(p.title), p.id limit ${L.shown}`
@@ -163,7 +163,7 @@ export const personProjects = (tx: OrgTx, userId: string, { q, offset }: { q: st
   forNobody(tx, async () => {
     const member = await openPerson(tx, userId)
     const seen = tx.fragment`from studio_projects p left join studio_project_rights(${tx.orgId}, ${userId}) r on r.project_id = p.id left join org_units t on t.org_id = p.org_id and t.id = p.unit_id
-      where p.org_id = ${tx.orgId} and p.deleted_at is null and p.title ilike ${like(q)} and (r.may is not null or (p.access = 'everyone' and p.unit_id is null))`
+      where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and p.title ilike ${like(q)} and (r.may is not null or (p.access = 'everyone' and p.unit_id is null))`
     const rows = await tx.named('studio.access.one_projects')<ProjectRow>`
       select p.id, p.title, p.access, t.id as "unitId", t.name::text as "unitName", r.may::int as may ${seen} order by lower(p.title), p.id limit ${L.page} offset ${offset}`
     const [counted] = await tx.named('studio.access.one_projects_count')<{ n: number }>`select count(*)::int as n ${seen}`

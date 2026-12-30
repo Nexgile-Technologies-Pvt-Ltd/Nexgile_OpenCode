@@ -2151,6 +2151,11 @@ The base tables:
 - `0577_workspace_line.sql` (TIM-4, [the line](workspaces-and-runners.md#the-line)) adds `workspace_line`: one row for each request that needs a
   workspace, from the moment it is asked for until its work is over, with its place in the order of the organisation and the job that goes on with it.
   `runner_capacity` gets `draining`: how many workspaces should stop and still have their machine. Expand only.
+- `0578_studio_branches.sql` and `0579_studio_branches_index.sql` (BLD-8, [branches](../agents/branches.md)) add `branch_of` and `branch_name` to
+  `studio_projects`: a branch is a project of its own below the main one, so everything that is about one project works for it, and no list or count
+  has it. `studio_branches`, on the tenant convention with `project_access`, says from which version it was made, how far it is ahead and behind,
+  whether only those who release change it, and whether it may be released. `studio_project_rights` gives a branch the rights of its main one, and a
+  trigger keeps its title, unit and access the same. Expand only: two empty columns, a table, functions and indexes. The release before makes no branches.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

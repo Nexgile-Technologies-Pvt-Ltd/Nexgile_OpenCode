@@ -8,6 +8,7 @@ import { Copy, Ellipsis, FileDown, FileUp, Pencil, ScrollText, Store, Trash2, Us
 import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -149,10 +150,10 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
     case 'delete':
       return (
         <ConfirmDialog
-          name="studio-delete-project" title={t('studio.project.delete.heading', { name: title })} description={t('studio.project.delete.text')} confirmLabel={t('studio.project.delete.button')} busyLabel={t('studio.project.delete.busy')} danger
+          name="studio-delete-project" title={t('studio.project.delete.heading', { name: title })} description={project.branch && project.branch.count > 1 ? <><p className="font-medium">{t('studio.branches.deleteAll', { number: formatNumber(project.branch.count) })}</p><p>{t('studio.project.delete.text')}</p></> : t('studio.project.delete.text')} confirmLabel={t('studio.project.delete.button')} busyLabel={t('studio.project.delete.busy')} danger
           describe={studioProblem} onClose={onClose}
           onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.projects.delete', { params }))
+            await untilGone(client.call('studio.projects.delete', { params: { orgId, projectId: project.branch?.main ?? project.id } }))
             onClose()
             await onChanged()
           })())}

@@ -1392,6 +1392,9 @@
   "studio_given_reports": {
     "optional": true
   },
+  "studio_branches": {
+    "optional": true
+  },
   "studio_project_origins": {
     "optional": true
   },

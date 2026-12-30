@@ -96,6 +96,19 @@ export function changedFiles(tx: OrgTx, projectId: string, after: number): Promi
     group by f.path order by f.path`
 }
 
+/** A new branch gets the map of the one that it is made from (BLD-8), with what people approved there. `version`: up to which of its own versions it is read. */
+export async function copyRows(tx: OrgTx, from: string, to: string, version: number): Promise<void> {
+  await tx.named('studio.map.copy')`
+    insert into studio_maps (org_id, project_id, version, people_for_final) select org_id, ${to}, ${version}, people_for_final from studio_maps where org_id = ${tx.orgId} and project_id = ${from}`
+  await tx.named('studio.map.copy_entries')`
+    insert into studio_map_entries (org_id, project_id, kind, entry_id, in_package, state, revision, content, digest, about, counts_from, title, owner, risk, rank, alone, sources, updated_at)
+    select org_id, ${to}, kind, entry_id, in_package, state, revision, content, digest, about, counts_from, title, owner, risk, rank, alone, sources, updated_at from studio_map_entries where org_id = ${tx.orgId} and project_id = ${from}`
+  // the version of a decision is one of the other branch, where it changed the file
+  await tx.named('studio.map.copy_decisions')`
+    insert into studio_map_decisions (id, org_id, project_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version)
+    select gen_random_uuid(), org_id, ${to}, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, null from studio_map_decisions where org_id = ${tx.orgId} and project_id = ${from}`
+}
+
 // ── entries ──────────────────────────────────────────────────────────────────
 
 interface EntryRow {

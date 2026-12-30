@@ -22,11 +22,12 @@ const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.$
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
   projects.update projects.delete versions.save versions.restore store.take texts.take tests.make caseTests.take improve.take decisionTables.take map.settings map.decide map.approve map.drafts
-  pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
+  pipeline.send judges.use judges.takeAll judges.setSeverity assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project. */
 const GOES_ON = idsOf(`
   projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people
   access.get access.open access.find access.add access.change access.remove units.placeProject locks.list locks.lock locks.unlock locks.ask
+  branches.list branches.make branches.rename branches.rules branches.delete branches.bringBack
   store.origin texts.ofProject git.get git.connect git.look git.decide git.disconnect
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
   answers.ofChat answers.mark answers.unmark answers.notRight answers.done examples.list tables.asked tables.places tables.ask tables.work tables.stop systems.places systems.ask systems.work systems.stop

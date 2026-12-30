@@ -346,7 +346,13 @@ export class Round {
   private pusherOf(...commits: string[]): StudioActor {
     const { pushedBy, pushedCommit } = this.o.link
     const userId = pushedCommit !== null && commits.includes(pushedCommit) ? pushedBy : null
-    return { userId, audit: userId ? { type: 'user', id: userId } : { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+    return { userId, decidedBy: this.decider(commits), audit: userId ? { type: 'user', id: userId } : { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+  }
+
+  /** Who decided that this commit comes in, when somebody did. A protected branch takes it from nobody else (BLD-8). */
+  private decider(commits: readonly string[]): string | null {
+    const { decision, decidedBy } = this.o.link
+    return decision && commits.includes(decision.commit ?? '') && decision.version === this.newest ? decidedBy : null
   }
 
   // ── from Studio to Git ─────────────────────────────────────────────────────
@@ -485,7 +491,7 @@ export class Round {
 
   /** The folder shall have Studio's files, whatever Git has there. */
   private wantsStudio(commit: string): boolean {
-    return (['both_have_package', 'history_rewritten', 'folder_gone', 'not_readable', 'limit'] as const).some((code) => this.decided(code, commit)?.take === 'studio')
+    return (['both_have_package', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'protected_here'] as const).some((code) => this.decided(code, commit)?.take === 'studio')
   }
 
   private problem(code: StudioGitProblemCode, commit: string | null, facts: Partial<ProblemFacts> = {}): OutOfStep {

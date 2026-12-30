@@ -1,0 +1,178 @@
+/**
+ * The branches of a project (BLD-8, docs/agents/branches.md): what making, renaming, protecting and deleting one does.
+ *
+ * - A branch is a project of its own below the main one. So everything that is about one project works for it and for nothing else: a change
+ *   of one is never in another. What it takes along when it is made: the files of one version, the business map with what people approved,
+ *   the test sets, the cases of classes, and where the project and its texts came from. Chats, tries, reports of tests, releases, locks and
+ *   its place in Git begin anew.
+ * - Whoever makes one has written none of its words. Those who wrote what no second person has released yet go along with its first version
+ *   (`writersSinceRelease`), so nobody approves their own words by way of a branch.
+ * - Every change holds the project of the main branch first, and then the branch: two people never make the same name, and a branch is not
+ *   made while the project goes.
+ * - A version that two branches have in common stays (`keepVersions`): how far one is ahead of the other, and later what both changed, is
+ *   told from it.
+ *
+ * Every change writes its audit row in its own transaction, with ids and numbers alone.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { STUDIO_BRANCH_LIMITS as L, studioBranchesMeet, studioBranchKey, type StudioBranch, type StudioBranchConflict, type StudioBranches, type StudioBranchOfProject, type StudioBranchRename, type StudioBranchRules } from '@nexgile/platform-client'
+import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
+import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../../authz/studio-project.ts'
+import { ApiError } from '../../http/errors.ts'
+import { copyCases, type ClassEnv } from '../classes/cases.ts'
+import { askGit } from '../git/links.ts'
+import { copyMap } from '../ontology/catch-up.ts'
+import { beginBranch, holdProject, knownVersion, openProject, refuseGone, type StudioActor } from '../projects/service.ts'
+import { keepVersions } from '../projects/sittings.ts'
+import { goneBefore, lockProject, markDeleted, type ProjectRow } from '../projects/store.ts'
+import { writersSinceRelease } from '../releases/service.ts'
+import { noProjectRight } from '../rights.ts'
+import { findOrigin, setOrigin } from '../store/store.ts'
+import { copySets } from '../tests/store.ts'
+import { copyUses } from '../texts/store.ts'
+import { refuseProtected } from './check.ts'
+import { aheadAt, beginBranches, branchJson, findBranch, insertBranch, listBranches, ownBranch, renameBranch, setRules, type BranchRow } from './store.ts'
+
+export type BranchEnv = ClassEnv
+export type BranchActor = StudioActor & ProjectStanding & { userId: string }
+
+function record<A extends AuditAction>(env: Pick<BranchEnv, 'audit'>, tx: OrgTx, actor: StudioActor, action: A, mainId: string, details: AuditDetailsOf<A>): Promise<void> {
+  return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_project', id: mainId }, outcome: 'success', ...actor.meta, details }, tx)
+}
+
+const conflict = (reason: string, message: string, more: Record<string, unknown> = {}): ApiError => new ApiError('conflict', message, { details: { reason, ...more } })
+const noBranch = (): ApiError => new ApiError('not_found', 'This project has no such branch.')
+const changedMeanwhile = (branch: BranchRow): ApiError => conflict('changed_meanwhile', 'Somebody else changed this branch meanwhile. Look at it again.', { branch: { id: branch.id, name: branch.name } })
+
+const mayEdit = (actor: ProjectStanding): boolean => allowsInProject(actor, 'studio.package.edit')
+const mayRelease = (actor: ProjectStanding): boolean => allowsInProject(actor, 'studio.release.approve')
+const mayRule = (actor: ProjectStanding): boolean => allowsInProject(actor, 'studio.project.share')
+const json = (actor: ProjectStanding, row: BranchRow): StudioBranch => branchJson(row, mayRelease(actor), mayEdit(actor))
+
+export async function viewBranches(env: Pick<BranchEnv, 'now'>, tx: OrgTx, actor: BranchActor, projectId: string): Promise<StudioBranches> {
+  const project = await openProject(tx, projectId)
+  const rows = await listBranches(tx, project.branchOf ?? project.id, goneBefore(env.now()))
+  const all = rows.map((row) => json(actor, row))
+  return {
+    branches: all.filter(({ deleted }) => deleted === null), deleted: all.filter(({ deleted }) => deleted !== null),
+    may: { change: mayEdit(actor), rule: mayRule(actor) }, limit: L.branches,
+  }
+}
+
+/** Which branch of its project this is, for the pages of the project. Null: it has one alone. */
+export async function branchOfProject(tx: OrgTx, actor: ProjectStanding, projectId: string): Promise<StudioBranchOfProject | null> {
+  const own = await ownBranch(tx, projectId)
+  if (!own) return null
+  const { name, mainId: main, isMain, count, isProtected, mayRelease: released } = own
+  return { name, main, isMain, count, protected: isProtected, mayRelease: released, mayChange: mayEdit(actor) && (!isProtected || mayRelease(actor)) }
+}
+
+/** Holds the project of the main branch, and asks after that whether the person still may: somebody may have taken the right away while this waited. */
+async function holdMain(tx: OrgTx, actor: BranchActor, projectId: string, action: 'studio.package.edit' | 'studio.project.share' = 'studio.package.edit'): Promise<ProjectRow> {
+  const { branchOf } = await openProject(tx, projectId)
+  const main = await holdProject(tx, branchOf ?? projectId)
+  if (!allowsInProject({ ...actor, studioProject: await studioProjectGrant(tx, main.id, actor.userId, actor.role) }, action)) throw noProjectRight(action, projectId)
+  return main
+}
+
+/** A branch of this project, held until the end of the transaction. */
+async function holdBranch(tx: OrgTx, main: ProjectRow, branchId: string): Promise<BranchRow> {
+  if (branchId !== main.id) await lockProject(tx, branchId)
+  const row = await findBranch(tx, branchId)
+  if (!row || row.mainId !== main.id || row.deletedAt) throw noBranch()
+  return row
+}
+
+/** 409 when a branch of the project has the name, also in other letters, or a name that Git cannot keep beside it. */
+function refuseTaken(all: readonly BranchRow[], name: string, but: string | null = null): void {
+  const meets = all.filter(({ id, name: other }) => id !== but && studioBranchesMeet(name, other))
+  const same = meets.find((other) => studioBranchKey(other.name) === studioBranchKey(name))
+  const other = same ?? meets[0]
+  if (!other) return
+  const details: StudioBranchConflict = { reason: same ? 'name_taken' : 'name_meets', branch: { id: other.id, name: other.name } }
+  throw new ApiError('conflict', same ? `This project has a branch with the name "${other.name}" already.` : `There is a branch "${other.name}". Git cannot keep both, because the name of one would be the folder of the other.`, { details })
+}
+
+export async function makeBranch(env: BranchEnv, tx: OrgTx, actor: BranchActor, projectId: string, input: { name: string; from?: string | undefined; version?: number | undefined }): Promise<StudioBranch> {
+  const main = await holdMain(tx, actor, projectId)
+  const source = await holdBranch(tx, main, input.from ?? projectId)
+  const all = await listBranches(tx, main.id)
+  refuseTaken(all, input.name)
+  if (all.length >= L.branches) throw new ApiError('limit_reached', `A project can have at most ${L.branches} branches. Delete one that nobody needs.`, { details: { limit: 'studio_branches', max: L.branches } })
+  const version = input.version ?? source.version
+  await knownVersion(tx, source.id, version)
+  const from = await openProject(tx, source.id)
+
+  await beginBranches(tx, main.id)
+  const [id, at] = [Bun.randomUUIDv7(), new Date(env.now())]
+  // what the main one had when the source was made is what this one has of it too
+  const mainVersion = source.isMain ? version : source.mainVersion
+  await insertBranch(tx, { id, name: input.name, mainId: main.id, from: source, fromVersion: version, mainVersion, aheadBefore: await aheadAt(tx, source, version), userId: actor.userId, at })
+  await beginBranch(env, tx, actor, id, { id: source.id, version }, await writersSinceRelease(tx, source.id, version))
+  await copyMap(tx, from, version, await openProject(tx, id))
+  await copySets(tx, source.id, id)
+  await copyCases(env, tx, source.id, id)
+  const origin = await findOrigin(tx, source.id)
+  if (origin) await setOrigin(tx, id, origin, at)
+  await copyUses(tx, source.id, id, at)
+  await keepVersions(tx, main.id, [mainVersion], 'branch')
+  if (!source.isMain) await keepVersions(tx, source.id, [version], 'branch')
+  await record(env, tx, actor, 'studio.branch.made', main.id, { branchId: id, from: source.id, version })
+  return json(actor, (await findBranch(tx, id))!)
+}
+
+export async function changeName(env: BranchEnv, tx: OrgTx, actor: BranchActor, projectId: string, branchId: string, { name, was }: StudioBranchRename): Promise<StudioBranch> {
+  const main = await holdMain(tx, actor, projectId)
+  const branch = await holdBranch(tx, main, branchId)
+  // the same press twice, or in two windows
+  if (branch.name === name) return json(actor, branch)
+  if (branch.name !== was) throw changedMeanwhile(branch)
+  await refuseProtected(tx, branch.id, actor)
+  refuseTaken(await listBranches(tx, main.id), name, branch.id)
+  await beginBranches(tx, main.id)
+  await renameBranch(tx, branch.id, name)
+  await record(env, tx, actor, 'studio.branch.renamed', main.id, { branchId: branch.id })
+  return json(actor, (await findBranch(tx, branch.id))!)
+}
+
+/** Which branches are protected, and which may be released. */
+export async function changeRules(env: BranchEnv, tx: OrgTx, actor: BranchActor, projectId: string, branchId: string, to: StudioBranchRules): Promise<StudioBranch> {
+  const main = await holdMain(tx, actor, projectId, 'studio.project.share')
+  const branch = await holdBranch(tx, main, branchId)
+  if (branch.isProtected === to.protected && branch.mayRelease === to.mayRelease) return json(actor, branch)
+  if (branch.isProtected !== to.was.protected || branch.mayRelease !== to.was.mayRelease) throw changedMeanwhile(branch)
+  await beginBranches(tx, main.id)
+  await setRules(tx, branch.id, { isProtected: to.protected, mayRelease: to.mayRelease })
+  await record(env, tx, actor, 'studio.branch.rules_changed', main.id, { branchId: branch.id, protected: to.protected, mayRelease: to.mayRelease })
+  // a commit may wait for this
+  await askGit(env.queue, tx, branch.id)
+  return json(actor, (await findBranch(tx, branch.id))!)
+}
+
+export async function deleteBranch(env: BranchEnv, tx: OrgTx, actor: BranchActor, projectId: string, branchId: string, version: number): Promise<void> {
+  const main = await holdMain(tx, actor, projectId)
+  if (branchId === main.id) throw conflict('is_main', 'The main branch goes only with the whole project.')
+  const branch = await holdBranch(tx, main, branchId)
+  if (branch.version !== version) throw conflict('newer_version', 'Somebody changed this branch since you looked at it.', { currentVersion: branch.version })
+  await refuseGone(env, tx, actor, branch.id)
+  await markDeleted(tx, branch.id, { userId: actor.userId, at: new Date(env.now()) })
+  await record(env, tx, actor, 'studio.branch.deleted', main.id, { branchId: branch.id, version: branch.version, ahead: branch.ahead })
+}
+
+export async function bringBackBranch(env: BranchEnv, tx: OrgTx, actor: BranchActor, projectId: string, branchId: string): Promise<StudioBranch> {
+  const main = await holdMain(tx, actor, projectId)
+  await lockProject(tx, branchId)
+  const branch = await findBranch(tx, branchId)
+  if (!branch || branch.mainId !== main.id) throw noBranch()
+  // a second press finds it open already
+  if (!branch.deletedAt) return json(actor, branch)
+  // the daily job may have begun with it
+  if (branch.deletedAt < goneBefore(env.now())) throw noBranch()
+  const all = await listBranches(tx, main.id)
+  refuseTaken(all, branch.name)
+  if (all.length >= L.branches) throw new ApiError('limit_reached', `A project can have at most ${L.branches} branches. Delete one that nobody needs.`, { details: { limit: 'studio_branches', max: L.branches } })
+  await markDeleted(tx, branch.id, null)
+  await askGit(env.queue, tx, branch.id)
+  await record(env, tx, actor, 'studio.branch.brought_back', main.id, { branchId: branch.id, version: branch.version })
+  return json(actor, (await findBranch(tx, branch.id))!)
+}

@@ -13,7 +13,7 @@ import {
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import { refuseLocked } from '../locks/check.ts'
+import { refuseChange } from '../branches/check.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { wordsOf } from './search.ts'
@@ -110,7 +110,7 @@ export async function casesAsTests(tx: OrgTx, project: ProjectRow): Promise<{ op
 /** Makes the tests of all approved rules and limits again, as a new version of the package. */
 export async function makeAgain(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, base: number): Promise<StudioTestsMade> {
   await openProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, actor, projectId, 'project')
   await knownVersion(tx, projectId, base)
   const files: Texts = (await readFiles(tx, projectId, base)).map(({ path, content }) => [path, content])
   const made = await runTests({ task: 'make', files })

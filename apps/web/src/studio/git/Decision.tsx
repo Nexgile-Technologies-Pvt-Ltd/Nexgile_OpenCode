@@ -144,7 +144,7 @@ export function OutOfStep({ problem, connection, orgSlug, projectId, mayEdit, on
           {theirs && commit && <a href={theirs} target="_blank" rel="noreferrer" className={LINK} data-changed-there="">{t('studio.git.problem.inGit', { commit: commit.slice(0, 8) })}</a>}
         </p>
       )}
-      {takes && (mayEdit ? <Decide key={`${code} ${commit} ${version}`} problem={problem} takes={takes} onDecide={onDecide} /> : <p className="text-label-sm">{t('studio.git.decide.others')}</p>)}
+      {takes && (mayEdit ? <Decide key={`${code} ${commit} ${version}`} problem={problem} takes={takes} onDecide={onDecide} /> : <p className="text-label-sm">{code === 'protected_here' ? t('studio.git.decide.othersRelease') : t('studio.git.decide.others')}</p>)}
     </section>
   )
 }

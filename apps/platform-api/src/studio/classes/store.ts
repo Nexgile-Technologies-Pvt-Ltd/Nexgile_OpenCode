@@ -54,6 +54,30 @@ export async function insertCase(tx: OrgTx, { projectId, workflow, step }: At, c
     values (${tx.orgId}, ${c.id}, ${projectId}, ${workflow}, ${step}, ${c.about}, ${c.content}, ${c.bytes}, ${c.class}, ${c.class === null ? null : c.userId}, ${c.class === null ? null : c.at}, ${c.userId}, ${c.at})`
 }
 
+/** Every case of a project, as it is kept: what belongs to one is encrypted for its id, so a copy of it is encrypted again. */
+export interface KeptCase {
+  id: string
+  workflow: string
+  step: string
+  about: Uint8Array
+  content: Uint8Array
+  bytes: number
+  class: string | null
+  markedBy: string | null
+  markedAt: Date | null
+  addedBy: string | null
+  createdAt: Date
+}
+export const keptCases = (tx: OrgTx, projectId: string, after: string | null, limit: number): Promise<KeptCase[]> =>
+  tx.named('studio.classes.kept')<KeptCase>`
+    select id, workflow, step, about_encrypted as about, content_encrypted as content, bytes, class, marked_by as "markedBy", marked_at as "markedAt", added_by as "addedBy", created_at as "createdAt" from studio_class_cases
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${limit}`
+export async function insertKept(tx: OrgTx, projectId: string, c: KeptCase): Promise<void> {
+  await tx.named('studio.classes.insert_kept')`
+    insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes, class, marked_by, marked_at, added_by, created_at)
+    values (${tx.orgId}, ${c.id}, ${projectId}, ${c.workflow}, ${c.step}, ${c.about}, ${c.content}, ${c.bytes}, ${c.class}, ${c.markedBy}, ${c.markedAt}, ${c.addedBy}, ${c.createdAt})`
+}
+
 export async function markCase(tx: OrgTx, at: At, id: string, mark: { class: string; userId: string; at: Date } | null): Promise<void> {
   await tx.named('studio.classes.mark')`
     update studio_class_cases set class = ${mark?.class ?? null}, marked_by = ${mark?.userId ?? null}, marked_at = ${mark?.at ?? null} where ${here(tx, at)} and id = ${id}`

@@ -499,6 +499,7 @@ describe('bun run db:migrate', () => {
       'storage_usage',
       'studio_access_settings',
       'studio_answer_marks',
+      'studio_branches',
       'studio_case_tests',
       'studio_chat_documents',
       'studio_chat_messages',

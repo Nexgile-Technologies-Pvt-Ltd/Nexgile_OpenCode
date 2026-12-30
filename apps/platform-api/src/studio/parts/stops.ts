@@ -18,7 +18,7 @@ const WORKS: Partial<Record<StudioGapsGroup, { stops?: Partial<Record<Stop, Coun
     holds: {
       locks: (tx) => tx.named('studio.parts.locks')<{ n: number }>`select count(*)::int as n from studio_project_locks where org_id = ${tx.orgId} and ended_at is null and (until is null or until > now())`,
       unit_rules: (tx) => tx.named('studio.parts.unit_rules')<{ n: number }>`select count(distinct coalesce(unit_id, org_id))::int as n from org_unit_rules where org_id = ${tx.orgId}`,
-      shut_projects: (tx) => tx.named('studio.parts.shut_projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and access = 'people' and deleted_at is null`,
+      shut_projects: (tx) => tx.named('studio.parts.shut_projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and branch_of is null and access = 'people' and deleted_at is null`,
     },
   },
   opn: {

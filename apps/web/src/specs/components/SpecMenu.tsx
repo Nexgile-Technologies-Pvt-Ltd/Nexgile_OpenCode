@@ -16,7 +16,8 @@ export function focusMenuButton(event: Event): void {
 }
 
 export function SpecMenu({ label, icon: Icon, children, align = 'start' }: {
-  label: string
+  /** For a menu with a sign alone: words for a screen reader. */
+  label: ReactNode
   icon?: LucideIcon
   children: ReactNode
   align?: 'start' | 'end'

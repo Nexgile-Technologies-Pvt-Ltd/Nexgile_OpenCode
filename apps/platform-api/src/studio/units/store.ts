@@ -147,7 +147,7 @@ export async function whatIn(tx: OrgTx, id: string, all: boolean): Promise<Studi
   const units = within(tx, id, all)
   const [row] = await tx.named('studio.units.has')<StudioUnitHas>`
     select (select count(*)::int from org_units where org_id = ${tx.orgId} and ${id} = any(path) and id <> ${id}) as units,
-      (select count(*)::int from studio_projects where org_id = ${tx.orgId} and unit_id in ${units} and deleted_at is null) as projects,
+      (select count(*)::int from studio_projects where org_id = ${tx.orgId} and unit_id in ${units} and branch_of is null and deleted_at is null) as projects,
       (select count(*)::int from studio_runtimes where org_id = ${tx.orgId} and unit_id in ${units} and stands_for is null) as runtimes,
       (select count(*)::int from studio_texts where org_id = ${tx.orgId} and unit_id in ${units}) as texts,
       (select count(*)::int from studio_store_entries where org_id = ${tx.orgId} and unit_id in ${units}) as "storeEntries"`
@@ -156,12 +156,12 @@ export async function whatIn(tx: OrgTx, id: string, all: boolean): Promise<Studi
 
 /** The projects of a unit itself that the reader sees, by title. */
 export const projectsIn = (tx: OrgTx, id: string): Promise<Array<{ id: string; title: string }>> =>
-  tx.named('studio.units.projects_in')`select id, title from studio_projects where org_id = ${tx.orgId} and unit_id = ${id} and deleted_at is null order by lower(title), id`
+  tx.named('studio.units.projects_in')`select id, title from studio_projects where org_id = ${tx.orgId} and unit_id = ${id} and branch_of is null and deleted_at is null order by lower(title), id`
 
 /** Its projects that are not deleted, also those that the reader does not see. */
 export async function countProjectsIn(tx: OrgTx, id: string, all: boolean): Promise<number> {
   const [row] = await forNobody(tx, () => tx.named('studio.units.projects')<{ n: number }>`
-    select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and unit_id in ${within(tx, id, all)} and deleted_at is null`)
+    select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and unit_id in ${within(tx, id, all)} and branch_of is null and deleted_at is null`)
   return row!.n
 }
 

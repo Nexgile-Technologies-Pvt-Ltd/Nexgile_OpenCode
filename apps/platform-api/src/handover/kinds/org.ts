@@ -197,7 +197,7 @@ const studioTestSet = columnKind({
   join: (tx) => tx.fragment`join studio_projects sp on sp.org_id = x.org_id and sp.id = x.project_id and sp.deleted_at is null`,
   open: (tx) => tx.fragment`true`,
   title: (tx) => tx.fragment`x.title`,
-  ref: (tx) => tx.fragment`sp.title`,
+  ref: (tx) => tx.fragment`sp.title || case when sp.branch_of is null then '' else ' (' || sp.branch_name || ')' end`,
 })
 
 // ── connections: to a knowledge source or tracker, to an AI provider, to Git ────

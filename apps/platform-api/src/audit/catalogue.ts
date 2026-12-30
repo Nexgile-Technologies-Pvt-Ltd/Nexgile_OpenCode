@@ -6903,6 +6903,37 @@ export const AUDIT_ACTIONS = {
     description: 'A person unlocked a project of Studio, or a part of it. `asked`: how many had asked for that. A lock that ends by itself has no row: the row that set it says when.',
     sample: { lockId: '0192f0c1-1111-7000-8000-000000000005', part: 'file', path: 'rules/limits.yaml', asked: 1 },
   },
+  // BLD-8: the branches of a project (ids and numbers of versions; never the name of one). The target is always the project of the main branch.
+  'studio.branch.made': {
+    targetType: 'studio_project',
+    details: z.strictObject({ branchId: Uuid, from: Uuid, version: Count }),
+    description: 'A person made a branch of a project of Studio from a version of another one (`from`, `version`). It has the id of a project of its own (`branchId`), and what happens in it is recorded with that id.',
+    sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', from: '0192f0c1-1111-7000-8000-000000000001', version: 12 },
+  },
+  'studio.branch.renamed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ branchId: Uuid }),
+    description: 'A person gave a branch of a project another name.',
+    sample: { branchId: '0192f0c1-1111-7000-8000-000000000007' },
+  },
+  'studio.branch.rules_changed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ branchId: Uuid, protected: z.boolean(), mayRelease: z.boolean() }),
+    description: 'A person who manages a project said whether only those who may release it change a branch (`protected`), and whether a release for the real work can come from that branch (`mayRelease`).',
+    sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', protected: true, mayRelease: false },
+  },
+  'studio.branch.deleted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ branchId: Uuid, version: Count, ahead: Count }),
+    description: 'A person deleted a branch of a project. `ahead`: how many of its versions the main one did not have. It can be brought back for 30 days, then `studio.projects.purge` deletes it with all its versions.',
+    sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', version: 9, ahead: 3 },
+  },
+  'studio.branch.brought_back': {
+    targetType: 'studio_project',
+    details: z.strictObject({ branchId: Uuid, version: Count }),
+    description: 'A person brought a deleted branch of a project back.',
+    sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', version: 9 },
+  },
   'studio.project.placed': {
     targetType: 'studio_project',
     details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),

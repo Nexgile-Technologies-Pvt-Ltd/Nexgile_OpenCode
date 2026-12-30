@@ -29,7 +29,7 @@ export function progressRows(tx: OrgTx, { project, limit }: { project: string | 
   return tx.named('studio.progress.projects')<ProgressRow>`
     with chosen as (
       select p.id, p.title, p.version, p.updated_at, p.created_by from studio_projects p
-      where p.org_id = ${tx.orgId} and p.deleted_at is null and (${project === null} or p.id = ${project}::uuid) order by p.updated_at desc, p.id limit ${limit}
+      where p.org_id = ${tx.orgId} and p.deleted_at is null and case when ${project === null} then p.branch_of is null else p.id = ${project}::uuid end order by p.updated_at desc, p.id limit ${limit}
     )
     select p.id, p.title, p.version, p.updated_at as "updatedAt", p.created_by as "createdBy", c.display_name as "createdByName", v.created_by as "updatedBy", u.display_name as "updatedByName",
       f.parts, f.entries, e.approved, e.waiting, t.tries
@@ -49,7 +49,7 @@ export function progressRows(tx: OrgTx, { project, limit }: { project: string | 
 }
 
 export async function countProjects(tx: OrgTx): Promise<number> {
-  const [row] = await tx.named('studio.progress.count')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and deleted_at is null`
+  const [row] = await tx.named('studio.progress.count')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null`
   return row!.n
 }
 

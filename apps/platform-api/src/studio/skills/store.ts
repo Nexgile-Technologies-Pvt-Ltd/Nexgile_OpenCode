@@ -66,7 +66,7 @@ export const skillsAmong = (tx: OrgTx, ids: readonly string[]): Promise<SkillRow
 
 /** The projects of the organisation that the person sees. */
 export async function countProjects(tx: OrgTx): Promise<number> {
-  const [row] = await tx.named('studio.skills.projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and deleted_at is null`
+  const [row] = await tx.named('studio.skills.projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null`
   return row!.n
 }
 
@@ -213,7 +213,7 @@ export const sharesOf = (tx: OrgTx, id: string): Promise<Array<{ id: string; tit
 
 /** Those of the wanted projects that the person sees. */
 export const projectsAmong = async (tx: OrgTx, ids: readonly string[]): Promise<Set<string>> =>
-  new Set((await tx.named('studio.skills.projects_among')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} and deleted_at is null and id = any(${uuidList(tx, ids)})`).map(({ id }) => id))
+  new Set((await tx.named('studio.skills.projects_among')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null and id = any(${uuidList(tx, ids)})`).map(({ id }) => id))
 
 /** From now on these projects may take it, beside those that the person does not see. */
 export async function setShares(tx: OrgTx, id: string, projects: readonly string[], userId: string, at: Date): Promise<void> {

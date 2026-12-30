@@ -259,5 +259,5 @@ export async function ownersAndAdmins(tx: OrgTx): Promise<string[]> {
 /** The projects of this organisation that were made from it and are there. */
 export const copiesHere = (tx: OrgTx, givenId: string): Promise<Array<{ projectId: string; name: string }>> =>
   tx.named('studio.given.copies')<{ projectId: string; name: string }>`
-    select p.id as "projectId", p.title as name from studio_project_origins o join studio_projects p on p.org_id = o.org_id and p.id = o.project_id and p.deleted_at is null
+    select p.id as "projectId", p.title as name from studio_project_origins o join studio_projects p on p.org_id = o.org_id and p.id = o.project_id and p.branch_of is null and p.deleted_at is null
     where o.org_id = ${tx.orgId} and o.given_id = ${givenId} order by p.id`

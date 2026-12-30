@@ -10,6 +10,7 @@ import { ApiError } from '../../http/errors.ts'
 import { WEBHOOK_HEARD_HOURS } from '../../modules/git/push-look.ts'
 import { commitPage } from '../../specs/repo-sync/host-pages.ts'
 import { syncsWith } from '../../specs/repo-sync/store.ts'
+import { refuseProtected } from '../branches/check.ts'
 import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { person, type ProjectRow } from '../projects/store.ts'
 import { askGit, changeMode, commitsOf, deleteLink, findLink, overlappingLinks, putDecision, putLink, type LinkRow } from './links.ts'
@@ -126,6 +127,8 @@ export async function decideGit(env: GitServiceEnv, tx: OrgTx, actor: Person, pr
   }
   if (!takes.includes(decision.take)) throw new ApiError('validation_failed', 'Git has no files that Studio could take. Repair them there, or take those of Studio.', { details: { reason: 'nothing_to_take' } })
   if (decision.take === 'studio' && project.fileCount === 0) throw new ApiError('validation_failed', 'This project has no files yet, and those in Git would be gone.', { details: { reason: 'nothing_to_take' } })
+  // a protected branch, and what stands over there for it, is changed by those alone who may release the project
+  await refuseProtected(tx, projectId, actor)
   await putDecision(tx, projectId, { ...decision, code: problem.code }, actor.userId)
   await askGit(env.queue, tx, projectId)
   await record(env, tx, actor, 'studio.git.decided', projectId, { problem: problem.code, take: decision.take, version: decision.version, files: decision.files.length })

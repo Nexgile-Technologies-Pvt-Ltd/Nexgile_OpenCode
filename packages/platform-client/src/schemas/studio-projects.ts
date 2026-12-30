@@ -177,6 +177,21 @@ export const StudioLocked = z.strictObject({
 })
 export type StudioLocked = z.infer<typeof StudioLocked>
 
+/** The branch of a project that has more than one, for the pages of the project. */
+export const StudioBranchOfProject = z.strictObject({
+  name: z.string(),
+  /** The project of the main branch, which is this one when `isMain` says so. */
+  main: Id,
+  isMain: z.boolean(),
+  /** Branches of the project that are not deleted. */
+  count: Count,
+  /** As in `StudioBranch`. */
+  protected: z.boolean(),
+  mayRelease: z.boolean(),
+  mayChange: z.boolean(),
+})
+export type StudioBranchOfProject = z.infer<typeof StudioBranchOfProject>
+
 export const StudioProject = z.strictObject({
   id: Id,
   title: z.string(),
@@ -200,6 +215,8 @@ export const StudioProject = z.strictObject({
   unit: StudioUnitOfProject.optional(),
   /** What is locked in it (ORG-4). Only the answer about one project has it, and only while something is locked. */
   locks: z.array(StudioLock).max(STUDIO_LOCK_LIMITS.open).optional(),
+  /** Which branch this is (BLD-8, schemas/studio-branches.ts). Left out: the project has one branch. Only the answer about one project has it. */
+  branch: StudioBranchOfProject.optional(),
   /** Notes on its pictures that nobody has closed (FLW-8). Only the list of projects says it, and only when there is one. */
   openNotes: Count.optional(),
 })
@@ -526,14 +543,20 @@ export type StudioNoteChange = z.infer<typeof StudioNoteChange>
 export const STUDIO_SIDE_FORMATS = ['current', 'raised', 'unknown'] as const
 export type StudioSideFormat = (typeof STUDIO_SIDE_FORMATS)[number]
 
-/** `from` may be newer than `to`: then it says what would change by going back. Without `from`, `to` is compared with nothing. */
+/**
+ * `from` may be newer than `to`: then it says what would change by going back. Without `from`, `to` is compared with nothing. With `of`,
+ * `from` is a version of that other branch of the project (BLD-8).
+ */
 export const StudioCompareQuery = z.strictObject({
+  of: Id.optional(),
   from: z.coerce.number().int().min(1).max(L.versionNumber).optional(),
   to: z.coerce.number().int().min(1).max(L.versionNumber),
 })
 export const StudioComparison = z.strictObject({
   from: VersionNumber.nullable(),
   to: VersionNumber,
+  /** Where `from` is a version of another branch: which one, and that version. `versions` are those of the branch of `to` alone. */
+  of: z.strictObject({ id: Id, name: z.string(), version: StudioVersion }).optional(),
   /** `from`, `to`, and every version that a change names, the newest first. */
   versions: z.array(StudioVersion),
   /** `riskier`, `unclear`, `neutral`, `safer`; within one of them actions first, then what else can do something. */

@@ -19,7 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { contentOfFile, isGroup } from './file-content.ts'
-import { changedFiles, digestOf, lockMap, readEntries, readHead, setHead, writeEntries, type MapHead, type MapRow, type NewRow } from './store.ts'
+import { changedFiles, copyRows, digestOf, lockMap, readEntries, readHead, setHead, writeEntries, type MapHead, type MapRow, type NewRow } from './store.ts'
 
 export { contentOfFile } from './file-content.ts'
 
@@ -128,6 +128,21 @@ export async function holdMap(tx: OrgTx, project: Pick<ProjectRow, 'id' | 'updat
   await writeEntries(tx, project.id, next, project.updatedAt)
   await setHead(tx, project.id, { version: project.version })
   return { ...head, version: project.version }
+}
+
+/**
+ * Gives a new branch the map of the one that it is made from (BLD-8). What people approved there stays approved: it is about the words, and those are the
+ * same. Made from an older version, it is read again: an entry with other words is a draft, and one without a file is out.
+ */
+export async function copyMap(tx: OrgTx, from: Parameters<typeof holdMap>[1], version: number, to: Parameters<typeof holdMap>[1]): Promise<void> {
+  await holdMap(tx, from)
+  const isNewest = version === from.version
+  await copyRows(tx, from.id, to.id, isNewest ? to.version : 0)
+  if (isNewest) return
+  const paths = new Set((await changedFiles(tx, to.id, 0)).map(({ path }) => path))
+  const gone = (await readEntries(tx, to.id)).filter(({ entry }) => !paths.has(fileOf(entry.kind, entry.content.id))).flatMap((row) => withoutFile(row, personOf(to.updatedBy), to.updatedAt) ?? [])
+  await writeEntries(tx, to.id, gone, to.updatedAt)
+  await holdMap(tx, to)
 }
 
 /** The map as it is now, for a reader: it is held only when there is something to take over. */

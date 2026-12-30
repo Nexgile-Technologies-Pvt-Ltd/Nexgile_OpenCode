@@ -120,7 +120,7 @@ describe('out of step', () => {
       // who may not decide reads who may
       const viewer = stopped(problem(code), false)
       expect(viewer).not.toContain('<form')
-      expect(words(viewer).includes('Somebody who may edit the project can decide this.')).toBe(takes.length > 0)
+      expect(words(viewer).includes(`Somebody who may ${code === 'protected_here' ? 'release' : 'edit'} the project can decide this.`)).toBe(takes.length > 0)
     }
   })
   test('the words of the host, the files with their lines, when it is tried again, and the ways to both changes', () => {

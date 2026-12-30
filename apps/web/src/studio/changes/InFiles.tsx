@@ -106,14 +106,15 @@ export function OneFile({ file: { path, what }, contentOf, wanted = null }: { fi
 
 export function InFiles({ client, orgId, projectId, pair, file, wanted, pathOf }: FilesProps) {
   const { t } = useTranslation()
-  const { from, to } = pair
+  const { from, to, of } = pair
+  const older = of ?? projectId
   const read = useCallback(async (signal: AbortSignal) => {
-    const filesOf = async (version: number) => (await client.call('studio.versions.files', { params: { orgId, projectId, version } }, { signal })).files
-    const [before, after] = await Promise.all([from === null ? [] : filesOf(from), filesOf(to)])
+    const filesOf = async (id: string, version: number) => (await client.call('studio.versions.files', { params: { orgId, projectId: id, version } }, { signal })).files
+    const [before, after] = await Promise.all([from === null ? [] : filesOf(older, from), filesOf(projectId, to)])
     return filePairs(before, after)
-  }, [client, orgId, projectId, from, to])
+  }, [client, orgId, older, projectId, from, to])
   const contentOf = useCallback(async (side: Side, path: string, signal: AbortSignal) =>
-    (await client.call('studio.versions.file', { params: { orgId, projectId, version: side === 'before' ? from! : to }, query: { path } }, { signal })).content, [client, orgId, projectId, from, to])
+    (await client.call('studio.versions.file', { params: { orgId, ...(side === 'before' ? { projectId: older, version: from! } : { projectId, version: to }) }, query: { path } }, { signal })).content, [client, orgId, older, projectId, from, to])
   const { value: files, error, again } = useRead(read)
   if (error !== null) return <Problem error={error} onRetry={again} />
   if (!files) return <Reading text={t('studio.changes.files.reading')} />

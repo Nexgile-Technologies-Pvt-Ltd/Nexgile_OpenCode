@@ -66,11 +66,13 @@ export type StudioGitMode = (typeof STUDIO_GIT_MODES)[number]
  * - Repaired by a commit in Git, or by the decision for Studio's files: `not_readable`, `limit`.
  * - Repaired by a new version: `secret` (the newest version holds something that looks like a key or a password).
  * - `locked`: the commit would change what somebody locked in Studio (ORG-4). It waits, and is taken over when that is unlocked or ends.
+ * - `protected_here`: the branch is protected in Studio (BLD-8), and nobody who may release the project made the commit. One of them decides, or
+ *   takes the protection away.
  * - At the host: `repository_gone`, `branch_gone`, `no_access`, `no_right`, `branch_protected`, `refused`, `repository_too_large`,
  *   and by itself after a while: `not_answering`, `rate_limited`.
  */
 export const STUDIO_GIT_PROBLEMS = [
-  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret', 'locked',
+  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret', 'locked', 'protected_here',
   'repository_gone', 'branch_gone', 'no_access', 'no_right', 'branch_protected', 'refused', 'repository_too_large', 'request_closed', 'not_answering', 'rate_limited',
 ] as const
 export type StudioGitProblemCode = (typeof STUDIO_GIT_PROBLEMS)[number]
@@ -86,6 +88,7 @@ export const STUDIO_GIT_DECISIONS: Readonly<Partial<Record<StudioGitProblemCode,
   folder_gone: ['studio'],
   not_readable: ['studio'],
   limit: ['studio'],
+  protected_here: ['studio', 'git'],
 }
 
 export const StudioGitProblem = z.strictObject({

@@ -33,6 +33,8 @@ const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => 
 const FEW: Record<string, string> = {
   studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
   studio_project_people: 'at most 500 for each project',
+  // a branch itself is a project, and goes before the main one
+  studio_branches: 'one for each project',
   studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
   studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
@@ -78,6 +80,7 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_given_versions (org_id, given_id, number, state, title, description, area, licence, store_number, files, file_count, size_bytes, digest, summary, sent_at)
     values (${org}, ${given}, 1, 'waiting', 'x', 'x', 'it', 'MIT', 1, '[]', 1, 0, ${sum}, '{}', ${at})`
   await s`insert into studio_project_origins (org_id, project_id, ready_id) values (${org}, ${id}, 'offer')`
+  await s`insert into studio_branches (org_id, project_id, is_protected, made_at) values (${org}, ${id}, true, ${at})`
   const text = Bun.randomUUIDv7()
   await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
   await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`

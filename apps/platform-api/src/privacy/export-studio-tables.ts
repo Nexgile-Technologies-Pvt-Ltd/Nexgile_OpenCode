@@ -20,11 +20,18 @@ const number = (after: Row | null, key: string) => (after ? (after[key] as numbe
 
 export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   studio_projects: {
-    columns: ['id', 'org_id', 'title', 'description', 'version', 'file_count', 'size_bytes', 'stored_bytes', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'deleted_by', 'access', 'unit_id'],
+    columns: ['id', 'org_id', 'title', 'description', 'version', 'file_count', 'size_bytes', 'stored_bytes', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'deleted_by', 'access', 'unit_id', 'branch_of', 'branch_name'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_projects')<Row>`
-      select id, org_id, title, description, version, file_count, size_bytes, stored_bytes::float8 as stored_bytes, created_by, created_at, updated_at, deleted_at, deleted_by, access, unit_id
+      select id, org_id, title, description, version, file_count, size_bytes, stored_bytes::float8 as stored_bytes, created_by, created_at, updated_at, deleted_at, deleted_by, access, unit_id, branch_of, branch_name
       from studio_projects where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  // BLD-8: from where each branch was made, and what holds for it
+  studio_branches: {
+    columns: ['org_id', 'project_id', 'made_from', 'made_from_name', 'made_from_version', 'main_version', 'own_version', 'ahead_before', 'is_protected', 'may_release', 'made_by', 'made_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_branches')<Row>`
+      select org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, is_protected, may_release, made_by, made_at
+      from studio_branches where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
   // ORG-1: who may see and change it, with the groups that the organisation made
   studio_project_people: {

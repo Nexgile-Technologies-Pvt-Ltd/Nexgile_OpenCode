@@ -8,7 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import { compareDrafts, diffContents, mergeDrafts, originOf, type BusinessMap, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_LIMITS as L, type StudioMapCompared, type StudioMapDrafted, type StudioMapSourceEntries } from '@nexgile/platform-client'
-import { refuseLocked } from '../locks/check.ts'
+import { refuseChange } from '../branches/check.ts'
 import { holdProject, openProject, type StudioEnv } from '../projects/service.ts'
 import { currentMap, fileOf, holdMap } from './catch-up.ts'
 import { checkOwner, mapIsFull, record, type MapActor } from './service.ts'
@@ -98,7 +98,7 @@ export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, proj
   const project = await holdProject(tx, projectId)
   await holdMap(tx, project)
   // what is found for an entry whose file alone is locked waits beside it, as for any other entry
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, actor, projectId, 'project')
   if (standing?.owner !== undefined) await checkOwner(tx, projectId, standing.owner)
   const rows = await readEntries(tx, projectId)
   const at = new Date(env.now())

@@ -43,20 +43,22 @@ export interface PictureProps extends SharedProps {
   newest: { version: number; files: PackageFiles }
 }
 
-export function InPicture({ client, orgId, projectId, comparison: { from, to, changes }, newest, ...shared }: PictureProps) {
+export function InPicture({ client, orgId, projectId, comparison: { from, to, of, changes }, newest, ...shared }: PictureProps) {
   const { t } = useTranslation()
+  const ofId = of?.id
   const read = useCallback(async (signal: AbortSignal): Promise<BothSides> => {
-    const filesOf = async (version: number | null): Promise<PackageFiles> => {
+    const filesOf = async (version: number | null, id = projectId): Promise<PackageFiles> => {
       if (version === null) return NOTHING
-      if (version === newest.version) return newest.files
-      return new Map((await client.call('studio.versions.package', { params: { orgId, projectId, version } }, { signal })).files.map(({ path, content }) => [path, bytesOfWords(content)]))
+      if (version === newest.version && id === projectId) return newest.files
+      return new Map((await client.call('studio.versions.package', { params: { orgId, projectId: id, version } }, { signal })).files.map(({ path, content }) => [path, bytesOfWords(content)]))
     }
-    const [before, after] = await Promise.all([filesOf(from), filesOf(to)])
+    const [before, after] = await Promise.all([filesOf(from, ofId), filesOf(to)])
     const [appsBefore, appsAfter] = await Promise.all([appsOf(before), appsOf(after)])
     return { before: sideOf(before, appsBefore), after: sideOf(after, appsAfter) }
-  }, [client, orgId, projectId, from, to, newest])
+  }, [client, orgId, projectId, ofId, from, to, newest])
   const { value: sides, error, again } = useRead(read)
-  const names = useMemo(() => ({ before: t('studio.changes.version', { version: from }), after: t('studio.changes.version', { version: to }) }), [t, from, to])
+  const ofName = of?.name
+  const names = useMemo(() => ({ before: ofName === undefined ? t('studio.changes.version', { version: from }) : t('studio.branches.versionOf', { version: from, branch: ofName }), after: t('studio.changes.version', { version: to }) }), [t, from, to, ofName])
   if (error !== null) return <div className="p-4"><Problem error={error} onRetry={again} /></div>
   if (!sides) return <div className="p-4"><Reading text={t('studio.project.loading')} /></div>
   return <PictureOfBoth sides={sides} changes={changes} before={from} names={names} {...shared} />

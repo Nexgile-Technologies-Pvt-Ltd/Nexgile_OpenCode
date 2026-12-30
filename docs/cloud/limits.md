@@ -1729,6 +1729,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.assistant.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.branches.bringBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
+| `studio.branches.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
+| `studio.branches.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/branches) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
+| `studio.branches.make` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/branches) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
+| `studio.branches.rename` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
+| `studio.branches.rules` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/branches/:branchId/rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-8 |
 | `studio.caseTests.decline` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/decline) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
@@ -3351,6 +3357,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Locks that hold at the same time in a project of Studio, and those that ended and are kept | project | 50 and 200 | — | 422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go | ORG-4 |
 | Characters of the reason of a lock, and of the words of whoever asks to unlock | request | 200 each | — | 400 `validation_failed` | ORG-4 |
 | Time until a lock ends by itself, when it has an end | request | 366 days | — | 400 `validation_failed` | ORG-4 |
+| Branches of a project of Studio, the main one among them | project | 200 | — | 422 `limit_reached` (`details.limit`: `studio_branches`) | BLD-8 |
+| Characters of the name of a branch, and bytes, because Git makes a file with it | request | 200 and 244 | — | 400 `validation_failed` | BLD-8 |
 | Units of an organisation, and levels of their tree | organisation | 1,000 and 4 | — | 422 `limit_reached` (`details.limit`: `org_units` or `org_unit_levels`) | ORG-3 |
 | People and groups that a unit names | unit | 1,000 | — | 422 `limit_reached` (`details.limit`: `org_unit_people`) | ORG-3 |
 | Characters of the name of a unit | request | 200 | — | 400 `validation_failed` | ORG-3 |
