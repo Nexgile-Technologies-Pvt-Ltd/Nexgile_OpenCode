@@ -222,7 +222,7 @@ COPY packages/text-vectors/src packages/text-vectors/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
-COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/
+COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/
 # OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
 COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)

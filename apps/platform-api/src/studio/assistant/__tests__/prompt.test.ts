@@ -41,11 +41,11 @@ describe('what a new session of the assistant is told', () => {
     expect(assistantPrompt(off, [person('Hi')])).toContain('only when the person asks for one.\n- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.\n- Do not write a step of the kind "computer"')
   })
 
-  test('it lets an agent work on a computer only where Studio offers it, and never writes a password', () => {
+  test('it lets an agent work on a computer or a workbench only where Studio offers it, and never writes a password', () => {
     const [on, off] = [PROJECT, without('sbx')].map((project) => assistantPrompt(project, [person('Fetch the prices from the portal.')])) as [string, string]
-    expect([on.includes('  - computers: '), off.includes('  - computers: ')]).toEqual([true, false])
-    for (const words of ['is a step of the kind "computer"', 'write "ask" as soon as something is sent, ordered, deleted or accepted', 'Never write a password into a file, an instruction or an input.']) expect([on.includes(words), off.includes(words)]).toEqual([true, false])
-    expect(off).toContain('- Do not write a step of the kind "computer" into a package that has none: this organisation cannot use it yet.\n')
+    for (const part of ['computers', 'workbenches']) expect([part, on.includes(`  - ${part}: `), off.includes(`  - ${part}: `)]).toEqual([part, true, false])
+    for (const words of ['is a step of the kind "computer"', 'write "ask" as soon as something is sent, ordered, deleted or accepted', 'Never write a password into a file, an instruction or an input.', 'is a step of the kind "workbench"', 'What changes something in another system is an action behind this step, with its approval, and never a command.']) expect([on.includes(words), off.includes(words)]).toEqual([true, false])
+    expect(off).toContain('- Do not write a step of the kind "computer" or "workbench", or the field "workbench" of an agent, into a package that has none: this organisation cannot use them yet.\n')
   })
 
   test('it writes steps with a score only where Studio offers them', () => {

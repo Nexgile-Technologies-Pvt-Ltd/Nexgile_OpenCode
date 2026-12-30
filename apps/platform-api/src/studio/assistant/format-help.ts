@@ -1,12 +1,12 @@
 /**
  * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
- * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, xml.md, other-packages.md, fairness-tests.md and knowledge-bases.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, workbench.md, xml.md, other-packages.md, fairness-tests.md and knowledge-bases.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Texts {
-  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'xml' | 'other-packages' | 'fairness-tests' | 'knowledge-bases'
+  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'workbench' | 'xml' | 'other-packages' | 'fairness-tests' | 'knowledge-bases'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: readonly string[]
 }
@@ -29,6 +29,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   scores: { about: 'three kinds of steps with a score: "classify", which says to which class something belongs and how sure that is, "rank", which puts a list in the order of what counts, and "improve", where an agent answers several times until a judge or a rule finds one good enough', kinds: ['classify', 'rank', 'improve'], headings: [], also: { page: 'scores', headings: ['Which one is it?', 'What comes first?', 'Until it is good enough'] } },
   plans: { about: 'a step "plan", in which an agent makes a plan of its own work and shares it out among workers side by side: its fields, its limits and what a plan can never do', page: 'plans', kinds: ['plan'], headings: ['How it is written', 'What a plan can never do'] },
   computers: { about: 'a step "computer", in which an agent works in a browser of its own on named sites, with files and small programs, and asks a person before it sends, buys, deletes or accepts something: its fields, signing in, and its pages in a test', page: 'computer', kinds: ['computer'], headings: ['What it does, and what it never does', 'How it is written', 'Sign in', 'Tests'] },
+  workbenches: { about: 'a step "workbench", in which an agent works with a shell of its own: commands, files, scripts, packages and tests in a closed box, and an agent that has one in all of its steps: the fields, what it can do there, and its files in a test', page: 'workbench', kinds: ['workbench'], headings: ['How it is written', 'What the agent can do there', 'Tests', 'What it does not do'] },
   map: { about: 'the business map: what every entry says, objects and links', headings: ['The business map', 'What every entry says', 'Business objects', 'Links'] },
   reads: { about: 'reads and rules, with decision tables', headings: ['Reads', 'Rules'] },
   questions: { about: 'tables that agents may be asked about: what a question may do with each column, words that people use, which rows each role sees, conditions over rows, and the file of a table whose rows stand in the package', page: 'questions', headings: ['A table that may be asked', 'Which rows a person sees', 'A condition over rows', 'A number with one meaning'], also: { page: 'package-format', headings: ['Tables'] } },
@@ -36,7 +37,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   examples: { about: 'a question whose answer was right, with its query, that later questions like it follow', headings: ['Examples'] },
   documents: { about: 'the documents of a package that a read can search, and the facts out of them, for questions whose answer goes over several documents, and the documents of a test', headings: ['Documents', 'Facts', 'The documents of a test'] },
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
-  templates: { about: 'a step that writes a file: a letter, a table or slides from a template of the package, or from a text or a list', kinds: ['write-file'], headings: ['Templates'] },
+  templates: { about: 'a step that writes a file: a letter, a table or slides from a template of the package, or from a text or a list, and the fields of an agent that writes files itself ("write_files")', kinds: ['write-file'], headings: ['Templates'] },
   scripts: { about: 'a step with a few lines of Python or JavaScript of its own: its fields and its file, what it gets, gives and can use, and its limits', kinds: ['script'], headings: ['Scripts'], also: { page: 'scripts', headings: ['What it gets and what it gives', 'What it can use', 'Limits'] } },
   calls: { about: 'the calls of reads and actions: what is sent, and what comes back', headings: ['Calls'] },
   connections: { about: 'the connections and models that a package names, and policies', headings: ['Connections and models', 'Policies'] },
@@ -52,9 +53,10 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
 }
 
 const OF_TABLES: ReadonlySet<StudioFormatPart> = new Set(['questions', 'numbers', 'examples'])
+const OF_COMPUTERS: ReadonlySet<StudioFormatPart> = new Set(['computers', 'workbenches'])
 const OF_JUDGES: ReadonlySet<StudioFormatPart> = new Set(['judges', 'talks'])
 /** The parts and what each is about. What came with a new part of Studio, such as steps with code or judges, only where Studio offers it. */
-export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false, hasBases = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean; hasBases?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || part !== 'computers') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasBases || part !== 'keeping') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
+export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false, hasBases = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean; hasBases?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || !OF_COMPUTERS.has(part)) && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasBases || part !== 'keeping') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')
@@ -63,6 +65,10 @@ const KINDS = 'The kinds of steps'
 const AS_AT_AN_AGENT = /^\| `sources\..*\n/gm
 /** The fields that name another package, and those that may use this one: the part "others" says them, and nobody else needs them. */
 const OF_OTHERS = /^\| `(?:(?:team\.helpers\[\]\.)?(?:package|release|expects(?:\.\w+)*)|open_to|others(?:\[\][^`]*)?)`.*\n/gm
+/** What the workbench of an agent is like has the same fields as that of a step: the part "workbenches" says them. */
+const OF_WORKBENCHES = /^\| `workbench\..*\n/gm
+/** What an agent may write into files: the part about files says it. */
+const OF_FILES = /^\| `write_files\..*\n/gm
 /** How groups of people are compared: a part of its own says it. */
 const OF_GROUPS = /^\| `expect\.alike\..*\n/gm
 const APART = Object.values(PARTS).flatMap(({ kinds = [] }) => kinds)
@@ -108,8 +114,9 @@ export function formatHelp(part: StudioFormatPart): string {
   const { kinds = [], also, ...own } = PARTS[part]
   const steps = textUnder(KINDS, 'package-format')
   const fields = kinds.map((kind) => fieldsOf(kind).exec(steps)![0].trim())
-  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '')
+  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '')
   const texts = [own, ...(also ? [also] : [])].flatMap(({ headings, page = 'package-format' }) => headings.map((heading) => withoutOthers(textUnder(heading, page))))
-  const groups = part === 'groups' ? [`The fields below \`expect\` of a test:\n\n| Field | Needed | What stands there | Meaning |\n| --- | --- | --- | --- |\n${textUnder('Tests', 'package-format').match(OF_GROUPS)!.join('').trim()}`] : []
-  return [...fields, ...groups, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n')
+  const below = (heading: string, rows: RegExp, of: string) => `The fields below ${of}:\n\n| Field | Needed | What stands there | Meaning |\n| --- | --- | --- | --- |\n${textUnder(heading, 'package-format').match(rows)!.join('').trim()}`
+  const apart = part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : []
+  return [...fields, ...apart, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n')
 }

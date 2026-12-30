@@ -22,6 +22,13 @@ test('the examples in it are whole, with their references', () => {
   expect(formatHelp('steps')).toContain('| Field | Needed |')
 })
 
+test('what an agent may write into files stands with the step that writes one, and the agent has only the name of the field', () => {
+  const [agents, templates] = [formatHelp('agents'), formatHelp('templates')]
+  for (const field of ['kinds', 'templates', 'language']) expect([field, templates.includes(`| \`write_files.${field}\` |`), agents.includes(`| \`write_files.${field}\` |`)]).toEqual([field, true, false])
+  expect(agents).toContain('| `write_files` |')
+  expect(templates).toStartWith('**`kind: write-file`**\n')
+})
+
 test('a step with code stands apart: its fields, its file and what it can use, and none of it with the other kinds', () => {
   const [steps, scripts] = [formatHelp('steps'), formatHelp('scripts')]
   expect(scripts).toStartWith('**`kind: script`**\n')
@@ -84,7 +91,17 @@ test('a step on a computer stands apart, with its fields, its sign-in and its pa
   for (const words of ['processors', 'agent-browser:dev']) expect(computers).not.toContain(words)
   expect(computers.length).toBeLessThan(14_000)
   const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })
-  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !about.startsWith('computers: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !/^(computers|workbenches): /.test(about)))
+})
+
+test('a step on a workbench stands apart, with its fields, its tools and its files in a test, and an agent has only the name of the field', () => {
+  const [steps, agents, workbenches] = (['steps', 'agents', 'workbenches'] as const).map(formatHelp) as [string, string, string]
+  for (const words of ['**`kind: workbench`**', '| `workbench.network.packages.pypi` |', '| `workbench.ask.stand_in` |', '    keep: 14d', '| `ask_for_package` |', 'prices/north.csv', 'It has no screen.']) expect([words, workbenches.includes(words), steps.includes(words), agents.includes(words)]).toEqual([words, true, false, false])
+  expect(agents).toContain('| `workbench` |')
+  // how the area turns it on, how it is installed and how it is made is nothing for a package
+  for (const words of ['NPM_PASSWORD', 'agent-workbench-python', 'programs: true', 'gVisor']) expect([words, workbenches.includes(words)]).toEqual([words, false])
+  const example = /```yaml\n([\s\S]*?)\n```/.exec(workbenches)![1]!
+  expect(parse(example)).toMatchObject([{ kind: 'workbench', agent: 'data-clerk', workbench: { image: 'python' } }])
 })
 
 test('a system that speaks XML or SOAP has a part of its own, with an example of each and the rule of a list with one entry', () => {
