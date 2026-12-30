@@ -26,7 +26,7 @@ import {
 } from '../contracts/index.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { ShownFile } from './pictures.ts'
-import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
+import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
 
 export interface CheckedRequest {
@@ -180,9 +180,9 @@ export interface CheckedAnswer {
   output: Json
   why: string | null
 }
-/** Whether the rules look at the answers of models that no person reads at this moment. */
-export const looksAtAnswers = async ({ content }: { content: ContentChecks }, { areaId, caseId }: RunScope, about: ContentAbout): Promise<boolean> =>
-  content.looksAtAnswers !== undefined && (await content.looksAtAnswers({ areaId, caseId, about }))
+/** Whether the rules look at the answers of models that no person reads at this moment. `name`: of the durable step that would look at this one. */
+export const looksAtAnswers = async ({ ctx, content }: { ctx: DurableContext; content: ContentChecks }, { areaId, caseId }: RunScope, name: string, about: ContentAbout): Promise<boolean> =>
+  content.looksAtAnswers !== undefined && (await readOrStep(ctx, `${name}/looks`, () => content.looksAtAnswers!({ areaId, caseId, about })))
 
 /** Looks for what the area has written itself, its words, patterns and topics, in what a model has answered. `name`: of the durable step. */
 export async function checkAnswer(

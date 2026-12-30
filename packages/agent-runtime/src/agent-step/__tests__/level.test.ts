@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import type { ModelAnswer, ModelClient, ModelRequest, RequestLevel, RunEvent } from '../../contracts/index.ts'
+import { StoreError } from '../../store/index.ts'
 import { type AgentStepRequest, runAgentStep } from '../index.ts'
 import { LONG_REQUEST, levelIn, levelRequest, MANY_TOOLS, REQUEST_KINDS, ruleFor } from '../level.ts'
 import { bookRefund, calls, fails, GOOD, KeptRecord, nothingKept, PlayedGateway, ProcessStopped, readInvoice, says, services, stepRequest, TestContext } from './support.ts'
@@ -122,6 +123,25 @@ describe('a step with levels', () => {
     expect(model.requests.map((request) => 'level' in request)).toEqual([false])
     expect(events.map(({ type, v }) => [type, v])).toEqual([['model.called', expect.any(Number)]])
     expect(events[0]!.v).not.toBe(3)
+  })
+
+  test('a database that goes away while the levels are read ends no run: they are read as a step, in which the engine waits for it', async () => {
+    const run = async (failures: number, check: boolean) => {
+      const model = new Levelled({ decides: kind('one_fact', 92), easy: [says(GOOD)] })
+      const { levelsFor } = model
+      const parts = services(model, gateway())
+      const { looksAtAnswers } = parts.content
+      let left = failures
+      const away = () => { if (left-- > 0) throw new StoreError('unreachable', 'The database does not answer (settings.of_run).') }
+      if (check) parts.content = { ...parts.content, looksAtAnswers: async (about) => (away(), looksAtAnswers!(about)) }
+      else model.levelsFor = async (about) => (away(), levelsFor.call(model, about))
+      const { kind: end } = await runAgentStep(easyStep(), parts)
+      return [end, [...parts.ctx.kept.steps.keys()].filter((step) => /levels$|looks$/.test(step)), model.levelsAsked()]
+    }
+    // where nothing is away it is no step
+    for (const check of [false, true]) expect(await run(0, check)).toEqual(['done', [], ['decides', 'easy']])
+    for (const failures of [1, 3]) expect(await run(failures, false)).toEqual(['done', [`${easyStep().key}/levels`], ['decides', 'easy']])
+    for (const failures of [1, 3]) expect(await run(failures, true)).toEqual(['done', [`${easyStep().key}/answer-1/looks`], ['decides', 'easy']])
   })
 
   test('an answer that an action uses never goes to the small model, which is not even asked', async () => {

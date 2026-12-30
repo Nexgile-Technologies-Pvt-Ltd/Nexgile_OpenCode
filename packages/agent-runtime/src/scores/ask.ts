@@ -122,7 +122,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
     if (read.kind === 'wrong') wrong = read
     else {
       const { value } = read
-      const checked = (await looksAtAnswers({ content }, scope, about))
+      const checked = (await looksAtAnswers({ ctx, content }, scope, `${key}/answer-${asked}`, about))
         ? await checkAnswer({ ctx, content, record }, { scope, name: `${key}/answer-${asked}`, actor, output: value, isForPerson: false, about, ...(modelLabels?.length && { modelLabels }) })
         : { output: value, why: null }
       if (checked.why === null) return { kind: 'answered', value: checked.output, model, ...(chances && { chances }) }

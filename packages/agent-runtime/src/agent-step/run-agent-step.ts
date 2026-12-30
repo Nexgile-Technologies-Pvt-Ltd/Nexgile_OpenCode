@@ -57,7 +57,7 @@ import { askAboutSentences, isEnoughOf, type LookedAt, lookAtSentences, recordSe
 import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, type StepSkill } from './skills.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
-import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
+import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
@@ -660,7 +660,7 @@ class AgentStep {
     const { models } = this.services
     const { agent, key, scope } = this.request
     const about = { ...this.whoAsks, releaseDigest: scope.releaseDigest }
-    const levels = await models.levelsFor?.({ ...about, agentId: agent.id })
+    const levels = models.levelsFor && (await readOrStep(this.services.ctx, `${key}/levels`, () => models.levelsFor!({ ...about, agentId: agent.id })))
     if (!levels) return
     const rule = ruleFor(this.request)
     let text: string | null = null
@@ -1645,7 +1645,7 @@ class AgentStep {
   private async checkAnswer(output: Json, name = `answer-${++this.answers}`): Promise<CheckedAnswer> {
     const { key, scope } = this.request
     const isForPerson = this.sources !== null
-    if (!isForPerson && !(await looksAtAnswers(this.services, scope, this.about))) return { output, why: null }
+    if (!isForPerson && !(await looksAtAnswers(this.services, scope, `${key}/${name}`, this.about))) return { output, why: null }
     return checkAnswer(this.services, { scope, name: `${key}/${name}`, actor: this.actor, output, isForPerson, about: this.about, ...this.forModels })
   }
 

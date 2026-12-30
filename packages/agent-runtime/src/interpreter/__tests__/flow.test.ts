@@ -1292,6 +1292,17 @@ describe('a release that cannot be run', () => {
     expect(workflows.clock.now().getTime() - begin).toBe(30_000)
   })
 
+  test('while the database is away for six hours the run waits, and it goes on within a minute after that', async () => {
+    const workflows = make(`- ${read('one')}`, undefined, {
+      onOpen: () => {
+        if (workflows.clock.now().getTime() - begin < 6 * HOUR) throw new StoreError('unreachable', 'The database does not answer.')
+      },
+    })
+    const begin = workflows.clock.now().getTime()
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+    expect(workflows.clock.now().getTime() - begin - 6 * HOUR).toBeLessThanOrEqual(60_000)
+  })
+
   test('one that cannot be read for more than a minute fails, with words for the operator only', async () => {
     let reads = 0
     const workflows = make(`- ${read('one')}`, undefined, {
