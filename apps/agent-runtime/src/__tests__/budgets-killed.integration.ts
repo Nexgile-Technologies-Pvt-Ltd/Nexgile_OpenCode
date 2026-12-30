@@ -27,7 +27,7 @@ let ada: TestCaller
 const running = new Set<OwnProcess>()
 
 beforeAll(async () => {
-  t = await createInstallation((text) => (settings = world.settingsOfProcess(text).replace('    features: [chat]\n', `    features: [budgets, chat]\n    budgets: { help: { for: package, package: helpdesk, per: month, money: "${LIMIT}", atEnd: wait } }\n`)))
+  t = await createInstallation((text) => (settings = world.settingsOfProcess(text).replace('    features: [chat]\n', `    features: [budgets, chat]\n    budgets:\n      help: { for: package, package: helpdesk, per: month, money: "${LIMIT}", atEnd: wait }\n      loop: { for: area, per: any_24_hours, money: "${LIMIT}", atEnd: wait }\n`)))
   const program = await t.start({ fetch: undefined })
   await helpdeskIn(program)
   people = await Promise.all(Array.from({ length: 10 }, (_, n) => addPerson(program, `Person ${n}`, { finance: ['employee'] })))
@@ -71,7 +71,8 @@ async function answered(n: number, { conversation }: { conversation: string }): 
     if (Date.now() > last) throw new Error(`No answer: ${JSON.stringify(answer)}. ${JSON.stringify([...running].flatMap(({ lines }) => lines.filter(({ level }) => level !== 'info').slice(-5)))}`)
   }
 }
-const seen = async () => (await ask(ada, 'GET', '/budgets')).budgets[0].all
+/** Both have the same runs, one by the month and one that rolls. */
+const seen = async (): Promise<Array<{ used: string; held: string; waiting: number }>> => (await ask(ada, 'GET', '/budgets')).budgets.map(({ all }: any) => all)
 /** What the database says beside the budget's own count. */
 const atWork = async (): Promise<number> => ((await t.owner`select count(*)::int as n from runs where state in ('running', 'waiting')`) as [{ n: number }])[0].n
 
@@ -82,8 +83,7 @@ async function watched<T>(work: Promise<T>): Promise<T> {
   const looking = (async () => {
     while (!isOver) {
       most.atWork = Math.max(most.atWork, await atWork())
-      const { used, held } = await seen()
-      most.taken = Math.max(most.taken, Number(used) + Number(held))
+      most.taken = Math.max(most.taken, ...(await seen()).map(({ used, held }) => Number(used) + Number(held)))
       await Bun.sleep(100)
     }
   })()
@@ -99,12 +99,12 @@ async function watched<T>(work: Promise<T>): Promise<T> {
 }
 /** All that was used is in the record, and the count of the budget is the same. */
 async function settled(runs: number): Promise<void> {
-  await until('nothing is set aside any more', async () => Number((await seen()).held) === 0)
-  const { used, waiting } = await seen()
+  await until('nothing is set aside any more', async () => (await seen()).every(({ held }) => Number(held) === 0))
+  const budgets = await seen()
   const [{ sum, n }] = (await t.owner`select sum(cost_usd)::text as sum, count(*)::int as n from runs where state = 'done'`) as [{ sum: string; n: number }]
-  expect([n, waiting]).toEqual([runs, 0])
-  expect(Number(used)).toBeCloseTo(Number(sum), 9)
-  expect(Number(used)).toBeGreaterThan(0)
+  expect([n, budgets.map(({ waiting }) => waiting)]).toEqual([runs, [0, 0]])
+  for (const { used } of budgets) expect(Number(used)).toBeCloseTo(Number(sum), 9)
+  expect(Number(sum)).toBeGreaterThan(0)
 }
 
 test(`two programs are killed again and again while ${MESSAGES} messages come in: never more than ${MOST_AT_ONCE} are answered at once, and all of them are`, async () => {
@@ -142,7 +142,8 @@ test('the database goes away while runs wait: nobody hears that they may begin, 
   const taken = await Promise.all(Array.from({ length: 6 }, (_, n) => begin(n)))
   // what the messages before have used leaves room for two
   await until('two are at work', async () => (await atWork()) === 2)
-  expect((await seen()).waiting).toBe(4)
+  // each of them stands in the line of the first one that has no room for it
+  expect((await seen()).reduce((all, { waiting }) => all + waiting, 0)).toBe(4)
   await line.fault('not_reachable')
   const [program] = running
   const away = await call({ url: program!.url } as Program, people[0]!, 'POST', '/api/v1/areas/finance/conversations', { package: 'helpdesk', agent: 'refunds', text: 'Is anybody there?' })

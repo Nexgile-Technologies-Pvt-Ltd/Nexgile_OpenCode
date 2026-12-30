@@ -162,6 +162,9 @@ A budget for a month stops a loop at the end of the month. A limit stops it with
   refused (400 `looser`).
 - **Before each call.** A Runtime asks before each call of a model, and before a run begins. A step that runs is never cut. The console of the Runtime shows such a limit with the name of the unit, and more is given in Studio alone.
 
+**On the page** of the unit, and of the whole organisation, the card **Limits** has all that hold there. **New limit** makes one. A row opens to what each Runtime may use by itself and what it has used, and to **Change**, **More for once** and
+**Take away** for whoever writes these rules. A limit from above is changed where it was made. What is typed in a form stays in the tab until it is sent, also when the sign-in ends.
+
 ### Why it holds without a line to Studio
 
 Studio divides each limit into shares, one for each Runtime. A Runtime goes by its share alone and needs nobody for it. All shares together are never more than the limit.
@@ -171,6 +174,8 @@ Studio divides each limit into shares, one for each Runtime. A Runtime goes by i
 - **Nothing is there twice.** What is taken from one Runtime is given to another one only after the first has said that it goes by the smaller share.
 - **A line that is cut.** The Runtime works on with its share, and nobody else gets that share. After 20 seconds without more, who waits there reads that the share is used up. When the line is back, everything counts that was used meanwhile.
 - **A Runtime that leaves** the unit, or that somebody removes in Studio, may work on with its last share. So that share is kept back until the time of the limit is over.
+- **Whose clock.** Each Runtime says by its own [one time](runtime.md#one-time-for-all-runtimes) when an hour or a day is over. One whose clock is some minutes ahead begins the new day so much earlier, with its share alone. The page
+  **Runtimes** in Studio says when a clock is wrong.
 - **How far it can go over.** The last call of each Runtime begins while something is left of its share, and is not cut. So all of them together use at most the limit and one call for each Runtime (more when several calls of one Runtime were on
   their way at that moment). A limit that is lowered under what is used already stops at once, and takes nothing back.
 
