@@ -24,7 +24,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
 import { TimeZone } from './workspaces.ts'
 
 export const PAST_WORK_LIMITS = {
@@ -255,6 +255,7 @@ const Line = (max: number) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{Cc}\u2028\u2029]*$/u, { message: 'must be one line' })
+    .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 /** What the person saw: one that somebody else changed since is not changed again (409 `changed`). */
 const Seen = z.strictObject({ id: Id, version: z.number().int().min(1) })
 const Several = z
