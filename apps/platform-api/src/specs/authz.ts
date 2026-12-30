@@ -62,7 +62,7 @@
 import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { callerOf, decide, decideGuest, defaultResourceGrants, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestProjectRole, guestStay } from '../authz/guest.ts'
 import { roleAllows } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
@@ -835,6 +835,12 @@ export type SpecsCheck = (tx: OrgTx, actor: SpecsActor, action: SpecsAction, tar
 export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check' | 'checkGuest'> }): SpecsCheck {
   const via = deps?.authorizer ?? defaultResourceGrants
   return (tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, via)
+}
+
+/** For a route of a person that then works in one of their organisations (SWI-2): whether they may do `action` there; 403 with `message`, or 404, when not. */
+export async function requireInOrg(deps: { authorizer: Pick<Authorizer, 'inOrg'> }, principal: Principal, action: Action, orgId: string, message: string): Promise<void> {
+  const result = await deps.authorizer.inOrg(principal, action, { orgId }, async () => undefined, { name: 'specs.require_in_org' })
+  if (!result.allowed) throw deniedError(result.decision, message)
 }
 
 /**
