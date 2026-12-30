@@ -77,9 +77,9 @@ import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
 import { readSkillFrontMatter, skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { plansToWrite } from '@nexgile/spec-model/writing-request'
+import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
 import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
-import { agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
+import { agentChatAskedToWriteLines, agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
 import { SPEC_AGENT_HELPER_PROMPT_MAX_CHARS, type SpecAgentChatHelpers, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
@@ -793,6 +793,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
           : null
       const paid = all.reduce((sum, m) => sum + (m.role === 'agent' && m.id !== answer.id ? (m.costUsd ?? 0) : 0), 0)
       const costLines = paid > 0 && agentChatAsksCost(question.text) ? [agentChatCostLine(paid)] : []
+      // TIM-1: the words ask to write, and nothing else says how: no skill or plan that the person chose, no button, no run
+      const writeLines = longer?.kind === 'writing' && !soFar && chosenId === null && !planOnly && !question.answers && taskLines.length === 0 && !ofRun && asksToWrite(question.text) ? agentChatAskedToWriteLines() : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
         base: { ...base, ...(mayTakeTime ? { workMinutes: minutesOf(env.config.chatRequestTimeoutMs) } : {}), webSearch, systems, feedbackAvailable, securityFindingsAvailable: securityFindings && !narrow, goalsAvailable: base.goalsAvailable === true && !narrow, ...(index ? { specIndex: { ...indexForPrompt(index), organises: writes && !narrow && allowed.includes('document.edit') } } : {}) },
@@ -815,8 +817,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ruleFiles: ruleFilesOn && !narrow,
         messages,
         summary: summaryOf(everything, labels),
-        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? taskLines : [])],
-        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...taskLines],
+        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? taskLines : []), ...writeLines],
+        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...taskLines, ...writeLines],
         references: referenceLines,
         goesOn: soFar ? (continued) => agentChatWorkGoesOnLines(soFar, continued) : null,
         contextNow,

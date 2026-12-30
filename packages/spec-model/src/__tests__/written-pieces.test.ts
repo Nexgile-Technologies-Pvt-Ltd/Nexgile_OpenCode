@@ -9,7 +9,7 @@ describe('a page that is written in pieces', () => {
     const first = joinPieces('', `# Matching\n\n## Introduction\n\nWhat it is.\n\n## Requirements\n\n${requirement(1, 'Match an invoice')}\n`);
     const both = joinPieces(first, `## Requirements\n\n${requirement(2, 'Match in part')}\n`);
     expect(both).toBe(`# Matching\n\n## Introduction\n\nWhat it is.\n\n## Requirements\n\n${requirement(1, 'Match an invoice')}\n\n${requirement(2, 'Match in part')}\n`);
-    expect(writtenTitles(both, 'spec')).toEqual({ unit: 'requirements', titles: ['Match an invoice', 'Match in part'] });
+    expect(writtenTitles(both, 'spec')).toEqual({ unit: 'requirements', titles: ['Match an invoice', 'Match in part'], parts: [] });
   });
 
   test('the same piece a second time changes nothing', () => {
@@ -51,7 +51,7 @@ describe('a page that is written in pieces', () => {
     const first = fit(joinPieces('', '# Refunds\n\n## Introduction\n\nIt pays back.', 'feature'));
     const [overview, words, requirements, rules, outside] = featurePageHeadings('en');
     for (const heading of [overview, words, requirements, rules, outside]) expect(first).toContain(`## ${heading}`);
-    expect(writtenTitles(first, 'feature', [requirements!, 'Behaviour and rules'])).toEqual({ unit: 'parts', titles: [overview!] });
+    expect(writtenTitles(first, 'feature', [requirements!, 'Behaviour and rules'])).toEqual({ unit: 'parts', titles: [overview!], parts: [] });
 
     // a requirement without the heading it goes under, and a section under the name it had before
     const second = fit(joinPieces(first, `${rule(1, 'Pay back in full')}\n\n${rule(2, 'Pay back in part')}`, 'feature'));
@@ -96,11 +96,11 @@ describe('titles', () => {
 
   test('the parts of a page: its highest headings, and what was planned at any level', () => {
     const page = '# Steering\n\n## Goals\n\nBe quick.\n\n### For clerks\n\nLess typing.\n\n## Risks\n';
-    expect(writtenTitles(page, 'steering')).toEqual({ unit: 'parts', titles: ['Goals'] });
+    expect(writtenTitles(page, 'steering')).toEqual({ unit: 'parts', titles: ['Goals'], parts: [] });
     expect(writtenTitles(page, 'steering', ['For clerks', 'Risks']).titles).toEqual(['Goals', 'For clerks']);
   });
 
   test('an empty page has none', () => {
-    expect(writtenTitles('', 'spec')).toEqual({ unit: 'parts', titles: [] });
+    expect(writtenTitles('', 'spec')).toEqual({ unit: 'parts', titles: [], parts: [] });
   });
 });

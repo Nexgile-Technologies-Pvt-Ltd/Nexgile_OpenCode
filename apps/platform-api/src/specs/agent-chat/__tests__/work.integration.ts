@@ -427,6 +427,24 @@ describe('a request to write goes on until all is written', () => {
     expect(failures).toEqual([])
   })
 
+  test('words that ask to write are told to the agent as such, unless the person said in another way how to work', async () => {
+    const TOLD = '## The person asks you to write'
+    const once: Model = async (t) => {
+      await t.call('propose_document', page('Told how to work', pieceOf(0, 1), { outline: TITLES.slice(0, 1) }))
+      t.done('It is there.', 0.01)
+    }
+    const a = await asked(P.editor, once)
+    await ended(P.editor, a)
+    expect(partsOf(a.messageId)[0]!.prompt).toContain(TOLD)
+    expect(partsOf(a.messageId)[0]!.prompt.indexOf(TOLD)).toBeLessThan(partsOf(a.messageId)[0]!.prompt.indexOf('## The question'))
+    for (const [text, extra] of [['What does the matching of invoices do?', {}], ['Write a page about the matching of invoices', { planOnly: true }]] as const) {
+      const chatId = await newChat(P.editor, async (t) => t.done('An answer.', 0.01))
+      const messageId = await sent(P.editor, chatId, text, extra)
+      await ended(P.editor, { chatId, messageId })
+      expect(partsOf(messageId)[0]!.prompt).not.toContain(TOLD)
+    }
+  })
+
   test('two pieces at the same moment both arrive, and a piece that comes twice is there once', async () => {
     const a = await asked(P.editor, async (t) => {
       const first = await t.call('propose_document', page('Parallel pieces', pieceOf(0, 2), { outline: TITLES.slice(0, 8) }))
@@ -738,6 +756,23 @@ describe('something does not answer', () => {
     expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 4))
     expect(cancels.filter((x) => x.chatId === a.chatId)).toHaveLength(1)
     expect(partsOf(a.messageId).at(-1)!.prompt).toContain('Your last turn was cut off in the middle')
+  })
+
+  test('the server is gone before the first word: another one asks again, and the person waits for the same answer', async () => {
+    const a = await asked(P.editor, async (t) => {
+      if (t.part === 1) {
+        nobodyHolds = true
+        return
+      }
+      await t.call('propose_document', page('Gone at once', pieceOf(0, 2), { outline: TITLES.slice(0, 2) }))
+      t.done('Both are there.', 0.05)
+    })
+    ahead = 95_000
+    await look(a.messageId)
+    nobodyHolds = false
+    const m = await ended(P.editor, a)
+    expect(m).toMatchObject({ status: 'done', work: { part: 2, endedWhy: 'done', pages: [{ written: 2, planned: 2 }] } })
+    expect(partsOf(a.messageId)).toHaveLength(2)
   })
 
   test('a word of a part that is over changes nothing', async () => {

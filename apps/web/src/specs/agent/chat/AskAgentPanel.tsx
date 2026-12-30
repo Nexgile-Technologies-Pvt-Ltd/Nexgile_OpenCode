@@ -924,6 +924,10 @@ export function inChatOrder(messages: readonly AgentChatMessage[]): AgentChatMes
   return [...out, ...waiting]
 }
 
+/** What the agent did already stays in sight, whatever it waits for now. An answer that only waits, for the code or in line, says that alone. */
+const isProgressShown = (message: AgentChatMessage): boolean =>
+  !(message.status === 'streaming' && isGettingCode(message)) || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
+
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
   const { t } = useTranslation()
   if (message.role === 'person') return <PersonMessage message={message} props={props} />
@@ -936,8 +940,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
   const lineCard = streaming && isInLine(message) ? props.line?.own : null
-  // what the agent did already stays in sight, whatever it waits for now
-  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
+  const hasProgress = isProgressShown(message)
   const together = createdTogether(message)
   const pages = props.withText && props.place ? message.proposals.filter(isWrittenPage).length : 0
   const createAll = ((together.length > 0 && props.onApplyAll) || pages > 1) && (
@@ -1317,7 +1320,9 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const isQuiet = isDocked && isUnderWay && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
   // TIM-4: the card of an answer that waits in line has the way to end it
   const inLine = streaming !== null && isInLine(streaming) && !!props.line?.own
-  const working = streaming && !(inLine && !props.progress?.connectingAgain) && (
+  // TIM-1: the card of longer work says it, with its own Stop right above the box. Once there is text under the card it may have scrolled away
+  const isSaidOnCard = streaming !== null && workNow(streaming) !== null && isProgressShown(streaming) && props.progress?.onStop !== undefined && streaming.text === '' && !props.progress.connectingAgain
+  const working = streaming && !isSaidOnCard && !(inLine && !props.progress?.connectingAgain) && (
     <div className="flex items-center gap-2" data-chat-streaming="">
       <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
         {t(props.progress?.connectingAgain ? 'specs.agent.chat.progress.connectingAgain' : streaming.summary ? 'specs.agent.chat.summary.writing' : 'specs.agent.chat.answering')}
