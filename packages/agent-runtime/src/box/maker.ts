@@ -15,8 +15,11 @@ export interface OpenBox {
   readonly hasNetwork?: boolean
   /** Resolves when the box has taken it. It never rejects: what a dead box did not take is seen at its output. */
   write(bytes: Uint8Array): Promise<void>
-  /** Ends it, whatever it does, and takes away everything of it. `outOfMemory`: the machine had ended it for its memory. */
-  remove(): Promise<{ outOfMemory: boolean }>
+  /**
+   * Ends it, whatever it does, and takes away everything of it. `outOfMemory`: the machine had ended it for its memory. `isLost`: it went away in
+   * the middle of a program, and somebody waits to hear why.
+   */
+  remove(isLost?: boolean): Promise<{ outOfMemory: boolean }>
 }
 
 export interface BoxMaker {

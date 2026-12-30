@@ -195,8 +195,10 @@ export class BoxKeeper implements Boxes {
         this.starts.push(times.startMs)
         if (this.starts.length > STARTS) this.starts.shift()
       }
-      const { outOfMemory } = await this.takeAway(session)
-      return endOf(said, times, why === 'time', outOfMemory)
+      // the time of the call may run out while the box is taken away, and that is not what ended it
+      const wasEnded = why
+      const { outOfMemory } = await this.takeAway(session, said.end === null && wasEnded === null)
+      return endOf(said, times, wasEnded === 'time', outOfMemory)
     } finally {
       clearTimeout(time)
       until.removeEventListener('abort', cancel)
@@ -256,10 +258,10 @@ export class BoxKeeper implements Boxes {
   }
 
   private readonly gone = new WeakMap<BoxSession, Promise<{ outOfMemory: boolean }>>()
-  private takeAway(session: BoxSession): Promise<{ outOfMemory: boolean }> {
+  private takeAway(session: BoxSession, isLost = false): Promise<{ outOfMemory: boolean }> {
     const known = this.gone.get(session)
     if (known) return known
-    const going = session.box.remove().catch((error: unknown) => {
+    const going = session.box.remove(isLost).catch((error: unknown) => {
       this.options.log.warn('box_not_taken_away', { box: session.box.name, why: (error as Error).message })
       return { outOfMemory: false }
     })

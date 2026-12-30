@@ -18,7 +18,7 @@ interface PodSpec {
   securityContext: Record<string, unknown>
   [name: string]: unknown
 }
-interface MadeUpPod { metadata: { name: string; labels: Record<string, string>; ownerReferences?: unknown[] }; spec: PodSpec; status: { phase: string; containerStatuses?: unknown[]; conditions?: unknown[] }; box?: OpenBox }
+interface MadeUpPod { metadata: { name: string; labels: Record<string, string>; ownerReferences?: unknown[] }; spec: PodSpec; status: { phase: string; containerStatuses?: unknown[]; conditions?: unknown[] }; box?: OpenBox; endedAt?: number }
 
 /** Why the standard "restricted" refuses a pod. */
 function whyRefused({ spec }: MadeUpPod): string | null {
@@ -41,7 +41,7 @@ afterEach(() => Promise.all(open.splice(0).map((close) => close())))
 function clusterOf(maker: MadeUpMaker, network: MadeUpMaker['network'] = 'closed') {
   maker.network = network
   const pods = new Map<string, MadeUpPod>()
-  const cluster = { pods, seen: [] as MadeUpPod[], phase: 'Running', waiting: null as null | { reason: string; message: string }, unschedulable: null as string | null, rights: true, token: TOKEN, asked: [] as string[], oom: false }
+  const cluster = { pods, seen: [] as MadeUpPod[], phase: 'Running', waiting: null as null | { reason: string; message: string }, unschedulable: null as string | null, rights: true, token: TOKEN, asked: [] as string[], oom: false, lateMs: 0 }
   const refuse = (status: number, message: string) => Response.json({ kind: 'Status', status: 'Failure', message }, { status })
   const server = Bun.serve<{ name: string }, never>({
     hostname: '127.0.0.1', port: 0,
@@ -77,7 +77,9 @@ function clusterOf(maker: MadeUpMaker, network: MadeUpMaker['network'] = 'closed
         await there.box?.remove()
         pods.delete(pod)
       }
-      return Response.json(cluster.oom ? { ...there, status: { ...there.status, containerStatuses: [{ state: { terminated: { reason: 'OOMKilled' } } }] } } : { ...there, box: undefined })
+      // the machine of a pod tells the cluster of an end only after a while
+      const isSaid = there.endedAt !== undefined && performance.now() - there.endedAt >= cluster.lateMs
+      return Response.json({ ...there, box: undefined, ...(isSaid && { status: { ...there.status, containerStatuses: [{ state: { terminated: { reason: cluster.oom ? 'OOMKilled' : 'Error' } } }] } }) })
     },
     websocket: {
       async open(socket: ServerWebSocket<{ name: string }>) {
@@ -86,6 +88,7 @@ function clusterOf(maker: MadeUpMaker, network: MadeUpMaker['network'] = 'closed
         socket.send(Buffer.from([1]))
         pod.box = await maker.make()
         for await (const piece of pod.box.output) socket.send(Buffer.concat([Buffer.from([1]), piece]))
+        pod.endedAt = performance.now()
         socket.send(Buffer.concat([Buffer.from([3]), Buffer.from('{"status":"Success"}')]))
         socket.close()
       },
@@ -182,9 +185,30 @@ test('a program that needs too much memory, and a pod that goes away in the midd
   expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'lost' })
   cluster.oom = true
   expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'broke_off', limit: 'memory' })
+  cluster.lateMs = 700
+  expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'broke_off', limit: 'memory' })
   cluster.oom = false
   maker.behave = prints
   expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'ended' })
+})
+
+test('a cluster that never says why a pod went away: whoever asked hears after some seconds that it is lost, and all is taken away', async () => {
+  const { cluster, keeper } = keeperOf(new MadeUpMaker((_, { say, die }) => (say({ is: 'begun' }), die())))
+  await until(() => keeper.state.way !== null)
+  cluster.lateMs = 60_000
+  const from = performance.now()
+  expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'lost' })
+  expect(performance.now() - from).toBeLessThan(9_000)
+  expect(cluster.pods.size).toBe(0)
+}, 15_000)
+
+test('a program that came to its end waits for no word of the cluster', async () => {
+  const { cluster, keeper } = keeperOf(new MadeUpMaker(prints))
+  await until(() => keeper.state.way !== null)
+  cluster.lateMs = 60_000
+  const from = performance.now()
+  expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'ended' })
+  expect(performance.now() - from).toBeLessThan(3_000)
 })
 
 test('outside of a cluster it says so', async () => {

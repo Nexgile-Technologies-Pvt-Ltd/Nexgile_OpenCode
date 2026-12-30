@@ -17,6 +17,8 @@ const ANSWER_MS = 30_000
 /** Until a pod runs: an image that the node does not have yet takes its time. */
 const BEGIN_MS = 120_000
 const LOOK_MS = 100
+/** So long the cluster may take to say why a box went away in the middle of a program. */
+const SAYS_WHY_MS = 5_000
 /** The cluster ends a pod after this time, also when nobody is left who would. Longer than a warm box waits and works. */
 const LAST_MS = 2 * 3_600_000
 /** The first byte of each message says whose it is (https://kubernetes.io/docs/reference/using-api/api-concepts/, `v4.channel.k8s.io`). */
@@ -74,7 +76,7 @@ export class KubernetesBoxes implements BoxMaker {
       signal.throwIfAborted()
       await this.untilItRuns(name, signal)
       const line = await this.attach(name, signal)
-      return { name, hasNetwork: true, output: line.output(), write: line.write, remove: () => this.remove(name, line) }
+      return { name, hasNetwork: true, output: line.output(), write: line.write, remove: (isLost) => this.remove(name, line, isLost) }
     } catch (error) {
       await this.delete(name)
       throw error
@@ -154,11 +156,18 @@ export class KubernetesBoxes implements BoxMaker {
     throw new NoBox('The cluster gives no line to a new box. Does the service have the right "pods/attach"?')
   }
 
-  private async remove(name: string, line: PodLine): Promise<{ outOfMemory: boolean }> {
+  private async remove(name: string, line: PodLine, isLost = false): Promise<{ outOfMemory: boolean }> {
+    const hasGone = line.hasGone
     line.end()
-    const pod = (await this.pods('GET', `/${name}`).catch(() => null)) as Pod | null
+    const whyEnded = async () => {
+      const pod = (await this.pods('GET', `/${name}`).catch(() => null)) as Pod | null
+      return { reason: pod?.status?.containerStatuses?.[0]?.state?.terminated?.reason, mayCome: pod?.status?.phase === 'Running' }
+    }
+    let why = await whyEnded()
+    // the line is closed at once, and the cluster hears of the end from the machine of the pod, a second later or so
+    for (const from = performance.now(); isLost && hasGone && !why.reason && why.mayCome && performance.now() - from < SAYS_WHY_MS; why = await whyEnded()) await Bun.sleep(LOOK_MS)
     await this.delete(name)
-    return { outOfMemory: pod?.status?.containerStatuses?.[0]?.state?.terminated?.reason === 'OOMKilled' }
+    return { outOfMemory: why.reason === 'OOMKilled' }
   }
 
   private async delete(name: string): Promise<void> {
@@ -233,6 +242,8 @@ class Refused extends NoBox {
 
 /** The line to the first program of a pod, over a WebSocket. */
 class PodLine {
+  /** The other side closed it: the program has ended, or the way to it is broken. */
+  hasGone = false
   private readonly pieces: Uint8Array[] = []
   private isOver = false
   private wake: (() => void) | null = null
@@ -249,6 +260,7 @@ class PodLine {
     })
     const over = () => {
       this.opened.resolve(false)
+      this.hasGone ||= !this.isOver
       this.isOver = true
       this.wake?.()
     }
