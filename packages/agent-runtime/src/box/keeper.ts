@@ -305,7 +305,8 @@ export class BoxKeeper implements Boxes {
   }
 
   private doesNotWork(why: string): void {
-    if (this.why === null) this.options.log.warn('boxes_do_not_work', { why })
+    // once for each reason, and at the first start too: the log is where an administrator looks first
+    if (this.why !== why) this.options.log.warn('boxes_do_not_work', { why })
     this.why = why
     for (const { session } of this.warm.splice(0)) this.takeAway(session)
   }

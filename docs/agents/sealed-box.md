@@ -237,7 +237,7 @@ While these 50 programs took all processors, the Runtime on the same machine ans
 | `Docker has no runtime "runsc"` | Install gVisor, or name its runtime in `docker.gvisor` |
 | `The image of the box is not there and cannot be loaded` | Load it by hand with `docker pull`, and look at what that says. A registry of your own may need a login |
 | `The disk of Docker is full` | Make room, for example with `docker system prune`. The service looks again every 15 seconds and goes on by itself |
-| `The walls of the box have a hole` | It names what could be reached, or says that the network of a new box stayed open. In a cluster, the network does not keep the rules of pods: take a network that does |
+| `The walls of the box have a hole` | It names what could be reached, or says that the network of a new box stayed open. In a cluster, look first whether the rule is there: `kubectl get networkpolicy --all-namespaces --selector app.kubernetes.io/part-of=nexgile-agents` names it beside the boxes. When it is, the network does not keep the rules of pods: take a network that does |
 | `The box does not say whether its network is closed` | The image of the box is older than the service. Take both from the same release |
 | `The boxes are said to run in gVisor, and they do not` | The runtime of that name is another program |
 | `All boxes are at work, and none became free in time` | More boxes (`most`) or a longer wait |
