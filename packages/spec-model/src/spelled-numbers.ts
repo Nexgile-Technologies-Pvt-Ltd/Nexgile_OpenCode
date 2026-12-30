@@ -125,11 +125,15 @@ function piecesOf(tokens: readonly Token[], g: Grammar): Piece[] {
       }
     } else if (small > 0 && small < 100 && last !== 'hundred') {
       [small, end, last] = [small * 100, i, 'hundred'];
+    } else if (isFrench && word === 'cent' && last === 'scale') {
+      // deux mille cent
+      add(i, 100, 'hundred');
     } else {
       // "a few hundred" and one cent are no numbers; cent vingt is one
       flush();
       const next = tokens[i + 1]?.word ?? '';
-      if (isFrench && word === 'cent' && (g.units.has(next) || g.teens.has(next) || g.tens.has(next))) add(i, 100, 'hundred');
+      // cent mille is one, too
+      if (isFrench && word === 'cent' && (g.units.has(next) || g.teens.has(next) || g.tens.has(next) || g.scales.has(next))) add(i, 100, 'hundred');
     }
   }
   flush();
@@ -138,12 +142,10 @@ function piecesOf(tokens: readonly Token[], g: Grammar): Piece[] {
 }
 
 const TOKEN = /\p{L}+/gu;
-function inDigits(text: string, g: Grammar): string {
-  return text.replace(g.run, (run) => {
-    const tokens = [...run.matchAll(TOKEN)].map((m): Token => ({ word: m[0].toLowerCase(), from: m.index, to: m.index + m[0].length }));
-    return piecesOf(tokens, g).reduceRight((out, p) => `${out.slice(0, p.from)}${p.value}${out.slice(p.to)}`, run);
-  });
-}
+const piecesOfRun = (run: string, g: Grammar): Piece[] =>
+  piecesOf([...run.matchAll(TOKEN)].map((m): Token => ({ word: m[0].toLowerCase(), from: m.index, to: m.index + m[0].length })), g);
+const inDigits = (text: string, g: Grammar): string =>
+  text.replace(g.run, (run) => piecesOfRun(run, g).reduceRight((out, p) => `${out.slice(0, p.from)}${p.value}${out.slice(p.to)}`, run));
 
 // ---- German: one word ----
 
@@ -161,16 +163,40 @@ const below1000 = (n: number) => `(?:(?<hundreds${n}>(?:${G_UNIT})?hundert)(?:un
 /** Also at the start of a word: dreißigtägig, zwanzigmal. */
 const G_NUMBER = new RegExp(`(?<!\\p{L})(?:(?<thousands>(?:${below1000(1)})?tausend)(?:und)?)?(?:${below1000(3)})?(?=(?<end>mal|fach|malig|stündig|tägig|wöchig|monatig|prozentig)?(?<rest>\\p{L}*))`, 'giu');
 
+/** What a German number word says, and whether an ending is stuck to it (zwanzigmal); null for a word that is no number from 13 on. */
+function germanValue(all: string, g: Record<string, string | undefined>): number | null {
+  if (all === '' || (g.end === undefined ? g.rest !== '' : g.rest!.length > 3)) return null;
+  const of = (word: string | undefined): number => (word === undefined ? 0 : (GERMAN.get(word.toLowerCase()) ?? 0));
+  const hundreds = (word: string | undefined): number => (word === undefined ? 0 : (of(word.slice(0, -'hundert'.length)) || 1) * 100);
+  const part = (n: number): number => hundreds(g[`hundreds${n}`]) + [n, n + 1].reduce((sum, i) => sum + of(g[`one${i}`]) + of(g[`ten${i}`]) + of(g[`small${i}`]), 0);
+  const value = (g.thousands === undefined ? 0 : (part(1) || 1) * 1000) + part(3);
+  return value < FROM ? null : value;
+}
+
 function germanInDigits(text: string): string {
   return text.replace(G_NUMBER, (all: string, ...rest: unknown[]) => {
     const g = rest.at(-1) as Record<string, string | undefined>;
-    if (all === '' || (g.end === undefined ? g.rest !== '' : g.rest!.length > 3)) return all;
-    const of = (word: string | undefined): number => (word === undefined ? 0 : (GERMAN.get(word.toLowerCase()) ?? 0));
-    const hundreds = (word: string | undefined): number => (word === undefined ? 0 : (of(word.slice(0, -'hundert'.length)) || 1) * 100);
-    const part = (n: number): number => hundreds(g[`hundreds${n}`]) + [n, n + 1].reduce((sum, i) => sum + of(g[`one${i}`]) + of(g[`ten${i}`]) + of(g[`small${i}`]), 0);
-    const value = (g.thousands === undefined ? 0 : (part(1) || 1) * 1000) + part(3);
-    return value < FROM ? all : `${value}${g.end === undefined ? '' : ' '}`;
+    const value = germanValue(all, g);
+    return value === null ? all : `${value}${g.end === undefined ? '' : ' '}`;
   });
+}
+
+/** A number in words, and where it stands in its text. */
+export interface SpelledNumber extends Piece {
+  language: 'en' | 'fr' | 'de';
+}
+
+/** The numbers from 13 on that a text says in words, in its order. */
+export function spelledNumbers(text: string): SpelledNumber[] {
+  const beside = ([[ENGLISH, 'en'], [FRENCH, 'fr']] as const).flatMap(([g, language]) =>
+    [...text.matchAll(g.run)].flatMap((run) => piecesOfRun(run[0], g).map((p) => ({ from: run.index + p.from, to: run.index + p.to, value: p.value, language }))),
+  );
+  const german = [...text.matchAll(G_NUMBER)].flatMap((m): SpelledNumber[] => {
+    const value = germanValue(m[0], m.groups ?? {});
+    return value === null ? [] : [{ from: m.index, to: m.index + m[0].length, value, language: 'de' }];
+  });
+  // "six" and "dix" are words of two languages: what stands at a place already is not said twice
+  return [...beside, ...german].toSorted((a, b) => a.from - b.from || b.to - a.to).filter((p, i, all) => !all.slice(0, i).some((q) => p.from < q.to));
 }
 
 /** The text with its numbers from 13 on in digits. Everything else stays as it is. */
