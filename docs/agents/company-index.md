@@ -271,7 +271,7 @@ Only the two stores of Google can hold them.
 ### An index of our own at Google
 
 - The Runtime makes a data store in the project and the region that you name, with one row for each part.
-- It writes 80 times a minute at most, with 100 parts each time, because Google allows 100 imports a minute for a whole project. So 200,000 parts need about 25 minutes.
+- It writes the rows one by one, eight at the same time and 9,000 in a minute at most, because Google allows 12,000 in a minute for a whole project. So 200,000 parts need 25 minutes at least, and about an hour when Google needs 0.15 seconds for a row. Until all of them are there, the base is searched in the database of the Runtime.
 - Google says that it finds a row usually within seconds, and sometimes only after hours. The Runtime looks again each minute.
 
 ### A corpus of our own

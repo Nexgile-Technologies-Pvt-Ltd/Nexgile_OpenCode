@@ -91,6 +91,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/src/specs/__tests__/recovery-work.integration.ts': 118,
   'packages/agent-runtime/src/engine/__tests__/stops.integration.ts': 117,
   'infra/load/agents/faults/faults.integration.ts': 114,
+  'packages/agent-runtime/src/knowledge-bases/__tests__/own-index-many.integration.ts': 110,
   'packages/agent-runtime/src/knowledge-bases/__tests__/own-index-killed.integration.ts': 113,
   'apps/agent-runtime/src/__tests__/tries.integration.ts': 109,
   'apps/platform-api/src/specs/search/__tests__/search.integration.ts': 104,

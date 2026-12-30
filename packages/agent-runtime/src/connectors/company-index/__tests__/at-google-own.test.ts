@@ -56,15 +56,20 @@ describe('the vectors', () => {
 })
 
 describe('what goes wrong', () => {
-  test('a part that it does not take ends with a sentence, although the request itself went well', async () => {
+  test('a part that it does not take ends with a sentence, and no other one is begun after it', async () => {
     await writes((own, line, ends) => own.make(line, 'nexgile-refused', 4, ends))
-    const no = (await caught(writes((own, line, ends) => own.put(line, 'nexgile-refused', [part(1, 4), part(2, 5)], ends)))) as StoreProblem
-    expect([no instanceof StoreProblem, no.message]).toEqual([true, 'Vertex AI Search did not take all parts of a request. Its own log says why.'])
+    const parts = Array.from({ length: 40 }, (_, n) => part(n, n === 2 ? 5 : 4, { id: `part-${n}` }))
+    const no = (await caught(writes((own, line, ends) => own.put(line, 'nexgile-refused', parts, ends)))) as StoreProblem
+    expect([no instanceof StoreProblem, no.message]).toEqual([true, 'Vertex AI Search did not take a part that the Runtime wrote (HTTP 400).'])
+    const there = fake.documentsOf('nexgile-refused').length
+    expect(there).toBeLessThan(20)
+    await Bun.sleep(100)
+    expect(fake.documentsOf('nexgile-refused')).toHaveLength(there)
   })
-  test('more imports than a project may make in a minute: it is away for a while, and nothing is taken for written', async () => {
+  test('more rows than a project may write in a minute: it is away for a while, and nothing is taken for written', async () => {
     await writes((own, line, ends) => own.make(line, 'nexgile-many', 4, ends))
     await writes((own, line, ends) => own.put(line, 'nexgile-many', [part(1, 4)], ends))
-    fake.quota = { import: 0 }
+    fake.quota = { write: 0 }
     const away = (await caught(run({ timeoutMs: 800, mayWrite: true }, (own, line, ends) => own.put(line, 'nexgile-many', [part(2, 4)], ends)))) as IndexAway
     expect([away instanceof IndexAway, away.mayPass]).toEqual([true, true])
     expect(fake.documentsOf('nexgile-many')).toHaveLength(1)

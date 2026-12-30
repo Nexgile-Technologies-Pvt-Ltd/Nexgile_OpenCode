@@ -29,6 +29,8 @@ interface DataStore {
   documents: Map<string, Doc>
   /** What a search sees. It follows the documents after a while. */
   seen: Array<{ from: number; documents: Map<string, Doc> }>
+  /** What a search has read of each document, as long as the same fields are searched. */
+  known?: { of: string; rows: WeakMap<Doc, Row>; words: WeakMap<Row, Set<string>> }
 }
 export interface VertexFake extends GoogleFake {
   /** Until a search finds what was written. */
@@ -239,9 +241,16 @@ export async function startVertexAiSearch({ port = 0 }: { port?: number } = {}):
     store.documents.set(id, { id, data, title: typeof data.title === 'string' ? data.title : null, uri: ((content as Fields | undefined)?.uri as string | undefined) ?? null, pages, readers: [] })
   }
   /** What a search sees from now on, or a while later. */
-  const changed = (store: DataStore): void => {
+  const change = (store: DataStore, work: () => void): void => {
     const now = Date.now()
-    store.seen = [...store.seen.filter(({ from }, at, all) => all[at + 1] === undefined || all[at + 1]!.from > now || from > now), { from: now + fake.delayMs, documents: new Map(store.documents) }]
+    // what is seen at once is the list itself, so that ten thousand rows are not copied for each row
+    if (fake.delayMs > 0) store.documents = new Map(store.documents)
+    try {
+      work()
+    } finally {
+      const last = { from: now + fake.delayMs, documents: store.documents }
+      store.seen = fake.delayMs === 0 ? [last] : [...store.seen.filter(({ from }, at, all) => all[at + 1] === undefined || all[at + 1]!.from > now || from > now), last]
+    }
   }
   const seenBy = (store: DataStore): Doc[] => [...(store.seen.findLast(({ from }) => from <= Date.now())?.documents.values() ?? [])]
   const asDocument = ({ about, schema }: DataStore, { id, data, uri }: Doc, isSearch = false): Fields => ({ name: `${about.name}/branches/0/documents/${id}`, id, schemaId: 'default_schema', structData: isSearch ? shownOf(data, schema.properties) : data, ...(uri !== null && !isSearch && { content: { uri, mimeType: 'text/html' } }) })
@@ -263,17 +272,20 @@ export async function startVertexAiSearch({ port = 0 }: { port?: number } = {}):
     const isTheirs = ({ readers }: Doc): boolean => about.aclEnabled !== true || (who.as !== null && readers.includes(who.as))
     const documents = seenBy(those).filter((one) => isTheirs(one) && fits(one.data))
     const texts = Object.entries(schema.properties).flatMap(([name, one]) => ((one.type === 'array' ? one.items : one)?.searchable === true ? [name] : []))
+    if (those.known?.of !== texts.join()) those.known = { of: texts.join(), rows: new WeakMap(), words: new WeakMap() }
+    const { known } = those
     type Found = { row: Row; doc: Doc; chunk?: ReturnType<typeof chunksOf>[number] }
     const rows = new Map<Row, Found>()
     for (const doc of documents) {
       const chunks = mode === 'CHUNKS' ? chunksOf(doc) : [undefined]
       for (const chunk of chunks) {
-        const row: Row = { id: doc.id, values: { ...Object.fromEntries(texts.map((name) => [name, listOf(doc.data[name]).join(' ')])), '(content)': chunk?.content ?? doc.pages.join(' '), '(title)': doc.title ?? '' }, vectors: {} }
+        const row: Row = (chunk === undefined && known.rows.get(doc)) || { id: doc.id, values: { ...Object.fromEntries(texts.map((name) => [name, listOf(doc.data[name]).join(' ')])), '(content)': chunk?.content ?? doc.pages.join(' '), '(title)': doc.title ?? '' }, vectors: {} }
+        if (!chunk) known.rows.set(doc, row)
         rows.set(row, { row, doc, ...(chunk && { chunk }) })
       }
     }
     const isBrowsing = String(query).trim() === ''
-    const relevance = new Map<Row, number>(isBrowsing ? [...rows.keys()].map((row) => [row, 0]) : byWords(rows.keys(), { fields: [...texts, '(content)', '(title)'], query: String(query), most: 10_000, fits: () => true }).map(({ row, score }) => [row, score / (1 + score)]))
+    const relevance = new Map<Row, number>(isBrowsing ? [...rows.keys()].map((row) => [row, 0]) : byWords(rows.keys(), { fields: [...texts, '(content)', '(title)'], query: String(query), most: 10_000, fits: () => true, known: known.words }).map(({ row, score }) => [row, score / (1 + score)]))
     let scores: Map<Row, Record<string, number[]>> | null = null
     if (embeddingSpec !== undefined || rankingExpression !== '') {
       const [{ fieldPath, vector } = {} as Fields, ...others] = listOf(embeddingSpec?.embeddingVectors) as Fields[]
@@ -382,17 +394,18 @@ export async function startVertexAiSearch({ port = 0 }: { port?: number } = {}):
         if (those.length === 0 || those.length > 100) throw invalid('The number of documents of an inline source has to be between 1 and 100.')
         let wrong = 0
         const errors: Fields[] = []
-        if (reconciliationMode === 'FULL') store.documents.clear()
-        for (const one of those) {
-          try {
-            put(store, one)
-          } catch (error) {
-            if (!(error instanceof GoogleNo)) throw error
-            wrong++
-            errors.push({ code: 3, message: error.message })
+        change(store, () => {
+          if (reconciliationMode === 'FULL') store.documents.clear()
+          for (const one of those) {
+            try {
+              put(store, one)
+            } catch (error) {
+              if (!(error instanceof GoogleNo)) throw error
+              wrong++
+              errors.push({ code: 3, message: error.message })
+            }
           }
-        }
-        changed(store)
+        })
         return began(`${store.about.name}/branches/0`, () => ({ '@type': 'type.googleapis.com/google.cloud.discoveryengine.v1.ImportDocumentsResponse', ...(errors.length > 0 && { errorSamples: errors.slice(0, 5) }) }), { successCount: String(those.length - wrong), ...(wrong > 0 && { failureCount: String(wrong) }), totalCount: String(those.length) })
       }
       if (verb !== null) return { status: 404, body: '' }
@@ -408,9 +421,16 @@ export async function startVertexAiSearch({ port = 0 }: { port?: number } = {}):
       if (method === 'DELETE') {
         editing(asked, 'discoveryengine.documents.delete')
         if (!document) throw notThere(`Document ${last}`)
-        store.documents.delete(last)
-        changed(store)
+        change(store, () => store.documents.delete(last))
         return ok({})
+      }
+      if (method === 'PATCH') {
+        editing(asked, 'discoveryengine.documents.update')
+        if (!document && query.get('allowMissing') !== 'true') throw notThere(`Document ${last}`)
+        const given = only(body, DOCUMENT)
+        if (given.id !== undefined && given.id !== last) throw invalid('The id of a document cannot be changed.')
+        change(store, () => put(store, { ...given, id: last }))
+        return ok(asDocument(store, store.documents.get(last)!))
       }
       if (method !== 'GET') return { status: 404, body: '' }
       if (store.about.aclEnabled === true) throw invalid('Reading documents is not supported for a data store with access control.')
@@ -435,8 +455,7 @@ export async function startVertexAiSearch({ port = 0 }: { port?: number } = {}):
   fake.bring = (id, { title, uri = null, pages, data = {}, readers = [], ...one }, region = 'eu') => {
     const store = storeOf(id, region)
     learn(store.schema.properties, data)
-    store.documents.set(one.id, { id: one.id, title, uri, pages, data, readers })
-    changed(store)
+    change(store, () => store.documents.set(one.id, { id: one.id, title, uri, pages, data, readers }))
   }
   fake.documentsOf = (id, region = 'eu') => [...storeOf(id, region).documents.values()].map(({ id: its, data }) => ({ id: its, data }))
   return fake

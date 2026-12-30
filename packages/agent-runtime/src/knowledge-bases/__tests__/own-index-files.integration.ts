@@ -46,7 +46,7 @@ afterAll(async () => {
   await fake.close()
   await w.drop()
 })
-const programOf = (own = place) => new OwnIndexWriter({ store: w.t.store, clock: w.clock, places: placesOf(new Map([[base, own]])), areas: () => [AREA], isHeld: async () => false, isStopped: async () => false, mayLeave: (area, value) => mayLeave(area, value), log: { info: () => {}, warn: (event) => void warned.push(event) } })
+const programOf = (own = place, isStopped = async () => false) => new OwnIndexWriter({ store: w.t.store, clock: w.clock, places: placesOf(new Map([[base, own]])), areas: () => [AREA], isHeld: async () => false, isStopped, mayLeave: (area, value) => mayLeave(area, value), log: { info: () => {}, warn: (event) => void warned.push(event) } })
 beforeEach(async () => {
   base = `files-${++count}`
   mayLeave = RULE
@@ -174,16 +174,40 @@ describe('Documents as files', () => {
 describe('What Google does otherwise', () => {
   test('60 changes in a minute: they come one after the other, and nothing is left out', async () => {
     close()
-    ;({ place, close } = filesPlace({ url: fake.url, project: PROJECT, keyFile: fake.keyFile() }, AREA, { perMinute: 600 }))
+    const at: number[] = []
+    const timed = ((input: string | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input))
+      if (pathname.includes('ragCorpora') && !pathname.includes('operations')) at.push(performance.now())
+      return fetch(input, init)
+    }) as typeof fetch
+    ;({ place, close } = filesPlace({ url: fake.url, project: PROJECT, keyFile: fake.keyFile(), fetch: timed }, AREA, { perMinute: 300 }))
     await bring(HANDBOOK)
-    const from = fake.calls.length
-    const begun = performance.now()
     await programOf().round(AREA, signal)
-    const changes = fake.calls.slice(from).filter(({ path }) => path.includes('ragCorpora') && !path.includes('operations')).length
     // looks for the corpus, makes it, counts its files, and sends four
-    expect(changes).toBe(7)
-    expect(performance.now() - begun).toBeGreaterThan(5 * 100)
+    expect(at).toHaveLength(7)
+    // the first of them has to sign in on its way, too
+    expect(at[6]! - at[1]!).toBeGreaterThan(4.8 * 200)
     await same()
+  })
+
+  test('Stop in the middle: it ends after the document that is on its way, and goes on with the others later', async () => {
+    await bring(HANDBOOK)
+    const before = uploads()
+    await programOf(place, async () => uploads() - before >= 2).round(AREA, signal)
+    expect(uploads() - before).toBe(2)
+    await same({}, false)
+    await waits()
+    expect(uploads() - before).toBe(4)
+    await same()
+    // the same for what has to go
+    const gone = () => fake.calls.filter(({ method, path }) => method === 'DELETE' && path.includes('/ragFiles/')).length
+    for (const key of ['refund', 'account']) await w.bases.erase(AREA, OLGA, base, key)
+    await read()
+    const kept = gone()
+    await programOf(place, async () => gone() > kept).round(AREA, signal)
+    expect([gone() - kept, (await over()).length]).toEqual([1, 3])
+    await waits()
+    expect([gone() - kept, (await over()).length]).toEqual([2, 2])
   })
 
   test('a document that it cannot read stays here after three tries, the others go there, and all of them are found', async () => {

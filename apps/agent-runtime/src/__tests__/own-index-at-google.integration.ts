@@ -1,11 +1,13 @@
 /**
  * A knowledge base that keeps an index of its own at Google, over the routes of the real program (KNW-1, #2155, docs/agents/company-index.md): in Vertex
  * AI Search first with vectors alone, then with the texts, when two administrators say so and as the rules of the area let them leave. And in the RAG
- * Engine, which takes nothing but texts. Google is made up.
+ * Engine, which takes nothing but texts. And from pgvector to both and back, while people go on searching. Google is made up.
  */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
+import { serverHasVector } from '@nexgile/db/src/testing.ts'
 import { PROJECT, startRagEngine, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -196,5 +198,68 @@ test('a corpus of the RAG Engine takes nothing but texts, so it gets none withou
     expect(await search('olga', base, QUESTION)).toEqual(before.olga)
   } finally {
     await rag.close()
+  }
+})
+
+test.skipIf(!(await serverHasVector()))('from pgvector to Vertex AI Search, to the RAG Engine and back: people go on searching all the time, and find the same', async () => {
+  const admin = new URL(process.env.TEST_DATABASE_URL!)
+  const database = `nexgile_test_moves_${crypto.randomUUID().slice(0, 8)}`
+  const server = new SQL(admin.href, { max: 1 })
+  const rag = await startRagEngine()
+  let isOver = false
+  try {
+    await server.unsafe(`create role ${database} login password 'made-up-password'`)
+    await server.unsafe(`create database ${database} owner ${database}`)
+    const inside = new SQL(Object.assign(new URL(admin), { pathname: `/${database}` }).href, { max: 1 })
+    await inside`create extension vector`
+    await inside.close()
+    const pgvector = { settings: { use: 'write', store: 'pgvector', sign_in: 'password', host: admin.hostname, port: Number(admin.port || 5432), user: database, database, tls: 'off' }, secret: { password: 'made-up-password' } }
+    const stores = [
+      pgvector,
+      { settings: settings(), secret: { key: google.keyFile() } },
+      { settings: settings({ store: 'rag-engine', region: 'europe-west3', url: rag.url, texts: { reason: 'Our contract with Google allows it' } }), secret: { key: rag.keyFile() } },
+      pgvector,
+    ]
+    const base = await newBase()
+    const before = { sven: await search('sven', base, QUESTION), olga: await search('olga', base, QUESTION) }
+    let asked = 0
+    const wrong: unknown[] = []
+    const people = (async () => {
+      while (!isOver) {
+        const now = { sven: await search('sven', base, QUESTION), olga: await search('olga', base, QUESTION) }
+        asked += 2
+        if (JSON.stringify(now) !== JSON.stringify(before)) wrong.push(now)
+        await Bun.sleep(20)
+      }
+    })()
+    const approve = async (name: string) => {
+      const { proposals } = await api('max', 'GET', '/settings/proposals')
+      const waits = (proposals as Array<{ id: string; name: string; digest: string }>).find((one) => one.name === `connections.${name}`)
+      if (waits) expect(await api('max', 'POST', `/settings/proposals/${waits.id}/approve`, { digest: waits.digest })).toMatchObject({ state: 'changed' })
+    }
+    for (const [at, { settings: its, secret }] of stores.entries()) {
+      expect(await api('ada', 'PUT', `/knowledge-bases/${base}/index`, { settings: its, secret, replaces: (await page(base)).now?.change ?? null, reason: 'Our vectors stand in one place' })).toMatchObject({ status: 200 })
+      const { connection } = await page(base)
+      await approve(connection)
+      if ((await page(base)).now.secret === 'missing') expect((await api('ada', 'PUT', `/connections/${connection}/secret`, { parts: secret })).status).toBe(200)
+      await ready(base)
+      expect((await page(base)).own).toMatchObject({ state: 'ready', documents: 5, problem: null })
+      await Bun.sleep(200)
+      if (at === stores.length - 1) break
+      expect((await api('ada', 'POST', `/knowledge-bases/${base}/index/take-away`, { replaces: (await page(base)).now.change, reason: 'Another store takes its place' })).status).toBe(200)
+      await approve(connection)
+      await until('nothing of it is there any more', async () => (await page(base)).now === null)
+    }
+    isOver = true
+    await people
+    expect(wrong).toEqual([])
+    expect(asked).toBeGreaterThan(40)
+    expect(rag.corpora()).toEqual([])
+  } finally {
+    isOver = true
+    await rag.close()
+    await server.unsafe(`drop database if exists ${database} with (force)`)
+    await server.unsafe(`drop role if exists ${database}`)
+    await server.close()
   }
 })

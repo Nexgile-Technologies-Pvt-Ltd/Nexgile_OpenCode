@@ -331,6 +331,50 @@ describe('what is there', () => {
   })
 })
 
+describe('the corners', () => {
+  test('the region "global" has an address of its own, and stands in the name of the data store', async () => {
+    const asked = new Set<string>()
+    const lines = new CompanyIndexLines({
+      connectionOf: () => Promise.resolve({ settings: { base: 'help', use: 'read', store: STORE, sign_in: 'machine', project: PROJECT, region: 'global' } as CompanyIndexSettings, secret: null }),
+      env: { GCE_METADATA_HOST: new URL(fake.url).host },
+      fetch: (input, init) => {
+        const address = new URL(String(input instanceof Request ? input.url : input))
+        if (address.pathname.startsWith('/computeMetadata/')) return fetch(address, init)
+        asked.add(`${address.origin} ${address.pathname.split('/').slice(2, 6).join('/')}`)
+        return Promise.resolve(Response.json({}, { status: 404 }))
+      },
+    })
+    await caught(lookAt(lines, 'help'))
+    expect([...asked]).toEqual([`https://discoveryengine.googleapis.com projects/${PROJECT}/locations/global`])
+  })
+  test('columns that are named as ours in an index of our own are those of the company, and a text of 20,000 signs comes back whole', async () => {
+    const text = `The bulb is in drawer 7. ${'It has a long story. '.repeat(1_000)}`.slice(0, 20_000)
+    const column = (type: string, more = {}) => ({ type, indexable: true, retrievable: true, ...more })
+    await make('like-ours', { properties: { document: column('string'), number: column('integer'), since: column('integer'), until: column('integer'), title: column('string', { searchable: true }), text: column('string', { searchable: true }), readers: { type: 'array', items: column('string') } } })
+    fake.bring('like-ours', { id: 'a', title: 'A', pages: [], data: { document: 'their-1', number: 7, since: 1999, until: 2, title: 'Their title', text, readers: ['stores'] } })
+    fake.bring('like-ours', { id: 'b', title: 'B', pages: [], data: { document: 'their-2', number: 8, since: 2027, until: 1, title: 'Bulb B', text: 'The bulb is not for you.', readers: ['board'] } })
+    const fields: IndexFields = { text: 'text', title: 'title', rights: 'readers' }
+    const found = await ask(linesTo(), 'like-ours', 'bulb', { fields, groups: ['stores'] })
+    expect(found.map(({ id, values }) => [id, values.title])).toEqual([['a', 'Their title']])
+    expect(found[0]!.values.text).toBe(text)
+  })
+  test('one that is still being filled gives what is there so far, and the rest when it is there', async () => {
+    await make('filling')
+    const bring = (id: string) => fake.bring('filling', { id, title: id, pages: [], data: { answer: `Bulb ${id}` } })
+    const answers = async () => (await ask(linesTo(), 'filling', 'bulb', { fields: { text: 'answer' } })).map(({ id }) => id).sort()
+    expect(await answers()).toEqual([])
+    bring('one')
+    expect(await answers()).toEqual(['one'])
+    fake.delayMs = 60_000
+    bring('two')
+    // it lies there, and Google does not find it yet
+    expect([fake.documentsOf('filling').length, await answers()]).toEqual([2, ['one']])
+    fake.delayMs = 0
+    bring('three')
+    expect(await answers()).toEqual(['one', 'three', 'two'])
+  })
+})
+
 describe('a filter in the language of Vertex AI Search', () => {
   const field = (name: string, kind: IndexField['kind'], more: Partial<IndexField> = {}): IndexField => ({ name, kind, filters: true, words: false, shows: true, ...more })
   const look: IndexLook = { parts: 1, isWhole: true, fields: [field('label', 'text'), field('groups', 'texts'), field('year', 'number', { knowsEmpty: false }), field('open', 'yes', { knowsEmpty: false }), field('changed', 'day'), field('meta.owner-name', 'text'), field('two words', 'text')] }

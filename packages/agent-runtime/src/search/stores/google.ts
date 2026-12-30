@@ -49,6 +49,21 @@ export async function finished(service: GoogleService, line: HttpLine, version: 
   return loose(operation.response)
 }
 
+/** For what Google does only one by one: so many are on their way at the same time. */
+const SIDE_BY_SIDE = 8
+/** After the first that goes wrong no other one is begun, and when this ends, none is on its way any more. */
+export async function eachByItself<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
+  const left = all.values()
+  const wrong: unknown[] = []
+  await Promise.all(Array.from({ length: Math.min(SIDE_BY_SIDE, all.length) }, async () => {
+    for (const one of left) {
+      if (wrong.length > 0) return
+      await work(one).catch((error: unknown) => void wrong.push(error))
+    }
+  }))
+  if (wrong.length > 0) throw wrong[0]
+}
+
 /** `Page 3`, or `Pages 3 to 5`. Nothing: the store does not say it. */
 export function pages(from: unknown, to: unknown): { place?: string } {
   const [first, last] = [Number(from), Number(to ?? from)]
