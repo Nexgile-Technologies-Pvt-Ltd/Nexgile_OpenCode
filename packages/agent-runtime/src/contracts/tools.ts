@@ -191,7 +191,9 @@ export interface CallMemory {
    * What the other attempts of the same run have written down for this connection, however they ended, and the turn that holds them off meanwhile.
    * Null: it was not our turn in the time of the call.
    *
-   * - Repeat, restart, cancel: as for `turn`.
+   * - Repeat: the same attempt has the turn still, and hears what is written down by now.
+   * - Restart: the same attempt goes on with it, and others wait until the time of the turn is over.
+   * - Cancel: rejects while it waits.
    */
   inRun?(signal: AbortSignal): Promise<{ turn: Turn; written: JsonObject[] } | null>
 }
