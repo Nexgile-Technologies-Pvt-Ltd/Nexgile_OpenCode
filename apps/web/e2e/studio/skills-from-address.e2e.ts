@@ -336,6 +336,7 @@ test('twenty skills of one repository: one press to take them in, and one approv
   await expect(page.locator('[data-address]')).toBeFocused()
   await lookAt(page, address)
   await expect(page.locator('[data-address-take="0"]')).toBeDisabled()
+  await expect(page.locator('[data-look-all-there]')).toBeVisible()
   await expect(row(page, 'office-a').locator('[data-look-tick]')).not.toBeChecked()
 })
 

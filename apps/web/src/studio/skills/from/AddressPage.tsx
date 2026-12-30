@@ -118,6 +118,7 @@ function Place({ of: { found } }: { of: Seen }) {
       </p>
       {repository.before !== null && <Notice tone="info">{t('studio.skills.from.renamed', { name: written(repository.name) })}</Notice>}
       {repository.id !== null && <p className="text-label-sm text-secondary" data-look-connected="">{t('studio.skills.from.isConnected')}</p>}
+      {repository.id === null && repository.host === 'azure_devops' && <p className="text-label-sm text-secondary" data-look-not-tried="">{t('studio.skills.from.notTried')}</p>}
       {isApart && <Notice>{t('studio.skills.from.elsewhere')}</Notice>}
       {isMore && <p className="text-label-sm text-secondary" data-look-more="">{t('studio.skills.from.more', { count: skills.length, number: formatNumber(skills.length) })}</p>}
     </div>
@@ -248,6 +249,7 @@ function FromAddress({ client, onTaken }: { client: StudioClient; onTaken(): voi
               {t('studio.skills.from.kept', { commit: shortCommit(seen.found.commit) })}{seen.found.url !== null && <> <a href={seen.found.url} target="_blank" rel="noreferrer noopener" className={OUT}>{t('studio.skills.from.openCommit')}<span className="sr-only"> {t('studio.skills.source.newTab')}</span></a></>}
             </p>
           </div>
+          {chosen === 0 && skills.every(({ has }) => has?.same) && <p className="text-label-sm" data-look-all-there="">{t('studio.skills.from.allThere')}</p>}
           {isSending && <Reading text={t('studio.skills.from.sending')} />}
           <p className="text-label-sm text-secondary">{t('studio.skills.from.licence.about')}</p>
         </section>

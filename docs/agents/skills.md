@@ -106,6 +106,9 @@ A colleague sends you the link to a skill. Paste it as it stands in your browser
 DevOps or a server of your own that speaks Git over HTTPS. Studio reads it as everybody can, without a sign-in. A private repository has to be [connected](git.md) first, and the link to a
 connected one is read with its connection.
 
+Reading was tried on 30 December 2026 with public repositories of GitHub, GitLab.com, Bitbucket and SourceHut, also with ones of several gigabytes: Studio asks for the names of the files and for
+those of the skills, and for nothing else of the repository. Azure DevOps was tried with a made-up service so far, not with the real one, and the page says so.
+
 You see all skills that stand there, up to 100, each with its sentence, its files and programs, its licence, when it was changed last, and what [the look](#somebody-else-looks-at-it) found.
 Choose the ones you want: they come in with one press, from the commit that you saw, and wait together. A second person decides about all of them on one page. Each mark is confirmed for
 its own skill.
