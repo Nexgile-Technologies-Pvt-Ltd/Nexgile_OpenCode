@@ -9706,6 +9706,8 @@
   "problems.about.telemetry.away": "Measurements do not arrive",
   "problems.about.tools.changed": "A tool has changed",
   "problems.about.tools.no_look": "The tools of a server cannot be looked at",
+  "problems.about.tries.asks": "A run that failed waits for a person, because something was changed outside already",
+  "problems.about.tries.over": "A run failed, and it is not tried again any more",
   "problems.about.webhook.off": "A program is not called any more",
   "problems.about.worker.missing": "No worker takes a call",
   "problems.agents": "Agents",

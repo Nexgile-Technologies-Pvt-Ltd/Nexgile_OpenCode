@@ -73,13 +73,15 @@ async function expectOnce(ids: readonly string[]): Promise<void> {
   const asked = Map.groupBy(books.asked.filter(({ invoiceId }) => ids.some((id) => invoiceId === id || invoiceId.startsWith(`${id}-`))), ({ what, invoiceId }) => `${what} ${invoiceId}`)
   expect([...asked.keys()].toSorted()).toEqual(ids.flatMap((id) => [`refund ${id}`, `aside ${id}-a`, `aside ${id}-b`]).toSorted())
   expect([...asked].filter(([, requests]) => new Set(requests.map(({ key }) => key)).size !== 1)).toEqual([])
-  // each try has one run, each run one try, and there are as many as failed and one more
+  // Each try has one run, each run one try, and there are as many as failed and one more. A program that falls with the "no" of the books in its hand
+  // has written nothing down: the next one asks once more in the same run, and that one goes well at once. Most of them failed all the same
   const series = (await t.owner`
     select c.key, s.number, (select count(*)::int from run_tries t where t.area_id = s.area_id and t.series_id = s.id) as tries, (select count(*)::int from runs o where o.area_id = c.area_id and o.case_id = c.id and o.parent_run_id is null) as runs,
       (select count(*)::int from run_tries t where t.area_id = s.area_id and t.series_id = s.id and t.failed_as is not null) as failed
     from run_series s join runs r on r.area_id = s.area_id and r.id = s.id join cases c on c.area_id = r.area_id and c.id = r.case_id where c.key = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`) as Array<Record<'number' | 'tries' | 'runs' | 'failed', number>>
   expect(series).toHaveLength(ids.length)
-  expect(series.filter(({ number, tries, runs, failed }) => number !== tries || tries !== runs || failed !== number - 1 || failed === 0)).toEqual([])
+  expect(series.filter(({ number, tries, runs, failed }) => number !== tries || tries !== runs || failed !== number - 1)).toEqual([])
+  expect(series.filter(({ failed }) => failed > 0).length).toBeGreaterThan(ids.length * 0.7)
 }
 
 test('programs that fall fifty times try each of 60 failed runs again until it goes well, and book everything once', async () => {

@@ -9,8 +9,8 @@ import { activeRepairs, type Ledgerly, sponsorRepairs } from './repairs.ts'
 import { until } from './test-runs.ts'
 
 export const NIGHTLY = 'repairs.repair.nightly'
-/** `away`: it answers nothing. `after_part`: a part was put aside already, and then it says no to the refund. */
-type BooksAre = 'there' | 'away' | 'after_part'
+/** `away`: it answers nothing. `after_part`: a part was put aside already, and then it says no to the refund. `after_refund`: the refund is booked, and then it answers nothing. */
+type BooksAre = 'there' | 'away' | 'after_part' | 'after_refund'
 export interface NightsOptions {
   area: string
   title?: string
@@ -22,6 +22,8 @@ export interface NightsOptions {
 export class Nights {
   private readonly are = new Map<string, BooksAre>()
   private readonly known = new Set<string>()
+  /** The invoices that were booked since a test said how the finance system is. */
+  private readonly booked = new Set<string>()
   constructor(
     private readonly program: () => Program,
     private readonly owner: SQL,
@@ -31,7 +33,10 @@ export class Nights {
   async open({ area, title = 'Close of the day', tryAgain, safeAgain }: NightsOptions): Promise<{ schedule: string }> {
     this.books.isAway ??= ({ method, path, invoiceId }) => {
       const how = this.are.get(invoiceId.replace(/-part$/, ''))
-      return how === 'away' && method === 'GET' ? 'before' : how === 'after_part' && method === 'POST' && path.endsWith('/refunds') ? 'refused' : null
+      const isRefund = method === 'POST' && path.endsWith('/refunds')
+      if (method === 'GET' && (how === 'away' || (how === 'after_refund' && this.booked.has(invoiceId) && !/\/(refunds|aside)$/.test(path)))) return 'before'
+      if (isRefund) this.booked.add(invoiceId)
+      return isRefund && how === 'after_part' ? 'refused' : null
     }
     if (!this.known.has(area)) await sponsorRepairs(this.program(), (await addPerson(this.program(), 'Sven', { [area]: ['operator'] })).id, area)
     this.known.add(area)
@@ -41,6 +46,7 @@ export class Nights {
   }
 
   booksAre(area: string, are: BooksAre): void {
+    this.booked.delete(`N-${area}`)
     this.are.set(`N-${area}`, are)
   }
 

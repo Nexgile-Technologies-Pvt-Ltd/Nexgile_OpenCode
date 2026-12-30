@@ -51017,6 +51017,8 @@
   "studio.runtimes.trouble.title": "An operator has to look at this in the Runtime:",
   "studio.runtimes.trouble.tools.changed": "A tool has changed",
   "studio.runtimes.trouble.tools.no_look": "The tools of a server cannot be looked at",
+  "studio.runtimes.trouble.tries.asks": "A run that failed waits for a person, because something was changed outside already",
+  "studio.runtimes.trouble.tries.over": "A run failed, and it is not tried again any more",
   "studio.runtimes.trouble.webhook.off": "A program is not called any more",
   "studio.runtimes.trouble.worker.missing": "No worker takes a call",
   "studio.script.did": "Changed the code of “{{title}}”.",

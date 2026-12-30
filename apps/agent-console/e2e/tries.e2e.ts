@@ -286,8 +286,9 @@ test('on the page of a run its tries stand too, and a try begins from there', as
   }
   await settled(other)
   await Promise.all([page, other].map((one) => dialog(one).getByRole('button', { name: 'Try now' }).click()))
+  // it hears so in the answer, or the page has asked again a moment before the press arrives and has closed the question
   const said = async (one: Page): Promise<string> => {
-    const words = one.getByText(/The next try has begun\.|No try waits any more/)
+    const words = one.getByText(/The next try has begun\.|No try waits any more|The question is closed, because the page has changed/)
     await expect(words.first()).toBeVisible()
     return (await words.first().textContent())!.includes('begun') ? 'begun' : 'too late'
   }
@@ -297,7 +298,7 @@ test('on the page of a run its tries stand too, and a try begins from there', as
 })
 
 test('the answer of “Try now” gets lost, and the person presses again: one try has begun, and the page says so', async ({ context, bench }) => {
-  const area = 'cockcrow'
+  const area = 'afterglow'
   await bench.tell('nights', { area, tryAgain: '{ times: 5, pause: 10h }' })
   const { run } = await bench.tell('night', { area, books: ['away'] }) as { run: string }
   const { page, api } = await open(bench, context, area)
@@ -344,7 +345,7 @@ test('who sees what: an auditor and a builder read, a person who only starts som
   const area = 'owlery'
   await bench.tell('nights', { area, tryAgain: FIVE })
   const { run } = await bench.tell('night', { area, books: ['away'], at: night(1), nextAt: new Date(Date.now() + 3_600_000).toISOString() }) as { run: string }
-  for (const role of ['auditor', 'builder']) {
+  for (const role of ['auditor', 'builder', 'approver']) {
     const context = await browser.newContext()
     const { page, api } = await open(bench, context, area, { roles: [role], name: `Ada ${role}` })
     await expect(times(page)).toHaveCount(1)
@@ -355,15 +356,18 @@ test('who sees what: an auditor and a builder read, a person who only starts som
     await expectAccessible(page)
     await context.close()
   }
-  for (const [name, roles] of [['Fred Foreign', { dusk: ['administrator', 'operator'] }], ['Paula Plain', { [area]: ['employee'] }]] as const) {
+  // whoever has a role of the package alone sees neither the history nor a run that is not theirs, and somebody of another area hears of nothing
+  for (const [name, roles, hears] of [['Paula Plain', { [area]: ['employee'] }, [404, 403, 403]], ['Fred Foreign', { dusk: ['administrator', 'operator'] }, [404, 404, 404]]] as const) {
     const context = await browser.newContext()
     await bench.signInAs(context, name, roles as unknown as Record<string, string[]>)
     const page = await context.newPage()
     const at = `${bench.address}/api/v1/areas/${area}/runs/${run}/tries`
     const headers = { origin: new URL(bench.address).origin }
-    expect([403, 404]).toContain((await page.request.get(at)).status())
-    expect([403, 404]).toContain((await page.request.post(`${at}/now`, { headers })).status())
-    expect([403, 404]).toContain((await page.request.post(`${at}/stop`, { headers, data: { reason: 'None of mine' } })).status())
+    const answers = [await page.request.get(at), await page.request.post(`${at}/now`, { headers }), await page.request.post(`${at}/stop`, { headers, data: { reason: 'None of mine' } })]
+    expect({ name, answers: answers.map((one) => one.status()) }).toEqual({ name, answers: hears })
+    await page.goto(`${bench.address}/areas/${area}/starts/clock?open=${NIGHTLY}`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByText('Close of the day')).toHaveCount(0)
     await context.close()
   }
 })

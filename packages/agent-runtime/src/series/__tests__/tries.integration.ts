@@ -1,5 +1,6 @@
 /** Runs that failed and are tried again as a whole (STP-5, #2173), with the real store: when, how often, by whom they are stopped, and what keeps a try from beginning. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { AreaSchedule } from '../../schedules/index.ts'
 import { addStop, endStep, endStop, listAreaEvents, listRuns, type RunState, startStep } from '../../store/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
@@ -175,6 +176,18 @@ describe('what was said', () => {
     expect(await world.sql`select 1 from run_series where area_id = ${area.id}`).toHaveLength(0)
   })
 
+  test('and then the area gives the part of the schedules back: no try begins, until it has the part again', async () => {
+    await area.activate(nightly({ tries: '{ times: 3, pause: 1m }' }))
+    await until('2027-01-04T01:00:00Z')
+    await fails()
+    area.looksAfterSchedules = false
+    await until('2027-01-04T01:10:00Z')
+    expect(given()).toHaveLength(1)
+    area.looksAfterSchedules = true
+    await until('2027-01-04T01:11:00Z')
+    expect(given()).toHaveLength(2)
+  })
+
   test('by the area in place of the package, and 0 is never', async () => {
     await area.activate(nightly({ tries: '{ times: 3, pause: 1m }' }))
     expect(await area.program.schedules.one(area.id, NIGHTLY)).toMatchObject({ tryAgain: { times: 3, pause: '1m' }, ofPackage: { tryAgain: { times: 3, pause: '1m' } } })
@@ -344,6 +357,26 @@ describe('a person', () => {
     expect(await area.program.series.tryNow(area.id, last(), OLGA)).toEqual({ kind: 'not_waiting' })
   })
 
+  test('stops them at the moment in which the next one begins: it does not begin any more', async () => {
+    await waits()
+    const id = given()[0]!
+    await area.clock.advance(HOUR)
+    let begins: Promise<void> | undefined
+    await world.sql.begin(async (sql) => {
+      await sql`select 1 from run_series where area_id = ${area.id} and id = ${id} for update`
+      begins = round()
+      // it has read that the series waits, and stands before the lock
+      const waiting = async () => (await world.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%run_series%'`).length
+      while ((await waiting()) === 0) await Bun.sleep(5)
+      await sql`update run_series set state = 'stopped', why = 'by_person', next_at = null where area_id = ${area.id} and id = ${id}`
+    })
+    await begins
+    expect(given()).toHaveLength(1)
+    expect(await area.runs()).toBe(1)
+    expect(await series()).toMatchObject({ state: 'stopped', why: 'by_person', number: 1 })
+    expect(area.program.warnings).toEqual([])
+  })
+
   test('stops them while a try works: it goes on, and none comes after it', async () => {
     await waits()
     await until('2027-01-04T02:01:00Z')
@@ -434,6 +467,21 @@ describe('what lies between two tries', () => {
     await area.activate(nightly())
     await until('2027-01-04T02:01:00Z', { step: 10 * MINUTE })
     expect((await area.run(last())).releaseId).toBe(first)
+  })
+
+  test('the rules of the area do not let its input in any more: no try begins, and the operators hear why', async () => {
+    await area.activate(nightly())
+    await says({ times: 2, pause: '1h' }, { input: { order: { value: 'max.muster@kunde.test' } } })
+    await until('2027-01-04T01:00:00Z')
+    await fails()
+    area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'refuse' } } }
+    await until('2027-01-04T02:01:00Z')
+    expect(given()).toHaveLength(1)
+    expect(await series()).toMatchObject({ state: 'over', why: 'input_gone' })
+    const [told, ...more] = await area.troubles()
+    expect([told!.code, more]).toEqual(['tries.over', []])
+    expect(told!.message).toEndWith('What the first run began with is not there any more, or the rules of the area do not let it in.')
+    expect(JSON.stringify(told)).not.toContain('kunde.test')
   })
 
   test('its release was retired: no try begins, and the operators hear why', async () => {
