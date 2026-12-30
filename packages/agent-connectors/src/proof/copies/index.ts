@@ -14,6 +14,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   dynamics: async () => (await import('./dynamics.json', { with: { type: 'json' } })).default,
   freshdesk: async () => (await import('./freshdesk.json', { with: { type: 'json' } })).default,
   github: async () => (await import('./github.json', { with: { type: 'json' } })).default,
+  'google-maps': async () => (await import('./google-maps.json', { with: { type: 'json' } })).default,
   'google-workspace': async () => (await import('./google-workspace.json', { with: { type: 'json' } })).default,
   hubspot: async () => (await import('./hubspot.json', { with: { type: 'json' } })).default,
   intercom: async () => (await import('./intercom.json', { with: { type: 'json' } })).default,

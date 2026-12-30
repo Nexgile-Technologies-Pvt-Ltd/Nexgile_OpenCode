@@ -16,6 +16,10 @@ import { asSent, attemptOf, difference, withRun } from '../testing/index.ts'
 
 const RUN = { key: 'key-1', uuid4: '5f0c5a4e-6c0b-4d3c-8a55-3f3f0a3f1c11', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: attemptOf(1, '2027-03-30T10:00:00.123Z'), version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
 
+/** The Runtime writes a number that a package wants to be exact as a text. */
+const withDecimals = (properties: ObjectData['properties'], entry: JsonObject): JsonObject =>
+  Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
+
 /** What the Runtime does with a good answer, without its network. */
 export function outputOf(action: ActionDescription, answer: Json, { settings = {}, own }: { settings?: Readonly<Record<string, string>>; own?: ActionExample['own'] } = {}): Json {
   const { output, codes } = action
@@ -23,14 +27,10 @@ export function outputOf(action: ActionDescription, answer: Json, { settings = {
   const names = Object.keys(entryOf(output))
   const about = action.own_fields
   const day = ([name, value]: [string, Json]): [string, Json] => { const schema = own?.[name]; return [name, schema?.type === 'string' && schema.format === 'date' ? dayFrom(value) : value] }
-  const entry = (one: Json): JsonObject => ({ ...(entryFrom(one, { fields: how.fields, codes }, names, RUN) as JsonObject), ...(about?.output !== undefined && { [about.output]: Object.fromEntries(Object.entries(ownFieldsIn(one, about, Object.keys(own ?? {}), RUN)).map(day)) }) })
+  const entry = (one: Json): JsonObject => ({ ...withDecimals(entryOf(output), entryFrom(one, { fields: how.fields, codes }, names, RUN) as JsonObject), ...(about?.output !== undefined && { [about.output]: Object.fromEntries(Object.entries(ownFieldsIn(one, about, Object.keys(own ?? {}), RUN)).map(day)) }) })
   if (isList(action)) return (listIn(answer, how, RUN) ?? []).map(entry)
   return entry(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null))
 }
-
-/** The Runtime writes a number that a package wants to be exact as a text. */
-const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject =>
-  Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
 
 /** Each description is read once: the reading of all of them takes seconds, and no test gets more than five. */
 const READ = new Map(appIds().map((id) => [id, readApp(id)]))
@@ -103,7 +103,7 @@ describe.each(appIds())('%s', (id) => {
         const settings = examples.settings ?? {}
         // what a function sends is seen by the common list too
         if (request && prepare === undefined) expect(difference(requestOf(app, request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, answer.size ? ask(answer.size.as, answer.size.most, answer.size.in) : {}), example.ask.request)).toBeNull()
-        if (request) expect(withDecimals(start.output, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
+        if (request) expect(withDecimals(start.output.properties, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
         else expect(example.ask.nothing).toBeDefined()
         expect([example.remembered !== undefined, example.remember !== undefined]).toEqual(Array(2).fill(start.ask.remembers === true))
         const output = example.output as JsonObject

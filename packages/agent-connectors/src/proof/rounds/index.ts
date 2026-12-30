@@ -14,6 +14,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   dynamics: async () => (await import('./dynamics.ts')).dynamics,
   freshdesk: async () => (await import('./freshdesk.ts')).freshdesk,
   github: async () => (await import('./github.ts')).github,
+  'google-maps': async () => (await import('./google-maps.ts')).googleMaps,
   'google-workspace': async () => (await import('./google-workspace.ts')).googleWorkspace,
   hubspot: async () => (await import('./hubspot.ts')).hubspot,
   intercom: async () => (await import('./intercom.ts')).intercom,

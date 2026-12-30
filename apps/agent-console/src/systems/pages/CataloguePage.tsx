@@ -70,6 +70,8 @@ export function CataloguePage({ systems, area, above }: { systems: readonly Syst
   const place = usePlace()
   const { apps, isWhole } = useApps(systems)
   const catalogue = useMemo(() => new Catalogue(apps), [apps])
+  // a group in which nothing is yet would be a button that leads to nothing
+  const groups = useMemo(() => GROUPS.filter((one) => apps.some(({ group }) => group === one)), [apps])
   const known = useAnswer('connections.list', { params: { area: area.id } })
   const [asked, setAsked] = useState<Asked>(() => askedIn(address.query()))
   // the button "back", or the link to this page in the navigation
@@ -116,7 +118,7 @@ export function CataloguePage({ systems, area, above }: { systems: readonly Syst
           <input ref={search} type="search" value={asked.find} maxLength={200} onChange={({ target: { value: find } }) => setAsked((before) => ({ ...before, find }))} className={FIELD} />
         </label>
         <div role="group" aria-label={t('connections.groups')} className="flex flex-wrap gap-1">
-          {([null, ...GROUPS] as const).map((one) => (
+          {([null, ...groups] as const).map((one) => (
             <Button key={one ?? 'all'} aria-pressed={asked.group === one} onClick={() => setAsked((before) => ({ ...before, group: one }))} className="aria-pressed:border-accent aria-pressed:bg-fill-selected">
               {t(`connections.group.${one ?? 'all'}`)}
             </Button>

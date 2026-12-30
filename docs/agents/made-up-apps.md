@@ -857,7 +857,7 @@ It follows these documents, read on 2026-12-29: [docs.stripe.com/api](https://do
 | --- | --- |
 | `POST /_dev/stripe/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
 | `POST /_dev/stripe/roll_secret` | {}: the secret of the address is changed, and for a day both sign ("Stripe generates one signature for each secret") |
-| `POST /_dev/stripe/pay` | { "customer": "kim", "coins"?: 12000, "currency"?: "eur", "order"?: "B-2027-20", "by"?: "card" \| "customer_balance", "reserve"?: true }: a customer pays in the shop, or only allows it |
+| `POST /_dev/stripe/pay` | { "customer": "kim", "coins"?: 12000, "currency"?: "eur", "order"?: "B-2027-20", "about"?: "An order", "by"?: "card" \| "customer_balance", "reserve"?: true }: a customer pays in the shop, or only allows it |
 | `POST /_dev/stripe/capture` | { "payment": "B-2027-19", "coins"?: 5000, "more"?: true, "older"?: true }: the shop takes the money that is reserved, or a part. more: another part comes. older: the shop speaks a version of before 2025-03-31, and the rest counts as refunded |
 | `POST /_dev/stripe/refund` | { "payment": "B-2027-17", "coins"?: 1000, "reason"?: "duplicate" }: a colleague refunds in the Dashboard |
 | `POST /_dev/stripe/refund_becomes` | { "refund": "re_…", "status": "pending" \| "succeeded" \| "failed", "because"?: "lost_or_stolen_card" }: the bank of the customer answers |
@@ -901,6 +901,7 @@ It follows these documents, read on 2026-12-29: [shopify.dev/docs/api/admin-grap
 | `POST /_dev/shopify/send` | { "order": "#1004" }: the goods are sent |
 | `POST /_dev/shopify/change` | { "order": "#1001", "note"?: "…", "tags"?: ["vip"], "cancelled"?: true }: a colleague changes or cancels an order in Shopify |
 | `POST /_dev/shopify/sell` | { "sku": "LAMP-1", "quantity"?: 1, "location"?: "7001" }: the shop sells some of them, or gets new ones with a quantity below zero |
+| `POST /_dev/shopify/product` | { "title": "A new lamp", "quantity"?: 5 }: a colleague makes a product whose stock is counted |
 | `POST /_dev/shopify/bank` | { "does": "answers" \| "is_slow" \| "refuses" }: what happens with the next refunds to a card. With "answers", those that wait are done |
 | `POST /_dev/shopify/location` | { "location": "7002", "open": false }: a colleague closes a location, or opens it again |
 | `POST /_dev/shopify/jobs` | { "seconds": 20 }: so long Shopify needs until an order is cancelled |
@@ -1507,7 +1508,7 @@ It follows these documents, read on 2026-12-29: [developer.calendly.com/openapi/
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/calendly/book` | `{ link, guest, starts?, answer? }` a guest books one date with a link that was made, and says what it is about: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z", "answer": "An offer" } |
+| `POST /_dev/calendly/book` | `{ link, guest, starts?, answer?, as? }` a guest books one date with a link that was made, and says what it is about: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z", "answer": "An offer" }. as: the name that they give there |
 | `POST /_dev/calendly/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/calendly/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/calendly/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
@@ -1657,6 +1658,36 @@ It follows these documents, read on 2026-12-29: [developers.docusign.com/docs/es
 | `POST /_dev/docusign/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/docusign/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/docusign/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Google Maps: places, addresses, ways and maps
+
+`google_maps`, at `/places.googleapis.com`, `/geocode.googleapis.com`, `/routes.googleapis.com`, `/maps.googleapis.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A key that is not there or has ended | 400 INVALID_ARGUMENT with API_KEY_INVALID; the older services 200 with REQUEST_DENIED | [github.com](https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto) |
+| A service that nobody has switched on, or that the key may not use | 403 PERMISSION_DENIED with SERVICE_DISABLED or API_KEY_SERVICE_BLOCKED | [github.com](https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto) |
+| A key that is held to other addresses | 403 with API_KEY_IP_ADDRESS_BLOCKED | [developers.google.com](https://developers.google.com/maps/api-security-best-practices) |
+| A question about places or ways without a field mask, with a space in it, or with a field that there is not | 400 INVALID_ARGUMENT | [developers.google.com](https://developers.google.com/maps/documentation/routes/choose_fields) |
+| A radius above 50,000 metres, and the next page of another question | 400 | [developers.google.com](https://developers.google.com/maps/documentation/places/web-service/text-search) |
+| The number of a place that is no longer there | 404 NOT_FOUND | [developers.google.com](https://developers.google.com/maps/documentation/places/web-service/place-id) |
+| A time to leave that is over, a time to be there without a train, more than 25 stops, stops by train | 400 | [developers.google.com](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes) |
+| A table with more than 625 ways, or 100 by train, or more than 50 addresses and numbers of places | 400 | [developers.google.com](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRouteMatrix) |
+| The time zone of a spot in the sea | 200 with ZERO_RESULTS | [developers.google.com](https://developers.google.com/maps/documentation/timezone/requests-timezone) |
+| A map with a place that Google does not find | 200 with a picture and X-Staticmap-API-Warning | [developers.google.com](https://developers.google.com/maps/documentation/maps-static/error-messages) |
+| Too many questions in a minute, or in a day | 429 RESOURCE_EXHAUSTED without Retry-After; the older services 200 with OVER_QUERY_LIMIT | [developers.google.com](https://developers.google.com/maps/documentation/places/web-service/usage-and-billing) |
+
+It does not play: photos and reviews of places, searching near by, and suggestions while somebody writes; styles and other forms of a map, and a signature for its address; real roads: a way is the straight line and a third more, and the traffic follows the clock of the place; what Google charges.
+
+It follows these documents, read on 2026-12-30: [developers.google.com/maps/documentation/places/web-service/text-search](https://developers.google.com/maps/documentation/places/web-service/text-search), [developers.google.com/maps/documentation/places/web-service/place-details](https://developers.google.com/maps/documentation/places/web-service/place-details), [developers.google.com/maps/documentation/geocoding/geocoding](https://developers.google.com/maps/documentation/geocoding/geocoding), [developers.google.com/maps/documentation/geocoding/reverse-geocoding](https://developers.google.com/maps/documentation/geocoding/reverse-geocoding), [developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes), [developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRouteMatrix](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRouteMatrix), [developers.google.com/maps/documentation/elevation/requests-elevation](https://developers.google.com/maps/documentation/elevation/requests-elevation), [developers.google.com/maps/documentation/timezone/requests-timezone](https://developers.google.com/maps/documentation/timezone/requests-timezone), [developers.google.com/maps/documentation/maps-static/start](https://developers.google.com/maps/documentation/maps-static/start), [github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto](https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/google_maps/switch_off` | `{ api, on? }` nobody has switched on this service for the project: places, geocode, routes, staticmap, elevation or timezone. With on: true it is there again |
+| `POST /_dev/google_maps/hold_key` | `{ key?, apis?, addresses? }` the key takes only these services, or only calls from these addresses of the internet: { "key": "mia", "apis": ["places"] }. Without both it takes everything |
+| `POST /_dev/google_maps/end_key` | `{ key? }` somebody deletes the key |
+| `POST /_dev/google_maps/pay` | `{ paid }` false: nobody pays for the project any more |
+| `POST /_dev/google_maps/day` | `{ api, left }` so many questions to this service are left for today: { "api": "routes", "left": 0 }. Without left, there is no such limit |
 
 <!-- end of services -->
 

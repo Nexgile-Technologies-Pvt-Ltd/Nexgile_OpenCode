@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 757 actions, of which 333 only read and 424 change something, and 91 starts.
+32 systems with 766 actions, of which 342 only read and 424 change something, and 91 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -25,6 +25,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
+| Google Maps | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -363,7 +364,7 @@ own_server:
 
 | Way | When |
 | --- | --- |
-| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
+| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ header: X-Goog-Api-Key, in_address: { name: key, at: [maps] } }` for a system of which these addresses know no header and take the key only behind the "?", `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
 | `channel` | `true`: the bot of the [channel](channels.md) with the same id signs in with the key that it has there. It is a program: a right with `of_program: null` is not for it, and an action that needs one says that a person has to sign in |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access`. For a service that does it otherwise: `asks_rights: false` when whoever registers the program gives the rights to it, `extra` for more in the address of the page, `told_in: nowhere` when what comes beside a token about its rights cannot be used, `asks_in: json` when the service takes no form, and `pkce: false` when it refuses the fields of PKCE |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it. `in_header: X-Api-Token` is for a system that wants the token in a header of its own, and not behind `Bearer`. `extra`: more that the system wants to hear with this question, such as for which company the program works: `{ box_subject_type: enterprise, box_subject_id: "${settings.enterprise}" }` |
@@ -497,7 +498,7 @@ A field with a list of files sends each of them. The Runtime says the type of th
 
 **The version of a record.** When the system says which version a record has, a change can carry it, so nobody overwrites what somebody else wrote in between. The read says where it stands, `answer: { version: ["@odata.etag"] }`, or nothing when it is in the header `ETag`. The change sends it: `If-Match: "${run.version}"`. Both need the same `record`. A system that knows only the time of the last change says `answer: { version: { http_date: changed_at } }`, and the change sends `If-Unmodified-Since: "${run.version}"`. A header knows seconds only, so two changes in the same second look like one. For a system that knows a version and no way to send it, a [function](#when-http-cannot-say-it) reads the record right before the change and throws `ChangedThere` when it is another one than `run.version`. The action then says `holds_version: true`.
 
-**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`). Some systems name a next page on the last one too, and say beside it whether anything is there: `next: { link: links.next, while: meta.has_more }`, or the other way round `{ link: after_url, until: end_of_stream }`. A system that counts pages and lets nobody choose how long one is needs the number of entries of a full page, and may end long lists early: `next: { page: page, first: 1, full: 30, pages: 10 }`. Whoever reads such a list to its end hears that there may be more. `in: body` puts what asks for a page into the body, and a point leads inside: `size: { as: pagination.per_page, most: 150, in: body }`.
+**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`). Some systems name a next page on the last one too, and say beside it whether anything is there: `next: { link: links.next, while: meta.has_more }`, or the other way round `{ link: after_url, until: end_of_stream }`. A system that counts pages and lets nobody choose how long one is needs the number of entries of a full page, and may end long lists early: `next: { page: page, first: 1, full: 30, pages: 10 }`. Whoever reads such a list to its end hears that there may be more. `in: body` puts what asks for a page into the body, and a point leads inside: `size: { as: pagination.per_page, most: 150, in: body }`. A system that leaves an empty list out of its answer says so with `no_list: empty`. Without this line, an answer without its list is one that nobody can read, and not "there is nothing".
 
 **Whose account it is.** `account` asks the system for the name and the id of the account, which is also the test of a connection. Some systems tell nobody. Then `is_setting: user` says that it is the account that the settings name under `user`, and `id` is a place that the answer has only when the sign-in is right. Where one service says who somebody is and another one does the work, `also` names a second question that has to be answered too, so the test finds a wrong host or a wrong number of the account.
 
@@ -505,7 +506,7 @@ A field with a list of files sends each of them. The Runtime says the type of th
 
 **A token before each change.** Some systems take a change only with a token that they have given a moment before, and with the cookies of that answer: `change_token: { header: X-CSRF-Token, ask: Fetch, again: Required }`. The Runtime asks for it at the address of the change, keeps it for ten minutes for each connection, account and address, and sends it with the change. When the system refuses one with `again` in the same header, nothing was changed, so the Runtime gets a new token and sends the change once more. It never does so for another refusal.
 
-**A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands. It lies in the `answer` of an action, or once for all of them in `refusals`, as for a system that is asked with GraphQL.
+**A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands. It lies in the `answer` of an action, or once for all of them in `refusals`, as for a system that is asked with GraphQL. `words` leads to its words behind that place, and `beside` to words that stand somewhere else in the answer: `{ at: status, yes: OK, beside: error_message }`.
 
 ### When HTTP cannot say it
 

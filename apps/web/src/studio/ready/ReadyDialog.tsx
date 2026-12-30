@@ -122,7 +122,7 @@ export function ReadyDialog({ files, company, wanted, hasWorkflow, first, proble
           <span className="mb-1.5 block">{t('studio.ready.group')}</span>
           <select value={group} onChange={({ target }) => { setGroup(target.value as Group | ''); setSystem(null) }} className={`${CONTROL} h-9`} data-ready-group="">
             <option value="">{t('studio.ready.group.all')}</option>
-            {GROUPS.map((one) => <option key={one} value={one}>{t(`studio.ready.group.${one}`)}</option>)}
+            {GROUPS.filter((one) => apps.some((app) => app.group === one)).map((one) => <option key={one} value={one}>{t(`studio.ready.group.${one}`)}</option>)}
           </select>
         </label>
       </div>

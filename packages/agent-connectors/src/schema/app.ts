@@ -42,6 +42,7 @@ const KeySignInSchema = z.strictObject({
     z.strictObject({
       header: z.union([z.literal('Authorization'), HeaderNameSchema]),
       with: line(500).refine((value) => value.split('${key}').length === 2, { error: 'Write ${key} once, where the key stands.' }).describe('What stands around the key, for a system that wants a word of its own in front of it, "Bot ${key}", or a setting beside it: OAuth app="${settings.app_key}", token="${key}".').optional(),
+      in_address: z.strictObject({ name: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,49}$/, { error: 'Write the name behind the "?", such as "key".' }), at: z.array(IdSchema).min(1) }).describe('These of the addresses take the key only behind the "?", under this name, and no header: { name: key, at: [maps] }.').optional(),
     }).describe('The key stands in this header as it is. With "Authorization", there is no word in front of it.'),
     z.strictObject({ path: z.string().regex(/^\/[a-z][a-z0-9-]{0,29}$/, { error: 'Write what stands in front of the key in the address, such as "/bot".' }) }).describe('The key is a part of the address, right behind this: "https://api.example.com/bot<key>/messages".'),
     z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
@@ -152,7 +153,8 @@ const SaysNoSchema = z.strictObject({
   code: PlaceSchema.describe('Where its code stands, behind "at". Without it, what stands at "at" is the code.').optional(),
   codes: MeaningsSchema.optional(),
   words: PlaceSchema.describe('Where its words for a person stand, behind "at".').optional(),
-})
+  beside: PlaceSchema.describe('Where its words stand when they are beside "at" and not behind it: their place in the whole answer.').optional(),
+}).refine(({ words, beside }) => words === undefined || beside === undefined, { error: 'Say once where the words stand: behind it with "words", or beside it with "beside".', path: ['beside'] })
 export type SaysNo = z.infer<typeof SaysNoSchema>
 
 /** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
@@ -205,6 +207,7 @@ const SizeSchema = z.strictObject({ as: line(200).describe('The name behind "?" 
 
 const AnswerSchema = z.strictObject({
   list: PlaceSchema.describe('Where the list stands, for an action that gives one. Without it, the answer is the list.').optional(),
+  no_list: z.literal('empty').describe('The system leaves an empty list out of its answer, so nothing at that place means that there is nothing. Without this line, an answer without its list is one that nobody can read.').optional(),
   value: PlaceSchema.describe('Where the entry stands, for an action that gives one. Without it, the answer is the entry.').optional(),
   fields: FieldsSchema.describe('What goes into which field. A field that is not named here has the same name over there.').optional(),
   next: NextSchema.optional(),
@@ -613,6 +616,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   const isMany = (output).type === 'array'
   if (!isMany && (answer?.list !== undefined || answer?.next !== undefined || answer?.size !== undefined)) say(['answer'], '"list", "next" and "size" belong to an output that is a list.')
   if (isMany && answer?.value !== undefined) say(['answer', 'value'], 'The output is a list. Write "list".')
+  if (answer?.no_list !== undefined && answer.list === undefined) say(['answer', 'no_list'], 'Say in "list" where the list stands when there is one.')
   if (isMany && changes) say(['output'], 'One that changes something gives one entry, not a list.')
   if (isMany && code !== undefined && (answer?.next !== undefined || answer?.size !== undefined)) say(['answer'], 'A function gives the whole list, so "next" and "size" say nothing.')
   fieldsAreThere(output, answer?.fields, ['answer', 'fields'], ctx)
@@ -803,6 +807,9 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)
   for (const [name, at] of Object.entries(app.addresses)) if (at.includes('*') && !(app.stores?.includes(name) && ANY_HOST.test(at))) say(['addresses', name], 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')
+  const asKey = app.sign_in.key?.as
+  const { in_address: inAddress } = (typeof asKey === 'object' && 'header' in asKey ? asKey : {}) as { in_address?: { at: string[] } }
+  for (const one of inAddress?.at ?? []) if (!Object.hasOwn(app.addresses, one) || app.stores?.includes(one)) say(['sign_in', 'key', 'as', 'in_address', 'at'], Object.hasOwn(app.addresses, one) ? `The place for files "${one}" takes no sign-in.` : `"addresses" has no "${one}".`)
   for (const one of app.stores ?? []) if (one === 'api' || !Object.hasOwn(app.addresses, one)) say(['stores'], one === 'api' ? 'The address "api" takes our sign-in, so no store is there.' : `"addresses" has no "${one}".`)
   requests(['rights_page'], app.rights_page)
   const { key, program: { extra, ...program } = {}, ...others } = app.sign_in
