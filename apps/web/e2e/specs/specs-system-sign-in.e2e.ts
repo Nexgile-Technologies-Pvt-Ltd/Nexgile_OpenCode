@@ -182,6 +182,8 @@ test('a browser that blocks the window: a link leads there, and the page behind 
 
   // The page it closes on, in a tab that no script may close: how it ended, in words of its own
   const last = await page.context().newPage()
+  // one with nothing but this page in its history may close itself, and in Firefox it does
+  await last.goto(`${stack.web}/account`)
   for (const [result, words] of [['ok', 'ok'], ['denied', 'denied'], ['expired', 'expired'], ['wrong_account', 'wrongAccount'], ['signed_out', 'signedOut'], ['error', 'error']] as const) {
     await last.goto(`${stack.web}/oauth/done?kind=system&result=${result}`)
     await expect(last.getByRole('heading', { level: 1 })).toHaveText(s(`doneTitle.${words}`))

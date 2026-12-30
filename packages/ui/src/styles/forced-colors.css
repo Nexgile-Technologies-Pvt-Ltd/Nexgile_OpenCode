@@ -50,6 +50,9 @@
     --kind-unclear-text: CanvasText;
     --kind-differs-text: CanvasText;
     --selection: Highlight;
+    /* Chromium leaves this ground out by itself. Firefox keeps one that is mixed of the person's own colours, and the line of the focus
+       stands out less from it than from the page */
+    --fill-selected: transparent;
   }
 
   /* The focus. What is no control and takes the focus only so that a screen reader reads on from there (a heading, the

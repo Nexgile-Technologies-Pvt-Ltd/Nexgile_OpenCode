@@ -72,9 +72,10 @@
   --product-studio-mark: color-mix(in srgb, var(--accent-text) 20%, var(--surface-raised));
   --on-product: var(--on-accent);
 }
-/* The products have the colour of a link there, and what stands on it the colour of the page */
+/* The products have the colour of a link there, and what stands on it the colour of the page. Their pale ground is the page itself, as
+ * Chromium draws it: Firefox kept the mix, and the line of the focus stood out less from it */
 @media (forced-colors: active) {
-  :root:root, .dark.dark { --on-product: Canvas; }
+  :root:root, .dark.dark { --on-product: Canvas; --product-tint: Canvas; }
 }
 
 /* Shared components own responsive layout. The web host alone follows the

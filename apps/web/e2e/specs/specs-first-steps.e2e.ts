@@ -670,7 +670,8 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   await expect(atCaret).toContainText('The introduction is empty')
   await title.dblclick()
   await expect(card).toHaveCount(0)
-  await title.click()
+  // on another word: a third quick press on the same one marks the whole line, and then there is no card either
+  await title.click({ position: { x: 12, y: 8 } })
   await expect(card).toBeVisible()
   // on a phone it stays inside the page
   await page.setViewportSize({ width: 390, height: 800 })

@@ -1,5 +1,5 @@
 /** "From the release to the first answer" (HST-2): the release that somebody sent to the trial, in four steps, what one opens there, and what comes after the trial. */
-import { useId, type RefObject } from 'react'
+import { useId, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Circle, ExternalLink, LoaderCircle, TriangleAlert } from 'lucide-react'
 import type { StudioTrialLook, StudioTrialRelease } from '@nexgile/platform-client'
@@ -49,6 +49,8 @@ function Open({ way, ways, orgId, isFirst }: { way: Way; ways: readonly Way[]; o
 
 /** So many stand there at once. */
 const FIRST = 2
+/** More than these are drawn once somebody opens them: with a thousand the page took three times as long to show the first. */
+const DRAWN_AT_ONCE = 50
 
 /** What has to be there in a Runtime of the company. */
 function After({ release: { plan, projectId, releaseId }, orgSlug }: { release: StudioTrialRelease; orgSlug: string }) {
@@ -93,6 +95,7 @@ export interface ReleaseCardProps {
 export function ReleaseCard({ look: { trial, release, may }, orgId, orgSlug, heading, busy, refused, onAgain }: ReleaseCardProps) {
   const { t } = useTranslation()
   const id = useId()
+  const [isMoreDrawn, setIsMoreDrawn] = useState(false)
   const problem = refused === null ? null : studioProblem(refused)
   const title = <h2 id={id} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t('studio.trial.way.title')}</h2>
   if (!release || !trial) {
@@ -126,9 +129,9 @@ export function ReleaseCard({ look: { trial, release, may }, orgId, orgSlug, hea
         <div role="group" aria-label={t('studio.trial.way.ready')} className="flex min-w-0 flex-wrap gap-2">{ways.slice(0, FIRST).map((way, i) => <Open key={`${way.kind} ${way.id}`} way={way} ways={ways} orgId={orgId} isFirst={i === 0} />)}</div>
       )}
       {isReady && ways.length > FIRST && (
-        <details data-way-more="">
+        <details data-way-more="" onToggle={(event) => event.currentTarget.open && setIsMoreDrawn(true)}>
           <summary className={SUMMARY}>{t('studio.trial.way.more', { count: ways.length - FIRST, number: formatNumber(ways.length - FIRST) })}</summary>
-          <div className="mt-2 flex min-w-0 flex-wrap gap-2">{ways.slice(FIRST).map((way) => <Open key={`${way.kind} ${way.id}`} way={way} ways={ways} orgId={orgId} isFirst={false} />)}</div>
+          {(isMoreDrawn || ways.length <= DRAWN_AT_ONCE) && <div className="mt-2 flex min-w-0 flex-wrap gap-2">{ways.slice(FIRST).map((way) => <Open key={`${way.kind} ${way.id}`} way={way} ways={ways} orgId={orgId} isFirst={false} />)}</div>}
         </details>
       )}
       <After release={release} orgSlug={orgSlug} />
