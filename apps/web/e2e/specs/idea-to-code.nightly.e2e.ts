@@ -76,9 +76,11 @@ const judgeModelOf = (model: RealModel) => process.env.NEXGILE_E2E_JUDGE_MODEL?.
 /** The organisation's shared AI connection to the real model, its default: what an administrator sets up once. */
 async function shareConnection(team: SpecsTeam, model: RealModel): Promise<void> {
   const client = clientOf(team)
+  // with the vendor's prices, as Settings asks for them: without a price no limit can stop a run, and none is offered
+  const prices = pricesOf(model.provider)
   await client.call('ai.connections.create', {
     params: { orgId: team.orgId },
-    body: { slug: 'real', name: 'Real model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], modelDetails: { [model.model]: { contextWindow: model.contextWindow } }, defaultModel: model.model, apiKey: 'e2e-proxy-adds-the-key', workspaceScope: 'all' },
+    body: { slug: 'real', name: 'Real model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], modelDetails: { [model.model]: { contextWindow: model.contextWindow, ...(prices ? { inputPrice: prices.input, cachedInputPrice: prices.cached, outputPrice: prices.output } : {}) } }, defaultModel: model.model, apiKey: 'e2e-proxy-adds-the-key', workspaceScope: 'all' },
   })
   const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
   await client.call('ai.policy.put', {
@@ -294,7 +296,8 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
       await expect(dialog.locator('[data-run-in-cloud-form]')).toBeVisible({ timeout: 30_000 })
       const trust = page.locator('[data-trust]').getByRole('button', { name: en('cloud.trust.trust') })
       await expect(dialog.locator('[data-run-start]')).toBeEnabled({ timeout: 60_000 })
-      await dialog.locator('[data-run-field="budget"]').fill(String(scenario.budgetUsd))
+      if (pricesOf(realModel.provider)) await dialog.locator('[data-run-field="budget"]').fill(String(scenario.budgetUsd), { timeout: 30_000 })
+      else await expect(dialog.locator('[data-run-no-limit]')).toBeVisible()
       const start = dialog.locator('[data-run-start]')
       const words = (await start.innerText()).trim()
       if (first) await book.capture(page, 'run-in-cloud', 'Start the agent on this item with the budget I gave.', words)
