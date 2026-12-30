@@ -159,8 +159,8 @@ const FEW = 8
 /** Something to see or to fill in, so a place with it is not empty. */
 const HOLDS = new Set(['img', 'picture', 'video', 'audio', 'iframe', 'object', 'embed', 'input', 'select', 'textarea', 'button', 'svg', 'form'])
 const isForTheText = (el: HtmlElement): boolean => ['main', 'article', 'app-root'].includes(el.localName) || attribute(el, 'role').toLowerCase() === 'main' || DRAWN_INTO.has(attribute(el, 'id')) || ['content', 'main'].includes(attribute(el, 'id').toLowerCase())
-/** "Loading…", in a line of its own, or that a page needs scripts. */
-const WAITS = /^\W*(?:(?:loading|please wait|one moment|just a moment|lädt|laden|wird geladen|inhalte? wird|bitte warten|einen moment|chargement|cargando|caricamento|carregando|ładowanie|laddar|načítání)(?!\p{L})(?:\s+\S+){0,3}\W*|.{0,80}enable javascript.{0,80})$/imu
+/** "Loading…", in a line of its own, or that a page needs scripts. Each line is looked at once: a page of empty lines would take long otherwise. */
+const WAITS = /^[^\w\r\n]*(?:(?:loading|please wait|one moment|just a moment|lädt|laden|wird geladen|inhalte? wird|bitte warten|einen moment|chargement|cargando|caricamento|carregando|ładowanie|laddar|načítání)(?!\p{L})(?:\s+\S+){0,3}[^\w\r\n]*|.{0,80}enable javascript.{0,80})$/imu
 
 /** A page of the same website that is shown in a part of this one. */
 const isOwnFrame = (el: HtmlElement): boolean => ['iframe', 'frame'].includes(el.localName) && !isHiddenHere(el) && /^(?!\s*(?:[a-z][a-z\d+.-]*:|\/\/|#|$))/i.test(attribute(el, 'src'))
