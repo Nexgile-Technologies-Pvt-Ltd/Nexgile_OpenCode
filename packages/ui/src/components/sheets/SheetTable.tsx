@@ -47,7 +47,17 @@ export function SheetTable({ title, data, view, onView, words, onCell, room, few
   const at = { line: Math.min(active.line, Math.max(lines.length - 1, 0)), column: Math.min(active.column, data.columns.length - 1) }
   const cellAt = (line: number, column: number): Cell => rows[lines[line]!]?.[column] ?? null
 
+  /** The cell that gets the focus as soon as its line is in the page. */
+  const wanted = useRef<string | null>(null)
+  const reach = useCallback((): void => {
+    const cell = wanted.current === null ? null : box.current?.querySelector<HTMLElement>(`[data-cell="${wanted.current}"]`)
+    if (!cell) return
+    wanted.current = null
+    cell.focus({ preventScroll: !isWhole })
+  }, [isWhole])
+  useLayoutEffect(reach)
   const focus = useCallback((line: number, column: number): void => {
+    wanted.current = `${line}:${column}`
     setActive({ line, column })
     const around = box.current
     if (around && !isWhole) {
@@ -56,7 +66,8 @@ export function SheetTable({ title, data, view, onView, words, onCell, room, few
       if (top < around.scrollTop) around.scrollTop = top
       else if (top + LINE + head > around.scrollTop + around.clientHeight) around.scrollTop = top + LINE + head - around.clientHeight
     }
-    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-cell="${line}:${column}"]`)?.focus({ preventScroll: !isWhole }))
+    // the same cell once more changes nothing that would be drawn
+    requestAnimationFrame(reach)
   }, [isWhole])
 
   const begin = (line: number, column: number): void => { if (onCell) setEdited({ line, column, text: typedForm(cellAt(line, column), data.columns[column]!, words), why: null }) }

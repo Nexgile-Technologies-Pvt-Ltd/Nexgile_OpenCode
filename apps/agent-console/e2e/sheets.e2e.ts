@@ -146,3 +146,194 @@ test('the normal way: a chart, changed in words, an older version changed again,
   await answerOf(talk, 5)
   await context.close()
 })
+
+/** A conversation that has begun, with the page of it open: what the agent puts beside it from now on opens by itself. */
+async function begun(bench: Bench, context: BrowserContext, area: string, says: Record<string, unknown[]>, more: object = {}) {
+  await plan(bench, area, says, more)
+  return talking(bench, context, 'Good morning.', { area })
+}
+
+test('a person changes a cell, the name and a text by hand: the agent sees it, and nobody is written over in silence', async ({ bench, browser }) => {
+  const context = await open(browser)
+  await listen(context)
+  const { page, write, get, conversation } = await begun(bench, context, 'sheet-four', {
+    'A chart of it': [reads('2026-01', '2026-03'), chart(), 'Here it is [source 1].'],
+    'What do you see?': [{ tool: 'read-sheet', input: { sheet: 1 } }, 'February is another one.'],
+    'Write a report': [shows({ kind: 'document', title: 'Report', text: '# The first quarter\n\nLamps sold **well**.\n\n| Month | Lamps |\n| --- | --- |\n| January | 42,100 |' }), 'The report is there.'],
+  })
+  await write('A chart of it')
+  const sheet = pane(page)
+  const cell = (words: string): Locator => sheet.getByRole('gridcell', { name: words, exact: true })
+  // with the keyboard: to the cell, Enter, the new value, Enter
+  await cell('Jan 2026').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
+  await expect(cell('48,300.50')).toBeFocused()
+  await page.keyboard.press('Enter')
+  const field = sheet.getByRole('textbox', { name: 'Lamps (EUR), new value' })
+  await expect(field).toBeFocused()
+  await field.fill('about 50')
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByRole('alert')).toHaveText('A number belongs here, such as 1200.50.')
+  await field.fill('50,000')
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByRole('gridcell', { name: /^50,000\.00\s*, changed by hand$/ })).toBeFocused()
+  await expect(sheet).toContainText('1 cell is changed and not saved yet.')
+  await looksRight(page)
+  // it is no version before somebody saves it, and what the agent makes in the meantime does not take its place
+  await expect(sheet).toContainText('Version 1 of 1')
+  await sheet.getByRole('button', { name: 'Save as version 2' }).click()
+  await expect(sheet).toContainText('Saved as version 2. The agent sees it with your next message.')
+  await expect(sheet).toContainText('Version 2 of 2')
+  await expect(sheet.getByRole('button', { name: 'Change by hand' })).toBeFocused()
+  await expect.poll(async () => (await heard(page)).join(' ')).toContain('Saved as version 2.')
+  await write('What do you see?')
+  await expect(page.getByText('February is another one.', { exact: true })).toBeVisible()
+  const { said, answers } = await bench.tell('sheets', { area: 'sheet-four' })
+  expect(said).toContain('which the person has made by hand')
+  expect(answers.at(-1)).toMatch(/50000/)
+  await page.getByRole('main').getByText('took 1 step').click()
+  await expect(page.getByRole('main').getByText('Looked at “Turnover by month” beside the chat')).toBeVisible()
+
+  // two windows: the second one is told, and what was written is still there
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await expect(pane(other)).toContainText('Version 2 of 2')
+  for (const [at, name] of [[sheet, 'By the first'], [pane(other), 'By the second']] as const) {
+    await at.getByRole('button', { name: 'Change by hand' }).click()
+    await at.getByRole('textbox', { name: 'Name of the sheet' }).fill(name)
+  }
+  await sheet.getByRole('button', { name: 'Save as version 3' }).click()
+  await expect(sheet.getByRole('heading', { name: 'By the first' })).toBeVisible()
+  await pane(other).getByRole('button', { name: 'Save as version 3' }).click()
+  await expect(pane(other)).toContainText('There is a newer version of this sheet, so nothing was saved.')
+  await expect(pane(other).getByRole('textbox', { name: 'Name of the sheet' })).toHaveValue('By the second')
+  expect((await get(`conversations/${conversation}/sheets/1`)).versions).toHaveLength(3)
+  await other.close()
+
+  // a text, in Markdown
+  await write('Write a report')
+  await expect(sheet.getByRole('heading', { name: 'The first quarter' })).toBeVisible()
+  await expect(sheet.getByRole('table')).toContainText('42,100')
+  await sheet.getByRole('button', { name: 'Change by hand' }).click()
+  const text = sheet.getByRole('textbox', { name: 'Text of the sheet' })
+  await text.fill((await text.inputValue()).replace('**well**', '**very well**'))
+  // Escape takes it back, and only that
+  await page.keyboard.press('Escape')
+  await expect(text).toHaveCount(0)
+  await expect(sheet).toContainText('Lamps sold well.')
+  await sheet.getByRole('button', { name: 'Change by hand' }).click()
+  await text.fill((await text.inputValue()).replace('**well**', '**very well**'))
+  await sheet.getByRole('button', { name: 'Save as version 2' }).click()
+  await expect(sheet).toContainText('Lamps sold very well.')
+  await sheet.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(sheet.locator('ins')).toHaveText([/very/])
+  await looksRight(page)
+  await sheet.getByRole('button', { name: 'Compare', exact: true }).click()
+  expect((await saved(sheet, 'docx')).name).toBe('Report.docx')
+  expect((await saved(sheet, 'md')).bytes.toString()).toContain('Lamps sold **very well**.')
+  const html = await saved(sheet, 'html')
+  expect([html.name, html.bytes.toString().includes('<strong>very well</strong>')]).toEqual(['Report.html', true])
+  await context.close()
+})
+
+test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows which lines are left', async ({ bench, browser }) => {
+  const context = await open(browser)
+  const { page, write } = await begun(bench, context, 'sheet-five', {
+    'List all lamps': [reads(), shows({ kind: 'table', title: 'All lamps', data: [{ source: 1, columns: [{ title: 'Month', field: 'month' }, { title: 'Lamp', field: 'product' }, { title: 'Turnover', field: 'amount', unit: 'EUR' }] }] }), 'All of them [source 1].'],
+    'How much is that together?': [{ tool: 'read-sheet', input: { sheet: 1, seen: true } }, 'I have looked at these lines.'],
+  }, { sold: 5_000 })
+  await write('List all lamps')
+  const sheet = pane(page)
+  const grid = sheet.getByRole('grid', { name: 'All lamps' })
+  await expect(grid).toHaveAttribute('aria-rowcount', '5001')
+  await expect(sheet).toContainText('5,000 lines')
+  // only those in sight are in the page, and the last one is one press away
+  expect(await grid.getByRole('row').count()).toBeLessThan(80)
+  await grid.getByRole('gridcell').first().focus()
+  await page.keyboard.press('Control+End')
+  await expect(grid.getByRole('gridcell', { name: '14,997.99', exact: true })).toBeFocused()
+  await looksRight(page)
+  await grid.getByRole('button', { name: /^Turnover/ }).click()
+  await grid.getByRole('button', { name: /^Turnover/ }).click()
+  await expect(grid.getByRole('columnheader', { name: /^Turnover/ })).toHaveAttribute('aria-sort', 'descending')
+  const started = Date.now()
+  await sheet.getByRole('searchbox', { name: 'Search in the table' }).fill('No. 499')
+  await expect(sheet).toContainText('11 of 5,000 lines.')
+  expect(Date.now() - started).toBeLessThan(1_000)
+  await sheet.getByRole('button', { name: 'Filter', exact: true }).click()
+  await sheet.getByRole('textbox', { name: 'Turnover (EUR), from' }).fill('14980')
+  await expect(sheet).toContainText('5 of 5,000 lines.')
+  // what they are together stands there, worked out by a program
+  await expect(sheet.locator('[data-sheet-sums]')).toHaveText('Σ Turnover74,944.80 EUR')
+  await looksRight(page)
+  await write('How much is that together?')
+  await expect(page.getByText('I have looked at these lines.', { exact: true })).toBeVisible()
+  const { said, answers } = await bench.tell('sheets', { area: 'sheet-five' })
+  expect(said).toContain('No. 499')
+  expect(answers.at(-1)).toContain('Lamp No. 4999')
+  expect(answers.at(-1)).not.toContain('Lamp No. 499,')
+  // the file has what is left
+  const csv = (await saved(sheet, 'csv')).bytes.toString().trimEnd().split('\r\n')
+  expect([csv.length, csv[1]]).toEqual([6, '2026-01,Lamp No. 4999,14994.98'])
+  await sheet.getByRole('button', { name: 'Show all lines' }).click()
+  await expect(sheet).toContainText('5,000 lines')
+  await context.close()
+})
+
+test('1,000 points are drawn in less than a second after the answer, and two sheets in one answer each have a card', async ({ bench, browser }) => {
+  const context = await open(browser)
+  await context.addInitScript(() => {
+    const seen: Record<string, number> = {}
+    Object.assign(window, { seen })
+    const look = (): void => {
+      if (document.body?.innerText.includes('A line of all lamps.')) seen.answer ??= performance.now()
+      if (document.querySelector('[data-sheet-chart=line] svg path')) seen.drawn ??= performance.now()
+    }
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true })
+  })
+  const { page, write } = await begun(bench, context, 'sheet-six', {
+    'Draw all lamps': [
+      reads(),
+      { tools: [
+        shows({ kind: 'chart', title: 'Lamps', data: [{ source: 1, columns: [{ title: 'Lamp', field: 'product' }, { title: 'Turnover', field: 'amount', how: 'sum', unit: 'EUR' }] }], chart: { form: 'line' } }),
+        shows({ kind: 'diagram', title: 'The way of a lamp', text: 'flowchart LR\n  A[Shop] --> B[Customer]' }),
+      ] },
+      'A line of all lamps.',
+    ],
+    'A diagram with a mistake': [1, 2].map(() => shows({ kind: 'diagram', title: 'With a mistake', text: 'flowchart LR\n  A[Shop --> B' })).concat(['This one did not work.' as never]),
+    'A program': [shows({ kind: 'code', title: 'Settings', text: '{\n  "lamps": "<b>3</b>"\n}', language: 'json' }), 'There.'],
+    'No name': [shows({ kind: 'document', text: 'Only a line.' }), 'There.'],
+  }, { sold: 1_000 })
+  await write('Draw all lamps')
+  await expect(page.getByText('A line of all lamps.', { exact: true })).toBeVisible()
+  // the last one is the one that opens
+  const sheet = pane(page)
+  await expect(sheet.getByRole('img', { name: 'The way of a lamp' })).toBeVisible()
+  await expect(card(page, /^Lamps Chart/)).toBeVisible()
+  /** When the chart was there: at first after the answer, and then after a press. */
+  const times = () => page.evaluate(() => (window as unknown as { seen: { drawn: number; answer: number } }).seen)
+  const first = await times()
+  const before = await page.evaluate(() => { delete (window as unknown as { seen: { drawn?: number } }).seen.drawn; return performance.now() })
+  await card(page, /^Lamps Chart/).click()
+  await expect(sheet.locator('[data-sheet-chart=line] svg')).toBeVisible()
+  const took = [first.drawn - first.answer, (await times()).drawn - before].map(Math.round) as [number, number]
+  console.log(`1,000 points are drawn ${took[0]} ms after the end of the answer, and ${took[1]} ms after a press`)
+  expect(Math.max(...took)).toBeLessThan(1_000)
+  await expect(sheet.getByRole('slider')).toHaveAttribute('aria-valuemax', '1000')
+  await expect(sheet.getByRole('grid')).toHaveAttribute('aria-rowcount', '1001')
+  await looksRight(page)
+
+  await write('A diagram with a mistake')
+  await expect(sheet).toContainText('This could not be drawn:')
+  await expect(sheet).toContainText('A[Shop --> B')
+  await looksRight(page)
+  await write('A program')
+  await expect(sheet).toContainText('"lamps": "<b>3</b>"')
+  await write('No name')
+  await expect(sheet.getByRole('heading', { name: 'Document' })).toBeVisible()
+  await expect(sheet).toContainText('Only a line.')
+  await expect(page.getByText('The agent sees “without a name”, version 1')).toBeVisible()
+  await looksRight(page)
+  await context.close()
+})

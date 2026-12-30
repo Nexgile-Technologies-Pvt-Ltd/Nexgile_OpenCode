@@ -92,6 +92,14 @@ export function SheetPane(props: SheetPaneProps) {
   const [state, setState] = useState<{ is: 'idle' | 'works' | 'said' | 'wrong'; sentence: string }>({ is: 'idle', sentence: '' })
   const isBusy = useRef(false)
   const editButton = useRef<HTMLButtonElement>(null)
+  /** Whoever has saved or given up goes on at the button with which they began, as soon as it is there again. */
+  const wantsButton = useRef(false)
+  useEffect(() => {
+    if (!wantsButton.current || !editButton.current || editButton.current.disabled) return
+    wantsButton.current = false
+    // they can be somewhere else by now
+    if (document.activeElement === null || document.activeElement === document.body) editButton.current.focus({ preventScroll: true })
+  })
   const isEditing = draft !== null
   useEffect(() => { const other = comparing.get(key); setDraft(drafts.get(key) ?? null); if (other === undefined) setCompared(null); else void compare(other); setState((now) => (now.is === 'said' ? now : { is: 'idle', sentence: '' })) }, [key])
   useEffect(() => { onHold?.(isEditing) }, [isEditing])
@@ -150,7 +158,7 @@ export function SheetPane(props: SheetPaneProps) {
       if (!answer.ok) throw new Refused(answer.sentence)
       write(null)
       onVersion(answer.version)
-      requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }))
+      wantsButton.current = true
       return words.say('edit.saved', { version: answer.version })
     })
   }
@@ -186,7 +194,7 @@ export function SheetPane(props: SheetPaneProps) {
         {children}
         {version < newest && !isEditing && <p className="text-label-sm text-secondary print:hidden">{words.say('newer', { version, newest })} <button type="button" onClick={() => onVersion(newest)} className={LINK}>{words.say('toNewest', { version: newest })}</button></p>}
         <p className={`text-label-sm empty:hidden print:hidden ${state.is === 'wrong' ? 'rounded-md bg-destructive-tint px-3 py-2' : 'text-secondary'}`} data-sheet-state={state.is}>{state.sentence}</p>
-        {isEditing && <Edit draft={draft} onDraft={write} onSave={save} onCancel={() => { write(null); setState({ is: 'idle', sentence: '' }); requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true })) }} words={words} isOff={state.is === 'works'} next={newest + 1} hasField={hasText(kind)} isWide={isLarge} />}
+        {isEditing && <Edit draft={draft} onDraft={write} onSave={save} onCancel={() => { write(null); setState({ is: 'idle', sentence: '' }); wantsButton.current = true }} words={words} isOff={state.is === 'works'} next={newest + 1} hasField={hasText(kind)} isWide={isLarge} />}
         {compared ? (
           <Comparing versions={versions} version={version} compared={compared.with} onOther={(other) => void compare(other)} onEnd={noMore} words={words}>
             {compared.content === undefined || !compared.Part ? <Waits /> : compared.content === null || !content ? <Gone sentence={words.say('gone')} /> : <compared.Part before={compared.with < version ? compared.content : content} after={compared.with < version ? content : compared.content} words={words} />}
