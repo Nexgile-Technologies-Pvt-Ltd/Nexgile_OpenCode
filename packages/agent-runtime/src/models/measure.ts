@@ -66,8 +66,11 @@ export class RequestWatch {
     return this.isApart ? this.thinking! : 0
   }
 
-  /** `text`: all that it wrote. Empty: the answer broke off, and what had come counts. A server that sends no pieces gives the first word with the last one. `tries`: this request, when it was sent. */
-  ends({ text, thinkingUsd, tries }: { text: string; thinkingUsd: (tokens: number) => Decimal | null; tries: ModelMeasured['tries'] }): ModelMeasured {
+  /**
+   * `text`: all that it wrote. Empty: the answer broke off, and what had come counts. A server that sends no pieces gives the first word with the
+   * last one. `tries`: this request, when it was sent. `savedUsd` is asked with whether the vendor has told anything of its cache.
+   */
+  ends({ text, thinkingUsd, savedUsd, tries }: { text: string; thinkingUsd: (tokens: number) => Decimal | null; savedUsd: (isTold: boolean) => Decimal | null; tries: ModelMeasured['tries'] }): ModelMeasured {
     const now = performance.now()
     if (this.firstWordAt === null && /\S/.test(text)) this.firstWordAt = this.lastWordAt = now
     const { sentAt, firstPieceAt, firstWordAt, lastWordAt } = this
@@ -83,6 +86,7 @@ export class RequestWatch {
       thinking: this.thinking,
       thinkingUsd: this.thinking === null ? null : thinkingUsd(this.thinking),
       cached: this.cached,
+      savedUsd: savedUsd(this.cached !== null),
       stopped: this.stopped,
       tries,
     }
@@ -101,7 +105,7 @@ export class CallWatch {
   constructor(private readonly beganAt: Date) {}
 
   ends(last: ModelMeasured | undefined, tries: ModelMeasured['tries']): ModelMeasured {
-    const nothing: ModelMeasured = { beganAt: '', ms: 0, sentMs: null, firstPieceMs: null, firstWordMs: null, writingMs: null, words: 0, thinking: null, thinkingUsd: null, cached: null, stopped: null, tries: [] }
+    const nothing: ModelMeasured = { beganAt: '', ms: 0, sentMs: null, firstPieceMs: null, firstWordMs: null, writingMs: null, words: 0, thinking: null, thinkingUsd: null, cached: null, savedUsd: null, stopped: null, tries: [] }
     const { sentMs, ...rest } = last ?? nothing
     const before = last === undefined ? 0 : (begunAt.get(last) ?? this.began) - this.began
     return { ...rest, beganAt: this.beganAt.toISOString(), ms: rounded(performance.now() - this.began), sentMs: sentMs === null ? null : rounded(Math.max(0, before) + sentMs), tries: tries.map(one => ({ ...one })) }

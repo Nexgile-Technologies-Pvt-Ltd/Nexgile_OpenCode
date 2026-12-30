@@ -14,6 +14,10 @@ export const BAD_RUN_STATES = ['failed', 'overdue'] as const satisfies readonly 
 /** In place of the name of a model. */
 export const ANY_MODEL = '*'
 
+/** What a run has when one of the numbers above the list is counted from it (SEE-3). */
+export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache'] as const
+export type RunHas = (typeof RUN_HAS)[number]
+
 export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'states' | 'endedAfter' | 'forPerson' | 'onlyCases'> {
   /** Made at this time or later. */
   from?: Date
@@ -42,6 +46,10 @@ export interface RunFinder extends Pick<RunFilter, 'package' | 'workflow' | 'sta
   costCentre?: string | null
   /** As in `searchRuns`. */
   text?: string
+  /** Only those that this number is counted from. */
+  has?: RunHas
+  /** Beside `endedAfter`: ended at this time or before. */
+  endedBefore?: Date
 }
 
 /** How long a run has worked until now. Null: nobody knows, because its record was deleted before it was counted. */
@@ -67,11 +75,28 @@ function ownRuns(tx: AreaTx, { kind, id }: NonNullable<RunFinder['who']>, orStar
     ) select id from own`
 }
 
+/** It is over, and it is known how long it worked. */
+const isTimed = (tx: AreaTx): SqlFragment => partOf(tx)`f.worked_ms is not null and f.state = any(string_to_array(${FINAL_RUN_STATES.join(',')}, ','))`
+
+/** Of the facts `f`: those that a number is counted from. */
+export const RUNS_WITH: Readonly<Record<RunHas, (tx: AreaTx) => SqlFragment>> = {
+  time: isTimed,
+  first_word: (tx) => partOf(tx)`f.first_word_ms is not null`,
+  tokens: (tx) => partOf(tx)`f.tokens_in + f.tokens_out > 0`,
+  cost: (tx) => partOf(tx)`f.cost_usd > 0`,
+  talk: (tx) => partOf(tx)`f.workflow like 'chat:%'`,
+  person: (tx) => partOf(tx)`(f.started_by_kind = 'person' or f.run_id in (select run_id from starts where area_id = ${tx.area} and for_person is not null))`,
+  score: (tx) => partOf(tx)`f.run_id in (select run_id from quality_runs where area_id = ${tx.area} and why = 'sample' and state = 'judged')`,
+  wait: (tx) => partOf(tx)`f.person_ms > 0`,
+  tool: (tx) => partOf(tx)`f.tool_calls > 0`,
+  cache: (tx) => partOf(tx)`f.saved_usd <> 0`,
+}
+
 /** What else is asked of the facts `f`. Nothing: every run that may be seen. */
 export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
   const part = partOf(tx)
   const nothing = part``
-  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, text, onlyCases, events, from } = finder
+  const { package: name, workflow, states, endedAfter, agent, releaseId, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, text, onlyCases, events, from, has, endedBefore } = finder
   const uses = [agent === undefined ? [] : [`agent:${agent}`], model === undefined || model === ANY_MODEL ? [] : [`model:${model}`], tool === undefined ? [] : [`tool:${tool}`]].flat()
   return part`true
     ${name === undefined ? nothing : part`and f.package = ${name}`}
@@ -86,7 +111,8 @@ export function thatFit(tx: AreaTx, finder: RunFinder): SqlFragment {
     ${longerThanMs === undefined ? nothing : part`and ${workedOf(tx)} > ${longerThanMs}::bigint`}
     ${dearerThanUsd === undefined ? nothing : part`and f.cost_usd > ${dearerThanUsd}::numeric`}
     ${who === undefined ? nothing : part`and f.run_id in (${ownRuns(tx, who, true)})`}
-    ${endedAfter === undefined ? nothing : part`and f.run_id in (select id from runs where area_id = ${tx.area} and ended_at > ${endedAfter} and record_deleted_by is null)`}
+    ${endedAfter === undefined ? nothing : part`and f.run_id in (select id from runs where area_id = ${tx.area} and ended_at > ${endedAfter} ${endedBefore === undefined ? nothing : part`and ended_at <= ${endedBefore}`} and record_deleted_by is null)`}
+    ${has === undefined ? nothing : part`and ${RUNS_WITH[has](tx)}`}
     ${onlyCases ? part`and f.workflow not like 'chat:%' and f.run_id in (select id from runs where area_id = ${tx.area} and parent_run_id is null)` : nothing}
     ${tag === undefined ? nothing : part`and f.run_id in (select run_id from run_tags where area_id = ${tx.area} and tag = ${tag})`}
     ${events === undefined ? nothing : part`and exists (select 1 from run_events e where e.area_id = ${tx.area} and e.run_id = f.run_id and e.type = any(string_to_array(${events.join(',')}, ','))
@@ -111,6 +137,8 @@ export interface RunNumbers {
   /** Failed, or not ready in time. */
   errors: number
   costUsd: Decimal
+  /** So many of them have a cost. */
+  priced: number
   /** Those whose time is in the next three: they are over, and it is known how long they worked. */
   timed: number
   /** So long worked half of them, 95 and 99 of 100 at most, in milliseconds, as `roughMs` gives them. Null without any. */
@@ -133,8 +161,8 @@ export const roughMs = (ms: number): number => {
 /** How often each time was there. */
 type Times = Map<number, number>
 
-/** The time that so large a part of the runs did not go over. */
-function timeOfPart(sorted: ReadonlyArray<[ms: number, times: number]>, timed: number, share: number): number | null {
+/** The time that so large a part of them did not go over. */
+export const timeOfPart = (sorted: ReadonlyArray<readonly [ms: number, times: number]>, timed: number, share: number): number | null => {
   let left = Math.ceil(timed * share)
   for (const [ms, times] of sorted) if ((left -= times) <= 0) return ms
   return null
@@ -146,52 +174,99 @@ export const numbersFrom = ({ timesOf, ...sums }: Omit<RunNumbers, 'timed' | 'ha
   return { ...sums, timed, half: timeOfPart(sorted, timed, 0.5), p95: timeOfPart(sorted, timed, 0.95), p99: timeOfPart(sorted, timed, 0.99) }
 }
 
+const listOf = (values: ReadonlyArray<number | string>): string => `{${values.join(',')}}`
+/** In which part a run was made, from 1. As one value of the question, not read from a row, PostgreSQL takes the edges in once and not for each run. */
+export const placeOf = (tx: AreaTx, edges: readonly Date[]): SqlFragment => partOf(tx)`width_bucket(f.at, ${listOf(edges.map((edge) => edge.toISOString()))}::timestamptz[])`
+/** `roughMs`, for a time that is there. */
+export const roughOf = (tx: AreaTx, ms: SqlFragment): SqlFragment => {
+  const step = partOf(tx)`(${listOf([1, ...STEPS_OF_TIMES.map((one) => one.step)])}::bigint[])[width_bucket(${ms}, ${listOf(STEPS_OF_TIMES.map(({ from }) => from))}::bigint[]) + 1]`
+  return partOf(tx)`((${ms} + ${step} - 1) / ${step} * ${step})`
+}
+
 /**
- * The numbers of the runs that fit: of all together, and of those that were made from each of these times until the next one. `all`: how many the
- * person may see between the first and the last of them, whatever else is asked. `edges` stand in their order, two at least; what is outside of
- * them does not count.
- *
- * - Speed: of a million runs in a third of a second where PostgreSQL has two helpers free, and in two thirds where it has none.
+ * For questions over all runs of a time. PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and
+ * alone. And from the sixth time on it would take one plan for whatever is asked, which is four times as slow.
  */
-export async function numbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'from' | 'to'>, edges: readonly Date[]): Promise<{ all: number; total: RunNumbers; parts: RunNumbers[] }> {
+export async function withOwnPlan<T>(tx: AreaTx, work: () => Promise<T>): Promise<T> {
   const sql = sqlOf(tx)
-  const isTimed = partOf(tx)`f.worked_ms is not null and f.state = any(string_to_array(${FINAL_RUN_STATES.join(',')}, ','))`
-  // PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and alone. And from the sixth time on it would
-  // take one plan for whatever is asked, which is four times as slow
   await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true),
     set_config('plan_cache_mode', 'force_custom_plan', true)`
-  const rows = await sql<{ place: number; every: string; runs: string; errors: string; cost: string; whole: string; times: string | null }>`
-    with known as (
-      select (select array_agg(edge::timestamptz order by edge::timestamptz) from jsonb_array_elements_text(${JSON.stringify(edges)}::text::jsonb) edge) as edges,
-        string_to_array(${STEPS_OF_TIMES.map(({ from }) => from).join(',')}, ',')::bigint[] as froms, string_to_array(${[1, ...STEPS_OF_TIMES.map(({ step }) => step)].join(',')}, ',')::bigint[] as steps
-    ), seen as (
-      select width_bucket(f.at, (select edges from known)) as place, f.state = any(string_to_array(${BAD_RUN_STATES.join(',')}, ',')) as is_bad, f.cost_usd, ${thatFit(tx, { ...finder, from: edges[0]! })} as fits,
-        case when ${isTimed} then f.worked_ms end as ms, (select steps from known)[width_bucket(f.worked_ms, (select froms from known)) + 1] as step
-      from run_facts f where ${mayBeSeen(tx, { ...finder, from: edges[0]!, to: edges.at(-1)! })}
-    ), groups as (
-      select place, fits, is_bad, case when fits then (ms + step - 1) / step * step end as ms, count(*) as n, sum(cost_usd) as cost from seen group by 1, 2, 3, 4
-    )
-    select place, sum(n)::text as every, coalesce(sum(n) filter (where fits), 0)::text as runs, coalesce(sum(n) filter (where fits and is_bad), 0)::text as errors,
-      trim_scale(coalesce(sum(cost) filter (where fits), 0))::text as cost, trim_scale(coalesce(sum(sum(cost) filter (where fits)) over (), 0))::text as whole,
-      json_agg(json_build_array(ms, n)) filter (where ms is not null)::text as times
-    from groups group by place`
+  // after a failure the transaction is over, and the settings with it
+  const done = await work()
   await sql`set local enable_sort to default`
   await sql`set local work_mem to default`
   await sql`set local parallel_setup_cost to default`
   await sql`set local parallel_tuple_cost to default`
   await sql`set local plan_cache_mode to default`
-
-  const parts = edges.slice(1).map((_, index) => {
-    const row = rows.find(({ place }) => place === index + 1)
-    const timesOf: Times = new Map()
-    for (const [ms, n] of JSON.parse(row?.times ?? '[]') as Array<[number, number]>) timesOf.set(ms, (timesOf.get(ms) ?? 0) + n)
-    return { runs: Number(row?.runs ?? 0), errors: Number(row?.errors ?? 0), costUsd: row?.cost ?? '0', timesOf }
-  })
-  const timesOf: Times = new Map()
-  for (const one of parts) for (const [ms, n] of one.timesOf) timesOf.set(ms, (timesOf.get(ms) ?? 0) + n)
-  const total = { runs: parts.reduce((sum, one) => sum + one.runs, 0), errors: parts.reduce((sum, one) => sum + one.errors, 0), costUsd: rows[0]?.whole ?? '0', timesOf }
-  return { all: rows.reduce((sum, { every }) => sum + Number(every), 0), total: numbersFrom(total), parts: parts.map(numbersFrom) }
+  return done
 }
+
+/** What the same walk over the runs can add up beside their cost (SEE-3). `runs`: so many have something of it, which `RunFinder.has` finds. */
+export interface RunSums {
+  /** Of the models. `input` with what came from a cache, `output` with what a model thought. */
+  tokens: { runs: number; input: number; output: number }
+  toolCalls: { runs: number; calls: number }
+  /** By the caches of the vendors. Below 0: writing into them has cost more than reading from them saved. */
+  saved: { runs: number; usd: Decimal }
+}
+export const RUN_SUMS = ['tokens', 'toolCalls', 'saved'] as const satisfies ReadonlyArray<keyof RunSums>
+export type RunSum = (typeof RUN_SUMS)[number]
+type SumRow = Partial<Record<'told' | 'input' | 'output' | 'busy' | 'calls' | 'cached' | 'saved' | 'whole_saved', string>>
+
+/**
+ * The numbers of the runs that fit: of all together, and of those that were made from each of these times until the next one. `all`: how many the
+ * person may see between the first and the last of them, whatever else is asked. `edges` stand in their order, two at least; what is outside of
+ * them does not count. `sums`: what else to add up.
+ *
+ * - Speed: of a million runs in a third of a second where PostgreSQL has two helpers free, and in two thirds where it has none. Everything by which it
+ *   groups stands in one number: that takes a fifth less than four fields.
+ */
+export async function numbersOfRuns(
+  tx: AreaTx, finder: Omit<RunFinder, 'from' | 'to'>, edges: readonly Date[], sums: readonly RunSum[] = [],
+): Promise<{ all: number; total: RunNumbers & Partial<RunSums>; parts: Array<RunNumbers & Partial<RunSums>> }> {
+  const part = partOf(tx)
+  const asked = (sum: RunSum, words: SqlFragment): SqlFragment => (sums.includes(sum) ? words : part``)
+  const places = edges.length + 1
+  const fits = part`(${thatFit(tx, { ...finder, from: edges[0]! })})`
+  const rows = await withOwnPlan(tx, () => sqlOf(tx)<{ place: number; every: string; runs: string; errors: string; cost: string; whole: string; priced: string; times: string | null } & SumRow>`
+    with groups as (
+      select ((case when ${fits} and ${isTimed(tx)} then ${roughOf(tx, part`f.worked_ms`)} + 1 else 0 end) * 4 + case when ${fits} then 2 else 0 end + case when f.state = any(string_to_array(${BAD_RUN_STATES.join(',')}, ',')) then 1 else 0 end)
+          * ${places}::int + ${placeOf(tx, edges)} as key,
+        count(*) as n, sum(f.cost_usd) as cost, count(*) filter (where ${RUNS_WITH.cost(tx)}) as priced
+        ${asked('tokens', part`, count(*) filter (where ${RUNS_WITH.tokens(tx)}) as told, sum(f.tokens_in) as input, sum(f.tokens_out) as output`)}
+        ${asked('toolCalls', part`, count(*) filter (where ${RUNS_WITH.tool(tx)}) as busy, sum(f.tool_calls) as calls`)}
+        ${asked('saved', part`, count(*) filter (where ${RUNS_WITH.cache(tx)}) as cached, sum(f.saved_usd) as saved`)}
+      from run_facts f where ${mayBeSeen(tx, { ...finder, from: edges[0]!, to: edges.at(-1)! })} group by 1
+    ), known as (select *, (key % ${places}::int)::int as place, key / ${places}::int % 4 >= 2 as fits, key / ${places}::int % 2 = 1 as is_bad, key / ${places}::int / 4 - 1 as ms from groups)
+    select place, sum(n)::text as every, coalesce(sum(n) filter (where fits), 0)::text as runs, coalesce(sum(n) filter (where fits and is_bad), 0)::text as errors,
+      trim_scale(coalesce(sum(cost) filter (where fits), 0))::text as cost, trim_scale(coalesce(sum(sum(cost) filter (where fits)) over (), 0))::text as whole,
+      coalesce(sum(priced) filter (where fits), 0)::text as priced, json_agg(json_build_array(ms, n)) filter (where ms >= 0)::text as times
+      ${asked('tokens', part`, (sum(told) filter (where fits))::text as told, (sum(input) filter (where fits))::text as input, (sum(output) filter (where fits))::text as output`)}
+      ${asked('toolCalls', part`, (sum(busy) filter (where fits))::text as busy, (sum(calls) filter (where fits))::text as calls`)}
+      ${asked('saved', part`, (sum(cached) filter (where fits))::text as cached, trim_scale(sum(saved) filter (where fits))::text as saved, trim_scale(sum(sum(saved) filter (where fits)) over ())::text as whole_saved`)}
+    from known group by place`)
+
+  const known = edges.slice(1).map((_, index) => rows.find(({ place }) => place === index + 1))
+  /** Of each part, and behind them of all together. */
+  const counts = (name: Exclude<keyof SumRow, 'saved' | 'whole_saved'> | 'runs' | 'errors' | 'priced'): number[] => withSum(known.map((row) => Number(row?.[name] ?? 0)))
+  const timesOf = known.map((row) => {
+    const times: Times = new Map()
+    for (const [ms, n] of JSON.parse(row?.times ?? '[]') as Array<[number, number]>) times.set(ms, (times.get(ms) ?? 0) + n)
+    return times
+  })
+  const every: Times = new Map()
+  for (const times of timesOf) for (const [ms, n] of times) every.set(ms, (every.get(ms) ?? 0) + n)
+  const [runs, errors, priced, costs] = [counts('runs'), counts('errors'), counts('priced'), [...known.map((row) => row?.cost ?? '0'), rows[0]?.whole ?? '0']]
+  const [told, input, output, busy, calls, cached, saved] = [counts('told'), counts('input'), counts('output'), counts('busy'), counts('calls'), counts('cached'), [...known.map((row) => row?.saved ?? '0'), rows[0]?.whole_saved ?? '0']]
+  const numbers = [...timesOf, every].map((times, index) => ({
+    ...numbersFrom({ runs: runs[index]!, errors: errors[index]!, costUsd: costs[index]!, priced: priced[index]!, timesOf: times }),
+    ...(sums.includes('tokens') && { tokens: { runs: told[index]!, input: input[index]!, output: output[index]! } }),
+    ...(sums.includes('toolCalls') && { toolCalls: { runs: busy[index]!, calls: calls[index]! } }),
+    ...(sums.includes('saved') && { saved: { runs: cached[index]!, usd: saved[index]! } }),
+  }))
+  return { all: rows.reduce((sum, row) => sum + Number(row.every), 0), total: numbers.at(-1)!, parts: numbers.slice(0, -1) }
+}
+const withSum = (counts: number[]): number[] => [...counts, counts.reduce((sum, one) => sum + one, 0)]
 
 /** The time at which the oldest run was made that a person may see. Null: there is none. */
 export async function oldestRunAt(tx: AreaTx, finder: Pick<RunFinder, 'forPerson'>): Promise<Date | null> {
@@ -320,13 +395,41 @@ export async function listRunsToCount(tx: AreaTx, most: number): Promise<string[
  *
  * - Repeat: a run that has its facts keeps them, so that nothing counts twice.
  */
-export async function countOldRuns(tx: AreaTx, runIds: readonly string[], { wait = false } = {}): Promise<string[]> {
+export const countOldRuns = (tx: AreaTx, runIds: readonly string[], options: { wait?: boolean } = {}): Promise<string[]> =>
+  withHeldRuns(tx, runIds, options, (held) => sqlOf(tx)`select count_old_run(${tx.area}, id) from jsonb_array_elements_text(${JSON.stringify(held)}::text::jsonb) id`)
+
+/** Does something with the runs that nobody writes at this moment, and returns the others. */
+async function withHeldRuns(tx: AreaTx, runIds: readonly string[], { wait = false }: { wait?: boolean }, work: (held: readonly string[]) => Promise<unknown>): Promise<string[]> {
   if (wait && runIds.length > 1) throw new TypeError('whoever waits for more than one run can wait for somebody who waits for them')
   const rows = await sqlOf(tx)<{ id: string }>`
     select id from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) for no key update ${wait ? partOf(tx)`` : partOf(tx)`skip locked`}`
   const held = new Set(rows.map(({ id }) => id))
-  await sqlOf(tx)`select count_old_run(${tx.area}, id) from jsonb_array_elements_text(${JSON.stringify([...held])}::text::jsonb) id`
+  await work([...held])
   return runIds.filter((id) => !held.has(id))
+}
+
+/** The runs of an area that have their facts, and not yet the numbers that came later (migration 0181). Null: every run has them. */
+export async function summedSince(tx: AreaTx): Promise<{ at: Date | null } | null> {
+  return one(await sqlOf(tx)<{ at: Date | null }>`select case when isfinite(before_at) then before_at end as at from run_sums_left where area_id = ${tx.area}`)
+}
+
+/** The next of them, the newest first. */
+export async function listRunsToSum(tx: AreaTx, most: number): Promise<string[]> {
+  const left = partOf(tx)`from run_sums_left where area_id = ${tx.area}`
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select run_id as id from run_facts where area_id = ${tx.area} and (at, run_id) < ((select before_at ${left}), (select before_id ${left}))
+    order by at desc, run_id desc limit ${most}`
+  return rows.map(({ id }) => id)
+}
+
+/** Counts for these runs what they do not have yet. Returns the ids of those that somebody else is writing at this moment, as `countOldRuns`. Doing it again changes nothing. */
+export const sumOldRuns = (tx: AreaTx, runIds: readonly string[], options: { wait?: boolean } = {}): Promise<string[]> =>
+  withHeldRuns(tx, runIds, options, (held) => sqlOf(tx)`select count_sums(${tx.area}, id) from jsonb_array_elements_text(${JSON.stringify(held)}::text::jsonb) id`)
+
+/** Every run until this one has its numbers. Null: there are no older ones. */
+export async function noteSummed(tx: AreaTx, last: string | null): Promise<void> {
+  if (last === null) await sqlOf(tx)`delete from run_sums_left where area_id = ${tx.area}`
+  else await sqlOf(tx)`update run_sums_left l set before_at = f.at, before_id = f.run_id from run_facts f where l.area_id = ${tx.area} and f.area_id = l.area_id and f.run_id = ${last} and (f.at, f.run_id) < (l.before_at, l.before_id)`
 }
 
 /** Every run until this one is counted. Null: there are no older ones. */

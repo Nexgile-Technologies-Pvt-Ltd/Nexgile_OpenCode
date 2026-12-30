@@ -2420,6 +2420,76 @@
       },
       "private": "AAGCfXDRecYV62iCNHRI9xYQLvmCa+Y4Yt6LjH+7O4j9mNciiJRMLSilVJqKZjMsJJqzW1Mh9vmcV66BtrUlaHOKH1oisB0Vhmp2Y+bZUupnTeZ0sz1PO8DkE1VoXTsVoIRxOKtcFq7ZEtnPFlOqRO3qdA==",
       "digest": "08040bc9f6b78a9740b7d3cb866aec62e83ba09ef5f432e798528bd4a6566983"
+    },
+    {
+      "number": 93,
+      "key": "example-93",
+      "at": "2026-12-04T10:01:33.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "model.called",
+      "v": 5,
+      "previousDigest": "08040bc9f6b78a9740b7d3cb866aec62e83ba09ef5f432e798528bd4a6566983",
+      "details": {
+        "type": "model.called",
+        "v": 5,
+        "step": "check-order#4",
+        "role": "reasoning",
+        "model": {
+          "connection": "models",
+          "model": "model-a",
+          "version": "2026-11-01"
+        },
+        "usage": {
+          "input": 1200,
+          "output": 480,
+          "cacheRead": 1024,
+          "cacheWrite": 0,
+          "estimated": false
+        },
+        "costUsd": "0.011107",
+        "failure": null,
+        "measured": {
+          "beganAt": "2026-11-03T09:00:00.000Z",
+          "ms": 4210.4,
+          "sentMs": 1012.1,
+          "firstPieceMs": 410.2,
+          "firstWordMs": 912.6,
+          "writingMs": 2201.5,
+          "words": 61,
+          "thinking": 412,
+          "thinkingUsd": "0.00618",
+          "cached": 1024,
+          "savedUsd": "0.0027648",
+          "stopped": "end_turn",
+          "tries": [
+            {
+              "connection": "models",
+              "model": "model-a",
+              "failure": "rate_limited"
+            },
+            {
+              "connection": "models",
+              "model": "model-a",
+              "failure": null
+            }
+          ]
+        },
+        "passedOver": [
+          {
+            "connection": "models",
+            "model": "model-c",
+            "reason": "away",
+            "since": "2026-11-03T09:00:00.000Z"
+          }
+        ],
+        "level": "hard",
+        "normalUsd": "0.009000"
+      },
+      "private": null,
+      "digest": "97d7056b59264555bbac5d9ac8bc219a89e7c73e6010a9a3789b94bf18c357aa"
     }
   ]
 }

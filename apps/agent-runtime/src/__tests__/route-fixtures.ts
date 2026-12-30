@@ -830,6 +830,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
   'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
   'libraries.get': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/libraries') },
+  'run_look.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/run-look') },
+  'run_look.choose': { who: 'any_role', keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/run-look', body: { cards: ['runs', 'saved'] } }) },
   'my_tours.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/my-tours') },
   'my_tours.keep': { who: 'any_role', keys: false, status: 204, request: async () => ({ path: '/api/v1/areas/finance/my-tours/chat', body: { step: 'files', address: 'work/finance/chat' } }) },
   'memory.service': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service') },

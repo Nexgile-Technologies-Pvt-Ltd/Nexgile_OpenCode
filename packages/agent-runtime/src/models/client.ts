@@ -25,7 +25,7 @@ import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { CallWatch, RequestWatch } from './measure.ts'
-import { costOf, highestCostOf, type ModelPrices, thinkingCostOf } from './prices.ts'
+import { costOf, highestCostOf, type ModelPrices, savedOf, thinkingCostOf } from './prices.ts'
 import { leadsElsewhere } from './repair.ts'
 import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
@@ -433,6 +433,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const measured = watch.ends({
       text: answer.kind === 'answer' ? answer.message.text : '',
       thinkingUsd: tokens => (chosen.prices && usage ? thinkingCostOf(chosen.prices, usage, tokens) : null),
+      // what was written into a cache costs more, also when the vendor does not say what came out of it
+      savedUsd: isTold => (chosen.prices && usage && (isTold || usage.cacheRead > 0 || usage.cacheWrite > 0) ? savedOf(chosen.prices, usage) : null),
       tries: tries.slice(before),
     })
     return { ...answer, measured, ...(chosen.choice.keepsThinking && answer.kind === 'answer' && { keepsThinking: true as const }) }

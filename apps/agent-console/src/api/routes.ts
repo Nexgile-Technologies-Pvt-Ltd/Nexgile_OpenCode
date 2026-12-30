@@ -596,6 +596,7 @@ export interface ApiRoutes {
         name: string
       }>
       timeZone: string
+      isForTests: boolean
     }
   }
   /** What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in. */
@@ -16805,6 +16806,7 @@ export interface ApiRoutes {
       tag?: string
       costCentre?: string
       proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
+      has?: "time" | "first_word" | "tokens" | "cost" | "talk" | "person" | "score" | "wait" | "tool" | "cache"
       own?: "cases"
       before?: string
       limit?: number
@@ -17139,7 +17141,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** The numbers of the runs that a filter finds: how many, how long they worked, how many had an error and what they cost, of all together and of each hour, day, week or month. The filter is that of `runs.list`, and only runs that the caller may see count. */
+  /** The numbers of the runs that a filter finds: how many, how long they worked, how many had an error and what they cost, of all together and of each hour, day, week or month, and with `with` more of them. The filter is that of `runs.list`, and only runs that the caller may see count. With `against`, the same numbers of the time before, to compare them. */
   'runs.numbers': {
     params: {
       area: string
@@ -17165,29 +17167,117 @@ export interface ApiRoutes {
       tag?: string
       costCentre?: string
       proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
+      has?: "time" | "first_word" | "tokens" | "cost" | "talk" | "person" | "score" | "wait" | "tool" | "cache"
       per?: "hour" | "day" | "week" | "month"
+      with?: string
+      against?: "before" | "year_ago"
     }
     body: undefined
     answer: {
       runs: number
       errors: number
       costUsd: string
+      priced: number
+      timed: number
       half: number | null
       p95: number | null
       p99: number | null
+      more?: {
+        firstWord?: {
+          runs: number
+          half: number | null
+          p95: number | null
+        }
+        tokens?: {
+          runs: number
+          input: number
+          output: number
+        }
+        talks?: {
+          runs: number
+          talks: number
+        }
+        people?: {
+          runs: number
+          people: number
+        }
+        scores?: {
+          runs: number
+          judged: number
+          mean: number | null
+        }
+        waited?: {
+          runs: number
+          half: number | null
+          p95: number | null
+        }
+        toolCalls?: {
+          runs: number
+          calls: number
+        }
+        saved?: {
+          runs: number
+          usd: string
+        }
+      }
       timeZone: string
       from: string
       to: string
       per: "hour" | "day" | "week" | "month"
+      back?: {
+        days?: number
+        months?: number
+        ms?: number
+      }
       of: number
       hasRuns: boolean
       bars: Array<{
         runs: number
         errors: number
         costUsd: string
+        priced: number
+        timed: number
         half: number | null
         p95: number | null
         p99: number | null
+        more?: {
+          firstWord?: {
+            runs: number
+            half: number | null
+            p95: number | null
+          }
+          tokens?: {
+            runs: number
+            input: number
+            output: number
+          }
+          talks?: {
+            runs: number
+            talks: number
+          }
+          people?: {
+            runs: number
+            people: number
+          }
+          scores?: {
+            runs: number
+            judged: number
+            mean: number | null
+          }
+          waited?: {
+            runs: number
+            half: number | null
+            p95: number | null
+          }
+          toolCalls?: {
+            runs: number
+            calls: number
+          }
+          saved?: {
+            runs: number
+            usd: string
+          }
+        }
         from: string
         to: string
       }>
@@ -17222,6 +17312,7 @@ export interface ApiRoutes {
       tag?: string
       costCentre?: string
       proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
+      has?: "time" | "first_word" | "tokens" | "cost" | "talk" | "person" | "score" | "wait" | "tool" | "cache"
     }
     body: undefined
     answer: {
@@ -17392,6 +17483,30 @@ export interface ApiRoutes {
     }
     body: undefined
     answer: null
+  }
+  /** What the caller wants to see above the runs of this area: the numbers that stand there on cards, in their order. */
+  'run_look.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
+    }
+  }
+  /** Chooses the numbers that stand above the runs for the caller, 6 at most. It is kept with the person, so every browser shows the same, and it changes nothing for others. */
+  'run_look.choose': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
+    }
+    answer: {
+      cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
+    }
   }
   /** Your conversation of today about the runs of the area: what you have asked, the first question first, and the answers. Nobody else reads it, and at midnight in the area it is deleted. */
   'run_questions.list': {
@@ -21523,6 +21638,8 @@ run_views.list GET ~/run-views *
 run_views.add POST ~/run-views *
 run_views.change PUT ~/run-views/{view} *
 run_views.delete DELETE ~/run-views/{view} *
+run_look.get GET ~/run-look *
+run_look.choose PUT ~/run-look *
 run_questions.list GET ~/run-questions *
 run_questions.ask POST ~/run-questions *
 run_questions.forget DELETE ~/run-questions *

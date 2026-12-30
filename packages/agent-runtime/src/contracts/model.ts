@@ -153,6 +153,8 @@ export interface ModelMeasured {
   thinkingUsd: Decimal | null
   /** Tokens that came from the cache of the vendor. */
   cached: number | null
+  /** What that cache has saved, in US dollars (SEE-3). Below 0: the call wrote into it, which costs more, and read less from it. Null: the vendor tells nothing of a cache, or nobody set a price. */
+  savedUsd: Decimal | null
   /** Why the model stopped, in the word that its vendor has for it. */
   stopped: string | null
   /** Every request that was sent, in their order. The last one belongs to the times above. */

@@ -141,12 +141,12 @@ describe('the trace of a case', () => {
     await then(0, begins)
     await then(SECOND, started('read', 'agent'))
     const beganAt = new Date(w.clock.at + 500).toISOString()
-    const measured = { beganAt, ms: 2_345.6, sentMs: 12, firstPieceMs: 610, firstWordMs: 1_000.4, writingMs: 1_250, words: 45, thinking: 12, thinkingUsd: '0.0002', cached: 900, stopped: 'end_turn', tries: [{ connection: 'house', model: 'model-b', failure: 'rate_limited' }, { connection: 'models', model: 'model-a', failure: null }] }
+    const measured = { beganAt, ms: 2_345.6, sentMs: 12, firstPieceMs: 610, firstWordMs: 1_000.4, writingMs: 1_250, words: 45, thinking: 12, thinkingUsd: '0.0002', cached: 900, savedUsd: '0.0024', stopped: 'end_turn', tries: [{ connection: 'house', model: 'model-b', failure: 'rate_limited' }, { connection: 'models', model: 'model-a', failure: null }] }
     // the answer of the runtime was written late, as after a restart: the span has the time that was measured
-    await then(20 * SECOND, { ...called, v: 4, measured } as unknown as RunEvent)
-    await then(SECOND, { ...called, v: 4, measured: { ...measured, beganAt: new Date(w.clock.at).toISOString(), ms: 400, sentMs: null, firstPieceMs: null, firstWordMs: null, writingMs: null, words: 0, thinking: null, thinkingUsd: null, cached: null, stopped: null, tries: [] } } as unknown as RunEvent)
+    await then(20 * SECOND, { ...called, v: 5, measured } as unknown as RunEvent)
+    await then(SECOND, { ...called, v: 5, measured: { ...measured, beganAt: new Date(w.clock.at).toISOString(), ms: 400, sentMs: null, firstPieceMs: null, firstWordMs: null, writingMs: null, words: 0, thinking: null, thinkingUsd: null, cached: null, stopped: null, tries: [] } } as unknown as RunEvent)
     // by a clock that was set back in between, the call would have begun before its step
-    await then(SECOND, { ...called, v: 4, measured: { ...measured, beganAt: '2020-01-01T00:00:00.000Z', ms: 700, stopped: 'Ada Example said so' } } as unknown as RunEvent)
+    await then(SECOND, { ...called, v: 5, measured: { ...measured, beganAt: '2020-01-01T00:00:00.000Z', ms: 700, stopped: 'Ada Example said so' } } as unknown as RunEvent)
     expect(await follower().sendAll()).toBe(true)
     const [first, second, third] = spans().filter((span) => span.name === 'chat model-a')
     expect([first, second, third].map((span) => lengthMs(span!))).toEqual([2_346, 400, 700])

@@ -76,6 +76,7 @@ const measured = z.strictObject({
   thinking: count.nullable(), thinkingUsd: decimal.nullable(), cached: count.nullable(), stopped: z.string().max(100).nullable(),
   tries: z.array(z.strictObject({ connection: name, model: name, failure: name.nullable() })).max(100),
 })
+const measuredWithSaved = measured.extend({ savedUsd: decimal.nullable() })
 const decision = z.strictObject({
   person: name,
   answer: z.enum(['yes', 'no']),
@@ -457,6 +458,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
     3: z.strictObject({ type: z.literal('model.called'), v: z.literal(3), ...modelCalled, level: levelOfCall, normalUsd: decimal.nullable() }),
     4: z.strictObject({ type: z.literal('model.called'), v: z.literal(4), ...modelCalled, measured, passedOver: passedOver.optional(), level: levelOfCall.optional(), normalUsd: decimal.nullable().optional() }),
+    5: z.strictObject({ type: z.literal('model.called'), v: z.literal(5), ...modelCalled, measured: measuredWithSaved, passedOver: passedOver.optional(), level: levelOfCall.optional(), normalUsd: decimal.nullable().optional() }),
   },
   'model.thought': { 1: z.strictObject({ type: z.literal('model.thought'), v: v1, step: name, role: name, text: personal(longText.nullable()), isCut: z.boolean() }) },
   'model.level': {

@@ -860,7 +860,7 @@ interface ComputerEnded {
   times: number
 }
 
-type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3 | ModelCalled4
+type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3 | ModelCalled4 | ModelCalled5
 
 interface ModelCalled1 {
   type: 'model.called'
@@ -893,11 +893,17 @@ interface ModelCalled3 extends Omit<ModelCalled1, 'v'> {
 /** With how long it took and what the model thought (SEE-1), in an area with the part `models`. The rest as in the versions before, where there is something to say. */
 interface ModelCalled4 extends Omit<ModelCalled1, 'v'> {
   v: 4
-  measured: Omit<ModelMeasured, 'tries'> & { tries: Array<{ connection: string; model: string; failure: string | null }> }
+  measured: Omit<ModelMeasured, 'tries' | 'savedUsd'> & { tries: Array<{ connection: string; model: string; failure: string | null }> }
   passedOver?: ModelCalled2['passedOver']
   level?: ModelCalled3['level']
   /** Only beside a level. */
   normalUsd?: Decimal | null
+}
+
+/** As version 4, with what the cache of the vendor has saved (SEE-3). */
+interface ModelCalled5 extends Omit<ModelCalled4, 'v' | 'measured'> {
+  v: 5
+  measured: ModelCalled4['measured'] & Pick<ModelMeasured, 'savedUsd'>
 }
 
 /** What a model thought before it answered: only where the area keeps it (SEE-1). It is a text of the case, and goes with it. */
@@ -1457,7 +1463,7 @@ export const RUN_EVENTS = {
   'computer.taken': [1],
   'computer.given_back': [1],
   'computer.ended': [1],
-  'model.called': [1, 2, 3, 4],
+  'model.called': [1, 2, 3, 4, 5],
   'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],

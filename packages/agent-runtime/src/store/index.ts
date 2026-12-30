@@ -97,9 +97,12 @@ export * from './recovery.ts'
 export * from './releases.ts'
 export * from './run-compare.ts'
 export * from './run-times.ts'
+export { cardsOf, chooseCards, MORE_NUMBERS, type MoreNumber, type MoreNumbers, moreNumbersOfRuns, MOST_CARDS, RUN_CARDS, type RunCard, USUAL_CARDS } from './run-cards.ts'
 export {
-  ANY_MODEL, BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, addRunView, factsOfRuns, findRuns, getRunView, type KnownOfRun, listRunChoices, listRunsToCount, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
-  numbersOfRuns, oldestRunAt, roughMs, type RunChoices, type RunFinder, type RunNumbers, type RunTag, type RunUse, type RunView, sumRunUses, type UseNumbers,
+  addRunView, ANY_MODEL, BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, factsOfRuns, findRuns, getRunView,
+  type KnownOfRun, listRunChoices, listRunsToCount, listRunsToSum, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
+  noteSummed, numbersOfRuns, oldestRunAt, roughMs, RUN_HAS, RUN_SUMS, type RunChoices, type RunFinder, type RunHas, type RunNumbers, type RunSum, type RunSums, type RunTag, type RunUse,
+  type RunView, summedSince, sumOldRuns, sumRunUses, type UseNumbers,
 } from './run-facts.ts'
 export { costOfOthers, getRunsAbove, listBelow, listRepeatsOf, listSameWork, listStarters, listTalkers, packagesOfRuns, repeatsOfRuns } from './run-family.ts'
 export * from './run-news.ts'

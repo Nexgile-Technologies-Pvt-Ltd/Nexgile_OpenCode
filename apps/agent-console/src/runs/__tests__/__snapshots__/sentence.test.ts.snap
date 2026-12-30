@@ -1955,6 +1955,10 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"model.called: The model model-a answered.
+    (plain)"
+,
+  
 "model.called: The model model-a (models) answered, because the limit of model-a (house) was used up.
     (plain)"
 ,
@@ -4633,6 +4637,10 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "model.called: Das Modell model-a für schwere Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet.
     (plain)"
 ,
   

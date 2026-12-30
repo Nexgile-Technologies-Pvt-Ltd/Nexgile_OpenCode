@@ -42,6 +42,14 @@ export function perMillion(price: string, count: number): string {
   return format(value.units * BigInt(count), value.places + 6)
 }
 
+/** `a` less `b`: "-0.5" when `b` is the larger one. */
+export function less(a: string, b: string): string {
+  const [left, right] = [parse(a), parse(b)]
+  const places = Math.max(left.places, right.places)
+  const difference = at(left, places) - at(right, places)
+  return difference < 0n ? `-${format(-difference, places)}` : format(difference, places)
+}
+
 /** Below 0, 0 or above 0, as for `Array.sort`. */
 export function compare(a: string, b: string): number {
   const [left, right] = [parse(a), parse(b)]

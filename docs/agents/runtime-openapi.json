@@ -4676,12 +4676,16 @@
                     },
                     "timeZone": {
                       "type": "string"
+                    },
+                    "isForTests": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "connections",
                     "unused",
-                    "timeZone"
+                    "timeZone",
+                    "isForTests"
                   ],
                   "additionalProperties": false
                 }
@@ -133206,6 +133210,26 @@
             }
           },
           {
+            "name": "has",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "time",
+                "first_word",
+                "tokens",
+                "cost",
+                "talk",
+                "person",
+                "score",
+                "wait",
+                "tool",
+                "cache"
+              ]
+            }
+          },
+          {
             "name": "own",
             "in": "query",
             "required": false,
@@ -135710,7 +135734,7 @@
     "/api/v1/areas/{area}/runs/numbers": {
       "get": {
         "operationId": "runs.numbers",
-        "summary": "The numbers of the runs that a filter finds: how many, how long they worked, how many had an error and what they cost, of all together and of each hour, day, week or month. The filter is that of `runs.list`, and only runs that the caller may see count.",
+        "summary": "The numbers of the runs that a filter finds: how many, how long they worked, how many had an error and what they cost, of all together and of each hour, day, week or month, and with `with` more of them. The filter is that of `runs.list`, and only runs that the caller may see count. With `against`, the same numbers of the time before, to compare them.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"runs\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -135958,6 +135982,26 @@
             }
           },
           {
+            "name": "has",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "time",
+                "first_word",
+                "tokens",
+                "cost",
+                "talk",
+                "person",
+                "score",
+                "wait",
+                "tool",
+                "cache"
+              ]
+            }
+          },
+          {
             "name": "per",
             "in": "query",
             "required": false,
@@ -135968,6 +136012,26 @@
                 "day",
                 "week",
                 "month"
+              ]
+            }
+          },
+          {
+            "name": "with",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "against",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "before",
+                "year_ago"
               ]
             }
           }
@@ -135992,6 +136056,16 @@
                     },
                     "costUsd": {
                       "type": "string"
+                    },
+                    "priced": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "timed": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     },
                     "half": {
                       "anyOf": [
@@ -136029,6 +136103,223 @@
                         }
                       ]
                     },
+                    "more": {
+                      "type": "object",
+                      "properties": {
+                        "firstWord": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "half": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "p95": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "half",
+                            "p95"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "tokens": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "input": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "output": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "input",
+                            "output"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "talks": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "talks": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "talks"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "people": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "people": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "people"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "scores": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "judged": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "mean": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "judged",
+                            "mean"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "waited": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "half": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "p95": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "half",
+                            "p95"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "toolCalls": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "calls": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "calls"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "saved": {
+                          "type": "object",
+                          "properties": {
+                            "runs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "usd": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "runs",
+                            "usd"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
                     "timeZone": {
                       "type": "string"
                     },
@@ -136050,6 +136341,27 @@
                         "week",
                         "month"
                       ]
+                    },
+                    "back": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "months": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "ms": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
                     },
                     "of": {
                       "type": "integer",
@@ -136076,6 +136388,16 @@
                           },
                           "costUsd": {
                             "type": "string"
+                          },
+                          "priced": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "timed": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           },
                           "half": {
                             "anyOf": [
@@ -136113,6 +136435,223 @@
                               }
                             ]
                           },
+                          "more": {
+                            "type": "object",
+                            "properties": {
+                              "firstWord": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "half": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "p95": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "half",
+                                  "p95"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "tokens": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "input": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "output": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "input",
+                                  "output"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "talks": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "talks": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "talks"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "people": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "people": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "people"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "scores": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "judged": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "mean": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "judged",
+                                  "mean"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "waited": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "half": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "p95": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "half",
+                                  "p95"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "toolCalls": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "calls": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "calls"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "saved": {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "usd": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "usd"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
                           "from": {
                             "type": "string",
                             "format": "date-time",
@@ -136128,6 +136667,8 @@
                           "runs",
                           "errors",
                           "costUsd",
+                          "priced",
+                          "timed",
                           "half",
                           "p95",
                           "p99",
@@ -136162,6 +136703,8 @@
                     "runs",
                     "errors",
                     "costUsd",
+                    "priced",
+                    "timed",
                     "half",
                     "p95",
                     "p99",
@@ -136503,6 +137046,26 @@
                 "decisions",
                 "stops",
                 "faults"
+              ]
+            }
+          },
+          {
+            "name": "has",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "time",
+                "first_word",
+                "tokens",
+                "cost",
+                "talk",
+                "person",
+                "score",
+                "wait",
+                "tool",
+                "cache"
               ]
             }
           }
@@ -137972,6 +138535,304 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "runs"
+      }
+    },
+    "/api/v1/areas/{area}/run-look": {
+      "get": {
+        "operationId": "run_look.get",
+        "summary": "What the caller wants to see above the runs of this area: the numbers that stand there on cards, in their order.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"runs\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cards": {
+                      "minItems": 1,
+                      "maxItems": 6,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "runs",
+                          "failed",
+                          "time",
+                          "first_word",
+                          "tokens",
+                          "cost",
+                          "talks",
+                          "people",
+                          "scores",
+                          "waited",
+                          "tool_calls",
+                          "saved"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "cards"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "runs"
+      },
+      "put": {
+        "operationId": "run_look.choose",
+        "summary": "Chooses the numbers that stand above the runs for the caller, 6 at most. It is kept with the person, so every browser shows the same, and it changes nothing for others.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"runs\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cards": {
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "runs",
+                        "failed",
+                        "time",
+                        "first_word",
+                        "tokens",
+                        "cost",
+                        "talks",
+                        "people",
+                        "scores",
+                        "waited",
+                        "tool_calls",
+                        "saved"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "cards"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cards": {
+                      "minItems": 1,
+                      "maxItems": 6,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "runs",
+                          "failed",
+                          "time",
+                          "first_word",
+                          "tokens",
+                          "cost",
+                          "talks",
+                          "people",
+                          "scores",
+                          "waited",
+                          "tool_calls",
+                          "saved"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "cards"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
             "content": {
               "application/json": {
                 "schema": {

@@ -59,6 +59,8 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     // 500 × 15.00 millionths, which are a part of the cost of the answer: 600 × 3.00 + 400 × 0.30 + 545 × 15.00
     expect(measured.thinkingUsd).toBe(says.thinking ? '0.0075' : null)
     expect(answer.costUsd).toBe('0.010095')
+    // 400 that were read from the cache for 0.30 in place of 3.00
+    expect(measured.savedUsd).toBe('0.00108')
     expect(answer.usage).toMatchObject({ output: 545, estimated: false })
     // the machine may be busy: a pause of the vendor is long beside the time by which one piece comes late
     expect(measured.firstWordMs!).toBeGreaterThanOrEqual(195)
@@ -71,7 +73,7 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
   test('a vendor that says nothing of thinking or of numbers: nobody writes 0 for it', async () => {
     vendors.plan({ kind: 'text', usage: null })
     const nothing = of(await make(kind).client.call(request()))
-    expect(nothing).toMatchObject({ thinking: null, thinkingUsd: null, words: 4 })
+    expect(nothing).toMatchObject({ thinking: null, thinkingUsd: null, savedUsd: null, words: 4 })
     vendors.plan({ kind: 'text' })
     // OpenAI's newer API always says it, and then 0 is a number
     expect(of(await make(kind).client.call(request())).thinking).toBe(says.ended === 'completed' ? 0 : null)
@@ -112,6 +114,18 @@ test('a longer input has other prices, for the thinking too', async () => {
   vendors.plan({ kind: 'text', usage: { input: 300_000, output: 1_000, cacheRead: 0, thinking: 800 } })
   const answer = await make('anthropic', {}, { model: 'made-up-long', prices: { ...PRICES, above: [{ inputTokens: 200_000, input: '6.00', output: '22.50', cacheRead: '0.60', cacheWrite: '7.50' }] } }).client.call(request())
   expect(of(answer).thinkingUsd).toBe('0.018')
+})
+
+test('what was written into a cache costs more until somebody reads it, and without a price nobody knows what a cache saved', async () => {
+  const saved = async (usage: Record<string, number>, more: Record<string, unknown> = {}) => {
+    vendors.plan({ kind: 'text', usage: { input: 100, output: 20, ...usage } })
+    return of(await make('anthropic', {}, more).client.call(request())).savedUsd
+  }
+  // 1,000 for 3.75 in place of 3.00
+  expect(await saved({ cacheRead: 0, cacheWrite: 1_000 })).toBe('-0.00075')
+  expect(await saved({ cacheRead: 1_000, cacheWrite: 1_000 })).toBe('0.00195')
+  expect(await saved({ cacheRead: 0, cacheWrite: 0 })).toBe('0')
+  expect(await saved({ cacheRead: 1_000, cacheWrite: 0 }, { model: 'nobody-knows-it', prices: undefined })).toBeNull()
 })
 
 test('a model without a price: how much it thought is there, and nobody says what that cost', async () => {
@@ -234,7 +248,7 @@ test('to measure a long answer in 2,000 pieces takes less than a millisecond', (
       watch.word(piece)
     }
     watch.stops('end_turn')
-    call.ends(watch.ends({ text, thinkingUsd: () => null, tries: [] }), [])
+    call.ends(watch.ends({ text, thinkingUsd: () => null, savedUsd: () => null, tries: [] }), [])
     return performance.now() - began
   }).toSorted((a, b) => a - b)
   console.log(`measuring 2,000 pieces: half ${took[30]!.toFixed(2)} ms, 95 % ${took[57]!.toFixed(2)} ms`)

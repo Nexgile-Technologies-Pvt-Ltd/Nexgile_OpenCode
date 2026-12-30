@@ -51,11 +51,11 @@ export class CallRecord {
       // a model that was left after it began to work has a line and a cost of its own
       if (left) {
         const own = { ...of, model: left.model, usage: left.usage, costUsd: left.costUsd, failure: left.failure }
-        events.push(left.measured ? { ...own, v: 4, measured: left.measured } : { ...own, v: 1 })
+        events.push(left.measured ? { ...own, v: 5, measured: left.measured } : { ...own, v: 1 })
       }
       const said = { ...of, model, usage, costUsd: left ? left.restUsd : costUsd, failure }
       // whoever counts looks for a level: it stands there only for a call that has one
-      if (measured) events.push({ ...said, v: 4, measured, ...(passedOver && { passedOver }), ...(level !== undefined && { level, normalUsd: normalUsd ?? null }) })
+      if (measured) events.push({ ...said, v: 5, measured, ...(passedOver && { passedOver }), ...(level !== undefined && { level, normalUsd: normalUsd ?? null }) })
       else events.push(level !== undefined ? { ...said, v: 3, level, normalUsd: normalUsd ?? null } : passedOver ? { ...said, v: 2, passedOver } : { ...said, v: 1 })
     }
     if (events.length > 0) await this.write(`${callKey}/event`, events, over)

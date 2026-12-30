@@ -171,7 +171,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
       })
     }
     case 'model.called': {
-      const { step = '', role, model, usage, costUsd, failure, passedOver = [], level, measured }: Said<'model.called'> & Partial<Pick<Extract<RunEvent, { type: 'model.called'; v: 4 }>, 'passedOver' | 'level' | 'measured'>> = saidOf<'model.called'>(end)
+      const { step = '', role, model, usage, costUsd, failure, passedOver = [], level, measured }: Said<'model.called'> & Partial<Pick<Extract<RunEvent, { type: 'model.called'; v: 5 }>, 'passedOver' | 'level' | 'measured'>> = saidOf<'model.called'>(end)
       const own = await stepStart(step)
       // The record knows when the answer was there. When nobody has measured it, the question went out after the last thing that happened in the step
       const start = await before((event) => {

@@ -47,10 +47,10 @@ const end = (id: string, at: string, area = 'finance') => inArea((tx) => store.m
 type Usage = Extract<RunEvent, { type: 'model.called' }>['usage']
 const USAGE: Usage = { input: 100, output: 40, cacheRead: 0, cacheWrite: 0, estimated: false }
 const measured = (beganAt: string, more: Partial<ModelMeasured> = {}): ModelMeasured => ({
-  beganAt: beganAt as ModelMeasured['beganAt'], ms: 2000, sentMs: 10, firstPieceMs: 400, firstWordMs: 500, writingMs: 1000, words: 30, thinking: 12, thinkingUsd: '0.0001', cached: 0, stopped: 'end_turn', tries: [{ connection: 'house', model: 'big', failure: null }], ...more,
+  beganAt: beganAt as ModelMeasured['beganAt'], ms: 2000, sentMs: 10, firstPieceMs: 400, firstWordMs: 500, writingMs: 1000, words: 30, thinking: 12, thinkingUsd: '0.0001', cached: 0, savedUsd: null, stopped: 'end_turn', tries: [{ connection: 'house', model: 'big', failure: null }], ...more,
 })
 const called = (times: ModelMeasured, { model = 'big', usage = {}, failure = null }: { model?: string; usage?: Partial<Usage>; failure?: string | null } = {}): RunEvent =>
-  ({ type: 'model.called', v: 4, step: 'read', role: 'main', model: { connection: 'house', model, version: null }, usage: { ...USAGE, ...usage }, costUsd: '0.001', failure, measured: times }) as RunEvent
+  ({ type: 'model.called', v: 5, step: 'read', role: 'main', model: { connection: 'house', model, version: null }, usage: { ...USAGE, ...usage }, costUsd: '0.001', failure, measured: times }) as RunEvent
 /** As the versions before wrote it. */
 const old = (usage: Partial<Usage> = {}): RunEvent => ({ type: 'model.called', v: 1, step: 'read', role: 'main', model: { connection: 'house', model: 'big', version: null }, usage: { ...USAGE, ...usage }, costUsd: '0.001', failure: null })
 

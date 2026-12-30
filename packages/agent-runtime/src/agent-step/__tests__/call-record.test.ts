@@ -8,7 +8,7 @@ import { calls, fails, GOOD, nothingKept, PlayedGateway, PlayedModel, ProcessSto
 
 const MODEL = { connection: 'made-up', model: 'm-1' }
 const measured: ModelMeasured = {
-  beganAt: '2027-01-04T09:00:00.000Z', ms: 2_300, sentMs: 4, firstPieceMs: 610, firstWordMs: 900, writingMs: 1_400, words: 63, thinking: 412, thinkingUsd: '0.0041', cached: null, stopped: 'end_turn', tries: [{ ...MODEL, failure: null }],
+  beganAt: '2027-01-04T09:00:00.000Z', ms: 2_300, sentMs: 4, firstPieceMs: 610, firstWordMs: 900, writingMs: 1_400, words: 63, thinking: 412, thinkingUsd: '0.0041', cached: null, savedUsd: null, stopped: 'end_turn', tries: [{ ...MODEL, failure: null }],
 }
 interface Thought {
   type: 'thinking'
@@ -38,7 +38,7 @@ describe('a measured call', () => {
   test('has its times in the record, beside what a call had before', async () => {
     const passedOver = [{ connection: 'house', model: 'm-0', reason: 'limit' as const, since: null }]
     const { events } = await run([{ ...says('', calls(['get-invoice', { number: 'R-1' }])), measured, passedOver }, { ...says(GOOD), measured }])
-    const plain = { type: 'model.called', v: 4, step: 'decide', role: 'main', model: { ...MODEL, version: 'm-1-2027' }, costUsd: '0.0001', failure: null, usage: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, estimated: false }, measured }
+    const plain = { type: 'model.called', v: 5, step: 'decide', role: 'main', model: { ...MODEL, version: 'm-1-2027' }, costUsd: '0.0001', failure: null, usage: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, estimated: false }, measured }
     expect(called(events).map((event) => ({ ...event, step: 'decide', role: 'main' }))).toEqual([{ ...plain, passedOver }, plain] as unknown as ReturnType<typeof called>)
     // a field that says nothing is not there: whoever counts looks for the level
     for (const event of called(events)) expect([Object.hasOwn(event, 'level'), Object.hasOwn(event, 'normalUsd')]).toEqual([false, false])
@@ -47,9 +47,9 @@ describe('a measured call', () => {
   test('that did not come to an answer has them too, and so has the model that was left', async () => {
     const left = { model: { connection: 'house', model: 'm-0', version: null }, failure: 'broken_answer' as const, usage: { input: 5, output: 1, cacheRead: 0, cacheWrite: 0, estimated: true }, costUsd: '0.00004', restUsd: '0.00006', measured: { ...measured, ms: 700, firstWordMs: null, words: 0 } }
     const { events } = await run([{ ...fails('server_error'), measured: { ...measured, stopped: null } } as ModelAnswer, { ...says(GOOD), measured, left } as ModelAnswer])
-    expect(called(events).every((event) => event.v === 4)).toBe(true)
+    expect(called(events).every((event) => event.v === 5)).toBe(true)
     const { events: others } = await run([{ ...says(GOOD), measured, left } as ModelAnswer])
-    expect(called(others).map((event) => (event.v === 4 ? [event.model!.model, event.measured.ms, event.failure, event.costUsd] : event))).toEqual([['m-0', 700, 'broken_answer', '0.00004'], ['m-1', 2_300, null, '0.00006']])
+    expect(called(others).map((event) => (event.v === 5 ? [event.model!.model, event.measured.ms, event.failure, event.costUsd] : event))).toEqual([['m-0', 700, 'broken_answer', '0.00004'], ['m-1', 2_300, null, '0.00006']])
   })
 
   test('of an area without it stands there as before', async () => {

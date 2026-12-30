@@ -96,8 +96,8 @@ describe('what happened', () => {
 
   test('of a measured call says how long a person waited for the first word, by the ranges of the standard, and nothing of what nobody told', async () => {
     const usage = { input: 10, output: 50, cacheRead: 0, cacheWrite: 0, estimated: false }
-    const measured = { beganAt: new Date(w.clock.at).toISOString(), ms: 2_000, sentMs: 4, firstPieceMs: 300, firstWordMs: 1_200, writingMs: 800, words: 40, thinking: 30, thinkingUsd: null, cached: null, stopped: 'stop', tries: [{ connection: 'models', model: 'model-a', failure: null }] }
-    const called = (more: object): RunEvent => ({ type: 'model.called', v: 4, step: 'book', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: null }, usage, costUsd: '0.25', failure: null, measured: { ...measured, ...more } })
+    const measured = { beganAt: new Date(w.clock.at).toISOString(), ms: 2_000, sentMs: 4, firstPieceMs: 300, firstWordMs: 1_200, writingMs: 800, words: 40, thinking: 30, thinkingUsd: null, cached: null, savedUsd: null, stopped: 'stop', tries: [{ connection: 'models', model: 'model-a', failure: null }] }
+    const called = (more: object): RunEvent => ({ type: 'model.called', v: 5, step: 'book', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: null }, usage, costUsd: '0.25', failure: null, measured: { ...measured, ...more } })
     await then(0, { type: 'step.started', v: 1, step: 'book', kind: 'agent' })
     await then(2_000, called({}))
     // it only called a tool: a piece and no word
