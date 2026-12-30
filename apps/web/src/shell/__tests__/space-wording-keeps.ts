@@ -190,6 +190,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.unit.about': 'team',
   'studio.unit.intro': 'team',
   'studio.unit.introOfSome': 'team',
+  'studio.unit.limits.for.company': 'team',
   'studio.unit.none.text': 'team',
   'studio.unit.none.textOfSome': 'team',
   'studio.unit.people.ceiling': 'team',

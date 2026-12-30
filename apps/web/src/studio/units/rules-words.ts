@@ -3,10 +3,11 @@ import type { TFunction } from 'i18next'
 import { SUMMARIES, type AppSummary } from '@nexgile/agent-connectors/catalogue'
 import { CONTENT_PLACES, CONTENT_SHAPES, isStricter, STRICTER_RULES } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioUnitContent, StudioUnitHolds, StudioUnitRef, StudioUnitRuleField, StudioUnitRuleSet, StudioUnitRules } from '@nexgile/platform-client'
+import { STUDIO_UNIT_LIMIT_LIMITS, type StudioUnitContent, type StudioUnitHolds, type StudioUnitLimit, type StudioUnitRef, type StudioUnitRuleField, type StudioUnitRuleSet, type StudioUnitRules } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { detailsOf, detailString, reasonOf } from '../../shell/errors'
 import type { AccessProblem } from '../access/access-words'
+import { limitIn } from './limits-words'
 import { dollars, unitProblem } from './unit-words'
 
 /** The rows of the card about rules, in their order. The limits have a card of their own (limits-words.ts). */
@@ -120,9 +121,23 @@ export function nextContent(content: readonly StudioUnitContent[], above: readon
 }
 
 const LOOSER: Readonly<Record<string, string>> = { 'rules.models': 'studio.unit.refused.looser.models', 'rules.connections': 'studio.unit.refused.looser.connections', 'rules.monthUsd': 'studio.unit.refused.looser.budget', 'rules.content': 'studio.unit.refused.looser.content' }
+/** What the service says about a limit over several Runtimes, by its reason. */
+const LIMITS: Readonly<Record<string, string>> = { over_already: 'studio.unit.refused.over', too_long: 'studio.unit.refused.far', reason_missing: 'studio.unit.refused.why' }
+function limitProblem(t: TFunction, error: unknown): AccessProblem | null {
+  const reason = reasonOf(error) ?? ''
+  const { names: [first = ''] = [] } = detailsOf(error) as { names?: readonly string[] }
+  // the one above, such as "day tokens 1000"
+  const [per, what, most = ''] = first.split(' ') as [StudioUnitLimit['per'], StudioUnitLimit['what'], string?]
+  if (reason === 'looser') return { key: 'studio.unit.refused.looser.limits', values: { limit: limitIn(t, { per, what }, most) }, isRefusal: true }
+  const key = LIMITS[reason]
+  return key ? { key, values: { days: formatNumber(STUDIO_UNIT_LIMIT_LIMITS.moreDays) }, isRefusal: true } : null
+}
+
 /** Why a set of rules was refused. */
 export function ruleProblem(t: TFunction, error: unknown): AccessProblem {
   const field = detailString(error, 'field') ?? ''
+  const ofLimit = field === 'rules.limits' ? limitProblem(t, error) : null
+  if (ofLimit) return ofLimit
   const key = reasonOf(error) === 'looser' ? LOOSER[field] : undefined
   if (!key) return unitProblem(t, error)
   const { names = [] } = detailsOf(error) as { names?: readonly string[] }

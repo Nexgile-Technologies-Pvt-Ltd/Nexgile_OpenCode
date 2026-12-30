@@ -24,6 +24,7 @@ import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath, studioUnitsPath } from '../paths'
 import { studioProblem } from '../studio-errors'
+import { LimitsCard } from './LimitsCard'
 import { RulesCard } from './RulesCard'
 import { askList, askPlace, useStore } from './store'
 import { Tree } from './Tree'
@@ -85,6 +86,7 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
             client={client} orgId={orgId} orgName={orgName} rules={roleMay ? value.rules : { ...value.rules, writes: null }} isAtTop={unit !== null && unit.parentId === null} onRefused={changed}
             onChanged={(rules) => void store.act(async () => ({ ...value, rules }))}
           />
+          <LimitsCard client={client} orgId={orgId} orgName={orgName} rules={roleMay ? value.rules : { ...value.rules, writes: null }} onRefused={changed} onChanged={(rules) => void store.act(async () => ({ ...value, rules }))} />
           {detail && (['administrators', 'others'] as const).map((which) => (
             <UnitPeopleCard key={which} which={which} client={client} orgId={orgId} orgName={orgName} orgSlug={orgSlug} detail={detail} mayChange={roleMay && studioUnitRuns(detail.unit.runs, 'people')} onChanged={changed} />
           ))}

@@ -1,68 +1,26 @@
 /**
- * The dialogs that change what holds in a unit (ORG-3, docs/agents/units.md#rules-from-above): one for each row of the table. Each sends the whole
- * set that the person writes, with one part of it changed, and names the set that they saw.
+ * The dialogs that change what holds in a unit (ORG-3, docs/agents/units.md#rules-from-above): one for each row of the table. What they have in
+ * common is Frame.tsx.
  */
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { CONTENT_PLACES, CONTENT_SHAPES } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_UNIT_RULE_LIMITS as L, type StudioUnitConnections, type StudioUnitContent, type StudioUnitRuleField, type StudioUnitRules, type StudioUnitRuleSet } from '@nexgile/platform-client'
+import { STUDIO_UNIT_RULE_LIMITS as L, type StudioUnitConnections, type StudioUnitContent } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { holdsWords } from '../../shell/find-words'
 import { SaidHere } from '../changes/parts'
-import type { StudioClient } from '../home-store'
-import { FIELD, LABEL, useStep, WordsField } from '../release/parts'
-import { Refused } from './parts'
-import { onlyOf, nextContent, ruleProblem, type RuleRow, rulesFor, setOf } from './rules-words'
-import { placeOf } from './store'
+import { FIELD, LABEL } from '../release/parts'
+import { Frame, type FrameProps, placeName, type RuleDialogProps } from './Frame'
+import { onlyOf, nextContent, type RuleRow, rulesFor, setOf } from './rules-words'
 import { amountOf, dollars } from './unit-words'
 
-export interface RuleDialogProps {
-  client: StudioClient
-  orgId: string
-  orgName: string
-  now: StudioUnitRules
-  onClose(): void
-  onDone(next: StudioUnitRules): void
-  onRefused(): void
-}
-
-interface FrameProps extends RuleDialogProps {
-  field: StudioUnitRuleField
-  /** What the person wants, or null when something is wrong with it: then the dialog has said so. */
-  part(): Partial<StudioUnitRuleSet> | null
-  children: ReactNode
-  wide?: true | 'lg'
-}
-
-/** The place of a set of rules, as a person calls it. */
-export const placeName = ({ unit }: Pick<StudioUnitRules, 'unit'>, orgName: string): string => written(unit?.name ?? orgName)
-
-function Frame({ client, orgId, orgName, now, field, part, children, wide = 'lg', onClose, onDone, onRefused }: FrameProps) {
+function RuleFrame({ field, ...props }: Omit<FrameProps, 'name' | 'title'> & { field: RuleRow }) {
   const { t } = useTranslation()
-  const { busy, error, run } = useStep(onRefused, ruleProblem)
-  const { rules, number } = setOf(now)
-  const name = placeName(now, orgName)
-  const [why, setWhy] = useState('')
-  return (
-    <SettingsDialog
-      name={`studio-unit-rule-${field}`} title={t(`studio.unit.rule.title.${field}`, { name })} description={<p>{t(now.unit ? 'studio.unit.rule.below' : 'studio.unit.rule.everywhere', { name })}</p>} wide={wide} busy={busy !== null} onClose={onClose}
-      onSubmit={() => {
-        const changed = part()
-        if (!changed) return
-        void run('rule', async () => onDone(await client.call('studio.units.setRules', { params: { orgId, place: placeOf(now.unit?.id ?? null) }, body: { rules: { ...rules, ...changed }, was: number, ...(why.trim() && { reason: why.trim() }) } })))
-      }}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rule-save="">{t('studio.unit.save')}</PrimaryButton></>}
-    >
-      {children}
-      <WordsField name="unit-why" label={t('studio.unit.rule.why')} hint={t('studio.unit.rule.whyHint')} value={why} maxLength={L.reason} disabled={busy !== null} onChange={setWhy} />
-      <Refused error={error} problemOf={ruleProblem} />
-    </SettingsDialog>
-  )
+  return <Frame {...props} name={field} title={t(`studio.unit.rule.title.${field}`, { name: placeName(props.now, props.orgName) })} />
 }
 
 /** One of a few, each with what it means. */
@@ -141,7 +99,7 @@ function ModelsDialog(props: RuleDialogProps) {
     setProblem(null)
   }
   return (
-    <Frame
+    <RuleFrame
       {...props} field="models"
       part={() => {
         if (kind === 'all') return { models: null }
@@ -169,7 +127,7 @@ function ModelsDialog(props: RuleDialogProps) {
           )}
         </>
       )}
-    </Frame>
+    </RuleFrame>
   )
 }
 
@@ -186,7 +144,7 @@ function ConnectionsDialog(props: RuleDialogProps) {
   const [problem, setProblem] = useState<string | null>(null)
   const isAll = only === null && above.not.length === 0
   return (
-    <Frame
+    <RuleFrame
       {...props} field="connections"
       part={() => {
         const ids = [...ticked]
@@ -204,7 +162,7 @@ function ConnectionsDialog(props: RuleDialogProps) {
       />
       {kind !== 'all' && <Ticks label={t(kind === 'not' ? 'studio.unit.rule.connections.ticksNot' : 'studio.unit.rule.connections.ticksOnly')} all={all} ticked={ticked} onChange={(next) => { setTicked(next); setProblem(null) }} isMissing={problem} />}
       {kind === 'only' && ticked.size === 0 && <p className="text-label-sm" data-rule-nothing="">{t('studio.unit.rule.connections.nothing')}</p>}
-    </Frame>
+    </RuleFrame>
   )
 }
 
@@ -220,7 +178,7 @@ function BudgetDialog(props: RuleDialogProps) {
   const { budget } = now.above
   const used = Number(now.costUsd)
   return (
-    <Frame
+    <RuleFrame
       {...props} field="monthUsd" wide={true}
       part={() => {
         if (typed.trim() === '') return { monthUsd: null }
@@ -238,7 +196,7 @@ function BudgetDialog(props: RuleDialogProps) {
       <p className="text-label-sm" data-rule-used={now.costUsd}>{t('studio.unit.rule.budget.used', { amount: dollars(now.costUsd) })}{now.isCostPartly && ` ${t('studio.unit.tile.partly')}`}</p>
       <SaidHere>{amount !== null && Number(amount) <= used && <p className="rounded-lg border border-[color:var(--info-solid)] bg-sunken px-3 py-2 text-label-sm" data-rule-used-up="">{t('studio.unit.rule.budget.usedUp')}</p>}</SaidHere>
       <p className="text-label-sm text-secondary">{t('studio.unit.rule.budget.how')}</p>
-    </Frame>
+    </RuleFrame>
   )
 }
 
@@ -251,14 +209,14 @@ function ApproverDialog(props: RuleDialogProps) {
   const people = (count: number) => (count === 0 ? t('studio.unit.rule.approver.nobody') : t('studio.unit.rule.approver.people', { count, number: formatNumber(count) }))
   const count = kind === 'unit' ? now.approvers.ofUnit : now.approvers.now
   return (
-    <Frame {...props} field="approverOfUnit" part={() => ({ approverOfUnit: kind === 'unit' })}>
+    <RuleFrame {...props} field="approverOfUnit" part={() => ({ approverOfUnit: kind === 'unit' })}>
       <Choice<'anybody' | 'unit'>
         legend={t('studio.unit.rule.approver.legend')} value={kind} onChange={setKind}
         choices={[{ value: 'anybody', text: approverOf ? t('studio.unit.rule.approver.of', { name: written(approverOf.name) }) : t('studio.unit.rule.approver.anybodyLong') }, { value: 'unit', text: t('studio.unit.rule.approver.ofLong', { name }), more: people(now.approvers.ofUnit) }]}
       />
       <SaidHere>{count === 0 && <p className="rounded-lg border border-[color:var(--info-solid)] bg-sunken px-3 py-2 text-label-sm" data-rule-no-approver="">{t('studio.unit.rule.approver.stuck')}</p>}</SaidHere>
       <p className="text-label-sm text-secondary">{t('studio.unit.rule.approver.how')}</p>
-    </Frame>
+    </RuleFrame>
   )
 }
 
@@ -282,7 +240,7 @@ function ContentDialog(props: RuleDialogProps) {
   const twice = useCallback(() => lines.findIndex((line, index) => lines.some((other, before) => before < index && other.kind === line.kind && other.place === line.place)), [lines])
   const add = nextContent(lines, above.content)
   return (
-    <Frame
+    <RuleFrame
       {...props} field="content"
       part={() => {
         const at = twice()
@@ -319,7 +277,7 @@ function ContentDialog(props: RuleDialogProps) {
         </ul>
       )}
       {add && lines.length < L.content && <SecondaryButton onClick={() => setLines([...lines, add])} className="inline-flex items-center gap-1.5 self-start" data-content-add=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.unit.content.add')}</SecondaryButton>}
-    </Frame>
+    </RuleFrame>
   )
 }
 

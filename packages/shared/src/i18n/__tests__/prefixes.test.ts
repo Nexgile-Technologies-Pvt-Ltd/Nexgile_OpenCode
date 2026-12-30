@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6)", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6), and the limits of a unit (BLD-10)", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -279,6 +279,22 @@ describe("prefix registry", () => {
       "studio.unit.contentPlace.*": "apps/web/src/studio/units/rules-words.ts",
       "studio.unit.contentRule.*": "apps/web/src/studio/units/rules-words.ts",
       "studio.unit.has.*": "apps/web/src/studio/units/unit-dialogs.tsx",
+      "studio.unit.limits.amount.*": "apps/web/src/studio/units/limits-words.ts",
+      "studio.unit.limits.at.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.column.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.deed.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.deedOf.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.end.*": "apps/web/src/studio/units/LimitDialogs.tsx",
+      "studio.unit.limits.endMeans.*": "apps/web/src/studio/units/LimitDialogs.tsx",
+      "studio.unit.limits.form.per.*": "apps/web/src/studio/units/LimitDialogs.tsx",
+      "studio.unit.limits.in.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.layer.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.more.amount.*": "apps/web/src/studio/units/LimitDialogs.tsx",
+      "studio.unit.limits.per.*": "apps/web/src/studio/units/limits-words.ts",
+      "studio.unit.limits.said.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.state.*": "apps/web/src/studio/units/LimitsCard.tsx",
+      "studio.unit.limits.what.*": "apps/web/src/studio/units/LimitDialogs.tsx",
+      "studio.unit.limits.wrong.*": "apps/web/src/studio/units/LimitDialogs.tsx",
       "studio.unit.place.text.*": "apps/web/src/studio/units/Belongs.tsx",
       "studio.unit.rule.name.*": "apps/web/src/studio/units/RulesCard.tsx",
       "studio.unit.rule.title.*": "apps/web/src/studio/units/RuleDialogs.tsx",

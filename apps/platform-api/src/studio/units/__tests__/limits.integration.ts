@@ -4,13 +4,12 @@
  * `bun run test:platform studio/units` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { type StudioLinkLimitNow, StudioLinkRules, StudioLinkShare } from '@nexgile/agent-spec/studio-link'
 import { type StudioUnitLimit, StudioUnitRules, type StudioUnitRuleSet } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { orgRulesHold } from '../../env.ts'
 import { rulesForRuntimes } from '../for-runtimes.ts'
 import { limitDesk } from '../limit-desk.ts'
+import { Sharer } from './made-up-sharer.ts'
 import { unitsWorld, type UnitsWorld } from './units-world.ts'
 
 setDefaultTimeout(120_000)
@@ -52,49 +51,14 @@ const look = async (who: Person, place: string) => StudioUnitRules.parse(await s
 const reasonOf = ({ status, body }: { status: number; body: any }) => [status, body?.error?.details?.reason ?? body?.error?.code]
 
 let count = 0
-/** A Runtime that goes by limits as the real one does: it keeps a share until it hears another one, and says which one it goes by. */
-class Sharer extends MadeUpRuntime {
-  has: string | null = null
-  limits = new Map<string, StudioLinkLimitNow>()
-  told = new Map<string, StudioLinkShare>()
-  static async in(unitId: string | null, over: { name?: string; takes?: string[] } = {}): Promise<Sharer> {
-    const { pairing } = (await s.ok(olivia, 'POST', '/runtimes', { name: over.name ?? `Plant ${crypto.randomUUID().slice(0, 8)}`, unitId })) as { pairing: { code: string } }
-    const program = new Sharer(s.w, s.w.clock)
-    program.takes = over.takes ?? ['releases', 'rules']
-    // so many from one address are taken for somebody who guesses
-    expect((await program.pair(pairing.code, {}, `10.8.${count++ >> 8}.${count & 255}`)).status).toBe(200)
-    return program
-  }
-  uses(used: number, wants = used, id = 'company-own-day-tokens'): this {
-    const now = this.limits.get(id)
-    if (!now) throw new Error(`goes by no limit ${id}`)
-    this.limits.set(id, { ...now, used, wants })
-    return this
-  }
-  /** One question. Answers whether something new was said. */
-  async asks(over: object = {}): Promise<boolean> {
-    const news = (await this.news({ rules: this.has, limits: [...this.limits.values()], ...over })) as { rules?: unknown; shares?: unknown[] }
-    let isNew = false
-    if (news.rules !== undefined) {
-      const rules = StudioLinkRules.parse(news.rules)
-      expect(news.rules).toEqual(rules)
-      isNew = true
-      this.has = rules.digest
-      const those = rules.limits ?? []
-      this.limits = new Map(those.map((limit) => [limit.id, this.limits.get(limit.id) ?? { id: limit.id, number: 0, share: 0, used: 0, wants: 0, until: limit.timeZone === null ? null : '2099-01-01T00:00:00.000Z' }]))
-    }
-    this.told = new Map((news.shares ?? []).map((share) => [(share as { id: string }).id, StudioLinkShare.parse(share)]))
-    for (const { id, number, share } of this.told.values()) {
-      const now = this.limits.get(id)
-      if (!now) continue
-      if (now.number !== number) isNew = true
-      this.limits.set(id, { ...now, number, share })
-    }
-    return isNew
-  }
-  share(id = 'company-own-day-tokens'): number | undefined {
-    return this.limits.get(id)?.share
-  }
+/** One more Runtime of Acme, connected by Olivia. */
+async function sharerIn(unitId: string | null, over: { name?: string; takes?: string[] } = {}): Promise<Sharer> {
+  const { pairing } = (await s.ok(olivia, 'POST', '/runtimes', { name: over.name ?? `Plant ${crypto.randomUUID().slice(0, 8)}`, unitId })) as { pairing: { code: string } }
+  const program = new Sharer(s.w, s.w.clock)
+  program.takes = over.takes ?? ['releases', 'rules']
+  // so many from one address are taken for somebody who guesses
+  expect((await program.pair(pairing.code, {}, `10.8.${count++ >> 8}.${count & 255}`)).status).toBe(200)
+  return program
 }
 /** Everybody asks until nobody hears anything new, twice: what the last one says can be news for the first. */
 async function settle(...those: Sharer[]): Promise<void> {
@@ -111,7 +75,7 @@ const sum = (...those: Sharer[]): number => those.reduce((all, one) => all + (on
 
 describe('shares', () => {
   test('two Runtimes have half each; one needs more and gets what the other gives back; the sum is the limit', async () => {
-    const [a, b] = [await Sharer.in(null), await Sharer.in(europe)]
+    const [a, b] = [await sharerIn(null), await sharerIn(europe)]
     await write(olivia, 'company', [TOKENS])
     await settle(a, b)
     expect([a.share(), b.share()]).toEqual([500, 500])
@@ -129,7 +93,7 @@ describe('shares', () => {
   })
 
   test('a Runtime with an open question hears of its smaller share at once', async () => {
-    const [a, b] = [await Sharer.in(null), await Sharer.in(null)]
+    const [a, b] = [await sharerIn(null), await sharerIn(null)]
     await write(olivia, 'company', [TOKENS])
     await settle(a, b)
     const open = b.asks({ wait: true })
@@ -142,7 +106,7 @@ describe('shares', () => {
   })
 
   test('one without a line keeps its share, nobody else gets it, and all of them together stay below the limit', async () => {
-    const [a, b] = [await Sharer.in(null), await Sharer.in(null)]
+    const [a, b] = [await sharerIn(null), await sharerIn(null)]
     await write(olivia, 'company', [TOKENS])
     await settle(a, b)
     await b.uses(100).asks()
@@ -162,10 +126,10 @@ describe('shares', () => {
   })
 
   test('a third Runtime is connected while the limit runs, and one is taken away', async () => {
-    const [a, b] = [await Sharer.in(null), await Sharer.in(null)]
+    const [a, b] = [await sharerIn(null), await sharerIn(null)]
     await write(olivia, 'company', [TOKENS])
     await settle(a, b)
-    const c = await Sharer.in(null)
+    const c = await sharerIn(null)
     await settle(c, a, b)
     expect(sum(a, b, c)).toBe(1000)
     expect(c.share()).toBeGreaterThan(300)
@@ -182,7 +146,7 @@ describe('shares', () => {
     await s.release(pay, 'refunds')
     await s.ok(olivia, 'PUT', `/projects/${pay}/unit`, { unitId: finance, was: null })
     // `refunds` runs in ours (REAL_AREA), could run in empty, and cannot run in the one of Asia
-    const [ours, theirs, empty, beside] = [await Sharer.in(null), await Sharer.in(finance), await Sharer.in(null), await Sharer.in(await s.unit('Asia'))]
+    const [ours, theirs, empty, beside] = [await sharerIn(null), await sharerIn(finance), await sharerIn(null), await sharerIn(await s.unit('Asia'))]
     for (const one of [empty, beside]) one.areas = [{ id: 'main', isTest: false, open: 0, active: [] }]
     await write(olivia, europe, [{ ...TOKENS, per: 'any_60_minutes', timeZone: null }])
     const id = `${europe}-given-any-60-minutes-tokens`
@@ -202,7 +166,7 @@ describe('shares', () => {
   })
 
   test('the limit is made smaller, more is given for once, and it is taken away: each at once', async () => {
-    const [a, b] = [await Sharer.in(null), await Sharer.in(null)]
+    const [a, b] = [await sharerIn(null), await sharerIn(null)]
     await write(olivia, 'company', [TOKENS])
     await settle(a, b)
     await write(olivia, 'company', [{ ...TOKENS, amount: '600' }], 1)
@@ -221,7 +185,7 @@ describe('shares', () => {
   })
 
   test('Studio comes back from a backup: what the Runtimes hold counts, and nobody gets more than is left', async () => {
-    const [a, b] = [await Sharer.in(null), await Sharer.in(null)]
+    const [a, b] = [await sharerIn(null), await sharerIn(null)]
     await write(olivia, 'company', [TOKENS])
     await settle(a, b)
     a.uses(480, 700)
@@ -236,7 +200,7 @@ describe('shares', () => {
   })
 
   test('many at once: the sum of what they go by is never above the limit, at no moment', async () => {
-    const those = await Promise.all(Array.from({ length: 6 }, () => Sharer.in(null)))
+    const those = await Promise.all(Array.from({ length: 6 }, () => sharerIn(null)))
     await write(olivia, 'company', [TOKENS])
     await Promise.all(those.map((one) => one.asks()))
     let seed = 7
@@ -259,7 +223,7 @@ describe('shares', () => {
   test('two that hear of a limit at the same moment both get a share, also from two programs of Studio', async () => {
     const other = limitDesk(rulesForRuntimes(orgRulesHold(s.w.deps.flags)))
     for (let round = 0; round < 5; round++) {
-      const [a, b] = [await Sharer.in(null), await Sharer.in(null)]
+      const [a, b] = [await sharerIn(null), await sharerIn(null)]
       const { sets } = await look(olivia, 'company')
       await write(olivia, 'company', [{ ...TOKENS, amount: String(1000 + round) }], sets[0]!.number)
       await Promise.all([a.asks(), b.asks()])
@@ -270,7 +234,7 @@ describe('shares', () => {
       await s.w.t.admin`delete from studio_limit_shares where org_id = ${s.A}`
     }
     // the other program has read who is there before c came
-    const [a, c] = [await Sharer.in(null), await Sharer.in(null)]
+    const [a, c] = [await sharerIn(null), await sharerIn(null)]
     await settle(a)
     const now = (one: Sharer) => ({ limits: [...one.limits.values()] })
     const hears = (one: Sharer) => s.w.t.db.withOrg(s.A, (tx) => other.heard(tx, one.id, now(one), s.w.clock.now))
@@ -282,7 +246,7 @@ describe('shares', () => {
   })
 
   test('one from before shares goes by none and is counted as such; the switch off takes all of them away', async () => {
-    const [older, a] = [await Sharer.in(null), await Sharer.in(null)]
+    const [older, a] = [await sharerIn(null), await sharerIn(null)]
     await write(olivia, 'company', [TOKENS])
     const heard = (await older.news({ rules: null })) as { shares?: unknown; rules?: unknown }
     expect([heard.shares, heard.rules]).toEqual([undefined, expect.anything()])
@@ -342,6 +306,7 @@ describe('who writes a limit, and which', () => {
       [{ ...TOKENS, amount: '0', atEnd: 'refuse' }, 400, 'say why nothing begins'],
       [{ ...TOKENS, more: { amount: '5', until: until(32 * 86_400_000) } }, 400, 'after 31 days'],
       [{ ...TOKENS, more: { amount: '5', until: until(-1000) } }, 400, 'over already'],
+      [{ ...TOKENS, more: { amount: '5', until: until(86_400_000) } }, 400, 'Write why there is more'],
     ] as Array<[StudioUnitLimit, number, string]>) {
       const answer = await put(olivia, 'company', { limits: [limit] })
       expect([answer.status, answer.text]).toEqual([status, expect.stringContaining(reason)])
@@ -372,7 +337,7 @@ describe('who writes a limit, and which', () => {
   })
 
   test('names of Runtimes only for whoever sees them; what one keeps back is counted and not shown', async () => {
-    const [a, b] = [await Sharer.in(europe, { name: 'Lisbon' }), await Sharer.in(null, { name: 'Headquarters' })]
+    const [a, b] = [await sharerIn(europe, { name: 'Lisbon' }), await sharerIn(null, { name: 'Headquarters' })]
     await write(olivia, 'company', [TOKENS])
     await settle(a, b)
     await a.uses(30).asks()

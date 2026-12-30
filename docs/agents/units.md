@@ -155,7 +155,7 @@ A budget for a month stops a loop at the end of the month. A limit stops it with
 | How much | in all Runtimes together. Zero closes: nothing begins, and people read why |
 | At the end | tell somebody only, one at a time, wait until there is room, or refuse. As in a [budget of a Runtime](budgets.md#what-a-budget-says) |
 | Whose hours | the time zone of the hours, days, weeks and months, so that they are the same ones in every Runtime |
-| For once | more until a moment, 31 days ahead at the latest. Then the limit is what it was |
+| For once | more until a moment, 31 days ahead at the latest, with a reason. Then the limit is what it was |
 
 - **Which runs count.** All runs of the Runtimes of the unit and of those below it, and the runs of its packages in other Runtimes, as for [what a unit costs](#what-a-unit-costs).
 - **Every limit of the line holds by itself**: those of the organisation, of the units above, and both sets of the unit. The page shows each one with how full it is. One that is for the same time and the same thing as one above, and larger, is

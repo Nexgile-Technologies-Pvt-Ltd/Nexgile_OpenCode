@@ -116,12 +116,13 @@ function requireKnown(rules: StudioUnitRuleSet, unit: UnitRow | null): void {
   if (rules.content.length > 0) throw invalid('not_for_all', 'content', 'What the content checks do in the whole organisation is not written here.')
 }
 
-/** What is given on top for a time is there for some days, and not for good: for that, the limit itself is changed. */
-function requireTimes({ limits }: StudioUnitRuleSet, before: StudioUnitRuleSet, now: number): void {
+/** What is given on top for a time is there for some days, and not for good: for that, the limit itself is changed. Whoever gives it says why, as in a Runtime. */
+function requireTimes({ limits }: StudioUnitRuleSet, before: StudioUnitRuleSet, reason: string | undefined, now: number): void {
   for (const one of limits) {
     const was = before.limits.find(sameLimit(one))
     if (!one.more || JSON.stringify(one.more) === JSON.stringify(was?.more)) continue
     if (Date.parse(one.more.until) > now + STUDIO_UNIT_LIMIT_LIMITS.moreDays * 86_400_000) throw invalid('too_long', 'limits', `More for once ends after ${STUDIO_UNIT_LIMIT_LIMITS.moreDays} days at the latest. For good, change the limit itself.`)
+    if (!reason) throw invalid('reason_missing', 'limits', 'Write why there is more for once.')
   }
 }
 
@@ -160,7 +161,7 @@ export async function writeRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place
     throw noUnitRight('studio.unit.manage', unit!.id, 'budget_only', 'You look after the people, the budget and the limits of this unit. Its other rules are for whoever manages it.')
   }
   requireKnown(rules, unit)
-  requireTimes(rules, before, now)
+  requireTimes(rules, before, reason, now)
   // what became stricter above meanwhile holds anyway: only what the person changed is asked for
   const [looser] = looserThan(aboveOf(sets, unit, writes), rules).filter(({ field }) => changed.includes(field))
   if (looser) throw invalid('looser', looser.field, `${LOOSER[looser.field](looser.names)} A unit can be stricter than what is above it, never looser.`, looser.names)
