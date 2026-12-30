@@ -251,7 +251,7 @@ interface Step {
   progressedAt: Date
   /** The originals it has listed so far, without the ones left out that have their place. */
   toCopy: number
-  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null; /** SRC-11: whether the originals are copied, or stay there. */ originals: string; /** SRC-6.3: its files are read by who may open them there. */ asksReaders: boolean }
+  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null; /** SRC-11: whether the originals are copied, or stay there. */ originals: string; /** SRC-6.3: its files are read by who may open them there. */ asksReaders: boolean; /** The organisation was suspended or deleted since the run began. */ isOrgClosed: boolean }
 }
 
 // ---- starting a run ----
@@ -502,7 +502,8 @@ async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, 
       coalesce(progressed_at, started_at) as "progressedAt", listed, left_out as "leftOut"`
   if (!run) return null
   const [source] = await tx.named('knowledge.sync.step_source')<Step['source']>`
-    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters, originals, ${asksSource(tx)} as "asksReaders"
+    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters, originals, ${asksSource(tx)} as "asksReaders",
+      exists (select 1 from organizations o where o.id = s.org_id and (o.deleted_at is not null or o.suspended_at is not null)) as "isOrgClosed"
     from knowledge_sources s where id = ${run.sourceId} and org_id = ${tx.orgId}`
   if (!source) return null
   const { kind, state, placing, counting, confirmed, marker, progressedAt } = run
@@ -654,7 +655,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
           ctx.log.info('Knowledge sync waits for the kill switch', { event: 'knowledge.sync_waiting', source_id: step.source.id, run_id: runId })
           return 'waiting'
         }
-        if (step.source.state !== 'active' && !(step.counting && step.source.state === SOURCE_PREVIEW)) return await end('stopped', 'source_paused')
+        if (step.source.isOrgClosed || (step.source.state !== 'active' && !(step.counting && step.source.state === SOURCE_PREVIEW))) return await end('stopped', 'source_paused')
         // Another run of the source was told to wait, or this job came early
         const early = step.source.waitUntil ? step.source.waitUntil.getTime() - ctx.now().getTime() : 0
         if (early > 0) {

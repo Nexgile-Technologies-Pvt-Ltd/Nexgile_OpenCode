@@ -807,6 +807,41 @@ describe('the schedule', () => {
     expect(await lastRun(id)).toMatchObject({ state: 'stopped', error_code: 'source_paused' })
   })
 
+  test('switched off while 200 files are arriving: what came stays, nothing more comes, and on again the rest does, each once', async () => {
+    const m = new MemoryConnector().put(...originals(200))
+    const deps = depsWith([m])
+    const id = await connected()
+    await start(id)
+    const arrived = async () => (await files(id)).length
+    while ((await arrived()) < 40) await runJob((await nextJob(id))!, { deps, options: { ...MANY, turnMs: 150 } })
+    const before = await arrived()
+    expect(before).toBeLessThan(200)
+    for (let i = 0; i < 3; i++) expect(await runJob((await nextJob(id))!, { deps: { ...deps, enabled: () => false }, options: MANY })).toBe('waiting')
+    expect(await arrived()).toBe(before)
+    await drain(id, { deps, options: MANY })
+    const all = await files(id)
+    expect([all.length, new Set(all.map((f) => f.external_id)).size, new Set(m.reads).size, m.reads.length]).toEqual([200, 200, 200, 200])
+  })
+
+  test('a run stops when its organisation is suspended or deleted meanwhile, and goes on with the next one', async () => {
+    const m = new MemoryConnector().put(...originals(3))
+    const deps = depsWith([m])
+    for (const closed of [{ suspended_at: new Date(), suspended_reason: 'test', suspended_by: 'operator' }, { deleted_at: new Date() }]) {
+      const id = await connected()
+      await start(id)
+      await runJob((await nextJob(id))!, { deps })
+      await w.t.admin`update organizations set ${w.t.admin(closed)} where id = ${A}`
+      try {
+        expect(await drain(id, { deps })).toEqual(['stopped'])
+      } finally {
+        await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null, deleted_at = null where id = ${A}`
+      }
+      expect([(await lastRun(id)).state, m.reads]).toEqual(['stopped', []])
+      expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', added: 3 })
+      m.forget()
+    }
+  })
+
   test('a run that lost its job ends after two hours, and the source is synced again', async () => {
     const m = new MemoryConnector('lost').put(...originals(2))
     const deps = depsWith([m])
