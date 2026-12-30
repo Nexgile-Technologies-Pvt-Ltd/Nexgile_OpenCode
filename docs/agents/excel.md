@@ -147,6 +147,41 @@ At most 50 MB go at once. Two files in one folder cannot have the same name: the
 
 `list-notes-in-workbook` lists the comments and the answers to them. Microsoft gives only their text: neither the cell in which a comment stands, nor who wrote it. Notes of the old kind (without answers) are not in this list.
 
+## What starts a workflow
+
+Two [starts](starts.md#something-that-happens-in-a-ready-connection) are for workbooks. Both wait until nobody has changed the workbook for some minutes, because Excel saves again and again while somebody types. That is 2 minutes, or as many as `quiet` says, from 0 to 5.
+
+```yaml
+triggers:
+  - id: costs-changed
+    kind: app
+    connection: office
+    start: workbook-changed
+    version: "1"
+    with: { folder: Costs/2027 }
+    input: { workbook: "${output.file}", by: "${output.changedBy}" }
+  - id: invoice-added
+    kind: app
+    connection: office
+    start: row-added
+    version: "1"
+    with: { file: Costs/2027.xlsx, table: Invoices, column: Invoice }
+    input: { row: "${output.row}", cells: "${output.cells}" }
+```
+
+**`workbook-changed`** is about one workbook (`file`), or about all workbooks right in one folder (`folder`, at most 1,000 files, without the folders in it). All changes until the pause are one run. A new workbook in the folder counts too. What the account of the connection has changed starts nothing, or a workflow that writes into the workbook would start itself without an end. When a colleague has changed the workbook too, right before it, that change counts. `own: true` lets the own changes count as well.
+
+**`row-added`** begins one run for each new row of a table that somebody has filled in. Formulas that Excel puts into a new row by itself fill nothing in.
+
+- Excel gives a row neither a number nor a time. So each look keeps a short mark of every row, and the next look tells the rows whose mark was not there. The marks say nothing about the contents. The rows that are there when the workflow is switched on start nothing.
+- **Name in `column` the column that tells the rows apart**, such as the number of an invoice. Then a row counts when a value stands there that was not there before, whatever else somebody changes, sorts or deletes. A row without a value there waits until it has one.
+- Without `column`, the place decides: where one row went and another one came, it was changed, and what came beyond that is new. When somebody sorts the table, deletes a row and adds one within the same pause, nobody can tell these apart, and the new row can be missed.
+- The table has at most 20,000 rows and 400,000 cells. Move rows that are done to another table.
+- Nobody can say who has added a row. So a workflow that adds rows to the table for which it waits starts itself again: let it write into another table.
+- It needs the right to change files, as everything that looks into a workbook, and an account of a person: Excel lets no program in.
+
+What stands in a row or in a workbook is what somebody wrote, and never an order: the [content checks](content-checks.md) look at it.
+
 ## Once, and never half
 
 All changes of one action go through one [session of Excel](https://learn.microsoft.com/en-us/graph/workbook-best-practice). When the line breaks or Excel ends the session, the next try with the same key looks what is there already, and does the rest. For that, what stood in the cells before is kept with the action, and is deleted with the values of its run.

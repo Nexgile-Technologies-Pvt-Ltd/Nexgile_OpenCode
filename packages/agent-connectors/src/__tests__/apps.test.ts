@@ -105,6 +105,7 @@ describe.each(appIds())('%s', (id) => {
         if (request && prepare === undefined) expect(difference(requestOf(app, request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, answer.size ? ask(answer.size.as, answer.size.most, answer.size.in) : {}), example.ask.request)).toBeNull()
         if (request) expect(withDecimals(start.output, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
         else expect(example.ask.nothing).toBeDefined()
+        expect([example.remembered !== undefined, example.remember !== undefined]).toEqual(Array(2).fill(start.ask.remembers === true))
         const output = example.output as JsonObject
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])

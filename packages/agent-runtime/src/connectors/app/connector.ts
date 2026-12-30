@@ -49,6 +49,8 @@ const ACCOUNT_MS = 30_000
 const ACCOUNT_KEPT_MS = 60 * 60_000
 /** The token of a system for its changes lives as long as the session over there, which nobody tells. After this, a new one is asked for. */
 const TOKEN_KEPT_MS = 10 * 60_000
+/** What a start may keep from look to look (`remembers`), as JSON. */
+const MOST_REMEMBERED = 1_000_000
 /** For all pages of what has happened since the last time, and the most of it that is read at once. */
 const HAPPENED_MS = 120_000
 const MOST_HAPPENED = 1_000
@@ -387,7 +389,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed'> = {}): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
@@ -399,12 +401,14 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** All its entries at once. One more than is wanted says that there are more. */
-  async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[]; fields: readonly string[] | null }> {
-    const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most)
+  async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number, known: Pick<FunctionParts, 'remembered'> = {}): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[]; fields: readonly string[] | null; remember?: JsonObject }> {
+    const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most, known)
     const { entries } = entriesIn(value, work.action.answer ?? {}, reading, given.run, work.system.name)
     // one whose entries cost a request each can give fewer than were wanted, and says so itself
-    const { more: isCut, fields } = (value ?? {}) as { more?: Json; fields?: Json }
-    return { entries: entries.slice(0, most), at, notes, more: isCut === true || entries.length > most, files, fields: Array.isArray(fields) ? fields.map(String) : null }
+    const { more: isCut, fields, remember } = (value ?? {}) as { more?: Json; fields?: Json; remember?: JsonObject }
+    // what is kept has to go with exactly these entries, or some would never be told
+    if (known.remembered !== undefined && (remember === undefined || entries.length > most || JSON.stringify(remember).length > MOST_REMEMBERED)) throw new CallFailure('unusable', 'bad_answer', `The function "${work.action.code}" does not say what the next look has to know.`)
+    return { entries: entries.slice(0, most), at, notes, more: isCut === true || entries.length > most, files, fields: Array.isArray(fields) ? fields.map(String) : null, ...(known.remembered !== undefined && { remember: remember! }) }
   }
 
   /** What the system says when it is asked for work of ours. */
@@ -789,7 +793,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
     },
 
-    async happened({ areaId, connection, since, until, chosen, renew = false, ...named }, signal): Promise<AskedForStart> {
+    async happened({ areaId, connection, since, until, chosen, renew = false, remembered = null, ...named }, signal): Promise<AskedForStart> {
       let found: Extract<AskedForStart, { ok: true }> | null = null
       const asker = { areaId, connection, forPerson: null, timeoutMs: HAPPENED_MS }
       const outcome = await withNewFields(asker, () => through('read', asker, async (opened) => {
@@ -805,14 +809,14 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const given = await preparedFor(system, asker, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
           const listing: Listing = { request, answer: { ...answer, fields: withMade(answer.fields ?? start.fields, given.made ?? {}) }, output: { type: 'array', items: start.output }, codes: start.codes }
           const hasUntil = !isOpen && (prepare !== undefined || code !== undefined || referencesIn(request).some(([root, name]) => root === 'run' && name === 'until'))
-          const { entries, at, more } = code === undefined
+          const { entries, at, more, remember }: Awaited<ReturnType<typeof listed>> & { remember?: JsonObject } = code === undefined
             ? await listed(system, listing, given, hasUntil ? MOST_HAPPENED : MOST_WITHOUT_UNTIL)
-            : await listedByFunction({ system, app, action: { code, answer: listing.answer } }, asker, given, { own: {}, reading: listing }, hasUntil ? MOST_BY_FUNCTION : MOST_WITHOUT_UNTIL)
+            : await listedByFunction({ system, app, action: { code, answer: listing.answer } }, asker, given, { own: {}, reading: listing }, hasUntil ? MOST_BY_FUNCTION : MOST_WITHOUT_UNTIL, start.ask.remembers ? { remembered } : {})
           const read = entries.map((entry) => entryFor(start, entry, system.name))
           const whole = read.filter((one) => one !== null)
           const wanted = whole.filter(({ output }) => isWanted(system.settings, { start, name: named.start, chosen }, output))
           const toldByItself = await renewed({ system, app, start, given, asker }, named.start, renew)
-          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(start.ask.whole_minutes && { wholeMinutes: true }), ...(start.ask.behind && { behindMs: lengthOf(start.ask.behind) }), ...(toldByItself !== undefined && { toldByItself }) }
+          found = { ok: true, system: app.name, entries: start.ask.remembers ? wanted : wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(start.ask.whole_minutes && { wholeMinutes: true }), ...(start.ask.behind && { behindMs: lengthOf(start.ask.behind) }), ...(toldByItself !== undefined && { toldByItself }), ...(remember !== undefined && { remember }) }
           return { kind: 'done', output: null, at: at.toISOString(), version: null, more, notes: [] }
         })
       }, signal))

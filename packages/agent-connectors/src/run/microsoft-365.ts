@@ -5,6 +5,7 @@ import { RUN as cells } from './microsoft/excel-cells.ts'
 import { RUN as books } from './microsoft/excel-books.ts'
 import { RUN as charts, SHOW as chartsShown } from './microsoft/excel-charts.ts'
 import { RUN as sheets, SHOW as sheetsShown } from './microsoft/excel-sheets.ts'
+import { RUN as excelStarts } from './microsoft/excel-starts.ts'
 import { RUN as tables, SHOW as tablesShown } from './microsoft/excel-tables.ts'
 import { RUN as files } from './microsoft/files.ts'
 import { RUN as lists } from './microsoft/lists.ts'
@@ -16,7 +17,7 @@ import { RUN as todo } from './microsoft/todo.ts'
 import type { AppFunction } from './index.ts'
 import type { AppShows } from './shown.ts'
 
-export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...mailCame, ...calendar, ...files, ...excel, ...cells, ...sheets, ...tables, ...charts, ...books, ...lists, ...planner, ...todo, ...talk }
+export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...mailCame, ...calendar, ...files, ...excel, ...cells, ...sheets, ...tables, ...charts, ...books, ...excelStarts, ...lists, ...planner, ...todo, ...talk }
 
 export const SHOW: AppShows[string] = { ...sheetsShown, ...tablesShown, ...chartsShown }
 

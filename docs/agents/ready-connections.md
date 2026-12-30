@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 756 actions, of which 332 only read and 424 change something, and 88 starts.
+31 systems with 756 actions, of which 332 only read and 424 change something, and 90 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
-| [Microsoft 365](microsoft-365.md) | 32 | 63 | 1 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 32 | 63 | 3 | A made-up service |
 | [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
 | [Salesforce](customer-systems.md#salesforce) | 42 | 54 | 9 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
@@ -641,6 +641,8 @@ task-finished:
 
 **`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end. `whole_minutes: true` stands where the system cuts its times to the minute, as Notion does: what happens in the minute in which a workflow is switched on is then told too, also when it was some seconds before. `behind: 1m` stands where the answers of the system may leave out for so long what its event has already told, as the search of Jira does: after an event, the Runtime asks again 4 and 16 seconds later, and once more when that time is over.
 
+**`remembers: true`** is for a system that does not say when something came, such as Excel with the rows of a table. The function then compares what is there with what it has seen the last time. It gives the entries, and in `remember` what the next look has to know, and finds that in `parts.remembered`. That is null in the first look, which tells nothing and only sees what is there. The Runtime keeps `remember` when every entry beside it has its run, and else the next look gets the old one: so the names of the entries have to be the same then. Keep marks and no contents, and at most 1 MB. When there are more entries than `limit`, give the first ones with `more: true` and leave the others out of `remember`: the Runtime asks again at once. The function decides which time an entry has, and it lies never before `${run.since}`.
+
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
 **`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`part`** is for a header that holds more than the signature, as `t=1806402000,v1=5257a8…` of Stripe: `{ header: Stripe-Signature, part: v1, form: hex, of: "{part:t}.{body}", time: { part: t }, secret: own }`. When the header has several signatures under this name, because the secret is just being changed, one right one is enough. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself. `list: value` says that the list stands at this place of the body.
@@ -694,7 +696,7 @@ starts:
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 
-**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events, or those of the function, where `${run.address}` and `${run.secret}` stand for what it was given. Where the event brings the secret, the tests try it without one, with another one, and with one good event beside a bad one.
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. With `remembers`, `remembered` and `remember` say what was kept before it and after it, and `ask.nothing` has to leave that as it is. `renew` has the request for the events, or those of the function, where `${run.address}` and `${run.secret}` stand for what it was given. Where the event brings the secret, the tests try it without one, with another one, and with one good event beside a bad one.
 
 ## Change an action or a start
 

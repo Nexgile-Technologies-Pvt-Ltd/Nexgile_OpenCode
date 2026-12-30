@@ -1,7 +1,7 @@
 /** What happens in a ready connection starts runs (CNX-3): each thing once, and nothing is lost, whatever stops in the middle. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
-import type { AppEntry, AskForStart } from '../../contracts/index.ts'
+import type { AppEntry, AskForStart, JsonObject } from '../../contracts/index.ts'
 import { setStopIn, liftStopIn } from '../../stops/index.ts'
 import { deleteOldTriggerEvents, listAppStarts, listRuns, putConnection } from '../../store/index.ts'
 import { listStarts } from '../index.ts'
@@ -459,6 +459,135 @@ describe('much at once', () => {
     expect(Math.max(...system.asked.map(({ since, until }) => until.getTime() - since.getTime()))).toBe(7 * 24 * 60 * MINUTE)
     expect(system.asked.length).toBe(5)
   })
+})
+
+/** What is there now, such as the rows of a workbook: nobody can say when one came. So each look gets what the last one has kept. */
+class List {
+  readonly rows: string[] = []
+  readonly asked: Array<Pick<AskForStart, 'since' | 'until' | 'remembered'>> = []
+  most = 200
+
+  constructor(private readonly area: TestArea) {
+    area.happened = async ({ since, until, remembered }) => {
+      this.asked.push({ since, until, remembered })
+      const { seen, look } = (remembered ?? { seen: null, look: 0 }) as { seen: string[] | null; look: number }
+      const added = seen === null ? [] : this.rows.filter((one) => !seen.includes(one))
+      const [told, later] = [added.slice(0, this.most), added.slice(this.most)]
+      const at = this.area.clock.now()
+      const remember: JsonObject = { look: look + 1, seen: this.rows.filter((one) => !later.includes(one)) }
+      return { ok: true, system: 'Excel', entries: told.map((title) => ({ name: `${look}/${title}`, at, output: { title } })), more: later.length > 0, hasUntil: true, unread: 0, remember }
+    }
+  }
+}
+
+describe('what a system tells without a time', () => {
+  let list: List
+  beforeEach(() => { list = new List(area) })
+  const kept = async () => ((await world.sql`select remembered from app_starts where area_id = ${area.id}`) as Array<{ remembered: JsonObject | null }>)[0]!.remembered
+
+  test('the first look only sees what is there, and each later one starts what was not there before', async () => {
+    list.rows.push('A-1', 'A-2')
+    await area.activate(waits())
+    expect(await kept()).toBeNull()
+    await round()
+    expect([await orders(), await kept()]).toEqual([[], { look: 1, seen: ['A-1', 'A-2'] }])
+    list.rows.push('A-3')
+    await later(5 * MINUTE)
+    list.rows.shift()
+    list.rows.push('A-4', 'A-5')
+    await later(5 * MINUTE)
+    await later(5 * MINUTE)
+    expect([await orders(), await kept(), await troubles()]).toEqual([['A-3', 'A-4', 'A-5'], { look: 4, seen: ['A-2', 'A-3', 'A-4', 'A-5'] }, []])
+    expect(list.asked.map(({ remembered }) => (remembered as { look: number } | null)?.look ?? null)).toEqual([null, 1, 2, 3])
+    // no list of the starts carries it
+    expect(Object.keys(await row())).not.toContain('remembered')
+  })
+
+  test('more than one look can tell comes at once, one part after the other, and nobody says that something was lost', async () => {
+    await area.activate(waits())
+    await round()
+    list.most = 3
+    for (let count = 0; count < 8; count++) list.rows.push(`A-${count}`)
+    await later(5 * MINUTE)
+    expect([await orders(), await troubles(), list.asked.length]).toEqual([list.rows, [], 4])
+    expect(((await kept()) as { seen: string[] }).seen).toEqual(list.rows)
+  })
+
+  test('while a run cannot start, what was known stays, and then it starts once', async () => {
+    const release = await area.activate(waits())
+    await round()
+    const before = await kept()
+    await world.sql`update releases set state = 'revoked' where id = ${release} and area_id = ${area.id}`
+    list.rows.push('A-1')
+    for (let count = 0; count < 3; count++) await later(5 * MINUTE)
+    expect([await orders(), await kept()]).toEqual([[], before])
+    await area.activate(waits())
+    await round()
+    for (let count = 0; count < 3; count++) await later(5 * MINUTE)
+    expect(await orders()).toEqual(['A-1'])
+  })
+
+  test('a system that is away takes nothing from what is known', async () => {
+    await area.activate(waits())
+    await round()
+    const [before, { happened }] = [await kept(), area]
+    area.happened = () => Promise.resolve({ ok: false, code: 'server_failed', message: 'Away.' })
+    list.rows.push('A-1')
+    await later(5 * MINUTE)
+    expect([(await row()).problem?.code, await kept()]).toEqual(['server_failed', before])
+    area.happened = happened
+    await later(60 * MINUTE)
+    expect(await orders()).toEqual(['A-1'])
+  })
+
+  test('the same start of a new release goes on with it, and one that waits for something else begins anew', async () => {
+    await area.activate(waits())
+    await round()
+    list.rows.push('A-1')
+    await area.activate(waits({ more: { about: 'Another text' } }))
+    await round()
+    expect(await orders()).toEqual(['A-1'])
+    list.rows.push('A-2')
+    await area.activate(waits({ chosen: '{ project: p-2 }' }))
+    expect(await kept()).toBeNull()
+    await round()
+    list.rows.push('A-3')
+    await later(5 * MINUTE)
+    expect(await orders()).toEqual(['A-1', 'A-3'])
+  })
+
+  test('after weeks without a program one look is enough: it sees what is there now', async () => {
+    await area.activate(waits())
+    await round()
+    list.rows.push('A-1')
+    list.asked.length = 0
+    await later(30 * 24 * 60 * MINUTE)
+    expect([await orders(), list.asked.length]).toEqual([['A-1'], 1])
+    expect((await row()).askedUntil).toEqual(area.clock.now())
+  })
+
+  test('fifty programs that stop in the middle lose no row, and none begins twice', async () => {
+    list.most = 2
+    await area.activate(waits())
+    await round()
+    for (let kill = 0; kill < 50; kill++) {
+      for (let count = 0; count < 3; count++) list.rows.push(`A-${kill}-${count}`)
+      const program = area.newProgram()
+      let left = kill % 4
+      const { startByApp } = program.starts
+      program.starts.startByApp = async (start) => {
+        // sometimes it is gone right after a start that nobody has written down as told
+        const done = left-- === 0 && kill % 8 < 4 ? null : await startByApp.call(program.starts, start)
+        if (done === null || left === -1) throw new Error('The program is gone')
+        return done
+      }
+      await later(5 * MINUTE, program)
+      if (program.warnings.length > 0) await later(3 * MINUTE)
+    }
+    await later(5 * MINUTE)
+    expect((await area.world.sql`select count(*)::int as count from runs where area_id = ${area.id}`)[0].count).toBe(150)
+    expect((await orders()).sort()).toEqual(list.rows.toSorted())
+  }, 60_000)
 })
 
 describe('an event', () => {

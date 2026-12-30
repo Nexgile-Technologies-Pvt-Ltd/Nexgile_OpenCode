@@ -569,6 +569,8 @@
   "microsoft-365/sort-table@1": "af64189c156782fa",
   "microsoft-365/split-cells@1": "d071345674297ad0",
   "microsoft-365/start:mail-came@1": "604b07f4d8b2b059",
+  "microsoft-365/start:row-added@1": "0db7a079019458a6",
+  "microsoft-365/start:workbook-changed@1": "da1dbfee15210706",
   "microsoft-365/unprotect-sheet@1": "0e47cd94f375c216",
   "microsoft-365/unshare-file@1": "a0452f0f3eb21192",
   "microsoft-365/write-in-chat@1": "f285817f55d9c942",

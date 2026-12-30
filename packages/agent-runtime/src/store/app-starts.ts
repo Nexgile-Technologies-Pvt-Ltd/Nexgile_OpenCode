@@ -1,4 +1,5 @@
 /** How far the Runtime has asked the ready connections for what begins work, one row for each start of the kind `app` (CNX-3). */
+import type { JsonObject } from '../contracts/index.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
 
 export interface AppStartRow {
@@ -16,15 +17,19 @@ export interface AppStartRow {
   failed: number
   problem: { code: string; message: string } | null
 }
+/** `remembered`: what the look before has kept, for a system that does not say when something came. It can be long, so no list has it. */
+export interface TakenAppStart extends AppStartRow {
+  remembered: JsonObject | null
+}
 
-type Raw = Omit<AppStartRow, 'problem'> & { code: string | null; message: string | null }
-const toRow = ({ code, message, ...row }: Raw): AppStartRow => ({ ...row, problem: code === null ? null : { code, message: message! } })
+type Raw<Row extends AppStartRow = AppStartRow> = Omit<Row, 'problem'> & { code: string | null; message: string | null }
+const toRow = <Row extends AppStartRow>({ code, message, ...row }: Raw<Row>): Row => ({ ...row, problem: code === null ? null : { code, message: message! } }) as unknown as Row
 
 /** Begins with a start: nothing that happened before `since` starts a run. One that is there begins anew. */
 export async function putAppStart(tx: AreaTx, { triggerId, since }: Pick<AppStartRow, 'triggerId' | 'since'>): Promise<void> {
   await sqlOf(tx)`
     insert into app_starts (area_id, trigger_id, since, asked_until, next_at) values (${tx.area}, ${triggerId}, ${since}, ${since}, ${since})
-    on conflict (area_id, trigger_id) do update set since = excluded.since, asked_until = excluded.asked_until, next_at = excluded.next_at, failed = 0, problem_code = null, problem = null`
+    on conflict (area_id, trigger_id) do update set since = excluded.since, asked_until = excluded.asked_until, next_at = excluded.next_at, failed = 0, problem_code = null, problem = null, remembered = null`
 }
 
 /**
@@ -51,14 +56,14 @@ export async function listAppStarts(tx: AreaTx): Promise<AppStartRow[]> {
   const rows = await sqlOf(tx)<Raw>`
     select trigger_id as "triggerId", since, asked_until as "askedUntil", next_at as "nextAt", asked_at as "askedAt", event_at as "eventAt", failed, problem_code as code, problem as message
     from app_starts where area_id = ${tx.area} order by trigger_id`
-  return all(rows).map(toRow)
+  return all(rows).map((row) => toRow(row))
 }
 
 /** Takes the work of asking until `until`. Null: another program has it, or its time has not come. When whoever took it stops, its time comes again. */
-export async function takeAppStart(tx: AreaTx, triggerId: string, { now, until }: { now: Date; until: Date }): Promise<AppStartRow | null> {
-  const row = one(await sqlOf(tx)<Raw>`
+export async function takeAppStart(tx: AreaTx, triggerId: string, { now, until }: { now: Date; until: Date }): Promise<TakenAppStart | null> {
+  const row = one(await sqlOf(tx)<Raw<TakenAppStart>>`
     update app_starts set next_at = ${until} where area_id = ${tx.area} and trigger_id = ${triggerId} and next_at <= ${now}
-    returning trigger_id as "triggerId", since, asked_until as "askedUntil", next_at as "nextAt", asked_at as "askedAt", event_at as "eventAt", failed, problem_code as code, problem as message`)
+    returning trigger_id as "triggerId", since, asked_until as "askedUntil", next_at as "nextAt", asked_at as "askedAt", event_at as "eventAt", failed, problem_code as code, problem as message, remembered`)
   return row && toRow(row)
 }
 
@@ -69,13 +74,14 @@ export async function holdAppStart(tx: AreaTx, { triggerId, since, nextAt }: Pic
 
 /**
  * Ends the work of asking. `taken`: the row as it was taken, with the time until which it was held last. A start that began anew meanwhile keeps
- * its own times, and one that somebody wants to be asked at once is asked at once.
+ * its own times, and one that somebody wants to be asked at once is asked at once. Without `remember`, what was kept stays.
  */
-export async function endAppAsk(tx: AreaTx, taken: Pick<AppStartRow, 'triggerId' | 'since' | 'nextAt'>, done: { nextAt: Date; askedUntil?: Date | undefined; askedAt?: Date | undefined; failed: number; problem: AppStartRow['problem'] }): Promise<boolean> {
-  const { askedUntil = null, askedAt = null, problem } = done
+export async function endAppAsk(tx: AreaTx, taken: Pick<AppStartRow, 'triggerId' | 'since' | 'nextAt'>, done: { nextAt: Date; askedUntil?: Date | undefined; askedAt?: Date | undefined; remember?: JsonObject | undefined; failed: number; problem: AppStartRow['problem'] }): Promise<boolean> {
+  const { askedUntil = null, askedAt = null, remember, problem } = done
   const rows = await sqlOf(tx)`
     update app_starts set
       asked_until = greatest(asked_until, ${askedUntil}::timestamptz), asked_at = greatest(asked_at, ${askedAt}::timestamptz), failed = ${done.failed}, problem_code = ${problem?.code ?? null}, problem = ${problem?.message.slice(0, 2000) ?? null},
+      remembered = coalesce(${remember === undefined ? null : JSON.stringify(remember)}::text::jsonb, remembered),
       next_at = case when next_at = ${taken.nextAt} then ${done.nextAt}::timestamptz else next_at end
     where area_id = ${tx.area} and trigger_id = ${taken.triggerId} and since = ${taken.since} returning trigger_id`
   return rows.length > 0

@@ -23,10 +23,10 @@ type Asking = Pick<Book, 'ask' | 'place'>
 // ── Where a table is ──────────────────────────────────────────────────────────────────
 
 /** `body`: its rows, without the names of the columns and without the totals. */
-interface Found { table: Table; name: string; sheet: string; area: Area; body: Area; columns: string[]; columnOf: (name: string) => number }
+export interface Found { table: Table; name: string; sheet: string; area: Area; body: Area; columns: string[]; columnOf: (name: string) => number }
 
 /** The table of the input. Without a name, the only one: with several, nobody guesses which one is to be changed. */
-async function tableIn(book: Asking, name: Json | undefined): Promise<Found> {
+export async function tableIn(book: Asking, name: Json | undefined): Promise<Found> {
   const all = await tablesOf(book)
   if (!isText(name) && all.length > 1) throw new BadInput(`This workbook has several tables, so say which one is meant: ${named(all.map((one) => one.name))}.`)
   return placeOf(book, tableNamed(all, name))
@@ -85,11 +85,12 @@ const findRow: AppFunction = async (parts) => {
     else groups.push({ top: row, bottom: row })
   }
   const seen = (await each(groups, (group) => seenAt(book, { ...body, ...group }), 4)).flat(1)
-  return { rows: seen.filter((row) => rows.includes(row[0]!.row) && !isEmpty(row)).map((row) => ({
-    table: name, sheet, row: row[0]!.row + 1,
-    cells: row.flatMap((one, at) => (contentOf(one).kind === 'empty' ? [] : [{ column: columns[at] ?? '', cell: nameOfCell(one.row, one.column), ...fieldsOf(one.held, zone), ...(one.formula !== null && { formula: one.formula }) }])),
-  })) }
+  return { rows: seen.filter((row) => rows.includes(row[0]!.row) && !isEmpty(row)).map((row) => rowShown({ name, sheet, columns }, row, zone)) }
 }
+export const rowShown = ({ name, sheet, columns }: Pick<Found, 'name' | 'sheet' | 'columns'>, row: readonly Seen[], zone: string): JsonObject => ({
+  table: name, sheet, row: row[0]!.row + 1,
+  cells: row.flatMap((one, at) => (contentOf(one).kind === 'empty' ? [] : [{ column: columns[at] ?? '', cell: nameOfCell(one.row, one.column), ...fieldsOf(one.held, zone), ...(one.formula !== null && { formula: one.formula }) }])),
+})
 
 /** The one row that the input means, from 0. With a number and a value, the value says whether it is still the same row. */
 async function rowIn(book: Asking, { name, body, columns, columnOf }: Found, input: JsonObject): Promise<number> {
@@ -136,7 +137,7 @@ const changeRow: AppFunction = async (parts) => {
   })
 }
 
-const lineOf = (row: readonly Seen[]): Json => row.map((one) => { const { kind, text } = contentOf(one); return kind === 'empty' ? '' : kind === 'formula' ? '=' : `${kind} ${text}` })
+export const lineOf = (row: readonly Seen[]): Json => row.map((one) => { const { kind, text } = contentOf(one); return kind === 'empty' ? '' : kind === 'formula' ? '=' : `${kind} ${text}` })
 /** So many rows after a row say whether it is gone. */
 const ROWS_AFTER = 50
 interface Going extends Found { row: number; seen: Seen[]; state: string; next: string; count: number }

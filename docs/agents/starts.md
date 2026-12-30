@@ -224,6 +224,7 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **When nobody can ask**, the Runtime tries again after a rest that doubles each time, up to an hour. After the second time, the operators have the entry `start.not_asked`. When the reason is the account, they have `connection.account` in its place, and when the system takes no more calls today, `connection.day_used_up`. As soon as an administrator has connected the account, the Runtime asks at once.
 - **When a system does not tell by itself**, although it was asked to, the operators have the entry `start.not_told` with its reason. The runs begin a few minutes later then, and nothing is lost.
 - **An entry that cannot start a run**, because it does not fit the workflow, is told once (`start.refused`), and the others go on.
+- **Some systems do not say when something came**, such as a row of a workbook in [Excel](excel.md#what-starts-a-workflow). Then each look keeps what it has seen, and the next one tells what was not there. The first look, right after the activation, only sees what is there. What a look has seen counts only when everything that it told has its run. What comes and goes again between two looks is told by nobody.
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
 
 `case.key`, `limit` and the [content checks](content-checks.md) work as at every start.

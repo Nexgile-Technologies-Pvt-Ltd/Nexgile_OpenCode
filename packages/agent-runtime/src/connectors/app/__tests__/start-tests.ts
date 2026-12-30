@@ -47,8 +47,12 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       const [example] = all as [StartExample]
       const { request, answer: how = {} } = start.ask
       const ask = (more: Partial<AskForStart> = {}): AskForStart => ({
-        areaId: 'office', connection: 'mine', app: app.id, start: id, version: start.version, chosen: example.input as JsonObject, since: new Date(run.since), until: new Date(new Date(run.until).getTime() - 1000), ...more,
+        areaId: 'office', connection: 'mine', app: app.id, start: id, version: start.version, chosen: example.input as JsonObject, since: new Date(run.since), until: new Date(new Date(run.until).getTime() - 1000), ...knownIn(example), ...more,
       })
+      const { remembers } = start.ask
+      function knownIn(one: StartExample): Pick<AskForStart, 'remembered'> {
+        return remembers ? { remembered: (one.remembered ?? null) as JsonObject | null } : {}
+      }
       const good = async (asked: Promise<AskedForStart>) => {
         const found = await asked
         if (!found.ok) throw new Error(`${found.code}: ${found.message}`)
@@ -81,7 +85,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       test.concurrent('asked for what is new, the system gets exactly the request of the examples', async () => {
         for (const one of all) {
           const { connector, seen } = asking(playing(one))
-          const found = await good(connector.happened(ask({ chosen: one.input as JsonObject })))
+          const found = await good(connector.happened(ask({ chosen: one.input as JsonObject, ...knownIn(one) })))
+          expect(found.remember).toEqual(one.remember as JsonObject | undefined)
           // whoever asks again for a shorter time has to know whether that gives fewer
           expect(found.hasUntil).toBe(start.ask.open_end !== true && (request === undefined || start.ask.prepare !== undefined || JSON.stringify(request).includes('${run.until}')))
           expect([found.entries[0]?.output, found.unread, found.more, found.system]).toEqual([one.output as JsonObject, 0, false, app.name])
@@ -96,6 +101,15 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
           const { connector } = asking((_, count) => ({ body: asSent(count === 1 ? withoutNext(example.ask.answer, start) : exchangesOf(example)[count - 1]?.answer) }), true)
           expect((await good(connector.happened(ask({ chosen: { ...(example.input as JsonObject), [name]: 'another-one' } })))).entries).toEqual([])
         }
+      })
+
+      if (remembers) test.concurrent('what the look before has kept comes back as it is while nothing is new, and the first look tells nothing', async () => {
+        const known = example.remembered as JsonObject
+        expect((await good(asking(() => ({ body: nothing })).connector.happened(ask()))).remember).toEqual(known)
+        const first = await good(asking(playing(example)).connector.happened(ask({ remembered: null })))
+        expect([first.entries, first.more, Object.keys(first.remember!)]).toEqual([[], false, Object.keys(known)])
+        // its next look knows all of it
+        expect((await good(asking(playing(example)).connector.happened(ask({ remembered: first.remember! })))).entries).toEqual([])
       })
 
       if (request) test.concurrent('they come in the order in which they happened, and one that nobody can read holds up no other', async () => {

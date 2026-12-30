@@ -10413,6 +10413,254 @@ actions:
       answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#chats, value: []}
       output: []
 starts:
+  workbook-changed:
+    - input: {file: Costs/2027.xlsx}
+      ask:
+        request: {method: GET, path: /me/drive/root:/Costs/2027.xlsx}
+        answer:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+          "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=NVratt5Hrm1cASJ0wBpz6JxP&Translate=false&ApiVersion=2.0&tempauth=made-up
+          createdBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          createdDateTime: "2027-03-30T08:20:00Z"
+          eTag: "\"{81562187-6FE8-48B1-AE77-EDB8B684D3BA},2\""
+          id: "01B22MQCACCDJBDHO56RZLVT43OBH3NQQM"
+          lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          lastModifiedDateTime: "2027-03-30T10:40:00Z"
+          name: "2027.xlsx"
+          parentReference:
+            driveType: business
+            driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+            id: "01472OIFZYW2YNXUMZVUQUCC52QF3D2QQK"
+            name: Costs
+            path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Costs
+            siteId: null
+          webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+          cTag: "\"c:{81562187-6FE8-48B1-AE77-EDB8B684D3BA},2\""
+          file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+          size: 2860
+        nothing:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+          "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=NVratt5Hrm1cASJ0wBpz6JxP&Translate=false&ApiVersion=2.0&tempauth=made-up
+          createdBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          createdDateTime: "2027-03-30T08:20:00Z"
+          eTag: "\"{81562187-6FE8-48B1-AE77-EDB8B684D3BA},2\""
+          id: "01B22MQCACCDJBDHO56RZLVT43OBH3NQQM"
+          lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          lastModifiedDateTime: "2027-03-30T08:20:00Z"
+          name: "2027.xlsx"
+          parentReference:
+            driveType: business
+            driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+            id: "01472OIFZYW2YNXUMZVUQUCC52QF3D2QQK"
+            name: Costs
+            path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Costs
+            siteId: null
+          webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+          cTag: "\"c:{81562187-6FE8-48B1-AE77-EDB8B684D3BA},2\""
+          file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+          size: 2860
+      output:
+        file: "01B22MQCACCDJBDHO56RZLVT43OBH3NQQM"
+        name: "2027.xlsx"
+        path: Costs/2027.xlsx
+        folder: "01472OIFZYW2YNXUMZVUQUCC52QF3D2QQK"
+        changedAt: "2027-03-30T10:40:00Z"
+        changedBy: editor@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+    - input: {folder: Costs, quiet: 5}
+      ask:
+        request: {method: GET, path: /me/drive/root:/Costs}
+        answer:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+          createdBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          createdDateTime: "2027-03-30T08:20:00Z"
+          eTag: "\"{C5225B4A-2B43-4FCB-A65B-0F9D976EA9DD},1\""
+          id: "0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ"
+          lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          lastModifiedDateTime: "2027-03-30T08:20:00Z"
+          name: Costs
+          parentReference:
+            driveType: business
+            driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+            id: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6"
+            name: OneDrive
+            path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+            siteId: null
+          webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs
+          cTag: "\"c:{C5225B4A-2B43-4FCB-A65B-0F9D976EA9DD},1\""
+          folder: {childCount: 3}
+          size: 5721
+        then:
+          - request:
+              method: GET
+              path: /me/drive/items/0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ/children
+              query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime", $top: "200"}
+            answer:
+              "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items('0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ')/children"
+              value:
+                - "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=2ckkT_uox627n4yZSkh_Z9o8&Translate=false&ApiVersion=2.0&tempauth=made-up
+                  id: "01TMZOAX3UIJBSMJVUTNJIFH6KIWEBKYU5"
+                  lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+                  lastModifiedDateTime: "2027-03-30T08:20:00Z"
+                  name: "2026.xlsx"
+                  parentReference:
+                    driveType: business
+                    driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+                    id: "0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ"
+                    name: Costs
+                    path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Costs
+                    siteId: null
+                  webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2026.xlsx
+                  file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+                  size: 2860
+                - "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=6udjW1wHPheeWzKqC50g4jF3&Translate=false&ApiVersion=2.0&tempauth=made-up
+                  id: "01JL3IVFMPEH66BAJW5DT2J2ZFN4XR5SF4"
+                  lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+                  lastModifiedDateTime: "2027-03-30T10:41:00Z"
+                  name: "2027.xlsx"
+                  parentReference:
+                    driveType: business
+                    driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+                    id: "0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ"
+                    name: Costs
+                    path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Costs
+                    siteId: null
+                  webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+                  file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+                  size: 2860
+                - "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=cMxCo8TilhTndFdENan1t1OV&Translate=false&ApiVersion=2.0&tempauth=made-up
+                  id: "01REDO2NY3TA74IHE25ES47S6RK2D2KIRT"
+                  lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+                  lastModifiedDateTime: "2027-03-30T08:20:00Z"
+                  name: notes.txt
+                  parentReference:
+                    driveType: business
+                    driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+                    id: "0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ"
+                    name: Costs
+                    path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Costs
+                    siteId: null
+                  webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/notes.txt
+                  file: {mimeType: text/plain}
+                  size: 1
+          - request:
+              method: GET
+              path: /me/drive/items/01JL3IVFMPEH66BAJW5DT2J2ZFN4XR5SF4/versions
+              query: {$select: "id,lastModifiedBy,lastModifiedDateTime", $top: "50"}
+            answer:
+              "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItemVersion)"
+              value:
+                - id: "2.0"
+                  lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+                  lastModifiedDateTime: "2027-03-30T10:41:00Z"
+                - id: "1.0"
+                  lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+                  lastModifiedDateTime: "2027-03-30T10:40:00Z"
+        nothing:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+          createdBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          createdDateTime: "2027-03-30T08:20:00Z"
+          eTag: "\"{C5225B4A-2B43-4FCB-A65B-0F9D976EA9DD},1\""
+          id: "0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ"
+          lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          lastModifiedDateTime: "2027-03-30T08:20:00Z"
+          name: Costs
+          parentReference:
+            driveType: business
+            driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+            id: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6"
+            name: OneDrive
+            path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+            siteId: null
+          webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs
+          cTag: "\"c:{C5225B4A-2B43-4FCB-A65B-0F9D976EA9DD},1\""
+          folder: {childCount: 3}
+          size: 5721
+      output:
+        file: "01JL3IVFMPEH66BAJW5DT2J2ZFN4XR5SF4"
+        name: "2027.xlsx"
+        path: Costs/2027.xlsx
+        folder: "0147A46V46TCAAVORQMFLW7X2ZX75M4EBQ"
+        changedAt: "2027-03-30T10:40:00Z"
+        changedBy: editor@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+  row-added:
+    - input: {file: Costs/2027.xlsx, table: Costs}
+      ask:
+        request: {method: GET, path: /me/drive/root:/Costs/2027.xlsx}
+        answer:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+          "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=kHSzVNFkbcK736ffqx_WlKJH&Translate=false&ApiVersion=2.0&tempauth=made-up
+          createdBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          createdDateTime: "2027-03-30T08:20:00Z"
+          eTag: "\"{2521F058-D558-4340-A50D-D25B26942AE3},2\""
+          id: "01XM6CZHKC5ZNC22TCT4ONYVPO5IZ6TQ75"
+          lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          lastModifiedDateTime: "2027-03-30T10:40:00Z"
+          name: "2027.xlsx"
+          parentReference:
+            driveType: business
+            driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+            id: "01747TN5FRLXHTJ3Y4VVJS7AKXJDDMPDKD"
+            name: Costs
+            path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Costs
+            siteId: null
+          webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+          cTag: "\"c:{2521F058-D558-4340-A50D-D25B26942AE3},2\""
+          file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+          size: 2896
+        then:
+          - request: {method: GET, path: /me/drive/root:/Costs/2027.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+            answer:
+              "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+              value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Costs, showHeaders: true, showTotals: false}]
+          - request: {method: GET, path: /me/drive/root:/Costs/2027.xlsx:/workbook/tables/Costs/range, query: {$select: address}}
+            answer: {"@odata.type": "#microsoft.graph.workbookRange", address: April!A1:B4}
+          - request: {method: GET, path: /me/drive/root:/Costs/2027.xlsx:/workbook/tables/Costs/columns, query: {$select: name}}
+            answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: [{id: "1", name: Invoice}, {id: "2", name: Amount}]}
+          - request:
+              method: GET
+              path: /me/drive/root:/Costs/2027.xlsx:/workbook/worksheets/April/range(address='A2%3AB4')
+              query: {$select: "values,formulas,numberFormat,valueTypes"}
+            answer:
+              "@odata.type": "#microsoft.graph.workbookRange"
+              values: [[A-1, 100], [A-2, 210], ["007", 50.5]]
+              formulas: [[A-1, 100], [A-2, 210], ["007", 50.5]]
+              numberFormat: [[General, General], [General, General], [General, General]]
+              valueTypes: [[String, Double], [String, Double], [String, Double]]
+        nothing:
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+          "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=kHSzVNFkbcK736ffqx_WlKJH&Translate=false&ApiVersion=2.0&tempauth=made-up
+          createdBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          createdDateTime: "2027-03-30T08:20:00Z"
+          eTag: "\"{2521F058-D558-4340-A50D-D25B26942AE3},2\""
+          id: "01XM6CZHKC5ZNC22TCT4ONYVPO5IZ6TQ75"
+          lastModifiedBy: {user: {email: editor@acme.test, id: "030b79d1-b3b9-4769-a4de-9a1c328e31a6", displayName: Eddie Editor}}
+          lastModifiedDateTime: "2027-03-30T08:20:00Z"
+          name: "2027.xlsx"
+          parentReference:
+            driveType: business
+            driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+            id: "01747TN5FRLXHTJ3Y4VVJS7AKXJDDMPDKD"
+            name: Costs
+            path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Costs
+            siteId: null
+          webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+          cTag: "\"c:{2521F058-D558-4340-A50D-D25B26942AE3},2\""
+          file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+          size: 2896
+      remembered: {changed: 1806394800000, read: 1806395400000, begun: n1uh6j40, look: 1, rows: "0380489a4e9cfe8ac574e1ab"}
+      remember: {changed: 1806403200000, read: 1806404401000, begun: n1uh6j40, look: 2, rows: "0380489a4e9c4fb86a0ad550a1f07c581e46"}
+      output:
+        entry: n1uh6j40.1.a1f07c581e46.1
+        at: "2027-03-30T10:40:00Z"
+        file: "01XM6CZHKC5ZNC22TCT4ONYVPO5IZ6TQ75"
+        name: "2027.xlsx"
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Costs/2027.xlsx
+        table: Costs
+        sheet: April
+        row: 4
+        cells: [{column: Invoice, cell: A4, text: "007"}, {column: Amount, cell: B4, number: "50.5"}]
   mail-came:
     - input: {from: northwind.test, subject: order, hasFile: true}
       event:

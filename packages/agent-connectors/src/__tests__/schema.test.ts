@@ -240,6 +240,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
   ['events that are asked for with something that is not there', (a) => { withToken(a).renew.request.body = { of: '${input.nothing}', at: '${run.since}' } }, 'Nothing here has the name "input.nothing".'],
+  ['a start without a function that keeps something', (a) => { a.starts['task-finished'].ask.remembers = true }, 'Only a function in "code" can keep something from look to look.'],
   ['a start with a request and a function', (a) => { a.starts['task-finished'].ask.code = 'since' }, 'one of the two'],
   ['a start that asks for nothing', (a) => { delete a.starts['task-finished'].ask.request }, 'one of the two'],
   ['a start with two functions', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; Object.assign(ask, { code: 'since', prepare: 'since' }) }, 'The function in "code" makes its requests itself.'],

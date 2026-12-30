@@ -1805,7 +1805,7 @@ actions:
           table: { type: string, title: Name of the table }
           sheet: { type: string, title: Name of the sheet }
           row: { type: integer, title: Number of the row in the sheet }
-          cells:
+          cells: &row_cells
             type: array
             title: Its cells
             items:
@@ -3049,6 +3049,89 @@ actions:
     code: write-in-chat
 
 starts:
+  workbook-changed:
+    version: "1"
+    title: { en: A workbook was changed, de: Eine Arbeitsmappe wurde geändert }
+    about:
+      en: "It starts when nobody has changed the workbook for some minutes, once for all changes until then. A new workbook in the folder counts too."
+      de: "Es startet, wenn einige Minuten lang niemand die Mappe geändert hat, einmal für alle Änderungen bis dahin. Eine neue Mappe im Ordner zählt auch."
+    words:
+      en: [excel file changed, when a workbook is updated, on a change in excel, when somebody edits the spreadsheet, a new workbook in a folder]
+      de: [Excel-Datei geändert, wenn eine Arbeitsmappe aktualisiert wird, bei einer Änderung in Excel, wenn jemand die Tabelle bearbeitet, neue Arbeitsmappe in einem Ordner]
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-get
+    right: *files_read
+    right_with: *library_right
+    input:
+      type: object
+      properties:
+        file: { type: string, title: 'Only this workbook: its path, such as "Costs/2027.xlsx", or its number', maxLength: 1000 }
+        folder: { type: string, title: 'All workbooks right in this folder: its path, such as "Costs", or its number', maxLength: 1000 }
+        library: *library
+        quiet: &quiet { type: integer, title: "Minutes without a change before it starts. Without it, 2", minimum: 0, maximum: 5 }
+        own: { type: boolean, title: "Also when the account of the connection changed it. Then a workflow that writes into it starts itself again" }
+    output:
+      type: object
+      properties:
+        file: { type: string, title: Number of the workbook }
+        name: { type: string, title: Its name }
+        path: { type: string, title: 'Its path, such as "Costs/2027.xlsx"' }
+        folder: { type: string, title: Number of its folder }
+        library: { type: string, title: Number of the library }
+        changedAt: { type: string, format: date-time, title: When it was changed last }
+        changedBy: { type: string, title: Who changed it last }
+        link: { type: string, title: Its page }
+      required: [file, name, changedAt]
+    personal: { changedBy: name }
+    ask:
+      every: 1m
+      code: workbook-changed
+      answer: { list: workbooks }
+      id: "{file}/{changedAt}"
+      time: changedAt
+
+  row-added:
+    version: "1"
+    title: { en: A row was added to a table, de: Eine Zeile kam in eine Tabelle }
+    about:
+      en: "Once for each new row that somebody has filled in, when nobody has changed the workbook for some minutes. A workflow that adds rows to this table starts itself again."
+      de: "Einmal für jede neue ausgefüllte Zeile, wenn einige Minuten lang niemand die Mappe geändert hat. Ein Workflow, der Zeilen in diese Tabelle schreibt, startet sich selbst wieder."
+    words:
+      en: [new row in excel, when somebody adds a line, new entry in a spreadsheet, on a new row of a table, a list in excel got longer]
+      de: [neue Zeile in Excel, wenn jemand eine Zeile ergänzt, neuer Eintrag in einer Tabelle, bei einer neuen Tabellenzeile, eine Liste in Excel wurde länger]
+    docs: https://learn.microsoft.com/en-us/graph/api/resources/tablerow
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        table: *only_table
+        column: { type: string, title: 'Column that tells the rows apart, such as "Invoice": a row is new when a value stands there that was not there before. Without it, the place of a row tells a new one from a changed one', maxLength: 500 }
+        library: *library
+        quiet: *quiet
+        zone: *cell_zone
+      required: [file]
+    output:
+      type: object
+      properties:
+        entry: { type: string, title: Number of this entry }
+        at: { type: string, format: date-time, title: When the workbook was changed }
+        file: { type: string, title: Number of the workbook }
+        name: { type: string, title: Its name }
+        link: { type: string, title: Its page }
+        table: { type: string, title: Name of the table }
+        sheet: { type: string, title: Name of the sheet }
+        row: { type: integer, title: Number of the row in the sheet }
+        cells: *row_cells
+      required: [entry, at, file, name, table, sheet, row, cells]
+    ask:
+      every: 1m
+      remembers: true
+      code: row-added
+      answer: { list: rows }
+      id: "{entry}"
+      time: at
+
   mail-came:
     version: "1"
     title: { en: A mail came, de: Eine E-Mail ist gekommen }

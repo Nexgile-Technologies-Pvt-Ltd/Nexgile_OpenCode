@@ -132,6 +132,8 @@ export interface FunctionParts {
   note(words: string): void
   /** For a function in `event.renew`, and for no other: where the system has to send its events, and the secret that each of them has to bring. */
   told?: { address: string; secret: string }
+  /** For a start with `remembers`: what the look before has kept with `remember`. Null: this is the first look, which tells nothing. */
+  remembered?: JsonObject | null
   /** For an action with `shows`: what the person has said yes to, or would have seen when nobody was asked. Exactly this is done. */
   agreed?: ShownBefore
   /** What this action has written down with the same key before. Null: nothing. */
@@ -147,7 +149,9 @@ export interface FunctionParts {
 
 /**
  * Gives the answer as if one request had given it: `answer` of the description says what becomes of it. For a list, all its entries. Beside the list, it
- * can say `more: true`, and in `fields` which fields of the company there are, when it has seen that in the answer and nobody has to ask for them.
+ * can say `more: true`, and in `fields` which fields of the company there are, when it has seen that in the answer and nobody has to ask for them. A
+ * start with `remembers` gives in `remember` what the next look has to know. It is kept only when every entry beside it has its run, so with `more: true`
+ * it leaves out what it has not told yet.
  */
 export type AppFunction = (parts: FunctionParts) => Promise<Json>
 

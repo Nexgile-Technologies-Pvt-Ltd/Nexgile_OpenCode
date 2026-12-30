@@ -390,6 +390,7 @@ export const StartDescriptionSchema = z
         open_end: z.literal(true).describe('For a request that a function makes: it names no end, so a shorter time gives no fewer entries.').optional(),
         whole_minutes: z.literal(true).describe('The system tells a time only to the minute. What happens in the minute in which the workflow is switched on is then told too, also when it was some seconds before.').optional(),
         behind: DurationSchema.describe('So long the system may leave out of its answers what an event has already told. After an event, we then ask again a few times until this time is over.').optional(),
+        remembers: z.literal(true).describe('For a function: the system does not say when something came, such as a row of a workbook. So the function keeps with "remember" what it has seen, and tells what was not there the last time. The first look tells nothing. The time of an entry is then the one at which it was seen.').optional(),
         request: RequestSchema.optional(),
         code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that gives the entries of this time.').optional(),
         answer: AnswerSchema.optional(),
@@ -401,6 +402,7 @@ export const StartDescriptionSchema = z
   .superRefine((start, ctx) => {
     const { request, code, prepare, answer } = start.ask
     if ((request === undefined) === (code === undefined)) ctx.addIssue({ code: 'custom', path: ['ask'], message: 'It is asked with a "request" or with a function in "code": one of the two.' })
+    if (start.ask.remembers && code === undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'remembers'], message: 'Only a function in "code" can keep something from look to look.' })
     if (code !== undefined && prepare !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'prepare'], message: 'The function in "code" makes its requests itself.' })
     if (request) {
       // a function gets the time too, and its tests see that it asks for it

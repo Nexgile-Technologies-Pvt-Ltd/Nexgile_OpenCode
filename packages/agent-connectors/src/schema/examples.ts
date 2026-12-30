@@ -89,6 +89,9 @@ const StartExampleSchema = z.strictObject({
    * what that one gives while nothing is new.
    */
   ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
+  /** For a function that keeps something from look to look (`ask.remembers`): what it had kept before this question, and what it keeps after it. */
+  remembered: values.optional(),
+  remember: values.optional(),
   /** What is sent so that the system tells what is new (`event.renew`). For a function: its first request, and what it sends after that. */
   renew: z.strictObject({ ...EXCHANGE, then: z.array(ExchangeSchema).min(1).optional() }).optional(),
   /** What the function in `prepare` has made, when a place in `fields` names it. */

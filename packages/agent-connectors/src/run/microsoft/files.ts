@@ -54,7 +54,7 @@ const MB = 1024 * 1024
 const MOST = 50 * MB
 /** Up to here a file goes in one request: https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession */
 const MOST_AT_ONCE = 4 * MB
-const LISTED = 'id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime'
+export const LISTED = 'id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime'
 
 // ── Where something lies ──────────────────────────────────────────────────────────────
 
@@ -90,12 +90,12 @@ async function itemAt(parts: Asks, place: Place, query: string | null = null): P
 }
 const isLibrary = (input: JsonObject): boolean => isText(input.library)
 const whereOf = (input: JsonObject): string => (isLibrary(input) ? 'This library' : 'The OneDrive of this account')
-async function itemIn(parts: Asks, input: JsonObject, what: Json | undefined): Promise<DriveItem> {
+export async function itemIn(parts: Asks, input: JsonObject, what: Json | undefined): Promise<DriveItem> {
   const item = await itemAt(parts, placeIn(input, what))
   if (item === null) throw new BadInput(`${whereOf(input)} has nothing at "${String(what).slice(0, 200)}". It can lie in a library, and then "library" says in which one.`)
   return item
 }
-async function folderIn(parts: Asks, input: JsonObject): Promise<DriveItem> {
+export async function folderIn(parts: Asks, input: JsonObject): Promise<DriveItem> {
   const folder = await itemIn(parts, input, input.folder)
   if (folder.folder === undefined) throw new BadInput(`"${folder.name}" is no folder.`)
   return folder
@@ -115,7 +115,7 @@ function pathIn(path: string | undefined): string | null {
     return inside
   }
 }
-function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.parentReference?.path)): JsonObject {
+export function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.parentReference?.path)): JsonObject {
   const isFolder = item.folder !== undefined
   return {
     file: item.id, name: item.root === undefined ? item.name : '', kind: kindOf(item), type: item.file?.mimeType ?? null, size: isFolder || item.size === undefined ? null : item.size,
