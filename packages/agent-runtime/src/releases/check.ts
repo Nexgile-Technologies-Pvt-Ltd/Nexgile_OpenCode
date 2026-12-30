@@ -144,8 +144,6 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
   // its agents work on a computer of their own (docs/agents/computer.md)
   computers: (pkg) => usesComputers(pkg),
-  // TOL-5: no area can turn this on until the Runtime itself puts repositories onto a workbench
-  repositories: (pkg) => benchesOf(pkg).some(({ repositories }) => repositories !== undefined),
   // its agents work with a shell and files on one (docs/agents/workbench.md)
   workbench: (pkg) => usesWorkbenches(pkg),
   // nobody could look at what they keep, or put it right

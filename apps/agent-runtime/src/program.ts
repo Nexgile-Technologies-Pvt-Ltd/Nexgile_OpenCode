@@ -7,7 +7,7 @@ import { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import { type ComputersOptions, StoredComputers } from '@nexgile/agent-runtime/computers'
-import { StoredWorkbenches, type WorkbenchesOptions } from '@nexgile/agent-runtime/workbenches'
+import { StoredChanges, StoredWorkbenches, type WorkbenchesOptions } from '@nexgile/agent-runtime/workbenches'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Benches, Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
@@ -554,7 +554,9 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const worker = new WorkerConnector(workers, undefined, (area) => files.isOn(area))
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
     const secretsOfConnection = connectionEventSecrets(connectionsNow, settings, secrets)
-    const connectors = await createConnectors({ eventsOf: eventsToTell(settings, secretsOfConnection), office: files.office, now: connectionsNow, botOf: botsOfChannels({ settings, areaSettings, store, secrets }, options.channels), basesOf: knowledge.connectorOf, testIndex: (asked) => indexes.test(asked), testDocuments: (asked) => systems.test(asked), settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, ...(options.git && { git: options.git }), web: { ...(browser && { browserFor: () => browser }), ...options.web }, insteadOf: options.insteadOf, clock })
+    // what agents have prepared for a push: the workbench writes it, and the gateway sends exactly that
+    const changes = new StoredChanges({ store, objects, keys: settings.encryptionKeys })
+    const connectors = await createConnectors({ git: { changes }, eventsOf: eventsToTell(settings, secretsOfConnection), office: files.office, now: connectionsNow, botOf: botsOfChannels({ settings, areaSettings, store, secrets }, options.channels), basesOf: knowledge.connectorOf, testIndex: (asked) => indexes.test(asked), testDocuments: (asked) => systems.test(asked), settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, ...(options.git && { git: options.git }), web: { ...(browser && { browserFor: () => browser }), ...options.web }, insteadOf: options.insteadOf, clock })
     const readyConnections = new ReadyConnections({ store, clock, accounts: areaAccess, accountOf: connectors.accountOf, packagesOf: (area) => releases.inUse(area), isOn: (area) => hasFeature(settings, area, 'connections') })
     const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (ways) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock, office: files.office, browser }, ways) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal, prompts) => connectors.lookAtTools(area, connection, signal, prompts), log })
@@ -575,7 +577,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     })
     const workbenches = new StoredWorkbenches({
       store, objects, clock, keys: settings.encryptionKeys, record, content, stops, approvals, operators: recoveries, engine, files, filesToSend, observations, benches: options.benches ?? (boxes && (options.aroundBenches?.(boxes.benches) ?? boxes.benches)), isHere: (area) => hasFeature(settings, area, 'workbench') && hasFeature(settings, area, 'sealed_box'),
-      passwordOf: passwordsOfMirrors(connectionsNow, secrets),
+      passwordOf: passwordsOfMirrors(connectionsNow, secrets), git: { repositories: connectors.repositories, changes, facts },
     })
     const { tasks, part: otherAgentsPart } = createOtherAgents({ store, clock, engine, stops, agents: connectors.agents, trySystems, log }, options.followTimes)
     const approvedPages = new StoredPages({ store, clock })
