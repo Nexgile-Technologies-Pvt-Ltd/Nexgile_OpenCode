@@ -255,6 +255,14 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: '403 API key is invalid', status: 403, body: 'The Google Maps Platform server rejected your request. The provided API key is invalid. ', means: 'sign_in_needed' },
     { entry: '403 is not authorized to use this API key', status: 403, body: 'The Google Maps Platform server rejected your request. This IP, site or mobile application is not authorized to use this API key.', means: 'server_refused' },
   ],
+  // https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api#api-error-details, and /shared/api-guide/concepts/error-handling
+  linkedin: [
+    { entry: 'codes.ACCESS_DENIED', status: 403, body: { status: 403, code: 'ACCESS_DENIED', message: 'Not enough permissions to access: partnerApiPostsExternal.CREATE' }, means: 'not_allowed' },
+    { entry: 'codes.EMPTY_ACCESS_TOKEN', status: 401, body: { status: 401, code: 'EMPTY_ACCESS_TOKEN', message: 'Empty oauth2 access token' }, means: 'sign_in_needed' },
+    { entry: 'codes.NOT_FOUND', status: 404, body: { status: 404, code: 'NOT_FOUND', message: 'Could not find entity' }, means: 'not_found' },
+    { entry: 'codes.CONFLICT', status: 409, body: { status: 409, code: 'CONFLICT', message: 'A write conflict occurred. Retry the request.' }, means: 'too_many_calls' },
+    { entry: 'throttle limit for calls', status: 429, body: { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Resource level throttle limit for calls to this resource is reached.' }, means: 'day_used_up' },
+  ],
   // https://developer.calendly.com/api-docs/error-responses
   calendly: ['Event in the past', 'Event is already canceled'].map((message) => ({ entry: `codes.${message}`, status: 403, body: { title: 'Permission Denied', message }, means: 'server_refused' })),
   // https://help.sap.com/docs/SAP_NETWEAVER_AS_ABAP_FOR_SOH_740/68bf513362174d54b58cddec28794093/ (service that nobody may call), and RFC 6585 for 428: the change came without the version

@@ -42,6 +42,8 @@ export interface StepHow {
   holds?: string
   /** Why what is made cannot be called "Nexgile check …" and names nothing that is ours. Without this, such a change is a mistake of the round, and does not go out. */
   unnamed?: string
+  /** The system shows what this makes to no program, so after a lost answer nobody but a person can tell. The action has to say so itself. */
+  isUnseen?: true
 }
 export type JsonLike = Json | ((value: any) => boolean) | readonly JsonLike[] | { readonly [name: string]: JsonLike }
 

@@ -198,12 +198,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   async function asked(system: System, request: AppRequest, given: Given, answer: AppAnswer | undefined, sending: Sending): Promise<Answered> {
     const { page = {}, isRead, files, how = {} } = sending
     const kind = isRead ? 'read' : 'write'
-    const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
+    const { at, path, query, search = new URLSearchParams(query).toString(), headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
     // the link to a file, or to the place for one, holds the right to it, and whoever keeps the files is told nothing of our sign-in
     const isStore = system.settings.app.stores?.includes(at) === true
     if (isStore && (how.link === undefined || !(method === 'GET' || ((method === 'PUT' || method === 'POST') && how.bytes !== undefined)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link, or the place for one.`)
-    const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const isSoap = typeof body === 'object' && body !== null && 'soap' in body
     const soap: SoapMessage | null = isSoap ? { version: '1.1', header: '', body: body.soap, session: { space: body.space, at: body.session } } : null
@@ -937,9 +936,11 @@ function tellsRights({ app, sign_in, way }: OpenApp): boolean {
 
 /** Which right is missing, and where somebody gives it. */
 function rightWords({ app, way }: OpenApp, rights: readonly string[]): string {
-  const titleOf = (name: string) => (app.rights[name] ?? Object.values(app.rights).find(({ of_program }) => of_program === name))?.title.en ?? name
-  const names = rights.map((right) => `"${titleOf(right)}" (${right})`)
-  return `${names.length === 0 ? '' : ` It needs the ${names.length === 1 ? 'right' : 'rights'} ${names.join(' and ')}.`} An administrator of ${app.name} gives it here: ${way === 'service_account' ? app.sign_in.service_account!.page : app.rights_page}`
+  const rightOf = (name: string) => app.rights[name] ?? Object.values(app.rights).find(({ of_program }) => of_program === name)
+  const names = rights.map((right) => `"${rightOf(right)?.title.en ?? right}" (${right})`)
+  const letIn = [...new Set(rights.flatMap((right) => rightOf(right)?.by_vendor ?? []))]
+  const page = way === 'service_account' ? app.sign_in.service_account!.page : app.rights_page
+  return `${names.length === 0 ? '' : ` It needs the ${names.length === 1 ? 'right' : 'rights'} ${names.join(' and ')}.`} An administrator of ${app.name} gives it here: ${page}${letIn.length === 0 ? '' : `. ${app.name} has to let your app in before that: ${letIn.join(' and ')}`}`
 }
 
 /** When the system says that the account may not do this, the person who reads it has to know which right to ask for. */

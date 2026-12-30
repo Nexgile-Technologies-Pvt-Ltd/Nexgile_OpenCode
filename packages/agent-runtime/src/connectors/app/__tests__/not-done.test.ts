@@ -1,6 +1,6 @@
 /** A system that takes a change with a good status and says in the answer that it did nothing (`NotDone`). */
 import { expect, test } from 'bun:test'
-import { type AppFunction, NotAllowed, NotDone, NotYet } from '@nexgile/agent-connectors/run'
+import { type AppFunction, NotAllowed, NotDone, NotReady, NotYet } from '@nexgile/agent-connectors/run'
 import type { Answered } from '../by-function.ts'
 import { byFunction } from '../by-function.ts'
 import type { ToolCall } from '../../../contracts/index.ts'
@@ -23,6 +23,11 @@ test('the only change was not made, so it is a clear no, and a question before i
 
 test('what was changed before it stays changed, so nobody knows how the whole stands', async () => {
   await expect(run(async ({ ask }) => { await ask(change); await ask(change); throw new NotDone('It did nothing.') })).rejects.toMatchObject({ kind: 'not_known', code: 'server_refused' })
+})
+
+test('a file that the system still reads is no change, so the whole begins once more, and after a change it does not', async () => {
+  await expect(run(async ({ ask }) => { await ask(change, {}, { prepares: true }); throw new NotReady('It reads the file.') })).rejects.toMatchObject({ kind: 'not_sent', code: 'too_many_calls', message: 'It reads the file.' })
+  await expect(run(async ({ ask }) => { await ask(change); throw new NotReady('It reads the file.') })).rejects.toMatchObject({ kind: 'not_known' })
 })
 
 test('a system that is still at it when nobody waits any longer has not said no: the change is asked again later', async () => {

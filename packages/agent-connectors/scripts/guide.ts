@@ -23,7 +23,9 @@ export function rightsTable(app: Pick<AppDescription, 'rights' | 'actions' | 'st
   const programs = app.sign_in.program !== undefined || app.sign_in.certificate !== undefined
   const mailbox = app.acts_for?.field
   const all: Array<Pick<ActionDescription, 'title' | 'right' | 'right_with' | 'person_only'>> = [...Object.values(app.actions), ...Object.values(app.starts ?? {})]
-  const rows = Object.entries(app.rights).map(([right, { title, of_program: name = right, by_administrator }]) => {
+  // where the vendor has to let a program in for each of them, the text above the table says it once
+  const isForAll = Object.values(app.rights).every((one) => one.by_vendor !== undefined)
+  const rows = Object.entries(app.rights).map(([right, { title, of_program: name = right, by_administrator, by_vendor }]) => {
     const always = all.filter((one) => rightsOf(one).includes(right))
     // what needs it anyway needs it with this field too
     const only = all.flatMap((one) => Object.entries(one.right_with ?? {}).flatMap(([field, more]) => (rightsOf({ right: more }).includes(right) && !always.includes(one) ? [{ title: one.title.en, field }] : [])))
@@ -37,27 +39,34 @@ export function rightsTable(app: Pick<AppDescription, 'rights' | 'actions' | 'st
       // where an action needs it too, nobody has to know
       ...(always.length === 0 && Object.values(app.choices ?? {}).some((one) => rightsOf(one).includes(right)) ? ['Choosing in Studio'] : []),
     ].join('. ')
-    return `| ${code(right)} | ${cell(title.en)}${by_administrator ? '. An administrator has to agree, also for the account of a person' : ''} | ${programs ? `${program} | ` : ''}${cell(needs)} |`
+    return `| ${code(right)} | ${cell(title.en)}${by_administrator ? '. An administrator has to agree, also for the account of a person' : ''}${by_vendor && !isForAll ? `. Only for a program that [the vendor has let in](${by_vendor})` : ''} | ${programs ? `${program} | ` : ''}${cell(needs)} |`
   })
   return [`| Right | What it opens | ${programs ? 'For a program | ' : ''}What needs it |`, `| --- | --- | ${programs ? '--- | ' : ''}--- |`, ...rows].join('\n')
 }
 
-/** The guide with the table of today. Null: the system has no guide of its own, or one without the marks. */
-export function guideOf(app: AppDescription, folder = DOCS): { path: string; text: string } | null {
-  const path = join(folder, `${app.id}.md`)
-  if (!existsSync(path)) return null
-  const text = readFileSync(path, 'utf8')
-  const [begin, end] = [text.indexOf(BEGIN), text.indexOf(END)]
-  return begin === -1 || end < begin ? null : { path, text: `${text.slice(0, begin + BEGIN.length)}\n${rightsTable(app)}\n${text.slice(end)}` }
+/** The guide with the table of today, or the part about this system in the guide of several. `texts`: the pages that have another table of today already. Null: there is none, or it has no marks. */
+export function guideOf(app: AppDescription, folder = DOCS, texts: ReadonlyMap<string, string> = new Map()): { path: string; text: string } | null {
+  const [file, part] = pageOf(app, folder)?.split('#') ?? []
+  if (file === undefined) return null
+  const path = join(folder, file)
+  const text = texts.get(path) ?? readFileSync(path, 'utf8')
+  const from = part === undefined ? 0 : text.indexOf(`\n## ${titleOf(app, text)}\n`) + 1
+  const next = part === undefined ? -1 : text.indexOf('\n## ', from)
+  const [begin, end] = [text.indexOf(BEGIN, from), text.indexOf(END, from)]
+  return begin === -1 || end < begin || (next !== -1 && end > next) ? null : { path, text: `${text.slice(0, begin + BEGIN.length)}\n${rightsTable(app)}\n${text.slice(end)}` }
 }
 
+/** The heading of the part about a system: "Jira Data Center" stands in the part "Jira". */
+const titleOf = ({ name }: Pick<AppDescription, 'name'>, text: string): string | undefined =>
+  [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim()).find((title) => name === title || name.startsWith(`${title} `))
+
 /** The page of `docs/agents` that tells about a system: its own guide, or the one of its kind with a part about it. */
-function pageOf({ id, name }: Pick<AppDescription, 'id' | 'name'>, folder: string): string | null {
+function pageOf(app: Pick<AppDescription, 'id' | 'name'>, folder: string): string | null {
+  const { id, name } = app
   if (existsSync(join(folder, `${id}.md`))) return `${id}.md`
   for (const file of readdirSync(folder).filter((one) => one.endsWith('-systems.md')).sort()) {
-    // "Jira Data Center" stands in the part "Jira"
     const text = readFileSync(join(folder, file), 'utf8')
-    const part = [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim()).find((title) => name === title || name.startsWith(`${title} `))
+    const part = titleOf(app, text)
     // a page about one or two systems has their names in its first line
     if (part === undefined && text.slice(0, text.indexOf('\n')).includes(name)) return file
     if (part !== undefined) return `${file}#${part.toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-')}`

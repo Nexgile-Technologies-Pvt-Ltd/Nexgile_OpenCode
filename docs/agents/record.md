@@ -99,7 +99,7 @@ Without a setting, for ever. With `recordDays` in the settings of an area, the r
 
 ## What a system does not allow to keep
 
-The terms of some systems do not allow to keep what they answer, or only for some hours. [Google Maps](visit-systems.md) is one: only the number of a place may stay. The [description of the system](ready-connections.md#what-may-not-be-kept) says so, and names the page of the vendor. Nobody has to set anything.
+The terms of some systems do not allow to keep what they answer, or only for some hours. [Google Maps](visit-systems.md#google-maps) is one: only the number of a place may stay. [LinkedIn](visit-systems.md#linkedin) is another: what people wrote in comments leaves after 48 hours. The [description of the system](ready-connections.md#what-may-not-be-kept) says so, and names the page of the vendor. Nobody has to set anything.
 
 **When.** Within a minute after the end of the run, or after the hours that the terms give. All runs that belong together count as one: those that this one has started, and those that repeat it. The answers of a run that failed stay for 24 hours more, so that somebody can let it go on.
 

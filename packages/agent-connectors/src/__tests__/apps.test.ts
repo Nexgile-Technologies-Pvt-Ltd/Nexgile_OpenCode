@@ -165,6 +165,10 @@ test('the guide of a system has the table of its rights, and it is of today', ()
     if (one) expect(readFileSync(one.path, 'utf8')).toBe(one.text)
   }
   expect(guideOf({ ...appOf('microsoft-365'), id: 'no-such-guide' })).toBeNull()
+  // in a page about several systems, the table stands in the part of its own
+  const text = guideOf(appOf('linkedin'))!.text
+  expect(text.slice(text.indexOf('\n## LinkedIn\n'))).toContain('| `w_organization_social` |')
+  expect(guideOf(appOf('google-maps'))).toBeNull()
 })
 
 test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {

@@ -79,7 +79,12 @@ if (import.meta.main) {
     process.exit(1)
   }
   const list = listOfSystems(apps)
-  const wanted = new Map<string, string>([...[...modulesOf(apps)].map(([name, text]): [string, string] => [join(FILES, name), text]), [versionsPath, `${JSON.stringify(sorted(now), null, 2)}\n`], [join(APPS, 'app.schema.json'), schemaFile()], ...apps.flatMap((app): Array<[string, string]> => { const guide = guideOf(app); return guide ? [[guide.path, guide.text]] : [] }), [list.path, list.text]])
+  const guides = new Map<string, string>()
+  for (const app of apps) {
+    const guide = guideOf(app, undefined, guides)
+    if (guide) guides.set(guide.path, guide.text)
+  }
+  const wanted = new Map<string, string>([...[...modulesOf(apps)].map(([name, text]): [string, string] => [join(FILES, name), text]), [versionsPath, `${JSON.stringify(sorted(now), null, 2)}\n`], [join(APPS, 'app.schema.json'), schemaFile()], ...guides, [list.path, list.text]])
   const gone = existsSync(FILES) ? readdirSync(FILES).map((name) => join(FILES, name)).filter((path) => !wanted.has(path)) : []
   const old = [...wanted].filter(([path, text]) => !existsSync(path) || readFileSync(path, 'utf8') !== text).map(([path]) => path)
   if (isCheck && old.length + gone.length > 0) {

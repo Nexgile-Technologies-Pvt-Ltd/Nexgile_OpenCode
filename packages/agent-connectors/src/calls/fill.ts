@@ -33,6 +33,9 @@ export class NotYet extends Error {
   constructor(message: string, readonly clearInMs: number | null = null) { super(message) }
 }
 
+/** What the change needs is not ready over there, such as a file that the system still reads. Nothing was changed, so the whole begins once more after a pause. */
+export class NotReady extends Error {}
+
 const MISSING = Symbol('missing')
 const ONE = /^\$\{([^{}]*)\}$/
 const EACH = /\$\{([^{}]*)\}/g

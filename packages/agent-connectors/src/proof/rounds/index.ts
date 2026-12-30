@@ -21,6 +21,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   jira: async () => (await import('./jira.ts')).jira,
   'jira-data-center': async () => (await import('./jira.ts')).jira,
   linear: async () => (await import('./linear.ts')).linear,
+  linkedin: async () => (await import('./linkedin.ts')).linkedin,
   'microsoft-365': async () => (await import('./microsoft-365.ts')).microsoft365,
   notion: async () => (await import('./notion.ts')).notion,
   salesforce: async () => (await import('./salesforce.ts')).salesforce,

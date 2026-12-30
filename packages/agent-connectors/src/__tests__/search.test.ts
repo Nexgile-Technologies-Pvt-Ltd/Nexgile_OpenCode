@@ -77,6 +77,8 @@ test('over all systems, a task in the words of an office finds an action that do
     ['post a message into the channel', ['discord/send-message', 'slack/send-message', 'microsoft-365/post-in-channel']],
     ['write a page in the wiki', of(['notion', 'confluence', 'confluence-data-center'], 'make-page')],
     ['how long does it take to drive to the customer', ['google-maps/find-way', 'google-maps/table-of-ways']], ['Anfahrt zum Kunden', ['google-maps/find-way']], ['Karte mit der Route zeichnen', ['google-maps/make-map-picture']],
+    ['write a post for our company page', ['linkedin/write-post']], ['Beitrag auf der Firmenseite veröffentlichen', ['linkedin/write-post']], ['answer a comment under our post', ['linkedin/answer-comment']], ['Kommentare unter einem Beitrag lesen', ['linkedin/read-comments']],
+    ['how many followers does our page have', ['linkedin/read-numbers-of-page']], ['wie viele Follower hat unsere Seite', ['linkedin/read-numbers-of-page']],
     ['add a row to the spreadsheet', ['google-workspace/add-rows']], ['remind me tomorrow', ['todoist/make-task']],
   ]
   for (const [, right] of tasks) for (const one of right) expect([one, Object.hasOwn(READ.get(one.split('/')[0]!)!.app.actions, one.split('/')[1]!)]).toEqual([one, true])

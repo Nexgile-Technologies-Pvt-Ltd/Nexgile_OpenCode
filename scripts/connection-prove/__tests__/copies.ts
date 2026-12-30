@@ -3,8 +3,8 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import type { PersonDoes } from '@nexgile/agent-connectors/proof'
 import type { JsonObject } from '../../../packages/agent-runtime/src/contracts/index.ts'
 import {
-  asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO,
-  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type FakeApps, githubToken, googleMapsKey, jiraToken, linearKey, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken,
+  asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO,
+  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type FakeApps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken,
 } from '../../../infra/dev/fake-apps.ts'
 import { idOf } from '../../../infra/dev/fake-apps/core.ts'
 import { DEV_SAP } from '../../../infra/dev/fake-apps/sap.ts'
@@ -123,6 +123,7 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   dynamics: { secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { environment: DEV_DYNAMICS.environment, tenant: DEV_DYNAMICS.tenant }, token: async (apps) => ((await apps.do('dynamics', 'token', { person: 'mia' })) as { access_token: string }).access_token },
   salesforce: { secret: deskToken('salesforce', 'mia'), sign_in: { area: { client_id: DEV_SALESFORCE.clientId } }, fields: { site: DEV_SALESFORCE.site } },
   'google-maps': { service: 'google_maps', secret: googleMapsKey(), fields: { project: DEV_GOOGLE_MAPS.project }, given: { start: 'Hafenstraße 4, Köln', end: 'Industriestraße 12, Siegburg' } },
+  linkedin: { secret: linkedInToken('mia'), sign_in: { area: { client_id: DEV_LINKEDIN.clientId } }, given: { page: linkedInPage('fabrikam') }, person: (apps, does) => apps.do('linkedin', 'say', { post: /urn:li:\w+:\d+/.exec(does.link!)![0], text: markOf(does), as: 'kim' }) },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {
     system: 'google-workspace', service: 'google', secret: '', sign_in: { service_account: { acts_for: ['member@acme.test'] } }, given: { colleague: 'editor@acme.test', mailbox: 'member@acme.test' },

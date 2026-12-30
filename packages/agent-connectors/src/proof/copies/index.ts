@@ -21,6 +21,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   jira: async () => (await import('./jira.json', { with: { type: 'json' } })).default,
   'jira-data-center': async () => (await import('./jira-data-center.json', { with: { type: 'json' } })).default,
   linear: async () => (await import('./linear.json', { with: { type: 'json' } })).default,
+  linkedin: async () => (await import('./linkedin.json', { with: { type: 'json' } })).default,
   'microsoft-365': async () => (await import('./microsoft-365.json', { with: { type: 'json' } })).default,
   notion: async () => (await import('./notion.json', { with: { type: 'json' } })).default,
   salesforce: async () => (await import('./salesforce.json', { with: { type: 'json' } })).default,

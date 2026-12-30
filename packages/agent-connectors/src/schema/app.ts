@@ -130,6 +130,7 @@ const RightSchema = z.strictObject({
   title: WordsSchema,
   includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
   of_program: line(500).nullable().describe('What the same right is called for a program that signs in without a person, when it has another name there. Null: only a person can have it.').optional(),
+  by_vendor: link.describe('The vendor gives it to a program only after it has looked at that program: the page on which one applies for it. Until then the system says no.').optional(),
   by_administrator: z.literal(true).describe('A person cannot agree to it alone: over there an administrator has to do it, also for the account of a person.').optional(),
 })
 const NeededSchema = z.union([line(500), z.array(line(500)).max(10)])
@@ -513,6 +514,10 @@ export const AppDescriptionSchema = z
     own_server: OwnServerSchema.optional(),
     headers: HeadersSchema
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
+      .optional(),
+    address_signs: z
+      .literal('rest.li')
+      .describe('The system reads "(", ")", "," and ":" in an address as signs of its own (Rest.li 2.0). Those that the description writes stay as they are, a list in "List(${input.posts})" stands there with commas between its entries, and what a value has of these signs is written with percent signs.')
       .optional(),
     change_token: z
       .strictObject({

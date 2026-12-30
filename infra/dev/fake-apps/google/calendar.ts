@@ -780,7 +780,7 @@ export function createCalendar(base: Base, gmail: Gmail): CalendarArea {
     if (!seen) throw new BadCommand('event is the id of an event')
     return seen
   }
-  const call = (person: Account, method: string, at: Record<string, string>, body: Record<string, unknown>, query: Record<string, string> = {}): GoogleCall => ({ call: { service: 'google', host: API_HOST, method, path: '/', query: new URLSearchParams(), headers: {}, body: new Uint8Array(), pageSize: null }, at, query: new URLSearchParams(query), body, account: person, person: person.person, service: false, scopes: [], media: null })
+  const call = (person: Account, method: string, at: Record<string, string>, body: Record<string, unknown>, query: Record<string, string> = {}): GoogleCall => ({ call: { service: 'google', host: API_HOST, method, path: '/', query: new URLSearchParams(), search: '', headers: {}, body: new Uint8Array(), pageSize: null }, at, query: new URLSearchParams(query), body, account: person, person: person.person, service: false, scopes: [], media: null })
   /** A made-up person does what the interface would do, and hears its refusals as a wrong command. */
   const asPerson = <T>(run: () => T): T => {
     try {

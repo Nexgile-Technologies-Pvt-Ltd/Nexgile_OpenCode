@@ -113,6 +113,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
             </a>
           </p>
         )}
+        <LetIn app={app} />
         {isNothing && <p>{t('connections.actions.find.none')}</p>}
         {shown.length > 0 && (
           <Table
@@ -349,6 +350,26 @@ function WhoseAccount({ app, one }: { app: AppDescription; one: Needing }) {
 }
 
 type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'> & Partial<Pick<ActionDescription, 'person_only'>>
+/** Rights that the system gives an app only after it has looked at it, and where somebody asks for that. */
+function LetIn({ app }: { app: AppDescription }) {
+  const { t, language } = useTexts()
+  const pages = [...new Set(Object.values(app.rights).flatMap(({ by_vendor: page }) => page ?? []))]
+  if (pages.length === 0) return null
+  const all = Object.values(app.actions)
+  const needing = all.filter((one) => [one.right, ...Object.values(one.right_with ?? {})].flatMap((right) => rightsOf({ right })).some((name) => app.rights[name]?.by_vendor))
+  const titles = new Intl.ListFormat(language).format(needing.map(({ title }) => t('connections.actions.letIn.name', { action: title[language] })))
+  return (
+    <p className="max-w-prose text-label break-words">
+      {needing.length === all.length ? t('connections.actions.letIn.all', { system: app.name }) : t('connections.actions.letIn.some', { system: app.name, actions: titles })}{' '}
+      {pages.map((page) => (
+        <a key={page} href={page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          {t('connections.actions.letIn.where', { system: app.name })}
+        </a>
+      ))}
+    </p>
+  )
+}
+
 /**
  * What it needs. `inFull` also says what it needs in place of it when a field says something, such as the address of a shared mailbox. The list
  * says of those only what is missing, so that a line of it stays short.
@@ -364,6 +385,7 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
       <span key={right} title={app.rights[right]?.title[language]} className="block">
         <Right name={right} />
         {app.rights[right]?.by_administrator && <span className="text-muted-foreground"> {t('connections.actions.right.administrator')}</span>}
+        {app.rights[right]?.by_vendor && <span className="text-muted-foreground"> {t('connections.actions.right.vendor', { system: app.name })}</span>}
         {missing.has(right) && <span className="font-medium text-destructive"> {t('connections.actions.missing')}</span>}
       </span>
     ))

@@ -20,6 +20,8 @@ export interface MadeRequest {
   /** Behind that address, with percent signs where they belong. */
   path: string
   query: Array<[string, string]>
+  /** What stands behind the "?", for a system that has signs of its own there (`address_signs`). Without it, whoever sends the request writes `query` as every address has it. */
+  search?: string
   headers: Record<string, string>
   /** As it goes over the line. Null: nothing is sent. */
   body: string | BodyWithFiles | SoapCall | null
@@ -35,17 +37,19 @@ export function withCodes(codes: ActionDescription['codes'], input: JsonObject):
 }
 
 /** Throws `BadInput` when the input does not make a request. `app`: what the system wants in every request. `more`: names behind "?" or in the body that ask for a page. */
-export function requestOf({ headers: always, soap }: Pick<AppDescription, 'headers' | 'soap'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
+export function requestOf({ headers: always, soap, address_signs: signs }: Pick<AppDescription, 'headers' | 'soap' | 'address_signs'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
   const { method, at = 'api', path, query = {}, headers_else = {}, body, as = 'json' } = request
   const headers = { ...always, ...request.headers }
-  const asked = { ...(filled(query, values) as JsonObject | undefined), ...more.query }
+  const asked = { ...(filled(query, signs ? inSigns(values) : values) as JsonObject | undefined), ...(signs ? signsOf(more.query ?? {}) : more.query) }
+  const pairs = Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value))
   const made = body === undefined && more.body === undefined ? undefined : withPage(filled(body ?? {}, values), more.body)
   const written = made === undefined ? null : as === 'soap' ? soapCall(made as JsonObject, soap) : bodyOf(made, as)
   return {
     method,
     at,
-    path: pathOf(path, values.input),
-    query: Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value)),
+    path: pathOf(path, values.input, signs ? escaped : encodeURIComponent),
+    query: signs ? pairs.map(([name, value]) => [name, decodeURIComponent(value)]) : pairs,
+    ...(signs && pairs.length > 0 && { search: pairs.map(([name, value]) => `${escaped(name)}=${value}`).join('&') }),
     headers: {
       accept: as === 'soap' ? 'text/xml' : 'application/json',
       ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && as !== 'soap' && { 'content-type': TYPES[as] }),
@@ -57,6 +61,13 @@ export function requestOf({ headers: always, soap }: Pick<AppDescription, 'heade
     body: written,
   }
 }
+
+/** Rest.li 2.0 has brackets, commas and colons for lists and objects in an address. So in a value they are written with percent signs, and the quote too. */
+const escaped = (text: string): string => encodeURIComponent(text.toWellFormed()).replace(/[()'*!]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)
+const signOf = (value: Json): Json => (Array.isArray(value) ? value.map((one) => String(signOf(one))).join(',') : isObject(value) ? signsOf(value) : typeof value === 'string' ? escaped(value) : value)
+/** The values as they stand between the signs of such an address: a list has commas between its entries. */
+const signsOf = (values: Readonly<Record<string, Json>>): JsonObject => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, signOf(value)]))
+const inSigns = ({ input, run = {}, settings = {}, made = {} }: CallValues): CallValues => ({ input: signsOf(input), run: signsOf(run as JsonObject) as CallValues['run'] & object, settings: signsOf(settings) as Record<string, string>, made: signsOf(made) })
 
 /** What a next page asks for beside the first one. */
 export interface PageAsk {
@@ -121,7 +132,7 @@ function pairsOf(name: string, value: Json): Array<[string, string]> {
   })
 }
 
-function pathOf(path: string, input: Readonly<Record<string, Json>>): string {
+function pathOf(path: string, input: Readonly<Record<string, Json>>, write: (text: string) => string): string {
   return path.replace(/\{([^{}]*)\}/g, (_, name: string) => {
     const value = Object.hasOwn(input, name) ? input[name] : undefined
     if (value === undefined || value === null || value === '') throw new BadInput(`"${name}" is empty, and it is a part of the address. Without it the call would mean something else.`)
@@ -130,7 +141,7 @@ function pathOf(path: string, input: Readonly<Record<string, Json>>): string {
     // a server may decode "%2F" before it looks at the way, and then ".." would climb
     if (text.split(/[/\\]/).some((part) => /^\.{1,2}$/.test(part))) throw new BadInput(`"${name}" has "." or ".." as a part, and it stands in the address.`)
     if (!text.isWellFormed()) throw new BadInput(`"${name}" holds half of a sign, and it stands in the address.`)
-    return encodeURIComponent(text)
+    return write(text)
   })
 }
 

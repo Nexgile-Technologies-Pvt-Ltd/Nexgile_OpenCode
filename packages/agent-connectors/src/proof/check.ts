@@ -428,7 +428,7 @@ export class Check {
     return judged
   }
 
-  private async changes(action: string, input: JsonObject, { has }: StepHow = {}, call = this.callOf(action, input)): Promise<Judged> {
+  private async changes(action: string, input: JsonObject, { has, isUnseen }: StepHow = {}, call = this.callOf(action, input)): Promise<Judged> {
     const description = this.actionOf(action)
     if (description.shows) {
       const shown = await this.patiently(() => this.doors.shows(call))
@@ -444,7 +444,7 @@ export class Check {
     const differences: Difference[] = []
     const wrong = unlike(outcome.output, has)
     if (wrong !== null) differences.push({ what: 'result', line: null, at: wrong || null, ours: '', theirs: '' })
-    if (description.repeat === 'look') differences.push(...(await this.foundAgain(description, call)))
+    if (description.repeat === 'look') differences.push(...(await this.foundAgain(description, call, isUnseen)))
     return { ...good(outcome.output), ...(differences.length > 0 && { state: 'differs' as const, differences }) }
   }
 
@@ -479,13 +479,14 @@ export class Check {
     return look?.late === undefined ? 0 : lengthOf(look.late)
   }
   /** After a lost answer, only our mark says that it was done. So it is looked for each time. */
-  private async foundAgain(description: ActionDescription, call: Order): Promise<Difference[]> {
+  private async foundAgain(description: ActionDescription, call: Order, isUnseen?: true): Promise<Difference[]> {
     const late = description.look?.late === undefined ? 0 : lengthOf(description.look.late)
     const [heard, began] = [this.heard, this.clock()]
-    const found = await this.lookedFor(call, Math.max(late * MOST_LATE, LEAST_LATE_MS))
+    const found = await this.lookedFor(call, isUnseen ? 0 : Math.max(late * MOST_LATE, LEAST_LATE_MS))
     const took = this.asked - began
     // how often it was asked says nothing
     this.heard = [...heard, ...this.heard.slice(heard.length).slice(-1)]
+    if (isUnseen && found.kind === 'not_known') return []
     if (found.kind !== 'found' || found.times !== 1) return [{ what: 'not_found_again', line: null, at: null, ours: '', theirs: found.kind === 'found' ? `${found.times} times` : '' }]
     return late > 0 && took > late ? [{ what: 'late', line: null, at: null, ours: secondsOf(late), theirs: secondsOf(took) }] : []
   }
